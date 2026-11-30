@@ -10,6 +10,7 @@ import (
  "net/netip"
  "net/url"
  "regexp"
+ "strconv"
  "strings"
 
  "github.com/fonu/fonu/internal/proxy"
@@ -50,7 +51,7 @@ type Compatibility struct{
  WAFBlock int `json:"waf_block"`
 }
 type ListenerKey struct{Network string;Port int}
-type route struct{handler http.Handler;cert *tls.Certificate;minTLS uint16}
+type route struct{handler http.Handler;cert *tls.Certificate;minTLS uint16;redirect bool}
 type listener struct{secure bool;routes map[string]route}
 type Snapshot struct{listeners map[ListenerKey]*listener}
 type prefixes map[netip.Prefix]struct{}
@@ -153,7 +154,7 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
   if !r.Enabled{continue}
   report.Rules++;before:=len(report.Issues)
   if r.NginxMode=="custom"{issue(r,"custom_rule","手动 Nginx 规则需要转换")}
-  if r.HTTPRedirect{issue(r,"http_redirect","同端口 HTTP → HTTPS 跳转尚待迁移")}
+  if r.HTTPRedirect&&!r.HTTPSEnabled{issue(r,"http_redirect","HTTP 跳转需要启用 HTTPS")}
   if !r.ListenIPv4&&!r.ListenIPv6{issue(r,"listen","没有启用监听地址族")}
   targetRaw,err:=validate.Upstream(r.Upstream);if err!=nil{issue(r,"upstream","上游地址无效")}
   if len(report.Issues)>before{continue}
@@ -199,7 +200,7 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
     l:=snap.listeners[key];if l==nil{l=&listener{secure:r.HTTPSEnabled,routes:map[string]route{}};snap.listeners[key]=l}
     if l.secure!=r.HTTPSEnabled{issue(r,"protocol_conflict","同一监听不能同时为 HTTP 和 HTTPS");continue}
     if _,ok:=l.routes[host];ok{issue(r,"host_conflict","监听入口域名冲突");continue}
-    l.routes[host]=route{accessHandler(handler,host,ep.Port,target.Host,func(req *http.Request)netip.Addr{return resolvedIP(req,tr,opts.TrustedHeader)},opts.OnAccess),cert,min};report.Routes++
+    l.routes[host]=route{accessHandler(handler,host,ep.Port,target.Host,func(req *http.Request)netip.Addr{return resolvedIP(req,tr,opts.TrustedHeader)},opts.OnAccess),cert,min,r.HTTPRedirect};report.Routes++
     if ep.Port<1024&&!low[ep.Port]{low[ep.Port]=true;report.LowPorts=append(report.LowPorts,ep.Port)}
    }
   }
@@ -225,4 +226,21 @@ func(s *Snapshot)TLSConfig(key ListenerKey)*tls.Config{
   rt,ok:=l.routes[strings.ToLower(hello.ServerName)];if !ok||rt.cert==nil{return nil,fmt.Errorf("unknown server name")}
   return &tls.Config{MinVersion:rt.minTLS,Certificates:[]tls.Certificate{*rt.cert},NextProtos:[]string{"h2","http/1.1"}},nil
  }}
+}
+
+// RedirectHandler never invokes an upstream or trusts a supplied forwarding
+// header. Only a configured host on this exact TLS listener can redirect.
+func(s *Snapshot)RedirectHandler(key ListenerKey)http.Handler{
+ return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  l:=s.listeners[key];if l==nil||!l.secure{http.NotFound(w,r);return}
+  host:=r.Host
+  if h,p,err:=net.SplitHostPort(host);err==nil{if p!=strconv.Itoa(key.Port){http.NotFound(w,r);return};host=h}
+  host=strings.ToLower(strings.TrimSuffix(host,"."))
+  rt,ok:=l.routes[host];if !ok{http.NotFound(w,r);return}
+  if !rt.redirect{http.Error(w,"HTTPS required",400);return}
+  if r.Method=="CONNECT"||r.URL.IsAbs()||r.URL.Opaque!=""{http.Error(w,"bad request",400);return}
+  target:=url.URL{Scheme:"https",Host:net.JoinHostPort(host,strconv.Itoa(key.Port)),Path:r.URL.Path,RawPath:r.URL.RawPath,RawQuery:r.URL.RawQuery}
+  if key.Port==443{target.Host=host}
+  http.Redirect(w,r,target.String(),http.StatusMovedPermanently)
+ })
 }

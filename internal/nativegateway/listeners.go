@@ -27,7 +27,8 @@ type ListenerManager struct{
 }
 type managedListener struct{
  server *http.Server
- ln net.Listener
+ ln *trackedListener
+ plain *http.Server
  secure bool
  done chan struct{}
 }
@@ -51,13 +52,14 @@ type LiveStatus struct{
  State string `json:"state"`
  Listeners int `json:"listeners"`
  Revision uint64 `json:"revision"`
+ Connections int `json:"connections"`
 }
 func(m *ListenerManager)Status()LiveStatus{
  m.mu.Lock();defer m.mu.Unlock()
- state:="stopped";n:=0
+ state:="stopped";n:=0;connections:=0
  if m.active.Load()!=nil{state="running"}
- for _,s:=range m.servers{select{case <-s.done:state="error";default:n++}}
- return LiveStatus{state,n,m.revision}
+ for _,s:=range m.servers{connections+=s.ln.Count();select{case <-s.done:state="error";default:n++}}
+ return LiveStatus{state,n,m.revision,connections}
 }
 func(m *ListenerManager)Apply(candidate *Snapshot)error{
  commit,abort,err:=m.Prepare(candidate);if err!=nil{return err};defer abort();commit();return nil
@@ -90,7 +92,9 @@ func(m *ListenerManager)Prepare(candidate *Snapshot)(commit,abort func(),err err
     return cfg.GetConfigForClient(hello)
    }}
   }
-  staged[k]=&managedListener{server:server,ln:ln,secure:l.secure,done:make(chan struct{})}
+  managed:=&managedListener{server:server,ln:&trackedListener{Listener:ln,conns:map[*trackedConn]struct{}{}},secure:l.secure,done:make(chan struct{})}
+  if l.secure{managed.plain=&http.Server{Handler:m.guard(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){s:=m.active.Load();if s==nil{http.Error(w,"gateway not ready",503);return};s.RedirectHandler(k).ServeHTTP(w,r)})),ReadHeaderTimeout:5*time.Second,IdleTimeout:10*time.Second,MaxHeaderBytes:16*1024}}
+  staged[k]=managed
  }
  var once sync.Once
  abort=func(){once.Do(rollback)}
@@ -100,7 +104,13 @@ func(m *ListenerManager)Prepare(candidate *Snapshot)(commit,abort func(),err err
   m.servers[k]=s
   go func(s *managedListener){
    defer close(s.done)
-   if s.secure{_ = s.server.ServeTLS(s.ln,"","")}else{_ = s.server.Serve(s.ln)}
+   if s.secure{
+    tlsSide,plainSide:=newProtocolListener(s.ln.Addr()),newProtocolListener(s.ln.Addr())
+    go splitProtocols(s.ln,tlsSide,plainSide)
+    go func(){_ = s.plain.Serve(plainSide)}()
+    _ = s.server.ServeTLS(tlsSide,"","")
+    _ = s.plain.Close();s.ln.CloseAll()
+   }else{_ = s.server.Serve(s.ln)}
   }(s)
  }
  for k,s:=range m.servers{
@@ -117,14 +127,18 @@ func(m *ListenerManager)Prepare(candidate *Snapshot)(commit,abort func(),err err
 }
 func drainListener(s *managedListener){
  ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second);defer cancel()
+ if s.plain!=nil{_ = s.plain.Close()}
  if err:=s.server.Shutdown(ctx);err!=nil{_ = s.server.Close()}
+ s.ln.CloseAll()
 }
 func(m *ListenerManager)Close()error{
  m.mu.Lock();defer m.mu.Unlock()
  m.closed=true;m.active.Store(nil)
  var err error
  for k,s:=range m.servers{
+  if s.plain!=nil{_ = s.plain.Close()}
   if e:=s.server.Close();e!=nil&&!errors.Is(e,net.ErrClosed){err=errors.Join(err,e)}
+  s.ln.CloseAll()
   if e:=s.ln.Close();e!=nil&&!errors.Is(e,net.ErrClosed){err=errors.Join(err,e)}
   delete(m.servers,k)
  }
