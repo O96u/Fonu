@@ -18,6 +18,7 @@ import (
 func NewRouter(deps Deps) http.Handler {
 	logsHandler := NewLogsHandler(deps.Config, deps.Proxy, deps.IPLocate)
  logsHandler.waf=deps.WAFLogs
+ logsHandler.ingest=deps.Ingest
 	r := &Router{
 		authHandler:      NewAuthHandler(deps.Auth, deps.Notify),
 		proxyHandler:     NewProxyHandler(deps.Config, deps.Proxy, logsHandler, deps.Traffic),

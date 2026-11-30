@@ -48,7 +48,10 @@ func ReadAccess(path string, limit int, keyword string, status int) ([]AccessEnt
 	if err != nil {
 		return nil, err
 	}
-	var out []AccessEntry
+	return ReadAccessLines(lines,limit,keyword,status),nil
+}
+func ReadAccessLines(lines []string,limit int,keyword string,status int)[]AccessEntry{
+	out:=make([]AccessEntry,0)
 	for i := len(lines) - 1; i >= 0 && len(out) < limit; i-- {
 		entry, ok := parseAccess(lines[i])
 		if !ok {
@@ -62,7 +65,7 @@ func ReadAccess(path string, limit int, keyword string, status int) ([]AccessEnt
 		}
 		out = append(out, entry)
 	}
-	return out, nil
+	return out
 }
 
 func AccessHostFilter(hosts []string) LineFilter {
@@ -87,6 +90,7 @@ func AccessEndpointFilter(endpoints []AccessEndpoint) LineFilter {
 	}
 	exact := make(map[string]bool, len(endpoints))
 	hosts := make(map[string]bool, len(endpoints))
+	anyPort := make(map[string]bool, len(endpoints))
 	for _, ep := range endpoints {
 		host := normalizeAccessHost(ep.Host)
 		if host == "" {
@@ -95,6 +99,8 @@ func AccessEndpointFilter(endpoints []AccessEndpoint) LineFilter {
 		hosts[host] = true
 		if ep.Port > 0 {
 			exact[endpointMatchKey(host, ep.Port)] = true
+		} else {
+			anyPort[host] = true
 		}
 	}
 	if len(hosts) == 0 {
@@ -107,7 +113,7 @@ func AccessEndpointFilter(endpoints []AccessEndpoint) LineFilter {
 		}
 		host := normalizeAccessHost(entry.Domain)
 		if entry.ServerPort > 0 {
-			return exact[endpointMatchKey(host, entry.ServerPort)]
+			return anyPort[host] || exact[endpointMatchKey(host, entry.ServerPort)]
 		}
 		return hosts[host]
 	}

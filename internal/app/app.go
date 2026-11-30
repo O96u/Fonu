@@ -151,9 +151,9 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	wafLogs:=waflog.New(conn,settingsStore)
  native:=nativegateway.NewPreview(wafLogs)
  // v2.1 has one production engine.
- if err:=proxySvc.EnableNative(wafLogs,accessLogPath);err!=nil{conn.Close();return nil,err}
+ ingestSvc.EnableDirectAccess()
+ if err:=proxySvc.EnableNativeDirect(wafLogs,ingestSvc.WriteAccessBatch);err!=nil{conn.Close();return nil,err}
  serverGeo.Warm()
- proxySvc.SetAccessFlushObserver(ingestSvc.WakeAccess)
  trafficCollector.SetNativeLive()
  proxySvc.SetNativeByteObserver(trafficCollector.ObserveNativeBytes)
  handler := api.NewRouter(api.Deps{
@@ -194,8 +194,12 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	if intervalMinutes <= 0 {
 		intervalMinutes = 5
 	}
-	sched := scheduler.New(
+ firstGeoRefresh:=true
+ 	sched := scheduler.New(
         scheduler.Job{Name:"geo_database",Interval:24*time.Hour,Timeout:5*time.Minute,RunErr:func(ctx context.Context)error{
+          // Ensure loads the installed databases at startup; do not race it
+          // with an unnecessary download on the scheduler's first invocation.
+          if firstGeoRefresh{firstGeoRefresh=false;return nil}
           result,err:=ipLocateSvc.RefreshDatabase(ctx);if err!=nil{return err}
           if result.IPv4Error!=""||result.IPv6Error!=""{return fmt.Errorf("%s %s",result.IPv4Error,result.IPv6Error)}
           return nil

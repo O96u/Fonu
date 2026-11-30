@@ -28,10 +28,12 @@ type EnrichedAccessLog struct {
 
 // FilterAccessLog reads recent lines from the end of the file and returns matching rows.
 func FilterAccessLog(path string, filter AccessLogFilter, bindings proxy.BindingIndex) ([]EnrichedAccessLog, error) {
-	limit := filter.Limit
-	if limit <= 0 {
-		limit = 100
-	}
+	lines,err:=logstore.TailLines(path,AccessScanLimit(filter))
+ if err!=nil{return nil,err}
+ return FilterAccessLines(lines,filter,bindings),nil
+}
+func AccessScanLimit(filter AccessLogFilter)int{
+ limit:=filter.Limit;if limit<=0{limit=100};if limit>1000{limit=1000}
 	maxScan := filter.MaxScan
 	if maxScan <= 0 {
 		maxScan = limit * 40
@@ -43,11 +45,10 @@ func FilterAccessLog(path string, filter AccessLogFilter, bindings proxy.Binding
 		maxScan = 8000
 	}
 
-	lines, err := logstore.TailLines(path, maxScan)
-	if err != nil {
-		return nil, err
-	}
-
+ return maxScan
+}
+func FilterAccessLines(lines []string,filter AccessLogFilter,bindings proxy.BindingIndex)[]EnrichedAccessLog{
+ limit:=filter.Limit;if limit<=0{limit=100};if limit>1000{limit=1000}
 	kw := strings.ToLower(strings.TrimSpace(filter.Keyword))
 	ipNeedle := strings.TrimSpace(filter.ClientIP)
 	kindFilter := strings.TrimSpace(filter.Kind)
@@ -93,5 +94,5 @@ func FilterAccessLog(path string, filter AccessLogFilter, bindings proxy.Binding
 		}
 		out = append(out, row)
 	}
-	return out, nil
+	return out
 }

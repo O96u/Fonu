@@ -43,6 +43,10 @@ type Service struct {
  startOnce sync.Once
  done chan struct{}
  wake chan struct{}
+ directAccess bool
+ directMu sync.Mutex
+ accessMu sync.Mutex
+ accessSubscribers map[chan []AccessEvent]struct{}
 }
 
 func NewService(
@@ -69,6 +73,7 @@ func NewService(
 		backfillDone: make(chan struct{}),
  done:make(chan struct{}),
  wake:make(chan struct{},1),
+ accessSubscribers:make(map[chan []AccessEvent]struct{}),
 	}
 }
 
@@ -97,7 +102,12 @@ func (s *Service) Start(ctx context.Context) {
  s.startOnce.Do(func(){
   s.refreshBindings(ctx)
   var wg sync.WaitGroup
-  jobs:=[]func(context.Context){s.bindingLoop,func(ctx context.Context){defer close(s.backfillDone);s.runBackfill(ctx)},s.tailLoop,s.geoLoop,s.retentionLoop}
+  jobs:=[]func(context.Context){s.bindingLoop,s.geoLoop,s.retentionLoop}
+  if s.directAccess{
+   jobs=append(jobs,func(ctx context.Context){defer close(s.backfillDone);s.importLegacyAccess(ctx)})
+  }else{
+   jobs=append(jobs,func(ctx context.Context){defer close(s.backfillDone);s.runBackfill(ctx)},s.tailLoop)
+  }
   for _,job:=range jobs{wg.Add(1);go func(run func(context.Context)){defer wg.Done();run(ctx)}(job)}
   go func(){wg.Wait();close(s.done)}()
  })
@@ -311,9 +321,11 @@ func (s *Service) dispatch(rows []FactRow) {
 
 func (s *Service) parseLine(line string, bindings proxy.BindingIndex) (FactRow, bool) {
 	entry, ok := logstore.ParseAccess(line)
-	if !ok || !logstore.IsDashboardAccess(entry) {
-		return FactRow{}, false
-	}
+	if !ok{return FactRow{},false}
+    return s.entryToFact(entry,bindings)
+}
+func (s *Service) entryToFact(entry logstore.AccessEntry,bindings proxy.BindingIndex)(FactRow,bool){
+    if !logstore.IsDashboardAccess(entry){return FactRow{},false}
 	at, okTime := logstore.ParseAccessTime(entry.Time)
 	if !okTime {
 		at = time.Now()
@@ -448,6 +460,10 @@ func (s *Service) purgeRetention(ctx context.Context) {
 		days = 30
 	}
 	cutoff := time.Now().UTC().AddDate(0, 0, -days)
+ if s.directAccess{
+   days,err:=s.settings.GetInt(ctx,settings.KeyLogRetentionDays);if err!=nil||days<1||days>365{days=30}
+   if err:=s.store.PurgeAccessEvents(ctx,time.Now().UTC().AddDate(0,0,-days));err!=nil{s.logger.Warn("purge raw access events failed","error",err.Error())}
+ }
 	if n, err := s.store.PurgeBefore(ctx, cutoff); err == nil && n > 0 {
 		s.logger.Info("purged access analytics rows", "count", n, "before", cutoff.Format(time.RFC3339))
 	}

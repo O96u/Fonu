@@ -3,14 +3,11 @@ package nativegateway
 import (
  "bufio"
  "bytes"
- "fmt"
  "io"
  "net"
  "net/http"
  "net/netip"
- "strings"
  "time"
- "unicode"
  "sync/atomic"
  "sync"
 
@@ -18,27 +15,33 @@ import (
  "gopkg.in/natefinch/lumberjack.v2"
 )
 
-// AccessLog writes the existing access.log schema. Existing ingest, history,
-// notifications and traffic aggregation consume it without a second producer.
+// AccessLog delivers bounded batches of native access events to the configured sink.
 type AccessLog struct{
  writer io.WriteCloser
  mu sync.Mutex
  closed bool
  failed atomic.Uint64
  completed atomic.Uint64
- queue chan string
+ queue chan logstore.AccessEntry
  done chan struct{}
+ sink func([]logstore.AccessEntry)error
  observer atomic.Pointer[func()]
 }
 func NewAccessLog(path string)*AccessLog{
  return &AccessLog{writer:&lumberjack.Logger{Filename:path,MaxSize:20,Compress:true}}
 }
-// NewBufferedAccessLog batches production writes while keeping the historical
-// file schema readable until every log consumer has migrated to SQLite.
+// NewBufferedAccessLog is the file-backed writer for standalone callers.
 func NewBufferedAccessLog(path string)*AccessLog{
  a:=NewAccessLog(path)
- a.queue=make(chan string,1024)
+ a.queue=make(chan logstore.AccessEntry,1024)
  a.done=make(chan struct{})
+ go a.run()
+ return a
+}
+// NewDirectAccessLog delivers structured native events to a transactional sink.
+// No access.log is opened by this production path.
+func NewDirectAccessLog(sink func([]logstore.AccessEntry)error)*AccessLog{
+ a:=&AccessLog{queue:make(chan logstore.AccessEntry,1024),done:make(chan struct{}),sink:sink}
  go a.run()
  return a
 }
@@ -53,28 +56,38 @@ func(a *AccessLog)Close()error{
  if a.queue!=nil{close(a.queue)}
  a.mu.Unlock()
  if a.done!=nil{<-a.done}
- return a.writer.Close()
+ if a.writer!=nil{return a.writer.Close()}
+ return nil
 }
 func(a *AccessLog)run(){
  defer close(a.done)
  ticker:=time.NewTicker(200*time.Millisecond);defer ticker.Stop()
- var buf bytes.Buffer
- count:=uint64(0)
+ batch:=make([]logstore.AccessEntry,0,100)
+ size:=0
  flush:=func(){
-  if count==0{return}
-  n,err:=a.writer.Write(buf.Bytes())
-  if err!=nil||n!=buf.Len(){a.failed.Add(count)}else{
-   a.completed.Add(count)
+  if len(batch)==0{return}
+  var err error
+  if a.sink!=nil{
+   err=a.sink(batch)
+  }else{
+   var buf bytes.Buffer
+   for _,entry:=range batch{buf.WriteString(logstore.FormatAccess(entry));buf.WriteByte('\n')}
+   var n int
+   n,err=a.writer.Write(buf.Bytes())
+   if err==nil&&n!=buf.Len(){err=io.ErrShortWrite}
+  }
+  if err!=nil{a.failed.Add(uint64(len(batch)))}else{
+   a.completed.Add(uint64(len(batch)))
    if observer:=a.observer.Load();observer!=nil{(*observer)()}
   }
-  buf.Reset();count=0
+  clear(batch);batch=batch[:0];size=0
  }
  for{
   select{
-  case line,ok:=<-a.queue:
+  case entry,ok:=<-a.queue:
    if !ok{flush();return}
-   buf.WriteString(line);count++
-   if count>=100||buf.Len()>=256*1024{flush()}
+   batch=append(batch,entry);size+=len(entry.Domain)+len(entry.Path)+len(entry.Method)+len(entry.ClientIP)+len(entry.Upstream)+len(entry.UserAgent)+128
+   if len(batch)>=100||size>=256*1024{flush()}
   case <-ticker.C:flush()
   }
  }
@@ -83,20 +96,11 @@ func(a *AccessLog)Failures()uint64{return a.failed.Load()}
 func(a *AccessLog)Completed()uint64{return a.completed.Load()}
 func(a *AccessLog)Write(e logstore.AccessEntry){
  a.mu.Lock();defer a.mu.Unlock();if a.closed{a.failed.Add(1);return}
- suffix:="";if logstore.ValidPolicyReason(e.PolicyReason){suffix=" policy="+e.PolicyReason}
- line:=fmt.Sprintf("%s %s %d %s %s %d %.6f %s %s %d %d%s \"%s\"\n",
- e.Time,token(e.Domain),e.ServerPort,token(e.Method),token(e.Path),e.Status,e.ResponseTime,token(e.ClientIP),token(e.Upstream),e.RequestLength,e.BytesSent,suffix,agent(e.UserAgent))
- if a.queue!=nil{a.queue<-line;return}
+ e=logstore.NormalizeNativeAccess(e)
+ if a.queue!=nil{a.queue<-e;return}
+ line:=logstore.FormatAccess(e)+"\n"
  if n,err:=io.WriteString(a.writer,line);err!=nil||n!=len(line){a.failed.Add(1);return}
  a.completed.Add(1)
-}
-func token(s string)string{
- s=strings.Map(func(r rune)rune{if unicode.IsSpace(r)||unicode.IsControl(r)||r=='"'{return '_'};return r},s)
- if len(s)>4096{s=s[:4096]};if s==""{return "-"};return s
-}
-func agent(s string)string{
- s=strings.Map(func(r rune)rune{if unicode.IsControl(r)||r=='"'{return '_'};return r},s)
- if len(s)>512{s=s[:512]};return s
 }
 // ByteObserver receives application bytes as they pass through the request.
 type ByteObserver func(host string,port int,ip string,up,down int64)

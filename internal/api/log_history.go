@@ -10,6 +10,7 @@ import (
  "time"
  "github.com/fonu/fonu/internal/awareness"
  "github.com/fonu/fonu/internal/logstore"
+ "github.com/fonu/fonu/internal/ingest"
  "github.com/fonu/fonu/internal/proxy"
  "github.com/fonu/fonu/internal/waflog"
 )
@@ -66,6 +67,11 @@ func (h *LogsHandler) Summary(w http.ResponseWriter,r *http.Request){
  result:=historySummary{Sources:map[string]logCount{}}
  for _,source:=range historySources{
   count:=0
+  if source=="access"&&h.ingest.DirectAccess(){
+   var err error
+   count,err=h.ingest.CountAccessEvents(ctx)
+   if err!=nil{result.Sources[source]=logCount{Error:"访问日志统计失败"};continue}
+  }
   err:=logstore.VisitHistory(ctx,h.historyPath(source),func(line string)bool{
    if source=="access"{if _,ok:=logstore.ParseAccess(line);ok{count++}}else if source=="system"{if _,ok:=logstore.ParseHistorySystem(line);ok{count++}}else{count++};return true
   })
@@ -113,7 +119,7 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
  matched:=0
  resultBytes:=0
  oversized:=false
- err:=logstore.VisitHistory(ctx,path,func(line string)bool{
+ visit:=func(line string)bool{
   row,ok:=parseHistoryRecord(source,line,bindings);if !ok{return true}
   if !snapshot.IsZero()&&!row.at.IsZero()&&row.at.After(snapshot){return true}
   if (!from.IsZero()||!to.IsZero())&&row.at.IsZero(){return true}
@@ -129,7 +135,11 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
   resultBytes+=len(line)
   if resultBytes>16*1024*1024{oversized=true;return false}
   result.Rows=append(result.Rows,row.value);return true
- })
+ }
+ var err error
+ if source=="access"&&h.ingest.DirectAccess(){
+  err=h.ingest.VisitAccessHistory(ctx,ingest.AccessQuery{From:from,To:to,Snapshot:snapshot,IP:ip,Status:status},visit)
+ }else{err=logstore.VisitHistory(ctx,path,visit)}
  if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取历史日志失败或超时，请缩小范围后重试");return}
  if oversized{writeError(r,w,http.StatusRequestEntityTooLarge,"日志结果过大，请缩小时间范围或减少每页条数");return}
  if source=="access"&&h.geo!=nil&&q.Get("export")!="1"{

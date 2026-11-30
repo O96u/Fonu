@@ -12,6 +12,7 @@ import (
 	"github.com/fonu/fonu/internal/awareness"
 	"github.com/fonu/fonu/internal/config"
 	"github.com/fonu/fonu/internal/iplocate"
+ "github.com/fonu/fonu/internal/ingest"
 	"github.com/fonu/fonu/internal/logstore"
 	"github.com/fonu/fonu/internal/proxy"
 	"github.com/fonu/fonu/internal/service"
@@ -23,6 +24,7 @@ type LogsHandler struct {
 	proxySvc *service.ProxyService
 	geo      *iplocate.Service
  waf *waflog.Store
+ ingest *ingest.Service
  historyGate chan struct{}
  streamGate chan struct{}
  historyMu sync.Mutex
@@ -62,6 +64,7 @@ func (h *LogsHandler) enrichFilteredRows(entries []awareness.EnrichedAccessLog) 
 
 func (h *LogsHandler) Access(w http.ResponseWriter, r *http.Request) {
 	limit := queryInt(r, "limit", 100)
+ if limit<1{limit=100};if limit>1000{limit=1000}
 	keyword := r.URL.Query().Get("keyword")
 	status := queryInt(r, "status", 0)
 	clientIP := strings.TrimSpace(r.URL.Query().Get("ip"))
@@ -75,13 +78,14 @@ func (h *LogsHandler) Access(w http.ResponseWriter, r *http.Request) {
 				bindings = proxy.BuildBindingIndex(rules)
 			}
 		}
-		entries, err := awareness.FilterAccessLog(path, awareness.AccessLogFilter{
-			Limit:    limit,
-			Keyword:  keyword,
-			Status:   status,
-			ClientIP: clientIP,
-			Kind:     kind,
-		}, bindings)
+		filter:=awareness.AccessLogFilter{Limit:limit,Keyword:keyword,Status:status,ClientIP:clientIP,Kind:kind}
+  var entries []awareness.EnrichedAccessLog
+  var err error
+  if h.ingest.DirectAccess(){
+   var lines []string
+   lines,err=h.ingest.TailAccessLines(r.Context(),awareness.AccessScanLimit(filter))
+   if err==nil{entries=awareness.FilterAccessLines(lines,filter,bindings)}
+  }else{entries,err=awareness.FilterAccessLog(path,filter,bindings)}
 		if err != nil {
 			writeError(r, w, http.StatusInternalServerError, "读取访问日志失败")
 			return
@@ -91,7 +95,13 @@ func (h *LogsHandler) Access(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	entries, err := logstore.ReadAccess(path, limit, keyword, status)
+	var entries []logstore.AccessEntry
+ var err error
+ if h.ingest.DirectAccess(){
+  var lines []string
+  lines,err=h.ingest.TailAccessLines(r.Context(),limit*4)
+  if err==nil{entries=logstore.ReadAccessLines(lines,limit,keyword,status)}
+ }else{entries,err=logstore.ReadAccess(path,limit,keyword,status)}
 	if err != nil {
 		writeError(r, w, http.StatusInternalServerError, "读取访问日志失败")
 		return
@@ -138,7 +148,10 @@ func (h *LogsHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	if kind == "access" {
 		filter = logstore.AccessHostFilter(r.URL.Query()["host"])
 	}
-	_ = logstore.StreamFile(r.Context(), path, deadlineWriter{w:w,controller:controller},func()error{err:=controller.Flush();_ = controller.SetWriteDeadline(time.Time{});return err},tail,filter)
+ out:=deadlineWriter{w:w,controller:controller}
+ flush:=func()error{err:=controller.Flush();_ = controller.SetWriteDeadline(time.Time{});return err}
+ if h.ingest.DirectAccess(){_ = h.ingest.StreamAccess(r.Context(),out,flush,tail,filter);return}
+ _ = logstore.StreamFile(r.Context(),path,out,flush,tail,filter)
 }
 
 func (h *LogsHandler) StreamAccessForHosts(w http.ResponseWriter, r *http.Request, hosts []string) {
@@ -161,7 +174,10 @@ func (h *LogsHandler) StreamAccessForEndpoints(w http.ResponseWriter, r *http.Re
 	path := filepath.Join(h.cfg.LogsDir(), "access.log")
 	tail := queryInt(r, "tail", 100)
 	filter := logstore.AccessEndpointFilter(endpoints)
-	_ = logstore.StreamFile(r.Context(), path, deadlineWriter{w:w,controller:controller},func()error{err:=controller.Flush();_ = controller.SetWriteDeadline(time.Time{});return err},tail,filter)
+ out:=deadlineWriter{w:w,controller:controller}
+ flush:=func()error{err:=controller.Flush();_ = controller.SetWriteDeadline(time.Time{});return err}
+ if h.ingest.DirectAccess(){_ = h.ingest.StreamAccess(r.Context(),out,flush,tail,filter);return}
+ _ = logstore.StreamFile(r.Context(),path,out,flush,tail,filter)
 }
 
 func queryInt(r *http.Request, key string, fallback int) int {

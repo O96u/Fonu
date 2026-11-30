@@ -325,17 +325,17 @@
 <p class="field-hint">提示：同一 Fonu 实例内多组域名证书可共用同一组 EAB 凭据；多个 Fonu 实例之间不可共用同一组 EAB 凭据</p>
             </div>
           </FonuCard></div>
-        <div v-else-if="settingsTab==='logs'" class="settings-grid settings-grid--single"><FonuCard title="日志保留" subtitle="日志文件留存策略"><div class="settings-fields">          <div class="settings-field">
+        <div v-else-if="settingsTab==='logs'" class="settings-grid settings-grid--single"><FonuCard title="日志保留" subtitle="访问日志及系统日志保留策略"><div class="settings-fields">          <div class="settings-field">
             <div class="settings-field__row">
               <span class="settings-field__label">日志保留天数 <FieldHelp title="日志保留天数" description="超过保留期的历史日志会被清理；较长保留期增加磁盘占用。WAF 日志单独在 WAF 防护设置。"/></span>
               <n-input-number v-model:value="logRetention" :min="1" :max="365" class="settings-field__input" />
             </div>
-            <p class="field-hint">按天清理已轮转的日志归档，不删除正在写入的日志；系统日志另受最多 10 份归档的限制。</p>
+            <p class="field-hint">按天清理 SQLite 中的访问日志及已轮转的系统、FRP 日志归档；系统日志另受最多 10 份归档的限制。</p>
           </div></div></FonuCard><FonuCard title="访问统计" subtitle="SQLite 入库与仪表盘口径">
         <div class="settings-fields">
           <div class="settings-field">
             <div class="settings-field__row">
-              <span class="settings-field__label">统计保留天数 <FieldHelp title="统计保留天数" description="控制历史统计数据的保留范围，和原始访问日志保留期独立。"/></span>
+              <span class="settings-field__label">统计保留天数 <FieldHelp title="统计保留天数" description="控制历史统计数据的保留范围，与访问日志记录的保留期独立。"/></span>
               <n-input-number v-model:value="analyticsRetention" :min="1" :max="365" class="settings-field__input" />
             </div>
             <p class="field-hint">超过保留天数的访问统计记录将被自动清理（默认 30 天）。首页可选时间范围随此设置变化，与日志文件保留天数独立；延长保留时间不会恢复已删除的数据。</p>
@@ -347,7 +347,7 @@
             </div>
             <n-switch v-model:value="analyticsExcludePrivate" />
           </div>
-          <p class="field-hint">旧版本访问日志由升级迁移流程处理，无需手动配置。</p>
+          <p class="field-hint">旧版本访问日志仅用于历史查询和升级迁移；新访问事件直接批量写入 SQLite。</p>
         </div>
       </FonuCard>
       <FonuCard title="IP 数据" subtitle="管理访问统计与地域访问控制使用的 IP 数据">
