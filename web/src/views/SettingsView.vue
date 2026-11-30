@@ -477,17 +477,34 @@
             </div>
             <n-switch v-model:value="analyticsSkipBackfill" />
           </div>
-          <div class="form-switch-row">
-            <div class="form-switch-row__text">
-              <div class="form-switch-row__label">远程 IP 归属地补齐</div>
-              <div class="form-switch-row__hint">需出站访问外网 API，默认关闭；离线 ip2region 优先</div>
+        </div>
+      </FonuCard>
+      <FonuCard title="IP 归属地" subtitle="国内显示国家、省份、城市和可用区县，国外显示国家">
+        <div class="settings-fields">
+          <div class="settings-field">
+            <div class="settings-field__label">查询模式</div>
+            <n-radio-group :value="analyticsGeoRemote ? 'api' : 'local'" @update:value="analyticsGeoRemote = $event === 'api'">
+              <n-radio value="local">本地离线查询（默认）</n-radio>
+              <n-radio value="api">自定义 API 服务</n-radio>
+            </n-radio-group>
+            <p class="field-hint">内置 ip2region 支持 IPv4 / IPv6；离线模式不向外部 API 发送访客 IP。</p>
+          </div>
+          <template v-if="analyticsGeoRemote">
+            <div class="settings-field">
+              <div class="settings-field__label">远程批量查询 URL</div>
+              <n-input v-model:value="analyticsGeoRemoteURL" placeholder="http://192.168.1.100:8080/batch" />
+              <p class="field-hint">支持兼容 ip-api 的 POST JSON 数组接口。启用后，公网访客 IP 将发送到此地址，请使用可信服务。</p>
+              <n-button size="small" :loading="geoTesting" :disabled="!analyticsGeoRemoteURL.trim()" @click="testGeoConnection">测试连接</n-button>
+              <p v-if="geoTestResult" class="field-hint">{{ geoTestResult }}</p>
             </div>
-            <n-switch v-model:value="analyticsGeoRemote" />
-          </div>
-          <div v-if="analyticsGeoRemote" class="settings-field">
-            <div class="settings-field__label">远程批量查询 URL</div>
-            <n-input v-model:value="analyticsGeoRemoteURL" placeholder="http://ip-api.com/batch?..." />
-          </div>
+            <div class="form-switch-row">
+              <div class="form-switch-row__text">
+                <div class="form-switch-row__label">远程查询失败时回退本地</div>
+                <div class="form-switch-row__hint">仅影响新查询，已有统计保留原归属地；查询不阻塞访问请求。</div>
+              </div>
+              <n-switch v-model:value="analyticsGeoFallback" />
+            </div>
+          </template>
         </div>
       </FonuCard></div>
         <div v-else-if="settingsTab==='backup'" class="settings-grid settings-grid--single"><FonuCard title="备份与恢复" subtitle="导出系统配置或恢复已有备份">
@@ -955,6 +972,21 @@ const analyticsExcludePrivate = ref(true)
 const analyticsSkipBackfill = ref(false)
 const analyticsGeoRemote = ref(false)
 const analyticsGeoRemoteURL = ref('')
+const analyticsGeoFallback = ref(true)
+const geoTesting = ref(false)
+const geoTestResult = ref('')
+watch(analyticsGeoRemoteURL,()=>{geoTestResult.value=''})
+async function testGeoConnection(){
+  if(geoTesting.value)return
+  geoTesting.value=true
+  geoTestResult.value=''
+  try{
+    const result=await api.testGeoAPI(analyticsGeoRemoteURL.value.trim())
+    geoTestResult.value='IPv4：'+(result.ipv4||'未返回')+'；IPv6：'+(result.ipv6||'未返回')
+    message.success('API 连接成功（未保存配置）')
+  }catch(error){message.error(error instanceof Error?error.message:'连接失败')}
+  finally{geoTesting.value=false}
+}
 const acmeEmail = ref('')
 const acmeEmailInputStatus = computed(() => {
   const email = acmeEmail.value.trim()
@@ -1089,6 +1121,7 @@ function applySettingsToForm(settings: Record<string, string>, group?:SettingsGr
   analyticsExcludePrivate.value = settings.analytics_exclude_private_ips !== 'false'
   analyticsSkipBackfill.value = settings.analytics_skip_history_backfill === 'true'
   analyticsGeoRemote.value = settings.analytics_geo_remote_enabled === 'true'
+  analyticsGeoFallback.value = settings.analytics_geo_remote_fallback !== 'false'
   analyticsGeoRemoteURL.value =
     settings.analytics_geo_remote_url ??
     'http://ip-api.com/batch?fields=status,country,regionName,city,query&lang=zh-CN'
@@ -1556,6 +1589,7 @@ function buildSavePayload() {
     analytics_skip_history_backfill: analyticsSkipBackfill.value ? 'true' : 'false',
     analytics_geo_remote_enabled: analyticsGeoRemote.value ? 'true' : 'false',
     analytics_geo_remote_url: analyticsGeoRemoteURL.value.trim(),
+    analytics_geo_remote_fallback: analyticsGeoFallback.value ? 'true' : 'false',
     acme_email: acmeEmail.value.trim(),
     trusted_proxy_json: buildTrustedProxyJSON(),
     global_ip_blacklist: buildGlobalIPListJSON(globalIPBlacklistText.value),

@@ -14,6 +14,7 @@ import (
  "github.com/fonu/fonu/internal/nginx"
 	"github.com/fonu/fonu/internal/service"
 	"github.com/fonu/fonu/internal/settings"
+	"github.com/fonu/fonu/internal/iplocate"
 	"github.com/fonu/fonu/internal/validate"
 )
 
@@ -111,6 +112,7 @@ func (h *SettingsHandler) Put(w http.ResponseWriter, r *http.Request) {
 		settings.KeyAnalyticsExcludePrivateIPs:   true,
 		settings.KeyAnalyticsGeoRemoteEnabled:    true,
 		settings.KeyAnalyticsGeoRemoteURL:        true,
+		settings.KeyAnalyticsGeoRemoteFallback:   true,
 		settings.KeyAnalyticsSkipHistoryBackfill: true,
 	}
 	filtered := map[string]string{}
@@ -207,6 +209,10 @@ func isNotifySettingKey(key string) bool {
 
 func (h *SettingsHandler) validateSetting(key, value string) error {
 	switch key {
+ case settings.KeyAnalyticsGeoRemoteEnabled,settings.KeyAnalyticsGeoRemoteFallback:
+  if value!="true"&&value!="false"{return fmt.Errorf("无效的归属地配置")}
+ case settings.KeyAnalyticsGeoRemoteURL:
+  return iplocate.ValidateRemoteURL(value)
  case settings.KeyLocalBackupEnabled:
   if value!="true"&&value!="false"{return fmt.Errorf("本地备份开关无效")}
  case settings.KeyLocalBackupKeep:
@@ -219,7 +225,7 @@ func (h *SettingsHandler) validateSetting(key, value string) error {
   min,max:=1,1440
   switch key{case settings.KeyCertRenewThreshold:max=90;case settings.KeyChinaCIDRUpdateHours:max=168;case settings.KeyACMEDNSPropagationTimeout:min,max=30,900}
   n,err:=strconv.Atoi(value);if err!=nil||n<min||n>max{return fmt.Errorf("设置值需在 %d–%d 之间",min,max)}
- case settings.KeyFreeSSLDirectoryURL,settings.KeyCustomACMEDirectoryURL,settings.KeyAnalyticsGeoRemoteURL:
+ case settings.KeyFreeSSLDirectoryURL,settings.KeyCustomACMEDirectoryURL:
   if value!=""{u,err:=url.Parse(value);if err!=nil||u.Hostname()==""||(u.Scheme!="https"&&u.Scheme!="http")||u.User!=nil{return fmt.Errorf("请输入有效的 HTTP/HTTPS 服务地址")}}
 	case settings.KeyNotifyEmailJSON, settings.KeyNotifyWebhookJSON, settings.KeyNotifyTelegramJSON:
 		if value != "" {
@@ -276,4 +282,15 @@ func (h *SettingsHandler) validateSetting(key, value string) error {
 		if value!="" {var cfg nginx.TrustedProxyConfig;if err:=json.Unmarshal([]byte(value),&cfg);err!=nil{return fmt.Errorf("信任代理配置无效")};return cfg.Validate()}
 	}
 	return nil
+}
+
+func (h *SettingsHandler) TestGeoAPI(w http.ResponseWriter,r *http.Request){
+ r.Body=http.MaxBytesReader(w,r.Body,8192)
+ var input struct{URL string `json:"url"`}
+ if err:=json.NewDecoder(r.Body).Decode(&input);err!=nil{writeError(r,w,http.StatusBadRequest,"请求格式无效");return}
+ // Fixed public test IPs, never send real visitor addresses during a settings test.
+ result,err:=iplocate.QueryRemote(r.Context(),input.URL,[]string{"223.5.5.5","2606:4700:4700::1111"})
+ if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}
+ if len(result)==0{writeError(r,w,http.StatusBadRequest,"接口未返回有效归属地");return}
+ writeJSON(w,http.StatusOK,map[string]string{"ipv4":result["223.5.5.5"].Label,"ipv6":result["2606:4700:4700::1111"].Label})
 }

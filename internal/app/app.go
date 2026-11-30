@@ -138,6 +138,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	startedAt := time.Now().UTC().Format(time.RFC3339)
 	accessLogPath := filepath.Join(cfg.LogsDir(), "access.log")
 	ipLocateSvc := iplocate.New(cfg)
+	ipLocateSvc.SetSettings(settingsStore)
 	ingestStore := ingest.NewStore(conn)
 	ingestSvc := ingest.NewService(ingestStore, accessLogPath, settingsStore, ipLocateSvc, notifySvc, proxySvc.List, logger)
 	trafficCollector := traffic.NewCollector(conn, accessLogPath, notifySvc)
@@ -254,7 +255,8 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	trafficCollector.Start(ctx)
 	ingestSvc.Start(ctx)
  workers:=&sync.WaitGroup{}
- workers.Add(2)
+ workers.Add(3)
+ go func(){defer workers.Done();ipLocateSvc.RunRemote(ctx)}()
 	go func() {
  defer workers.Done()
 		if err := ipLocateSvc.Ensure(ctx); err != nil {

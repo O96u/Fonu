@@ -342,7 +342,10 @@ func (s *Service) resolveGeo(ip string) FactRow {
 		return FactRow{GeoPending: false}
 	}
 	ctx := context.Background()
-	if cached, ok, _ := s.store.LoadGeoCache(ctx, ip); ok && cached.GeoLabel != "" {
+	opt:=iplocate.RemoteOptions{Fallback:true}
+	if s.geo!=nil{opt=s.geo.Options()}
+	cacheKey:=opt.CacheKey(ip)
+	if cached, ok, _ := s.store.LoadGeoCache(ctx, cacheKey); ok && cached.GeoLabel != "" {
 		return FactRow{
 			GeoCountry:  cached.GeoCountry,
 			GeoProvince: cached.GeoProvince,
@@ -352,7 +355,10 @@ func (s *Service) resolveGeo(ip string) FactRow {
 		}
 	}
 	if s.geo != nil {
-		reg := s.geo.ParseRegion(ip)
+		reg:=iplocate.Region{}
+		if opt.Enabled&&iplocate.IsPublicIP(ip){
+			if cached,ok:=s.geo.RemoteCached(opt,ip);ok{reg=cached}
+		}else{reg=s.geo.LocalRegion(ip)}
 		if reg.Label != "" {
 			row := FactRow{
 				GeoCountry:  reg.Country,
@@ -361,7 +367,7 @@ func (s *Service) resolveGeo(ip string) FactRow {
 				GeoLabel:    reg.Label,
 				GeoPending:  false,
 			}
-			_ = s.store.SaveGeoCache(ctx, ip, row)
+			_ = s.store.SaveGeoCache(ctx, cacheKey, row)
 			return row
 		}
 	}
@@ -393,47 +399,24 @@ func (s *Service) geoLoop(ctx context.Context) {
 }
 
 func (s *Service) runGeoEnrich(ctx context.Context) {
-	if s.geo == nil {
-		return
+	if s.geo==nil{return}
+	ips,err:=s.store.PendingIPs(ctx,100)
+	if err!=nil||len(ips)==0{return}
+	opt:=s.geo.Options()
+	found:=map[string]iplocate.Region{}
+	if opt.Enabled{
+		batch,cancel:=context.WithTimeout(ctx,2*time.Second)
+		found=s.geo.ResolveRemoteBatch(batch,opt,ips);cancel()
+		if s.geo.Options()!=opt{return}
 	}
-	ips, err := s.store.PendingIPs(ctx, 100)
-	if err != nil || len(ips) == 0 {
-		return
-	}
-	remoteEnabled, _ := s.settings.GetBool(ctx, settings.KeyAnalyticsGeoRemoteEnabled)
-	remoteURL, _ := s.settings.Get(ctx, settings.KeyAnalyticsGeoRemoteURL)
-
-	var needRemote []string
-	for _, ip := range ips {
-		reg := s.geo.ParseRegion(ip)
-		if reg.Label != "" {
-			row := FactRow{
-				GeoCountry: reg.Country, GeoProvince: reg.Province,
-				GeoCity: reg.City, GeoLabel: reg.Label,
-			}
-			_ = s.store.SaveGeoCache(ctx, ip, row)
-			_ = s.store.ApplyGeo(ctx, ip, row)
-			continue
-		}
-		if remoteEnabled {
-			needRemote = append(needRemote, ip)
-		}
-	}
-	if remoteEnabled && len(needRemote) > 0 {
-		batchCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		remote := s.geo.RemoteEnrichBatch(batchCtx, remoteURL, needRemote)
-		cancel()
-		for ip, reg := range remote {
-			if reg.Label == "" {
-				continue
-			}
-			row := FactRow{
-				GeoCountry: reg.Country, GeoProvince: reg.Province,
-				GeoCity: reg.City, GeoLabel: reg.Label,
-			}
-			_ = s.store.SaveGeoCache(ctx, ip, row)
-			_ = s.store.ApplyGeo(ctx, ip, row)
-		}
+	for _,ip:=range ips{
+		reg:=found[ip]
+		remoteHit:=reg.Label!=""
+		if !remoteHit&&(!opt.Enabled||opt.Fallback||!iplocate.IsPublicIP(ip)){reg=s.geo.LocalRegion(ip)}
+		if reg.Label==""{continue}
+		row:=FactRow{GeoCountry:reg.Country,GeoProvince:reg.Province,GeoCity:reg.City,GeoLabel:reg.Label}
+		if remoteHit||!opt.Enabled{_ = s.store.SaveGeoCache(ctx,opt.CacheKey(ip),row)}
+		_ = s.store.ApplyGeo(ctx,ip,row)
 	}
 }
 

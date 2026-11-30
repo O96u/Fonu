@@ -15,6 +15,7 @@ export function displayGeoLabel(geo: string): string {
   if (parts.length <= 1) return normalizeCountryKey(raw)
 
   const head = normalizeCountryKey(parts[0])
+  if (head === '中国') return raw
   if (/[A-Za-z]/.test(raw)) return head
 
   const foreignCountryHints = ['国', '香港', '澳门', '台湾']

@@ -111,6 +111,7 @@ export interface DDNSNetworkConfig {
 }
 
 export const api = {
+  testGeoAPI: (url: string) => request<{ipv4:string;ipv6:string}>('/api/settings/geo/test',{method:'POST',body:JSON.stringify({url})}),
   getDDNSNetwork: () => request<{config: DDNSNetworkConfig; defaults: DDNSNetworkConfig}>('/api/ddns/network'),
   saveDDNSNetwork: (config: DDNSNetworkConfig) => request<DDNSNetworkConfig>('/api/ddns/network', {method:'PUT', body:JSON.stringify(config)}),
   testDDNSNetwork: (config: DDNSNetworkConfig) => request<{public_ipv4:string; public_ipv6:string}>('/api/ddns/network/test', {method:'POST', body:JSON.stringify(config)}),

@@ -5,62 +5,38 @@ import (
 	"strings"
 )
 
-// FormatRegion turns ip2region "国家|区域|省份|城市|ISP" into a short UI label.
-// Domestic: 广东省 · 深圳市 · 电信（直辖市只显示一次市名）.
-func FormatRegion(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || raw == "0" {
-		return ""
-	}
-	parts := strings.Split(raw, "|")
-	for len(parts) < 5 {
-		parts = append(parts, "")
-	}
-	country := trimField(parts[0])
-	region := trimField(parts[1])
-	province := trimField(parts[2])
-	city := trimField(parts[3])
-	isp := trimField(parts[4])
-	if province == "" && region != "" {
-		province = region
-	}
+// FormatRegion accepts legacy country|region|province|city|ISP and current
+// country|province|city|ISP|ISO code records.
+func FormatRegion(raw string) string { return regionFromRaw(raw).Label }
 
-	// Some v4 rows put ISP in the city slot and country code in ISP slot.
-	if country == "中国" && isCNISPName(city) && (isp == "" || isCountryCode(isp)) {
-		isp = city
-		city = ""
+func splitRegion(raw string)(country,province,city,isp string) {
+	parts:=strings.Split(strings.TrimSpace(raw),"|")
+	if len(parts)<5 {return}
+	country=translateCountry(trimField(parts[0]))
+	if country==""||country=="Reserved"{return "","","",""}
+	a,b,c,d:=trimField(parts[1]),trimField(parts[2]),trimField(parts[3]),trimField(parts[4])
+	// Current XDB rows end in a country code. Legacy rows with an empty
+	// area and a province/municipality in field 3 are also found in old DBs.
+	if isCountryCode(d) && !(a=="" && b!="" && (strings.HasSuffix(b,"省")||strings.HasSuffix(b,"自治区")||b=="北京市"||b=="上海市"||b=="天津市"||b=="重庆市")) {
+		province,city,isp=a,b,c
+	}else{
+		province,city,isp=b,c,d
+		if province==""{province=a}
+		if isCNISPName(city)&&(isp==""||isCountryCode(isp)){isp=city;city=""}
+		if isCNISPName(province)&&city==""&&isp==""{isp=province;province=""}
 	}
-	if isCNISPName(province) && city == "" && isp == "" {
-		isp = province
-		province = ""
-	}
-
-	if country == "" {
-		return ""
-	}
-	if country == "中国" {
-		return formatChinaLabel(province, city, isp)
-	}
-
-	return formatForeignLabel(country, province, city, isp)
+	return
 }
 
-func formatChinaLabel(province, city, isp string) string {
-	segments := make([]string, 0, 3)
-	if province != "" {
-		segments = append(segments, normalizeCNPlace(province))
-	}
-	if city != "" && !samePlace(province, city) && !isCNISPName(city) {
-		segments = append(segments, normalizeCNPlace(city))
-	}
-	label := strings.Join(segments, " · ")
-	if isp != "" && !isCountryCode(isp) {
-		if label == "" {
-			return isp
-		}
-		return label + " · " + isp
-	}
-	return label
+func formatChinaLabel(province,city,isp string) string {
+	return chinaLabel(province,city,"")
+}
+func chinaLabel(province,city,district string) string {
+	segments:=[]string{"中国"}
+	if province!=""{segments=append(segments,province)}
+	if city!=""&&!samePlace(province,city)&&!isCNISPName(city){segments=append(segments,city)}
+	if district!=""&&!samePlace(district,city)&&!samePlace(district,province){segments=append(segments,district)}
+	return strings.Join(segments," · ")
 }
 
 func trimField(s string) string {

@@ -7,75 +7,26 @@ type Region struct {
 	Country  string
 	Province string
 	City     string
+	District string
 	Label    string
 }
 
-// ParseRegion resolves ip to structured fields (empty if unknown).
-func (s *Service) ParseRegion(ip string) Region {
+// LocalRegion never sends client IPs to any external service.
+func (s *Service) LocalRegion(ip string) Region {
 	ip = strings.TrimSpace(ip)
-	if ip == "" || ip == "—" {
-		return Region{}
-	}
-	if label, ok := LabelForPrivate(ip); ok {
-		return Region{Country: "本地", Label: label}
-	}
-	raw := s.lookupRaw(ip)
-	if raw == "" {
-		return Region{}
-	}
-	return regionFromRaw(raw)
-}
-
-func (s *Service) lookupRaw(ip string) string {
-	s.mu.RLock()
-	searcher := s.searcher
-	s.mu.RUnlock()
-	if searcher == nil {
-		s.kickEnsure()
-		return ""
-	}
-	raw, err := searcher.Search(ip)
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(raw)
+	if label,ok:=LabelForPrivate(ip);ok{return Region{Country:"本地",Label:label}}
+	return regionFromRaw(s.lookupRaw(ip))
 }
 
 func regionFromRaw(raw string) Region {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || raw == "0" {
-		return Region{}
+	country,province,city,isp:=splitRegion(raw)
+	if country=="" { return Region{} }
+	label:=formatForeignLabel(country,province,city,isp)
+	if country=="中国" {
+		label=formatChinaLabel(province,city,isp)
+		province=normalizeProvinceKey(province)
 	}
-	parts := strings.Split(raw, "|")
-	for len(parts) < 5 {
-		parts = append(parts, "")
-	}
-	country := translateCountry(trimField(parts[0]))
-	region := trimField(parts[1])
-	province := trimField(parts[2])
-	city := trimField(parts[3])
-	isp := trimField(parts[4])
-	if province == "" && region != "" {
-		province = region
-	}
-	if country == "中国" && isCNISPName(city) && (isp == "" || isCountryCode(isp)) {
-		isp = city
-		city = ""
-	}
-	if isCNISPName(province) && city == "" && isp == "" {
-		isp = province
-		province = ""
-	}
-	label := FormatRegion(raw)
-	if country == "中国" {
-		province = normalizeProvinceKey(province)
-	}
-	return Region{
-		Country:  country,
-		Province: province,
-		City:     city,
-		Label:    label,
-	}
+	return Region{Country:country,Province:province,City:city,Label:label}
 }
 
 // normalizeProvinceKey strips suffix for map matching (广东省 -> 广东).

@@ -2,8 +2,10 @@ package iplocate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -12,201 +14,136 @@ import (
 	"time"
 
 	"github.com/fonu/fonu/internal/config"
+	"github.com/fonu/fonu/internal/settings"
+	ipservice "github.com/lionsoul2014/ip2region/binding/golang/service"
 	"github.com/lionsoul2014/ip2region/binding/golang/xdb"
 )
 
-const (
-	// Upstream renamed legacy ip2region.xdb → ip2region_v4.xdb (see ip2region/data).
-	defaultV4XDBURL = "https://raw.githubusercontent.com/lionsoul2014/ip2region/master/data/ip2region_v4.xdb"
-	ghfastProxyPrefix = "https://ghfast.top/"
-	minV4XDBBytes     = 1024 * 1024
-)
+const xdbBaseURL = "https://raw.githubusercontent.com/lionsoul2014/ip2region/master/data/"
+const maxXDBBytes = 256 * 1024 * 1024
 
-var defaultV4XDBURLs = []string{
-	defaultV4XDBURL,
-	ghfastProxyPrefix + defaultV4XDBURL,
-}
-
-// Service resolves client IPs with a local ip2region xdb (offline).
 type Service struct {
-	cfg    config.Config
+	cfg config.Config
 	client *http.Client
+	settings *settings.Store
 
-	mu        sync.RWMutex
-	searcher  *xdb.Searcher
-	ready     bool
-	lastErr   string
-	ensureMu  sync.Mutex
+	mu sync.RWMutex
+	v4, v6 *ipservice.Ip2Region
+	ensureMu sync.Mutex
 	ensureTry sync.Once
+
+	remoteMu sync.Mutex
+	remoteOptions RemoteOptions
+	optionsUntil time.Time
+	remoteCache map[string]remoteCacheEntry
+	remotePending map[string]struct{}
 }
 
 func New(cfg config.Config) *Service {
-	return &Service{
-		cfg: cfg,
-		client: &http.Client{
-			Timeout: 5 * time.Minute,
-		},
-	}
+	return &Service{cfg:cfg, client:&http.Client{Timeout:5*time.Minute}}
 }
 
-func (s *Service) dbPath() string {
-	return filepath.Join(s.cfg.DataDir, "geo", "ip2region_v4.xdb")
+func (s *Service) SetSettings(store *settings.Store) { s.settings = store }
+
+func (s *Service) DBPath() string { return s.dbPath(false) }
+func (s *Service) dbPath(v6 bool) string {
+	name := "ip2region_v4.xdb"
+	if v6 { name = "ip2region_v6.xdb" }
+	return filepath.Join(s.cfg.DataDir,"geo",name)
 }
 
-// DBPath is the on-disk ip2region v4 database path.
-func (s *Service) DBPath() string {
-	return s.dbPath()
-}
-
-// Ensure downloads the database if missing and opens the searcher.
+// Ensure initializes each family independently so a failed download never disables the other.
 func (s *Service) Ensure(ctx context.Context) error {
 	s.ensureMu.Lock()
 	defer s.ensureMu.Unlock()
-
-	path := s.dbPath()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
+	if err := os.MkdirAll(filepath.Dir(s.DBPath()),0755); err != nil { return err }
+	errs := make(chan error,2)
+	for _, v6 := range []bool{false,true} {
+		go func(v6 bool) { errs <- s.ensureFamily(ctx,v6) }(v6)
 	}
-	if fi, err := os.Stat(path); err != nil || fi.Size() < minV4XDBBytes {
-		if err == nil {
-			_ = os.Remove(path)
-		}
-		var lastErr error
-		for _, url := range defaultV4XDBURLs {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			if err := s.download(ctx, url, path); err != nil {
-				lastErr = err
-				continue
-			}
-			lastErr = nil
-			break
-		}
-		if lastErr != nil {
-			s.mu.Lock()
-			s.lastErr = lastErr.Error()
-			s.mu.Unlock()
-			return fmt.Errorf("download ip2region v4: %w", lastErr)
-		}
-	}
-	if err := s.open(path); err != nil {
-		s.mu.Lock()
-		s.lastErr = err.Error()
-		s.mu.Unlock()
-		return err
-	}
-	s.mu.Lock()
-	s.lastErr = ""
-	s.mu.Unlock()
-	return nil
+	return errors.Join(<-errs,<-errs)
 }
 
-func (s *Service) download(ctx context.Context, url, dest string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s: HTTP %d", url, resp.StatusCode)
-	}
-	tmp := dest + ".part"
-	f, err := os.Create(tmp)
-	if err != nil {
-		return err
-	}
-	n, err := io.Copy(f, resp.Body)
-	if err != nil {
-		f.Close()
-		_ = os.Remove(tmp)
-		return err
-	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	if n < minV4XDBBytes {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("%s: file too small (%d bytes)", url, n)
-	}
-	return os.Rename(tmp, dest)
-}
-
-func (s *Service) open(path string) error {
-	header, err := xdb.LoadHeaderFromFile(path)
-	if err != nil {
-		return err
-	}
-	ver, err := xdb.VersionFromHeader(header)
-	if err != nil {
-		return err
-	}
-	searcher, err := xdb.NewWithFileOnly(ver, path)
-	if err != nil {
-		return err
-	}
-	s.mu.Lock()
-	if s.searcher != nil {
-		s.searcher.Close()
-	}
-	s.searcher = searcher
-	s.ready = true
-	s.mu.Unlock()
-	return nil
-}
-
-// Ready reports whether lookups may succeed.
-func (s *Service) Ready() bool {
+func (s *Service) ensureFamily(ctx context.Context,v6 bool) error {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.ready
-}
-
-func (s *Service) kickEnsure() {
-	s.ensureTry.Do(func() {
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
-			defer cancel()
-			_ = s.Ensure(ctx)
-		}()
-	})
-}
-
-// Lookup returns a display label for ip (empty if unknown or DB not ready).
-func (s *Service) Lookup(ip string) string {
-	ip = strings.TrimSpace(ip)
-	if ip == "" || ip == "—" {
-		return ""
-	}
-	if label, ok := LabelForPrivate(ip); ok {
-		return label
-	}
-	s.mu.RLock()
-	searcher := s.searcher
+	ready := s.v4 != nil
+	if v6 { ready = s.v6 != nil }
 	s.mu.RUnlock()
-	if searcher == nil {
-		s.kickEnsure()
-		return ""
+	if ready { return nil }
+	path := s.dbPath(v6)
+	open := func(path string) (*ipservice.Ip2Region,error) {
+		if v6 {
+			cfg,err := ipservice.NewV6Config(ipservice.VIndexCache,path,4)
+			if err != nil { return nil,err }
+			return ipservice.NewIp2Region(nil,cfg)
+		}
+		cfg,err := ipservice.NewV4Config(ipservice.VIndexCache,path,4)
+		if err != nil { return nil,err }
+		return ipservice.NewIp2Region(cfg,nil)
 	}
-	raw, err := searcher.Search(ip)
+	db,err := open(path)
 	if err != nil {
-		return ""
+		url := xdbBaseURL+filepath.Base(path)
+		for _, source := range []string{url,"https://ghfast.top/"+url} {
+			if ctx.Err()!=nil { return ctx.Err() }
+			if err = s.download(ctx,source,path,v6); err != nil { continue }
+			db,err = open(path)
+			if err == nil { break }
+		}
 	}
-	return FormatRegion(raw)
+	if err != nil { return fmt.Errorf("%s: %w",filepath.Base(path),err) }
+	s.mu.Lock()
+	if v6 { s.v6=db } else { s.v4=db }
+	s.mu.Unlock()
+	return nil
 }
 
-// LookupCached deduplicates lookups for batch enrichment.
-func (s *Service) LookupCached(ip string, cache map[string]string) string {
-	ip = strings.TrimSpace(ip)
-	if v, ok := cache[ip]; ok {
-		return v
-	}
-	v := s.Lookup(ip)
-	cache[ip] = v
-	return v
+func (s *Service) download(ctx context.Context,url,dest string,v6 bool) error {
+	req,err := http.NewRequestWithContext(ctx,http.MethodGet,url,nil)
+	if err!=nil {return err}
+	resp,err := s.client.Do(req)
+	if err!=nil {return err}
+	defer resp.Body.Close()
+	if resp.StatusCode!=http.StatusOK {return fmt.Errorf("database download HTTP %d",resp.StatusCode)}
+	f,err:=os.CreateTemp(filepath.Dir(dest),".xdb-*")
+	if err!=nil{return err}
+	tmp:=f.Name()
+	defer os.Remove(tmp)
+	n,err:=io.Copy(f,io.LimitReader(resp.Body,maxXDBBytes+1))
+	closeErr:=f.Close()
+	if err!=nil{return err};if closeErr!=nil{return closeErr}
+	if n<1024*1024||n>maxXDBBytes{return fmt.Errorf("invalid database size: %d",n)}
+	if err:=xdb.VerifyFromFile(tmp);err!=nil{return err}
+	h,err:=xdb.LoadHeaderFromFile(tmp);if err!=nil{return err}
+	ver,err:=xdb.VersionFromHeader(h);if err!=nil{return err}
+	want:=xdb.IPv4;if v6{want=xdb.IPv6}
+	if ver.Id!=want.Id{return fmt.Errorf("wrong database address family")}
+	return os.Rename(tmp,dest)
+}
+
+func (s *Service) Ready() bool {
+	s.mu.RLock();defer s.mu.RUnlock()
+	return s.v4!=nil||s.v6!=nil
+}
+func (s *Service) kickEnsure() {
+	s.ensureTry.Do(func(){go func(){
+		ctx,cancel:=context.WithTimeout(context.Background(),6*time.Minute);defer cancel()
+		_ = s.Ensure(ctx)
+	}()})
+}
+func (s *Service) lookupRaw(ip string) string {
+	parsed:=net.ParseIP(ip);if parsed==nil{return ""}
+	s.mu.RLock()
+	db:=s.v4;if parsed.To4()==nil{db=s.v6}
+	if db==nil{s.mu.RUnlock();s.kickEnsure();return ""}
+	raw,err:=db.Search(parsed.String())
+	s.mu.RUnlock()
+	if err!=nil{return ""}
+	return strings.TrimSpace(raw)
+}
+func (s *Service) Lookup(ip string) string { return s.ParseRegion(ip).Label }
+func (s *Service) LookupCached(ip string,cache map[string]string) string {
+	ip=strings.TrimSpace(ip)
+	if v,ok:=cache[ip];ok{return v}
+	v:=s.Lookup(ip);cache[ip]=v;return v
 }

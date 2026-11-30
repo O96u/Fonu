@@ -133,6 +133,7 @@ func NewRouter(deps Deps) http.Handler {
 	notifyHandler := NewNotifyHandler(deps.Notify)
 	protect("GET /api/settings", r.settingsHandler.Get)
 	protect("PUT /api/settings", r.settingsHandler.Put)
+	protect("POST /api/settings/geo/test",r.settingsHandler.TestGeoAPI)
 	protect("POST /api/settings/notify/test", notifyHandler.Test)
  protect("GET /api/settings/notify/history",notifyHandler.History)
 	if deps.ChinaCIDR != nil {
