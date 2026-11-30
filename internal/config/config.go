@@ -36,8 +36,8 @@ func Load() Config {
 		NginxBin:              envOr("FONU_NGINX_BIN", "nginx"),
 		NginxPIDFile:          envOr("FONU_NGINX_PID", dataDir+"/nginx/nginx.pid"),
 		NginxMimeTypes:        resolveNginxMimeTypes(dataDir, os.Getenv("FONU_NGINX_MIME_TYPES")),
-		NginxDefaultHTTPPort:  envIntOr("FONU_NGINX_HTTP_PORT", 80),
-		NginxDefaultHTTPSPort: envIntOr("FONU_NGINX_HTTPS_PORT", 443),
+		NginxDefaultHTTPPort:  envIntOr("FONU_PROXY_HTTP_PORT", envIntOr("FONU_NGINX_HTTP_PORT", 80)),
+		NginxDefaultHTTPSPort: envIntOr("FONU_PROXY_HTTPS_PORT", envIntOr("FONU_NGINX_HTTPS_PORT", 443)),
 		FrpcBin:               envOr("FONU_FRPC_BIN", "frpc"),
 		FrpPIDFile:            envOr("FONU_FRP_PID", dataDir+"/frp/frpc.pid"),
 	}

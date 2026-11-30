@@ -36,14 +36,14 @@ func (h *StatusHandler) Runtime(w http.ResponseWriter, r *http.Request) {
  out["versions"]=h.versions(r.Context())
  processes:=map[string]processGroup{}
  if p,ok:=readRuntimeProcess(os.Getpid());ok{processes["fonu"]=groupProcesses([]runtimeProcess{p})}
- processes["nginx"]=readProcessGroup(h.cfg.NginxPIDFile,h.cfg.NginxBin,true)
+ if h.proxySvc==nil||!h.proxySvc.IsNative(){processes["nginx"]=readProcessGroup(h.cfg.NginxPIDFile,h.cfg.NginxBin,true)}
  processes["frpc"]=readProcessGroup(h.cfg.FrpPIDFile,h.cfg.FrpcBin,false)
  out["processes"]=processes
  if h.proxySvc!=nil{engine,live,completed,failed:=h.proxySvc.EngineStatus();out["proxy_engine"]=engine;out["native_live"]=live;out["access_completed"]=completed;out["access_failed"]=failed;if engine=="nginx"{out["nginx_apply"]=h.proxySvc.NginxApplyStatus()}}
- if lines,err:=logstore.TailLines(filepath.Join(h.cfg.LogsDir(),"error.log"),5);err==nil{
+ if h.proxySvc==nil||!h.proxySvc.IsNative(){if lines,err:=logstore.TailLines(filepath.Join(h.cfg.LogsDir(),"error.log"),5);err==nil{
   for i,line:=range lines{if len(line)>2048{lines[i]=line[:2048]+"…"}}
   out["nginx_errors"]=lines
- }
+ }}
  w.Header().Set("Cache-Control","no-store")
  writeJSON(w,http.StatusOK,out)
 }
@@ -134,6 +134,7 @@ func readBinaryVersion(ctx context.Context,bin,arg string)string{
 func(h *StatusHandler) versions(ctx context.Context)map[string]string{
  h.runtimeMu.Lock();defer h.runtimeMu.Unlock()
  if h.runtimeVersions!=nil&&time.Since(h.runtimeVersionAt)<10*time.Minute{return h.runtimeVersions}
- out:=map[string]string{"fonu":version.Version,"go":runtime.Version(),"nginx":readBinaryVersion(ctx,h.cfg.NginxBin,"-v"),"frpc":readBinaryVersion(ctx,h.cfg.FrpcBin,"--version")}
+ out:=map[string]string{"fonu":version.Version,"go":runtime.Version(),"frpc":readBinaryVersion(ctx,h.cfg.FrpcBin,"--version")}
+ if h.proxySvc==nil||!h.proxySvc.IsNative(){out["nginx"]=readBinaryVersion(ctx,h.cfg.NginxBin,"-v")}
  h.runtimeVersions=out;h.runtimeVersionAt=time.Now();return out
 }

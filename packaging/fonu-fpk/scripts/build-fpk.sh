@@ -2,20 +2,13 @@
 # Build Fonu native .fpk for fnOS (linux/amd64 or linux/arm64).
 # Usage: ./scripts/build-fpk.sh <amd64|arm64> [version]
 # FPK_VARIANT=package|root|both (default both). Root is a sideload package, not an app-store build.
-# Intended for Linux CI (GitHub Actions). Requires: curl, go, node/pnpm, gcc, make, python3, fnpack.
-#
-# Bundled nginx is compiled from source (stable 1.30.x) with fnOS native install
-# paths, matching /var/apps/<appname>/{target,var,shares} used by official Nginx FPK.
+# Intended for Linux CI. Requires curl, go, node/pnpm, python3, fnpack.
 set -euo pipefail
 
 ARCH="${1:?usage: build-fpk.sh amd64|arm64 [version]}"
 VERSION="${2:-dev}"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ || "$VERSION" = dev ]] || { echo "Invalid package version" >&2; exit 1; }
 FRP_VERSION="${FRP_VERSION:-0.72.0}"
-# Pin the previously tested release and its official release asset SHA-256.
-NGINX_VERSION="${NGINX_VERSION:-1.30.8}"
-NGINX_SHA256="${NGINX_SHA256:-}"
-APP_INSTALL_ROOT="/var/apps/fonu"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PACK_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -49,95 +42,6 @@ sed_inplace() {
   else
     sed -i '' "$expr" "$file"
   fi
-}
-
-resolve_nginx_version() {
-  [[ "$NGINX_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid NGINX_VERSION" >&2; return 1; }
-  if [ -z "$NGINX_SHA256" ]; then
-    case "$NGINX_VERSION" in
-      1.30.8) NGINX_SHA256=f867314ada32e717b949930859656c48a72dc6657aec598db58af2f98a40e1c1 ;;
-      1.30.6) NGINX_SHA256=3cf46f5ed7504d460125866b7bea99fb357f31d887e2e63b35503310e9b8b6c8 ;;
-      *) echo "Set NGINX_SHA256 for custom Nginx release assets" >&2; return 1 ;;
-    esac
-  fi
-  [[ "$NGINX_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "Invalid NGINX_SHA256" >&2; return 1; }
-  echo "==> Pinned Nginx ${NGINX_VERSION} release asset"
-}
-
-compile_nginx() {
-  local src="$1"
-  local out="$2"
-  (
-    cd "${src}"
-    local configure=./configure
-    [ -x "$configure" ] || configure=./auto/configure
-    "$configure" \
-      --prefix="${APP_INSTALL_ROOT}/var" \
-      --sbin-path="${APP_INSTALL_ROOT}/target/Nginx" \
-      --modules-path="${APP_INSTALL_ROOT}/shares/etc/modules" \
-      --conf-path="${APP_INSTALL_ROOT}/shares/etc/nginx.conf" \
-      --pid-path="${APP_INSTALL_ROOT}/var/nginx.pid" \
-      --lock-path="${APP_INSTALL_ROOT}/var/nginx.lock" \
-      --http-client-body-temp-path="${APP_INSTALL_ROOT}/var/cache/client_temp" \
-      --http-proxy-temp-path="${APP_INSTALL_ROOT}/var/cache/proxy_temp" \
-      --http-fastcgi-temp-path="${APP_INSTALL_ROOT}/var/cache/fastcgi_temp" \
-      --http-uwsgi-temp-path="${APP_INSTALL_ROOT}/var/cache/uwsgi_temp" \
-      --http-scgi-temp-path="${APP_INSTALL_ROOT}/var/cache/scgi_temp" \
-      --with-http_ssl_module \
-      --with-http_v2_module \
-      --with-http_realip_module \
-      --with-http_sub_module \
-      --with-http_dav_module \
-      --with-http_mp4_module \
-      --with-http_gunzip_module \
-      --with-http_gzip_static_module \
-      --with-http_auth_request_module \
-      --with-http_random_index_module \
-      --with-http_secure_link_module \
-      --with-http_slice_module \
-      --with-http_stub_status_module \
-      --with-threads \
-      --with-file-aio \
-      --with-pcre-jit \
-      --with-stream \
-      --with-stream_ssl_module \
-      --with-mail \
-      --with-mail_ssl_module
-    make -j"$(nproc)"
-  )
-  install -m 755 "${src}/objs/nginx" "${out}"
-}
-
-bundle_nginx() (
-  if ! command -v gcc >/dev/null 2>&1 || ! command -v make >/dev/null 2>&1; then
-    echo "need gcc and make to compile nginx from source" >&2
-    return 1
-  fi
-  echo "==> Compiling verified nginx ${NGINX_VERSION} (${ARCH}) for ${APP_INSTALL_ROOT}"
-  work="$(mktemp -d)"
-  trap 'rm -rf -- "$work"' EXIT
-  tarball="${work}/nginx-${NGINX_VERSION}.tar.gz"
-  curl -fsSL --retry 3 --connect-timeout 15 --max-time 180 "https://github.com/nginx/nginx/releases/download/release-${NGINX_VERSION}/nginx-${NGINX_VERSION}.tar.gz" -o "$tarball"
-  printf '%s  %s\n' "$NGINX_SHA256" "$tarball" | sha256sum -c -
-  mkdir -p "${work}/src"
-  tar -xzf "$tarball" -C "${work}/src" --strip-components=1
-  compile_nginx "${work}/src" "${STAGING}/app/Nginx"
-)
-
-verify_nginx_binary() {
-  if [ ! -x "${STAGING}/app/Nginx" ]; then
-    echo "nginx binary missing: ${STAGING}/app/Nginx" >&2
-    return 1
-  fi
-  if command -v file >/dev/null 2>&1; then
-    file "${STAGING}/app/Nginx"
-  fi
-  if ! command -v readelf >/dev/null 2>&1; then
-    echo "==> readelf not found; skipped nginx ELF check"
-    return 0
-  fi
-  readelf -d "${STAGING}/app/Nginx" | sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p' || true
-  echo "==> nginx ${NGINX_VERSION} ready"
 }
 
 IP2REGION_V4_URL="${IP2REGION_V4_URL:-https://raw.githubusercontent.com/lionsoul2014/ip2region/master/data/ip2region_v4.xdb}"
@@ -210,9 +114,6 @@ case "$MODE" in all|payload|package) ;; *) echo "invalid BUILD_MODE: $MODE" >&2;
 resolve_fnpack_bin
 FNPACK_BIN="$(command -v "$FNPACK_BIN" || printf '%s' "$FNPACK_BIN")"
 if [[ "$FNPACK_BIN" != /* ]]; then FNPACK_BIN="$(cd "$(dirname "$FNPACK_BIN")" && pwd)/$(basename "$FNPACK_BIN")"; fi
-if [ "$MODE" != package ]; then
-resolve_nginx_version
-fi
 
 echo "==> Staging FPK tree"
 rm -rf "${STAGING}"
@@ -234,6 +135,8 @@ stage_pack_tree() {
 
 stage_pack_tree
 mkdir -p "${STAGING}/app"
+# A cached local package tree must never reintroduce retired runtime assets.
+rm -f -- "${STAGING}/app/Nginx" "${STAGING}/app/nginx" "${STAGING}/app/mime.types"
 
 if [ "$MODE" != package ]; then
 echo "==> Building web (Vite)"
@@ -278,24 +181,19 @@ fi
 
 bundle_ip2region
 
-bundle_nginx
-verify_nginx_binary
-
-cp "${REPO_ROOT}/deploy/nginx/mime.types" "${STAGING}/app/mime.types"
 mkdir -p "${STAGING}/app/migrations"
 cp -R "${REPO_ROOT}/migrations/." "${STAGING}/app/migrations/"
 
 mkdir -p "${DIST_DIR}/payload-${ARCH}"
-cp "${STAGING}/app/"{fonu,Nginx,frpc} "${DIST_DIR}/payload-${ARCH}/"
-(cd "${DIST_DIR}/payload-${ARCH}" && sha256sum fonu Nginx frpc > SHA256SUMS)
+cp "${STAGING}/app/"{fonu,frpc} "${DIST_DIR}/payload-${ARCH}/"
+(cd "${DIST_DIR}/payload-${ARCH}" && sha256sum fonu frpc > SHA256SUMS)
 if [ "$MODE" = payload ]; then
   echo "==> Payload ready: ${DIST_DIR}/payload-${ARCH}"
   exit 0
 fi
 else
   (cd "${DIST_DIR}/payload-${ARCH}" && sha256sum -c SHA256SUMS)
-  cp "${DIST_DIR}/payload-${ARCH}/"{fonu,Nginx,frpc} "${STAGING}/app/"
-  cp "${REPO_ROOT}/deploy/nginx/mime.types" "${STAGING}/app/mime.types"
+  cp "${DIST_DIR}/payload-${ARCH}/"{fonu,frpc} "${STAGING}/app/"
   mkdir -p "${STAGING}/app/migrations"
   cp -R "${REPO_ROOT}/migrations/." "${STAGING}/app/migrations/"
   bundle_ip2region
@@ -305,7 +203,7 @@ fi
 python3 - "${STAGING}/app" "$ARCH" <<'PYELF'
 import pathlib, struct, sys
 root, arch = sys.argv[1:]
-for name in ('fonu', 'Nginx', 'frpc'):
+for name in ('fonu', 'frpc'):
     with (pathlib.Path(root) / name).open('rb') as f:
         header = f.read(20)
     if header[:6] != b'\x7fELF\x02\x01' or struct.unpack('<H', header[18:20])[0] != {'amd64':62, 'arm64':183}[arch]:
@@ -318,7 +216,7 @@ MANIFEST="${STAGING}/manifest"
 sed_inplace "s/@VERSION@/${VERSION}/g" "${MANIFEST}"
 sed_inplace "s/@PLATFORM@/${MANIFEST_PLATFORM}/g" "${MANIFEST}"
 
-chmod +x "${STAGING}/cmd/"* "${STAGING}/app/fonu" "${STAGING}/app/frpc" "${STAGING}/app/Nginx"
+chmod +x "${STAGING}/cmd/"* "${STAGING}/app/fonu" "${STAGING}/app/frpc"
 find "${STAGING}/config" "${STAGING}/wizard" "${STAGING}/app/ui" -type f -exec chmod 644 {} +
 chmod 644 "${STAGING}/manifest" "${STAGING}/ICON.PNG" "${STAGING}/ICON_256.PNG"
 rm -f "${STAGING}/LICENSE"
@@ -454,7 +352,8 @@ with tarfile.open(fpk, 'r:gz') as outer:
     assert members['cmd/main'].mode & 0o111, 'cmd/main not executable'
     with tarfile.open(fileobj=io.BytesIO(app), mode='r:gz') as inner:
         names = {m.name.lstrip('./') for m in inner.getmembers()}
-        for need in ('fonu', 'Nginx', 'frpc', 'mime.types', 'ui/config'):
+        assert not ({'Nginx', 'nginx', 'mime.types'} & names), 'retired Nginx assets in payload'
+        for need in ('fonu', 'frpc', 'ui/config'):
             assert need in names, f'{need} missing from app.tgz'
 print(f'FPK {run_as}: archive, metadata, checksum, executable and payload OK')
 PYVERIFY

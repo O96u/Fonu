@@ -28,7 +28,7 @@ ARG TARGETARCH
 ARG FRP_VERSION=0.72.0
 ARG FRP_SHA256
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends nginx ca-certificates curl \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
     && case "${TARGETARCH}" in \
          amd64) FRP_ARCH=amd64 ;; \
          arm64) FRP_ARCH=arm64 ;; \
@@ -53,7 +53,6 @@ COPY migrations /app/migrations
 
 ENV FONU_DATA_DIR=/data \
     FONU_LISTEN=:6893 \
-    FONU_NGINX_MIME_TYPES=/etc/nginx/mime.types \
     FONU_FRPC_BIN=/usr/local/bin/frpc
 
 EXPOSE 6893 80 443

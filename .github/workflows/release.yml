@@ -115,20 +115,11 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       VERSION: ${{ needs.setup.outputs.version }}
-      NGINX_VERSION: ""
       FNPACK_URL: ${{ vars.FNPACK_LINUX_AMD64_URL || 'https://static2.fnnas.com/fnpack/fnpack-1.2.3-linux-amd64' }}
       FNPACK_SHA256: ${{ vars.FNPACK_LINUX_AMD64_SHA256 || '54b97fa7b70968c4d05c79840f5daeff508957d0bb2062fdb0376d00d9615c93' }}
       FNPACK_ARM64_URL: ${{ vars.FNPACK_LINUX_ARM64_URL || 'https://static2.fnnas.com/fnpack/fnpack-1.2.3-linux-arm64' }}
       FNPACK_ARM64_SHA256: ${{ vars.FNPACK_LINUX_ARM64_SHA256 || '' }}
     steps:
-      - name: Validate nginx version
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -n "$NGINX_VERSION" ]; then
-            [[ "$NGINX_VERSION" =~ ^1\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid nginx_version'; exit 1; }
-          fi
-
       - name: Checkout
         uses: actions/checkout@v5
         with:
@@ -156,8 +147,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y \
-            gcc make binutils rsync curl ca-certificates jq python3 \
-            libpcre3-dev libpcre2-dev zlib1g-dev libssl-dev
+            rsync curl ca-certificates jq python3
           mkdir -p "$RUNNER_TEMP/fnpack-bin"
           host_arch="$(uname -m)"
           if [ "$host_arch" = "x86_64" ]; then
@@ -184,7 +174,7 @@ jobs:
           "$RUNNER_TEMP/fnpack-bin/fnpack" --help
           echo "FNPACK_BIN=$RUNNER_TEMP/fnpack-bin/fnpack" >> "$GITHUB_ENV"
 
-      - name: Compile native payload (reference nginx build flow)
+      - name: Compile native Go payload
         shell: bash
         env:
           BUILD_MODE: payload

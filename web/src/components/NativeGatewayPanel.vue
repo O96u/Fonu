@@ -22,7 +22,7 @@ onMounted(()=>void refresh())
 </script>
 <template>
  <div class="native-panel">
-  <n-alert type="info" :bordered="false">{{status?.production_engine==='go'?'Go 网关开发模式已启用，已保存的服务配置参与原生发布。尚未完成生产兼容性验证。':'默认仍使用 Nginx；开发环境可通过启动参数选择原生网关。Nginx 不执行 Coraza 防护。'}}</n-alert>
+  <n-alert type="info" :bordered="false">{{status?.production_engine==='go'?'Go 原生网关已启用，已保存的服务配置参与原生发布。仍需完成真机和升级验证。':'当前状态尚未确认，请刷新并检查服务。'}}</n-alert>
   <div class="native-head"><strong>原生网关与 WAF</strong><n-button size="small" :loading="loading" @click="refresh">刷新状态</n-button></div>
   <n-spin :show="loading">
    <div v-if="status" class="native-grid">
@@ -54,7 +54,7 @@ onMounted(()=>void refresh())
    正常请求 {{result.normal_status}} · 仅检测 {{result.detect_status}} · 拦截 {{result.block_status}}
    <p>仅检测命中：{{result.detect_rule_ids?.join(', ')||'—'}}</p><p>拦截命中：{{result.rule_ids?.join(', ')||'—'}}</p>
   </n-alert>
-  <p class="native-hint">当前候选配置已接入按 IP 限流、并发请求限制及流式请求体限额。原生监听已可通过启动参数进行开发测试；长连接回收、大文件及协议兼容性仍待完整验证。</p>
+  <p class="native-hint">当前候选配置已接入按 IP 限流、并发请求限制及流式请求体限额。原生监听为 v2.1 默认运行方式；发布前仍需完成真机及迁移验证。</p>
  </div>
 </template>
 <style scoped>

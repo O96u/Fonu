@@ -113,7 +113,7 @@
           </n-button>
         </div>
       </FonuCard></div>
-        <div v-else-if="settingsTab==='security'" class="settings-grid settings-grid--single"><FonuCard title="Web 应用防火墙（WAF）" subtitle="Coraza 与 OWASP CRS"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">全局默认防护模式</span><n-select v-model:value="wafDefaultMode" :options="wafModeOptions" class="settings-field__input"/></div><p class="field-hint">默认关闭；服务可独立覆盖。Go 网关启用时保存后生效，Nginx 不执行 WAF。建议先仅检测。</p></div><NativeGatewayPanel/></div></FonuCard><FonuCard title="全局访问控制" subtitle="全局 IP 策略与真实客户端 IP">
+        <div v-else-if="settingsTab==='security'" class="settings-grid settings-grid--single"><FonuCard title="Web 应用防火墙（WAF）" subtitle="Coraza 与 OWASP CRS"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">全局默认防护模式</span><n-select v-model:value="wafDefaultMode" :options="wafModeOptions" class="settings-field__input"/></div><p class="field-hint">默认关闭；服务可独立覆盖。保存后由 Go 网关生效。建议先仅检测。</p></div><NativeGatewayPanel/></div></FonuCard><FonuCard title="全局访问控制" subtitle="全局 IP 策略与真实客户端 IP">
         <div class="security-form proxy-security-form">
           <p class="field-hint proxy-security-form__intro">
             IP 黑白名单、仅中国大陆等策略依赖正确识别客户端 IP。若域名经 CDN/多层反代，请在此配置信任代理。
@@ -510,7 +510,7 @@
                 {{ chinaCIDR.entry_count_v6 }} 条（当前不可用，请重新更新）
               </template>
               <template v-else-if="refreshingCIDR || chinaCIDR.updating">
-                正在下载 IPv4 / IPv6 段并校验 Nginx 配置，通常需要 10–60 秒…
+                正在下载 IPv4 / IPv6 段并校验反代配置，通常需要 10–60 秒…
               </template>
               <template v-else>尚未下载中国 IP 段，启用「仅中国大陆」前请先更新</template>
             </p>
@@ -990,7 +990,7 @@ const localBackupKeep=ref<number|null>(7)
 const certThreshold = ref(30)
 const logRetention = ref(30)
 const wafRetention = ref(30)
-const nativeEngine=ref(false)
+const nativeEngine=ref(true)
 const wafDefaultMode=ref('off')
 const wafModeOptions=[{label:'关闭',value:'off'},{label:'仅检测',value:'detect'},{label:'检测并拦截',value:'block'}]
 const analyticsRetention = ref(30)
@@ -1913,7 +1913,7 @@ async function loadCategory(tab:string){
  if(tab==='logs'){void loadChinaCIDRStatus();void loadGeoDB()}
  else stopChinaCIDRPoll()
  if(tab==='advanced'){
-  try{nativeEngine.value=(await api.nativeGatewayStatus()).production_engine==='go'}catch{nativeEngine.value=false}
+  try{nativeEngine.value=(await api.nativeGatewayStatus()).production_engine==='go'}catch{nativeEngine.value=true}
   if(!nativeEngine.value&&!nginxLoaded.value)void loadGlobalNginx()
  }
  if(tab==='account'&&!adminLoaded&&!adminLoading){

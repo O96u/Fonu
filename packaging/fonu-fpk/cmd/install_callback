@@ -58,8 +58,8 @@ umask 077
 {
   printf 'FONU_ADMIN_PORT=%q\n' "$ADMIN_PORT"
   printf 'FONU_LISTEN=%q\n' ":${ADMIN_PORT}"
-  printf 'FONU_NGINX_HTTP_PORT=%q\n' "$HTTP_PORT"
-  printf 'FONU_NGINX_HTTPS_PORT=%q\n' "$HTTPS_PORT"
+  printf 'FONU_PROXY_HTTP_PORT=%q\n' "$HTTP_PORT"
+  printf 'FONU_PROXY_HTTPS_PORT=%q\n' "$HTTPS_PORT"
 } >"${ENV_FILE}"
 chmod 600 "${ENV_FILE}"
 

@@ -8,7 +8,7 @@
       <n-button v-else type="primary" @click="openEntryCreate"><template #icon><n-icon :component="AddOutline" /></template>新建入口</n-button>
     </div>
   </header>
-  <NginxApplyBanner compact/>
+  <NginxApplyBanner v-if="!nativeEngine" compact/>
 
   <LoadError v-if="loadError" :message="loadError" @retry="load" />
 
@@ -519,7 +519,7 @@ const deleteError=ref('')
 const discoveryError=ref('')
 const discoveryScanned=ref(false)
 type EditorTab='basic'|'security'|'nginx'
-const nativeEngine=ref(false)
+const nativeEngine=ref(true)
 const editorTabs=computed<{key:EditorTab;label:string}[]>(()=>[{key:'basic',label:'基础配置'},{key:'security',label:'安全设置'},...(!nativeEngine.value?[{key:'nginx' as const,label:'Nginx'}]:[])])
 const formTab=ref<EditorTab>('basic')
 const saveError=ref('')
@@ -2307,7 +2307,7 @@ async function deleteRule(){
 }
 
 onMounted(async () => {
-  try{nativeEngine.value=(await api.nativeGatewayStatus()).production_engine==='go'}catch{nativeEngine.value=false}
+  try{nativeEngine.value=(await api.nativeGatewayStatus()).production_engine==='go'}catch{nativeEngine.value=true}
   await loadDefaults()
   await load()
   if(!viewAlive)return

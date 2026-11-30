@@ -22,8 +22,8 @@ services:
       # To enable HTTPS, mount a certificate directory read-only under volumes,
       # e.g. ./console-tls:/console-tls:ro, and set both TLS file paths.
       FONU_SESSION_SECRET: ${FONU_SESSION_SECRET:-}
-      FONU_NGINX_HTTP_PORT: ${FONU_NGINX_HTTP_PORT:-18080}
-      FONU_NGINX_HTTPS_PORT: ${FONU_NGINX_HTTPS_PORT:-9443}
+      FONU_PROXY_HTTP_PORT: ${FONU_PROXY_HTTP_PORT:-${FONU_NGINX_HTTP_PORT:-18080}}
+      FONU_PROXY_HTTPS_PORT: ${FONU_PROXY_HTTPS_PORT:-${FONU_NGINX_HTTPS_PORT:-9443}}
 
 volumes:
   fonu-data:

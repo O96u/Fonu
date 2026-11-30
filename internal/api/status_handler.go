@@ -95,6 +95,7 @@ func (h *StatusHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
  engine,live,_,_:=h.proxySvc.EngineStatus();if engine=="go"{nginxStatus=live.State}
+ legacyBin:="";if engine!="go"{legacyBin=h.cfg.NginxBin}
 	ddnsStatus, ddnsLastUpdated, ddnsCount := h.ddnsSvc.Summary(r.Context())
 	ipv4, ipv6, ipSource := h.resolvePublicIPs(r.Context())
 
@@ -122,8 +123,8 @@ func (h *StatusHandler) Get(w http.ResponseWriter, r *http.Request) {
 		ProxyCount:           len(rules),
 		ProxyEngine: engine,
 		NginxStatus:          nginxStatus,
-		NginxAvailable:       nginx.BinAvailable(h.cfg.NginxBin),
-		NginxBin:             h.cfg.NginxBin,
+		NginxAvailable:       engine!="go" && nginx.BinAvailable(h.cfg.NginxBin),
+		NginxBin:             legacyBin,
 		RequestsHourly:       hourly,
 		RequestsHourlyLabels: hourlyLabels,
 		StartedAt:            h.startedAt,

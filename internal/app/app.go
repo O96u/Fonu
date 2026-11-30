@@ -48,7 +48,6 @@ type App struct {
 	cfg        config.Config
 	logger     *slog.Logger
 	server     *http.Server
-	nginx      *nginx.Manager
  native *nativegateway.Preview
  proxySvc *service.ProxyService
 	frp        *frp.Manager
@@ -117,10 +116,8 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		return nil, fmt.Errorf("migrate certificate deployment credentials: %w", err)
 	}
 	nginxMgr := nginx.NewManager(cfg, logger.With("module", "NGINX"))
-	if err := nginxMgr.EnsureDirs(); err != nil {
-		conn.Close()
-		return nil, err
-	}
+	// Legacy storage is retained for certificate selection, CIDR and
+ // interrupted-publication recovery. Do not create Nginx worker/temp dirs.
 
 	proxySvc := service.NewProxyService(cfg, conn, proxyStore, certStore, settingsStore, nginxMgr)
 	chinaCIDRSvc := chinacidr.New(cfg, settingsStore, nginxMgr, proxyStore, logger.With("module", "CHINA_CIDR"))
@@ -157,11 +154,13 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 
 	wafLogs:=waflog.New(conn,settingsStore)
  native:=nativegateway.NewPreview(wafLogs)
- switch os.Getenv("FONU_PROXY_ENGINE"){
- case "","nginx":
- case "go":if err:=proxySvc.EnableNative(wafLogs,accessLogPath);err!=nil{conn.Close();return nil,err};trafficCollector.SetNativeLive();proxySvc.SetNativeByteObserver(trafficCollector.ObserveNativeBytes)
- default:conn.Close();return nil,fmt.Errorf("invalid FONU_PROXY_ENGINE")
+ // v2.1 has one production engine. Never silently downgrade WAF to Nginx.
+ if engine:=os.Getenv("FONU_PROXY_ENGINE");engine!=""&&engine!="go"{
+  conn.Close();return nil,fmt.Errorf("v2.1 requires the native Go gateway; remove FONU_PROXY_ENGINE=%s",engine)
  }
+ if err:=proxySvc.EnableNative(wafLogs,accessLogPath);err!=nil{conn.Close();return nil,err}
+ trafficCollector.SetNativeLive()
+ proxySvc.SetNativeByteObserver(trafficCollector.ObserveNativeBytes)
  handler := api.NewRouter(api.Deps{
 		Config:     cfg,
 		Logger:     logger,
@@ -287,7 +286,6 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		cfg:        cfg,
 		logger:     logger,
 		server:     server,
-		nginx:      nginxMgr,
  native: native,proxySvc:proxySvc,
 		frp:        frpMgr,
 		scheduler:  sched,
@@ -307,7 +305,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		}
 	})
 
-	if err := app.bootstrapNginx(context.Background(), proxySvc); err != nil {
+	if err := app.bootstrapGateway(context.Background(), proxySvc); err != nil {
 		cleanup,stop:=context.WithTimeout(context.Background(),15*time.Second)
   _ = app.Shutdown(cleanup);stop()
 		return nil, err
@@ -321,12 +319,9 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	return app, nil
 }
 
-func (a *App) bootstrapNginx(ctx context.Context, proxySvc *service.ProxyService) error {
-	if err := proxySvc.ReloadAll(ctx); err != nil {
-  if proxySvc.IsNative(){return fmt.Errorf("原生网关启动失败：%w",err)}
-		a.logger.Warn("initial nginx apply skipped", "module", "NGINX", "error", err.Error())
-	}
-	return nil
+func (a *App) bootstrapGateway(ctx context.Context, proxySvc *service.ProxyService) error {
+ if err:=proxySvc.ReloadAll(ctx);err!=nil{return fmt.Errorf("原生网关启动失败：%w",err)}
+ return nil
 }
 
 func (a *App) Run() error {
@@ -363,7 +358,6 @@ func (a *App) Shutdown(ctx context.Context) error {
  // A timeout in one subsystem must not skip child-process cleanup.
  cleanup,cancel:=context.WithTimeout(context.WithoutCancel(ctx),5*time.Second)
  defer cancel()
- if a.nginx!=nil&&(a.proxySvc==nil||!a.proxySvc.IsNative()){result=errors.Join(result,a.nginx.Stop(cleanup))}
  if a.frp!=nil{result=errors.Join(result,a.frp.Stop(cleanup))}
  if workersStopped&&a.db!=nil{result=errors.Join(result,a.db.Close());a.closed=true}
  return result
