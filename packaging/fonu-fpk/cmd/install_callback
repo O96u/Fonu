@@ -13,7 +13,6 @@ mkdir -p \
   "${TRIM_PKGVAR}/logs" \
   "${TRIM_PKGVAR}/certs"
 
-mkdir -p "${APP_ROOT}/shares/etc/modules" 2>/dev/null || true
 mkdir -p "${APP_ROOT}/shares/fonu/etc" "${APP_ROOT}/shares/fonu/www" "${APP_ROOT}/shares/fonu/certs" 2>/dev/null || true
 
 valid_port() {
@@ -22,6 +21,7 @@ valid_port() {
 }
 
 ADMIN_PORT="${wizard_admin_port:-6893}"
+ # Defaults are suggestions for new rules, not sockets reserved at installation.
 HTTP_PORT="${wizard_http_port:-18080}"
 HTTPS_PORT="${wizard_https_port:-9443}"
 USERNAME="${wizard_admin_username:-}"

@@ -4,7 +4,7 @@
     <div v-if="!filtered.length" class="empty">{{ domains.length ? '没有匹配的域名' : '暂无域名，点击新增或同步反代' }}</div>
     <article v-for="domain in filtered" :key="domain" class="domain-row">
       <div class="domain-icon"><n-icon :component="GlobeOutline" /></div>
-      <div class="domain-content"><strong :title="domain">{{ domain }}</strong><small>HTTP / HTTPS · Fonu Nginx</small></div>
+      <div class="domain-content"><strong :title="domain">{{ domain }}</strong><small>HTTP / HTTPS · Go 原生网关</small></div>
       <StatusBadge :kind="!enabled ? 'disabled' : httpState === 'registered' && httpsState === 'registered' ? 'success' : httpState === 'failed' || httpsState === 'failed' ? 'error' : 'unknown'" :text="!enabled ? '服务未启用' : httpState === 'registered' && httpsState === 'registered' ? '网关已注册' : httpState === 'failed' || httpsState === 'failed' ? '网关异常' : '待确认'" />
       <div class="domain-actions">
         <n-button size="tiny" quaternary @click="emit('copy', domain)">复制</n-button>

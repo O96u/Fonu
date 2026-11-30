@@ -31,8 +31,8 @@ func Load() Config {
 		DataDir:               dataDir,
 		SessionSecret:         os.Getenv("FONU_SESSION_SECRET"),
 		LegacyProxyPIDFile:          envOr("FONU_NGINX_PID", dataDir+"/nginx/nginx.pid"),
-		GatewayDefaultHTTPPort:  envIntOr("FONU_PROXY_HTTP_PORT", envIntOr("FONU_NGINX_HTTP_PORT", 80)),
-		GatewayDefaultHTTPSPort: envIntOr("FONU_PROXY_HTTPS_PORT", envIntOr("FONU_NGINX_HTTPS_PORT", 443)),
+		GatewayDefaultHTTPPort:  envIntOr("FONU_PROXY_HTTP_PORT", envIntOr("FONU_NGINX_HTTP_PORT", 18080)),
+		GatewayDefaultHTTPSPort: envIntOr("FONU_PROXY_HTTPS_PORT", envIntOr("FONU_NGINX_HTTPS_PORT", 9443)),
 		FrpcBin:               envOr("FONU_FRPC_BIN", "frpc"),
 		FrpPIDFile:            envOr("FONU_FRP_PID", dataDir+"/frp/frpc.pid"),
 	}

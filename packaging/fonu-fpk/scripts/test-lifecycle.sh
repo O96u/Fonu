@@ -6,7 +6,8 @@ trap 'rm -rf "$root"' EXIT
 export TRIM_PKGVAR="$root/var" TRIM_PKGETC="$root/etc" TRIM_APPDEST="$root/target"
 export TRIM_APPNAME="fonu-ci-test-$$" TRIM_TEMP_LOGFILE="$root/install.log"
 export wizard_admin_username="test-admin" wizard_admin_password="test-password-123" wizard_admin_password_confirm="test-password-123"
-export wizard_admin_port=16893 wizard_http_port=18080 wizard_https_port=19443
+export wizard_admin_port=16893
+unset wizard_http_port wizard_https_port
 mkdir -p "$TRIM_APPDEST/ui"
 printf '%s\n' '{".url":{"fonu.Application":{"port":"6893"}}}' > "$TRIM_APPDEST/ui/config"
 cmd="$(cd "$(dirname "${BASH_SOURCE[0]}")/../cmd" && pwd)"
@@ -18,7 +19,7 @@ test "$(stat -c %a "$TRIM_PKGETC/fonu.env")" = 600
 test "$(stat -c %a "$TRIM_PKGVAR/admin.bootstrap")" = 600
 grep -q '^FONU_ADMIN_PORT=16893$' "$TRIM_PKGETC/fonu.env"
 grep -q '^FONU_PROXY_HTTP_PORT=18080$' "$TRIM_PKGETC/fonu.env"
-grep -q '^FONU_PROXY_HTTPS_PORT=19443$' "$TRIM_PKGETC/fonu.env"
+grep -q '^FONU_PROXY_HTTPS_PORT=9443$' "$TRIM_PKGETC/fonu.env"
 if grep -q '^FONU_NGINX_.*PORT=' "$TRIM_PKGETC/fonu.env"; then echo 'legacy port key in new install' >&2; exit 1; fi
 python3 - "$TRIM_PKGVAR/admin.bootstrap" "$TRIM_APPDEST/ui/config" <<'PY'
 import json,sys
@@ -35,7 +36,12 @@ test "$before" = "$(sha256sum "$TRIM_PKGVAR/fonu.db" "$TRIM_PKGETC/session_secre
 export wizard_http_port="$wizard_admin_port"
 if bash "$cmd/install_callback"; then echo "duplicate port accepted" >&2; exit 1; fi
 test "$before" = "$(sha256sum "$TRIM_PKGVAR/fonu.db" "$TRIM_PKGETC/session_secret" "$TRIM_PKGETC/fonu.env" "$TRIM_PKGVAR/certs/test.crt")"
-echo "FPK install and upgrade callback checks passed"
+unset wizard_http_port
+export wizard_http_port=19080 wizard_https_port=19443
+bash "$cmd/config_callback"
+grep -q '^FONU_PROXY_HTTP_PORT=19080$' "$TRIM_PKGETC/fonu.env"
+grep -q '^FONU_PROXY_HTTPS_PORT=19443$' "$TRIM_PKGETC/fonu.env"
+echo "FPK install, default port configuration and upgrade callback checks passed"
 
 # A stale PID must never cause a foreign process to be stopped.
 sleep 60 &

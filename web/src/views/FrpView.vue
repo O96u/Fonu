@@ -335,7 +335,7 @@
                   class="frps-config-input"
                 />
                 <p class="field-hint field-hint--inline">
-                  网关端口与 Fonu 原生网关 一致（HTTP {{ gatewayHttpPort }} / HTTPS
+                  FRP Web 网关使用 Fonu 的默认服务端口（HTTP {{ gatewayHttpPort }} / HTTPS
                   {{ gatewayHttpsPort }}）。VPS 防火墙需放行
                   {{ savedConfig?.server_port || 7000 }}、{{ gatewayHttpPort }}、{{
                     gatewayHttpsPort
@@ -635,8 +635,8 @@ const tcpForm = reactive({
   remote_port: 0,
   enabled: true,
 });
-const gatewayHttpPort = ref(80);
-const gatewayHttpsPort = ref(443);
+const gatewayHttpPort = ref(18080);
+const gatewayHttpsPort = ref(9443);
 const frpStatus = ref<FRPStatus>({
   enabled: false,
   connected: false,

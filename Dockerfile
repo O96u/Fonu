@@ -55,7 +55,7 @@ ENV FONU_DATA_DIR=/data \
     FONU_LISTEN=:6893 \
     FONU_FRPC_BIN=/usr/local/bin/frpc
 
-EXPOSE 6893 80 443
+EXPOSE 6893 18080 9443
 
 VOLUME ["/data"]
 

@@ -1,7 +1,7 @@
 <p align="center"><img src="web/src/assets/brand/logo.png" alt="Fonu" width="96" /></p>
 <h1 align="center">Fonu</h1>
 <p align="center"><strong>让 NAS 访问更简单</strong></p>
-<p align="center">面向飞牛 fnOS 的 Go 原生反向代理与 FRP 内网穿透管理工具</p>
+<p align="center">面向飞牛 fnOS 的 Go 原生网关、WAF 与 FRP 管理工具</p>
 
 <p align="center">
   <a href="https://github.com/O96u/Fonu/releases"><img src="https://img.shields.io/github/v/release/O96u/Fonu?include_prereleases&style=flat-square&label=Release" alt="Release" /></a>
@@ -23,9 +23,10 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用�
   </thead>
   <tbody>
     <tr><td width="120">仪&#8288;表&#8288;盘</td><td>IPv4/IPv6、访问与安全分析、服务状态、CPU 和内存监控</td></tr>
-    <tr><td width="120">DDNS</td><td>多域名、多记录、自动同步 IPv4/IPv6；支持阿里云、Cloudflare、DNSPod、腾讯云、火山引擎、华为云、DNSHE</td></tr>
+    <tr><td width="120">DDNS</td><td>多域名、多记录、自动同步 IPv4/IPv6；支持阿里云、Cloudflare、DNSPod、腾讯云、火山引擎、华为云、百度云、DNSHE</td></tr>
     <tr><td width="120">证&#8288;书&#8288;管&#8288;理</td><td>ACME 申请、导入、自动续签、本地与 SSH/SFTP 部署</td></tr>
     <tr><td width="120">反&#8288;向&#8288;代&#8288;理</td><td>HTTP/HTTPS、多域名、多端口、服务分组、发现服务、访问控制、流量统计</td></tr>
+    <tr><td width="120">WAF</td><td>内嵌 Coraza + OWASP CRS；全局及服务检测、拦截、精确例外和安全事件</td></tr>
     <tr><td width="120">内&#8288;网&#8288;穿&#8288;透</td><td>FRP Web 网关、TCP/UDP 隧道、连接诊断</td></tr>
     <tr><td width="120">日&#8288;志&#8288;中&#8288;心</td><td>系统、访问、WAF、FRP 日志，实时查看、筛选和导出</td></tr>
     <tr><td width="120">系&#8288;统&#8288;设&#8288;置</td><td>主题、账户安全、日志统计、备份恢复；邮件、Webhook、Telegram、企业微信、飞书通知</td></tr>
@@ -33,6 +34,8 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用�
 </table>
 
 ## 界面展示
+
+以下为 v2 历史界面参考，v3 的 WAF 与网关状态页面以实际测试版为准。
 
 <table>
   <tr>
@@ -92,10 +95,14 @@ Compose 使用独立测试数据卷；如在同一主机测试，先确认管理
 | 入口 | 推荐默认端口 |
 | --- | --- |
 | 管理后台 | 6893 |
-| HTTP 反代 | 18080 |
-| HTTPS 反代 | 9443 |
+| HTTP 新规则默认端口 | 18080（可改，不预先监听） |
+| HTTPS 新规则默认端口 | 9443（可改，不预先监听） |
 
-首次访问 `http://<NAS-IP>:6893` 按向导完成初始化。飞牛系统通常已占用 80/443，请避免端口冲突。其他 NAS 或 Linux 环境尚未充分测试。
+首次访问 `http://<NAS-IP>:6893` 初始化管理员（FPK 安装向导已配置账号时直接登录）。无需配置固定的 80/443 入口：Go 网关仅在启用反代规则时监听其指定端口，空配置不会占用默认服务端口。新建规则默认 HTTP 18080 / HTTPS 9443，可在每条规则或监听入口中选择其他空闲端口。已有规则不会自动更改端口。
+
+- 直接访问示例：将域名解析至 NAS，启用对应规则后访问 `https://nas.example.com:9443`；HTTP 使用 `http://nas.example.com:18080`。HTTPS 需配置匹配证书。
+- 如需省略 URL 端口，外部入口仍需使用标准 HTTPS 443 或 HTTP 80，例如路由器将公网 443 转发至 NAS 9443、公网 80 转发至 NAS 18080（分别配置对应协议）。本机直接监听低端口须具备权限且端口未被占用；Go 本身不要求 Root。
+- FRP Web 网关的本地与远端端口按 Fonu 默认端口配置生成，需要对应的本地规则及 VPS 放行端口。TCP/UDP 隧道独立配置。
 
 升级前请备份完整数据目录及原有配置，保留持久化数据；候选版请先在测试环境验证。
 
@@ -105,7 +112,7 @@ Compose 使用独立测试数据卷；如在同一主机测试，先确认管理
 | --- | --- |
 | `FONU_LISTEN` | 管理后台监听地址，默认 `:6893` |
 | `FONU_DATA_DIR` | 数据目录，Docker 默认 `/data` |
-| `FONU_PROXY_HTTP_PORT` / `FONU_PROXY_HTTPS_PORT` | 新规则默认 HTTP/HTTPS 端口 |
+| `FONU_PROXY_HTTP_PORT` / `FONU_PROXY_HTTPS_PORT` | 新规则及 FRP Web 网关默认端口，18080 / 9443；不是强制监听 |
 | `FONU_SESSION_SECRET` | 可选自定义加密密钥；不设置时自动生成，已有实例保留原值 |
 | `FONU_TLS_CERT_FILE` / `FONU_TLS_KEY_FILE` | 管理后台 HTTPS 证书链及私钥路径 |
 

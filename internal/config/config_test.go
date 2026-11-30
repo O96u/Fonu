@@ -5,6 +5,8 @@ import (
 )
 
 func TestLoadLegacyGatewayPorts(t *testing.T) {
+ t.Setenv("FONU_PROXY_HTTP_PORT","")
+ t.Setenv("FONU_PROXY_HTTPS_PORT","")
 	t.Setenv("FONU_NGINX_HTTP_PORT", "18080")
 	t.Setenv("FONU_NGINX_HTTPS_PORT", "9443")
 
@@ -24,11 +26,13 @@ func TestLoadLegacyGatewayPorts(t *testing.T) {
 }
 
 func TestLoadLegacyGatewayPortsFallback(t *testing.T) {
+ t.Setenv("FONU_PROXY_HTTP_PORT","")
+ t.Setenv("FONU_PROXY_HTTPS_PORT","")
 	t.Setenv("FONU_NGINX_HTTP_PORT", "")
 	t.Setenv("FONU_NGINX_HTTPS_PORT", "")
 
 	cfg := Load()
-	if cfg.GatewayDefaultHTTPPort != 80 || cfg.GatewayDefaultHTTPSPort != 443 {
+	if cfg.GatewayDefaultHTTPPort != 18080 || cfg.GatewayDefaultHTTPSPort != 9443 {
 		t.Fatalf("ports %d %d", cfg.GatewayDefaultHTTPPort, cfg.GatewayDefaultHTTPSPort)
 	}
 }
@@ -40,4 +44,11 @@ func TestProxyPortsPreferNewEnvironment(t *testing.T){
  t.Setenv("FONU_PROXY_HTTPS_PORT","19443")
  cfg:=Load()
  if cfg.DefaultListenPort(false)!=19080||cfg.DefaultListenPort(true)!=19443{t.Fatalf("new proxy port environment ignored")}
+}
+
+func TestExplicitStandardPortsRemainSupported(t *testing.T){
+ t.Setenv("FONU_PROXY_HTTP_PORT","80")
+ t.Setenv("FONU_PROXY_HTTPS_PORT","443")
+ cfg:=Load()
+ if cfg.DefaultListenPort(false)!=80||cfg.DefaultListenPort(true)!=443{t.Fatal("explicit port settings changed")}
 }

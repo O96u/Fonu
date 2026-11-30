@@ -6,9 +6,9 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理与 WAF 管理
 
 ```
 /var/apps/fonu/
-  target/fonu      管理端
+  target/fonu      管理端 + Go 原生网关 + WAF
   target/frpc
-  var/             运行数据、PID、cache（TRIM_PKGVAR）
+  var/             数据库、gateway、证书、日志及 PID（TRIM_PKGVAR）
   shares/etc/      可选共享配置
 ```
 
@@ -21,9 +21,9 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理与 WAF 管理
 
 | 方式 | 说明 |
 |------|------|
-| **正式发版** | 推送 `v*` tag 后，`.fpk` 会出现在对应 GitHub Release 的 **Assets** |
-| **手动试包** | Actions → **Release** → **Run workflow**，选择 `v2`，填写 `tag`（如 `v2.0.1-rc.01`）；不勾选 `publish` 时只构建测试包，产物在 Actions Artifacts 中 |
-| **本地 Linux** | 安装 gcc/make、libpcre2-dev、libssl-dev、fnpack 后执行 `packaging/fonu-fpk/scripts/build-fpk.sh amd64 1.3.0` |
+| **测试版发布** | 在 `v3` 分支更新发布请求文件或手动运行 Release；验证与打包通过后创建 Pre-release，正式版仍受门禁限制 |
+| **手动试包** | Actions → **Release** → **Run workflow**，选择 `v3`，填写 `tag`（如 `v3.0.0-beta.2`）；不勾选 `publish` 时只构建测试包，产物在 Actions Artifacts 中 |
+| **本地 Linux** | 准备 Go、Node.js、pnpm、fnpack、curl、rsync、Python 3 等构建依赖后执行 `packaging/fonu-fpk/scripts/build-fpk.sh amd64 3.0.0-beta.2` |
 
 公开发行包从 Release **Assets** 下载；手动试包从对应 Actions **Artifacts** 下载并解压，实际安装文件为 `.fpk`。
 
@@ -33,26 +33,26 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理与 WAF 管理
 
 | 文件 | `config/privilege` | 应用中心显示名 | 分发 |
 |------|--------------------|----------------|------|
-| `fonu_<version>_<arch>.fpk` | `run-as: package`，用户和组都是 `fonu` | Fonu | 默认包。可以提交飞牛应用中心。 |
+| `fonu_<version>_<arch>.fpk` | `run-as: package`，用户和组都是 `fonu` | Fonu | 默认推荐包；测试版在 GitHub Release 分发，不代表已上架。 |
 | `fonu_<version>_<arch>_root.fpk` | `run-as: root`，仍会创建用户 `fonu` | Fonu Root | **不上架飞牛商店。** 第三方 root 包无法在应用中心发布，只放在 GitHub Release，由用户自行下载安装。 |
 
 普通包下，管理端、Go 网关和 frpc 都以用户 `fonu` 运行。要映射证书或读写其他文件夹，在 **应用设置 → 访问权限** 里授权，不要把目标写成 `/etc` 或飞牛系统证书目录。
 
-root 包下，这些进程以 root 运行，因此可以写普通用户写不进的系统路径，也可以监听 1024 以下的端口。Web 管理端和反代一旦被攻破，影响的是整台 NAS。没有必须写系统目录或占 80/443 的需求时，用普通包。
+root 包下，这些进程以 root 运行，因此可以写普通用户写不进的系统路径，也可以监听 1024 以下未占用的端口。Web 管理端和反代一旦被攻破，影响的是整台 NAS。Go 原生网关及 WAF 不需要 Root。没有特殊外部部署权限或低端口需求时，使用普通包。
 
 ## 安装与访问
 
 ```bash
-appcenter-cli install-fpk fonu_1.3.0_amd64.fpk
+appcenter-cli install-fpk fonu_3.0.0-beta.1_amd64.fpk
 ```
 
-| 入口 | 默认地址（安装时可改） |
+| 入口 | 默认地址 / 建议端口 |
 |------|------|
 | 管理后台 | `http://<NAS-IP>:6893` |
-| HTTP 反代 | `http://<NAS-IP>:18080` |
-| HTTPS 反代 | `https://<NAS-IP>:9443` |
+| HTTP 新规则 | 18080（启用对应规则后监听） |
+| HTTPS 新规则 | 9443（启用对应规则且证书可用后监听） |
 
-安装向导中自定义管理员用户名、密码和管理后台 / HTTP / HTTPS 端口。未在向导中设账号时，打开管理后台会进入 `/setup`。共享目录在「应用文件 / fonu」下的 `etc`、`www`、`certs`；NAS 其他文件夹在应用设置「访问权限」中添加。卸载时可选择是否删除全部数据。
+安装向导只设置管理员用户名、密码和后台端口。HTTP/HTTPS 默认端口无需在安装时填写，可在应用配置中调整；实际监听在 Fonu「反向代理」里按服务设置。没有启用服务时不会预先监听 18080/9443，更不需要占用 80/443。修改默认值不会改动已有规则，FRP Web 网关使用这些默认值生成配置。若需要不带端口的公网 URL，可将路由器公网 80/443 转发至对应高位端口。未初始化的非 FPK 安装通过 `/setup` 创建账号。共享目录在「应用文件 / fonu」下的 `etc`、`www`、`certs`；NAS 其他文件夹在应用设置「访问权限」中添加。卸载时可选择是否删除全部数据。
 
 ## 从 Docker 迁到原生 FPK
 

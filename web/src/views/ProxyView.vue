@@ -394,7 +394,7 @@ const discoveryHost = ref('127.0.0.1')
 const discoveryScanHost = ref('127.0.0.1')
 const discoveryLoading = ref(false)
 const discoveryAdding = ref(false)
-const discoveryListenPort = ref(443)
+const discoveryListenPort = ref(9443)
 const discoveryHttpsEnabled = ref(true)
 function setDiscoveryProtocol(value:boolean){if(discoveryListenPort.value===defaultListenPort(discoveryHttpsEnabled.value))discoveryListenPort.value=defaultListenPort(value);discoveryHttpsEnabled.value=value}
 
@@ -467,7 +467,7 @@ const cloningSourceId = ref<number | null>(null)
 const cloneRuleCount = ref(0)
 const entryForm = reactive({
   name: '',
-  listen_port: 443,
+  listen_port: 9443,
   listen_ipv4: true,
   listen_ipv6: false,
   https_enabled: true,
@@ -549,8 +549,8 @@ const RATE_HISTORY_MS = 5 * 60 * 1000
 const trafficPoll = createProxyPoll(refreshTraffic, 2000)
 const clientsPoll = createProxyPoll(loadClients, 5000)
 
-const gatewayHttpPort = ref(80)
-const gatewayHttpsPort = ref(443)
+const gatewayHttpPort = ref(18080)
+const gatewayHttpsPort = ref(9443)
 
 function defaultListenPort(httpsEnabled: boolean) {
   return httpsEnabled ? gatewayHttpsPort.value : gatewayHttpPort.value
@@ -566,7 +566,7 @@ const httpsOptions = [
 ]
 
 const form = reactive({
-  listen_port: 80,
+  listen_port: 18080,
   listen_ipv4: true,
   listen_ipv6: false,
   hostsSelected: [] as string[],
@@ -781,7 +781,7 @@ function openEntryCreate() {
   cloningSourceId.value = null
   Object.assign(entryForm, {
     name: '',
-    listen_port: 443,
+    listen_port: defaultListenPort(true),
     listen_ipv4: true,
     listen_ipv6: false,
     https_enabled: true,
