@@ -40,7 +40,7 @@
                       <ProxyDraftInput type="textarea" :rows="2" :value="form.waf_large_body_paths_text" @update:value="emit('patch',{waf_large_body_paths_text:$event})" placeholder="/api/upload"/>
                     </n-form-item>
                     <div class="security-option__hint">请求体上限和默认超限行为由所选规则组决定。仅填写的 POST、PUT、PATCH 路径允许前缀检测后流式转发；后续内容未检测，存在风险。原有请求大小限制继续生效。禁止根路径和通配符。</div>
-                    <div class="waf-exception-head"><strong>误拦截处理（{{form.waf_exceptions.length}} / 16） <FieldHelp title="误拦截处理" description="先在 WAF 日志中确认误拦截的规则编号，再填写受影响的请求路径。只跳过这一条检测规则，其余防护继续生效。不要为未经确认的攻击设置例外。"/></strong><n-button size="small" :disabled="form.waf_exceptions.length>=16" @click="addException">添加例外</n-button></div><p v-if="!form.waf_exceptions.length" class="security-option__hint">暂无例外，正常情况下保持为空。</p>
+                    <div class="waf-exception-head"><strong>误拦截处理（{{form.waf_exceptions.length}} / 16） <FieldHelp title="误拦截处理" description="先在 WAF 日志中确认误拦截的规则编号，再填写受影响的请求路径。只跳过这一条检测规则，其余防护继续生效。不要为未经确认的攻击设置例外。"/></strong><n-button size="small" :disabled="form.waf_exceptions.length>=16" @click="addException">添加例外</n-button></div><p v-if="!form.waf_exceptions.length" class="security-option__hint">暂无例外，正常情况下保持为空。</p><div v-if="eventRuleIds?.length" class="waf-event-suggestions"><p class="security-option__hint">来自所选事件的规则编号。仅在确认误拦截后选择规则，并手动填写实际业务路径；不会自动保存或关闭防护。</p><n-button v-for="id in eventRuleIds" :key="id" size="small" :disabled="form.waf_exceptions.length>=16" @click="useEventRule(id)">使用规则 {{id}}</n-button></div>
                     <div v-for="(entry,index) in form.waf_exceptions" :key="index" class="waf-exception-row">
                       <n-form-item label="精确路径"><ProxyDraftInput :value="entry.path" label="例外路径" placeholder="/api/example" @update:value="patchException(index,'path',$event)"/></n-form-item>
                       <n-form-item label="规则 ID"><ProxyDraftInput :value="entry.rule_id" label="例外规则 ID" placeholder="942100" @update:value="patchException(index,'rule_id',$event)"/></n-form-item>
@@ -229,6 +229,7 @@ const props=defineProps<{
   hasPassword: boolean
   section:'proxy'|'access'|'waf'
   globalMode?:string
+  eventRuleIds?:number[]
 }>()
 const emit = defineEmits<{
   patch: [value: Partial<ProxySecurityDraft>]
@@ -236,7 +237,9 @@ const emit = defineEmits<{
   preset: []
   settings: []
 }>()
-const advancedOpen=ref(props.form.waf_exceptions.length>0||!!props.form.waf_large_body_paths_text.trim())
+const advancedOpen=ref(!!props.eventRuleIds?.length||props.form.waf_exceptions.length>0||!!props.form.waf_large_body_paths_text.trim())
+watch(()=>props.eventRuleIds,ids=>{if(ids?.length)advancedOpen.value=true})
+function useEventRule(id:number){if(props.form.waf_exceptions.length>=16)return;emit('patch',{waf_exceptions:[...props.form.waf_exceptions,{path:'',rule_id:String(id)}]})}
 function onAdvancedToggle(event:Event){advancedOpen.value=(event.target as HTMLDetailsElement).open}
 const profiles=ref<WAFProfileState|null>(null),profilesLoading=ref(false),profilesError=ref('')
 function addException(){if(props.form.waf_exceptions.length<16)emit('patch',{waf_exceptions:[...props.form.waf_exceptions,{path:'',rule_id:''}]})}
@@ -435,4 +438,5 @@ function updateExpanded(value: string | number | (string | number)[] | null | un
 .security-section{padding:0!important;min-width:0;text-align:left}.security-header{background:var(--fonu-bg-muted);border:1px solid var(--fonu-border);border-radius:8px;padding:12px}.security-option{flex-wrap:wrap;gap:8px}.security-option__text{min-width:0;flex:1 1 180px}.security-panel__fields{min-width:0}.security-collapse :deep(.n-collapse-item__header){background:var(--fonu-surface)}.security-panel :deep(.n-select){width:100%;min-width:0}@container proxy-editor(max-width:520px){.security-fields-grid{grid-template-columns:1fr}}
 .waf-exception-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.waf-exception-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,145px) auto;align-items:center;gap:8px;border-bottom:1px solid var(--fonu-border);padding:4px 0}.waf-exception-row .n-form-item{min-width:0}@container proxy-editor(max-width:380px){.waf-exception-row{grid-template-columns:minmax(0,1fr) minmax(75px,1fr)}.waf-exception-row>button{grid-column:2;justify-self:end}}
 .waf-advanced{border-top:1px solid var(--fonu-border);padding-top:10px}.waf-advanced summary{cursor:pointer;font-weight:600;line-height:1.8}.waf-advanced summary small{margin-left:8px;color:var(--fonu-text-secondary);font-weight:400}.waf-advanced[open] summary{margin-bottom:8px}
+.waf-event-suggestions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.waf-event-suggestions p{flex-basis:100%}
 </style>

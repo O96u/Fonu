@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- WAF 日志误拦截入口携带可选检测规则编号至原反代编辑窗口，明确要求用户确认精确路径并手动保存，不记录新增敏感请求内容。
+
 - 地域及 IP 名单拒绝原因写入访问日志，兼容旧日志解析；省市配置校验行政区名称。
 
 - 反代 WAF 编辑将上传兼容和误拦截例外收进高级折叠区，保留原有例外及校验；全局及服务地域策略支持省市选择。

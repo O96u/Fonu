@@ -520,7 +520,7 @@ function filterDetailIP() {
 
 function editWAFEvent(row:WAFEvent){
  showDetail.value=false
- void router.push({name:'proxies',query:{edit:String(row.service_id),section:'waf'}})
+ void router.push({name:'proxies',query:{edit:String(row.service_id),section:'waf',event_rules:row.rule_ids.filter(id=>id>=911000&&id<=944999).slice(0,16).join(',')}})
 }
 async function manageWAFBlacklist(row:WAFEvent){
  if(blacklistBusy.value||row.service_id<1)return

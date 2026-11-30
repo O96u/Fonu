@@ -218,7 +218,7 @@
       </n-tabs>
     </template>
     <ProxyBasicEditor v-show="formTab==='basic'" :certificates="editorCertificates" :certificates-loading="editorCertificatesLoading" :certificates-error="editorCertificatesError" :form="form" :business-group="draftBusinessGroup" :business-options="editorBusinessOptions" :copy-source="copySource" :ddns-hosts-loading="ddnsHostsLoading" :host-select-options="hostSelectOptions" :filter-ddns-host-option="filterDdnsHostOption" @patch="patchBasicDraft" @business="draftBusinessGroup=$event" @load-hosts="loadDdnsHostOptions"/>
-    <ProxySecurityEditor v-if="formTab!=='basic'" :section="formTab" :global-mode="globalWAFMode" :key="editorSession" :form="form" :active-security-features="activeSecurityFeatures" v-model:security-expanded="securityExpanded" :has-password="!!editing?.security?.basic_auth?.has_password" @patch="Object.assign(form,$event)" @preset="applySecurityPreset" @settings="openTrustSettings" />
+    <ProxySecurityEditor v-if="formTab!=='basic'" :event-rule-ids="wafEventRules" :section="formTab" :global-mode="globalWAFMode" :key="editorSession" :form="form" :active-security-features="activeSecurityFeatures" v-model:security-expanded="securityExpanded" :has-password="!!editing?.security?.basic_auth?.has_password" @patch="Object.assign(form,$event)" @preset="applySecurityPreset" @settings="openTrustSettings" />
     <n-alert v-if="saveError" type="error" :bordered="false" class="editor-save-error">{{saveError}}</n-alert>
     <template #footer>
       <span class="editor-footer-info">{{ruleDraftDirty?'有未保存的配置':'配置保存后自动发布'}}</span>
@@ -349,6 +349,7 @@ import { renderTableRowActions } from '../utils/tableActions'
 
 const router=useRouter()
 const route=useRoute()
+const wafEventRules=ref<number[]>([])
 const showGatewayDiagnostics=ref(route.query.diagnostics==='1')
 function closeGatewayDiagnostics(){showGatewayDiagnostics.value=false;if(route.query.diagnostics==='1'){const query={...route.query};delete query.diagnostics;void router.replace({name:'proxies',query})}}
 const message = useMessage()
@@ -672,6 +673,7 @@ function toggleAllEntries() {
 }
 function clearFilters() { search.value='';statusFilter.value=null;httpsFilter.value=null }
 function openQuickCreate() {
+  wafEventRules.value=[]
   openCreateWithEntry({listen_port:gatewayHttpsPort.value,https_enabled:true,http_redirect:true,listen_ipv4:true,listen_ipv6:false})
 }
 
@@ -1710,6 +1712,7 @@ function findEntryGroupForRule(rule: ProxyRule): ProxyEntryGroup | undefined {
 }
 
 function openDuplicate(rule: ProxyRule) {
+  wafEventRules.value=[]
   copySource.value=rule
   draftBusinessGroup.value=ruleBusinessGroup(rule.id)
   closeDetail()
@@ -1746,6 +1749,7 @@ function openDuplicate(rule: ProxyRule) {
 }
 
 function openEdit(rule: ProxyRule, tab: EditorTab = 'basic') {
+  wafEventRules.value=[]
   copySource.value=null
   draftBusinessGroup.value=ruleBusinessGroup(rule.id)
   closeDetail()
@@ -2028,7 +2032,7 @@ onMounted(async () => {
   const editId=typeof route.query.edit==='string'?Number(route.query.edit):0
   if(editId>0&&!loadError.value){
     const target=rules.value.find(r=>r.id===editId)
-    if(target){const section=route.query.section==='waf'?'waf':'access';openEdit(target,section);securityExpanded.value=section==='waf'?['waf']:['ip']}else message.warning('对应服务已不存在，请刷新服务列表')
+    if(target){const section=route.query.section==='waf'?'waf':'access';openEdit(target,section);if(section==='waf'&&typeof route.query.event_rules==='string')wafEventRules.value=[...new Set(route.query.event_rules.split(',').map(Number).filter(id=>Number.isInteger(id)&&id>=911000&&id<=944999))].slice(0,16);securityExpanded.value=section==='waf'?['waf']:['ip']}else message.warning('对应服务已不存在，请刷新服务列表')
     void router.replace({name:'proxies',query:{}})
   }
   await refreshTraffic()

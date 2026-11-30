@@ -105,7 +105,7 @@ try {
  await regionEditor.waitFor()
  await regionEditor.locator('.n-select').first().click()
  await page.locator('.n-base-select-option').filter({hasText:'仅允许指定省市'}).click()
- await regionEditor.getByPlaceholder('选择省份').click()
+ await regionEditor.locator('.region-add .n-select').first().click()
  await page.locator('.n-base-select-option').filter({hasText:'浙江'}).click()
  await regionEditor.locator('.region-add .n-select').nth(1).click()
  await page.locator('.n-base-select-option').filter({hasText:'杭州市'}).click()
