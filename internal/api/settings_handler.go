@@ -53,7 +53,6 @@ func (h *SettingsHandler) Put(w http.ResponseWriter, r *http.Request) {
 		settings.KeyTheme:                        true,
 		settings.KeyTimezone:                     true,
 		settings.KeyLogRetentionDays:             true,
- settings.KeyWAFRetentionDays: true,
 		settings.KeyDDNSCheckInterval:            true,
  settings.KeyLocalBackupEnabled:true,
  settings.KeyLocalBackupKeep:true,
@@ -284,7 +283,7 @@ func (h *SettingsHandler) validateSetting(key, value string) error {
 				return fmt.Errorf("登录失败阈值需在 3–100 之间")
 			}
 		}
-	case settings.KeyLogRetentionDays, settings.KeyAnalyticsRetentionDays, settings.KeyWAFRetentionDays:
+	case settings.KeyLogRetentionDays, settings.KeyAnalyticsRetentionDays:
 		if value != "" {
 			n, err := strconv.Atoi(value)
 			if err != nil || n < 1 || n > 365 {

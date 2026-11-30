@@ -11,7 +11,7 @@
         <small>{{ summary[item.key]?.error ? '统计失败 · 可重试' : summaryLoading && !summary[item.key] ? '统计中…' : '留存记录' }}</small>
       </button>
     </div>
-    <div class="summary-caption"><span>{{ summaryError || (summaryAt ? '统计更新于 '+formatLogTime(summaryAt,{timeZone:logTimeZone}) : '正在统计日志') }}</span><span>统计范围：留存日志与 WAF 事件库</span></div>
+    <div class="summary-caption"><span>{{ summaryError || (summaryAt ? '统计更新于 '+formatLogTime(summaryAt,{timeZone:logTimeZone}) : '正在统计四类日志') }}</span><span>统计范围：当前文件及可识别的轮转归档</span></div>
     <FonuCard flush class="logs-card">
       <div class="log-workspace-head">
         <div><strong>{{ sourceCards.find(item => item.key === tab)?.label }}</strong><small>{{ sourceDescriptions[tab] }}</small></div>
@@ -24,12 +24,11 @@
         <div class="filter-row compact-filters" :class="{ 'compact-filters--access': tab==='access' }" data-testid="log-filters">
           <n-input v-model:value="current.keyword" class="keyword" placeholder="关键词搜索" clearable />
           <n-input v-model:value="current.service" class="service-filter" :placeholder="tab==='access'?'服务或域名':tab==='system'?'模块名称':tab==='frp'?'隧道或来源':'域名或来源'" clearable />
-          <n-input v-if="tab==='access'||tab==='waf'" v-model:value="current.ip" class="ip-filter" placeholder="客户端 IP" clearable />
+          <n-input v-if="tab==='access'" v-model:value="current.ip" class="ip-filter" placeholder="客户端 IP" clearable />
           <n-select v-model:value="current.range" :options="rangeOptions" class="range-select" data-testid="log-range-select" />
           <n-select v-if="tab==='access'" v-model:value="current.status" :options="statusOptions" placeholder="全部状态" clearable class="status-select"/>
-          <n-select v-else-if="tab!=='waf'" v-model:value="current.level" :options="levelOptions" placeholder="全部级别" clearable class="status-select"/>
+          <n-select v-else v-model:value="current.level" :options="levelOptions" placeholder="全部级别" clearable class="status-select"/>
           <n-select v-if="tab==='access'" v-model:value="current.kind" :options="kindOptions" placeholder="访问类型" clearable class="kind-filter" />
-          <n-select v-if="tab==='waf'" v-model:value="current.kind" :options="wafActions" placeholder="全部结果" clearable class="kind-filter"/>
           <div class="filter-actions"><n-button size="small" :loading="loading" @click="loadHistory">刷新</n-button><n-button text size="small" @click="resetFilters">清除筛选</n-button></div>
         </div>
         <div v-if="current.range==='custom'" class="custom-range-row">
@@ -39,14 +38,12 @@
         <p v-if="tab==='access' && current.kind" class="filter-note">拦截及扫描类型由日志字段推断，不代表已确认命中的具体规则。</p>
         <p v-if="current.range==='custom'" class="filter-note">自定义时间按当前浏览器时区输入，列表按 Fonu 设置的时区显示。</p>
       </div>
-      <p v-if="tab==='waf'" class="filter-note">Coraza 引擎尚未接入当前版本；此处只展示真实入库事件，不生成模拟攻击记录。</p>
       <div v-if="error" class="log-error"><span>{{ error }}</span><n-button size="small" @click="loadHistory">重试</n-button></div>
       <div v-if="loading && !activeRows.length" class="log-loading"><n-spin size="small" /> 正在读取日志…</div>
       <template v-if="activeRows.length">
         <n-data-table v-if="tab==='system'" class="log-table" :columns="systemColumns" :data="systemLogs" :loading="loading" :bordered="false" :scroll-x="650" :row-class-name="systemRowClassName" :row-props="row => detailRowProps('system',row)"/>
         <n-data-table v-else-if="tab==='access'" class="log-table" :columns="accessColumns" :data="accessLogs" :loading="loading" :bordered="false" :scroll-x="showAccessBlockReason?1280:1080" :row-class-name="accessRowClassName" :row-props="row => detailRowProps('access',row)"/>
         <n-data-table v-else-if="tab==='nginx'" class="log-table" :columns="errorColumns" :data="errorLogs" :loading="loading" :bordered="false" :scroll-x="600" :row-class-name="errorRowClassName" :row-props="row => detailRowProps('nginx',row)"/>
-        <n-data-table v-else-if="tab==='waf'" class="log-table" :columns="wafColumns" :data="wafLogs" :loading="loading" :bordered="false" :scroll-x="860" :row-props="row => detailRowProps('waf',row)"/>
         <n-data-table v-else class="log-table" :columns="frpColumns" :data="frpLogs" :loading="loading" :bordered="false" :scroll-x="720" :row-class-name="frpRowClassName" :row-props="row => detailRowProps('frp',row)"/>
       </template>
       <EmptyState v-else-if="!loading && !error" :title="awaitingCustomRange ? '请选择时间范围' : hasFilters ? '没有匹配的日志' : '暂无日志'" :description="awaitingCustomRange ? '选择开始与结束时间并确认后自动查询。' : hasFilters ? '请调整时间范围或筛选条件。' : '当前日志文件及归档中暂无记录。'"/>
@@ -113,38 +110,34 @@ import {
 import HttpStatusBadge from '../components/HttpStatusBadge.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { copyToClipboard } from '../utils/clipboard'
-import { DesktopOutline, GlobeOutline, AlertCircleOutline, GitNetworkOutline, CheckmarkCircleOutline, ShieldOutline } from '@vicons/ionicons5'
+import { DesktopOutline, GlobeOutline, AlertCircleOutline, GitNetworkOutline, CheckmarkCircleOutline } from '@vicons/ionicons5'
 
 
-type LogTab = 'system'|'access'|'nginx'|'frp'|'waf'
-type WAFEvent={id:number;time:string;service_id:number;service:string;domain:string;port:number;client_ip:string;method:string;rule_ids:number[];category:string;action:'detect'|'block';score:number;paranoia:number;duration_ms:number;geo?:string}
-const wafCategory=(key:string)=>({sql_injection:'SQL 注入',xss:'XSS',path_traversal:'路径穿越',rce:'命令注入',protocol:'协议异常',scanner:'扫描',other:'其他规则'} as Record<string,string>)[key]||key
+type LogTab = 'system'|'access'|'nginx'|'frp'
 type LogFilter = {keyword:string;service:string;ip:string;kind:string|null;status:number|null;level:string|null;range:string;custom:[number,number]|null}
 const makeFilter=():LogFilter=>({keyword:'',service:'',ip:'',kind:null,status:null,level:null,range:'all',custom:null})
-const filters=reactive<Record<LogTab,LogFilter>>({system:makeFilter(),access:makeFilter(),nginx:makeFilter(),frp:makeFilter(),waf:makeFilter()})
+const filters=reactive<Record<LogTab,LogFilter>>({system:makeFilter(),access:makeFilter(),nginx:makeFilter(),frp:makeFilter()})
 const route=useRoute(),router=useRouter(),message=useMessage(),dialog=useDialog(),logTimeZone=useAppTimezone()
 const blacklistBusy=ref(false)
 function resolveTab(value:unknown):LogTab{
  if(value==='error')return 'nginx'
  if(value==='stream')return 'access'
- if(value==='access'||value==='nginx'||value==='frp'||value==='system'||value==='waf')return value
+ if(value==='access'||value==='nginx'||value==='frp'||value==='system')return value
  return route.query.ip||route.query.kind?'access':'system'
 }
 const tab=ref<LogTab>(resolveTab(route.query.tab))
 const current=computed(()=>filters[tab.value])
 const awaitingCustomRange=computed(()=>current.value.range==='custom'&&!current.value.custom)
-const sourceCards=[{key:'system' as const,label:'系统日志',icon:DesktopOutline},{key:'access' as const,label:'访问日志',icon:GlobeOutline},{key:'waf' as const,label:'WAF 日志',icon:ShieldOutline},{key:'nginx' as const,label:'Nginx 日志',icon:AlertCircleOutline},{key:'frp' as const,label:'FRP 日志',icon:GitNetworkOutline}]
-const sourceDescriptions={system:'应用运行、DDNS、证书与维护记录（常规 HTTP INFO 噪声已排除）',access:'经 Nginx 的反代访问请求',nginx:'Nginx 错误、上游与 TLS 异常',frp:'frpc 连接、代理与隧道记录',waf:'实际命中防护规则的请求事件，不根据 HTTP 状态推测攻击'}
+const sourceCards=[{key:'system' as const,label:'系统日志',icon:DesktopOutline},{key:'access' as const,label:'访问日志',icon:GlobeOutline},{key:'nginx' as const,label:'Nginx 日志',icon:AlertCircleOutline},{key:'frp' as const,label:'FRP 日志',icon:GitNetworkOutline}]
+const sourceDescriptions={system:'应用运行、DDNS、证书与维护记录（常规 HTTP INFO 噪声已排除）',access:'经 Nginx 的反代访问请求',nginx:'Nginx 错误、上游与 TLS 异常',frp:'frpc 连接、代理与隧道记录'}
 const rangeOptions=[{label:'全部留存时间',value:'all'},{label:'最近 24 小时',value:'24h'},{label:'最近 7 天',value:'7d'},{label:'最近 30 天',value:'30d'},{label:'自定义时间',value:'custom'}]
 const statusOptions=[200,201,204,301,302,304,400,401,403,404,408,429,499,500,502,503,504].map(value=>({value,label:String(value)}))
 const levelOptions=[{label:'信息',value:'INFO'},{label:'警告',value:'WARN'},{label:'错误',value:'ERROR'},{label:'调试',value:'DEBUG'},{label:'未知',value:'UNKNOWN'}]
 const kindOptions=[{label:'正常访问',value:'access'},{label:'策略拦截',value:'intercept'},{label:'403 拒绝',value:'403'},{label:'429 限流',value:'429'},{label:'401 未授权',value:'401'},{label:'疑似扫描',value:'scan'}]
-const wafActions=[{label:'已拦截',value:'block'},{label:'仅检测',value:'detect'}]
 const pageSizeOptions=[20,50,100].map(value=>({value,label:value+' 条/页'}))
 const summary=ref<Record<string,{count:number;error?:string}>>({}),summaryAt=ref(''),summaryError=ref(''),summaryLoading=ref(false)
 const loading=ref(false),error=ref(''),exporting=ref(false),autoRefresh=ref(true)
 const offset=ref(0),pageSize=ref(20),hasMore=ref(false)
-const wafLogs=ref<WAFEvent[]>([])
 const accessLogs=ref<AccessLogEntry[]>([]),systemLogs=ref<SystemLogEntry[]>([]),errorLogs=ref<ParsedNginxError[]>([]),frpLogs=ref<ParsedFrpLog[]>([])
 type LogBlacklistStatus = Awaited<ReturnType<typeof api.logBlacklistStatus>>[number]
 const blacklistStatuses=ref<Record<string,LogBlacklistStatus>>({})
@@ -187,7 +180,7 @@ function updateBlacklistStatuses(row:AccessLogEntry,result:Awaited<ReturnType<ty
  next[clicked]={...previous,scope:result.scope,rule_id:result.rule_id,ip:result.ip,exact:result.exact,covered:result.covered,global_exact:result.scope==='global'?result.exact:previous?.global_exact??false,global_covered:result.scope==='global'?result.covered:previous?.global_covered??false,error:undefined}
  blacklistStatuses.value=next
 }
-const activeRows=computed(()=>({access:accessLogs.value,system:systemLogs.value,nginx:errorLogs.value,frp:frpLogs.value,waf:wafLogs.value})[tab.value])
+const activeRows=computed(()=>({access:accessLogs.value,system:systemLogs.value,nginx:errorLogs.value,frp:frpLogs.value})[tab.value])
 const proxyBindingIndex=ref(buildProxyBindingIndex([]))
 const showAccessBlockReason=computed(()=>Boolean(current.value.kind)||accessLogs.value.some(row=>Boolean(row.block_reason)))
 const hasFilters=computed(()=>{const c=current.value;return Boolean(c.keyword||c.service||c.ip||c.kind||c.status||c.level||c.range!=='all')})
@@ -199,13 +192,13 @@ function queryParams(){
   const hours=c.range==='24h'?24:c.range==='7d'?168:720
   from=new Date(Date.now()-hours*3600000).toISOString()
  }
- return {source:tab.value,keyword:c.keyword.trim(),service:c.service.trim(),ip:tab.value==='access'||tab.value==='waf'?c.ip.trim():undefined,kind:tab.value==='access'||tab.value==='waf'?c.kind||undefined:undefined,status:tab.value==='access'?c.status??undefined:undefined,level:tab.value!=='access'&&tab.value!=='waf'?c.level||undefined:undefined,from,to}
+ return {source:tab.value,keyword:c.keyword.trim(),service:c.service.trim(),ip:tab.value==='access'?c.ip.trim():undefined,kind:tab.value==='access'?c.kind||undefined:undefined,status:tab.value==='access'?c.status??undefined:undefined,level:tab.value!=='access'?c.level||undefined:undefined,from,to}
 }
 let disposed=false,generation=0,historyController:AbortController|undefined,summaryController:AbortController|undefined,exportController:AbortController|undefined
 let debounce:ReturnType<typeof setTimeout>|undefined,timer:ReturnType<typeof setInterval>|undefined
 let nextSummaryAt=0
 let pageSnapshot=''
-function clearRows(){blacklistStatusGeneration++;blacklistStatusController?.abort();blacklistStatuses.value={};accessLogs.value=[];systemLogs.value=[];errorLogs.value=[];frpLogs.value=[];wafLogs.value=[];hasMore.value=false}
+function clearRows(){blacklistStatusGeneration++;blacklistStatusController?.abort();blacklistStatuses.value={};accessLogs.value=[];systemLogs.value=[];errorLogs.value=[];frpLogs.value=[];hasMore.value=false}
 async function loadSummary(force=false){
  if(disposed||summaryLoading.value)return
  summaryLoading.value=true;summaryError.value=''
@@ -229,7 +222,6 @@ async function loadHistory(){
   if(source==='access'){accessLogs.value=r.rows as AccessLogEntry[];void loadBlacklistStatuses()}
   else if(source==='system')systemLogs.value=r.rows as SystemLogEntry[]
   else if(source==='nginx')errorLogs.value=(r.rows as string[]).map(parseNginxErrorLine)
-  else if(source==='waf')wafLogs.value=r.rows as WAFEvent[]
   else frpLogs.value=(r.rows as string[]).map(parseFrpLogLine)
   hasMore.value=r.has_more
  }catch(e){if(!disposed&&id===generation)error.value=e instanceof Error?e.message:'读取历史日志失败'}
@@ -239,11 +231,11 @@ function refreshAll(force=false){void loadSummary(force);void loadHistory()}
 function selectSource(key:LogTab){
  if(key===tab.value)return
  const c=filters[key]
- void router.replace({name:'logs',query:{tab:key,...((key==='access'||key==='waf')?{ip:c.ip||undefined,kind:c.kind||undefined,keyword:c.keyword||undefined}:{})}})
+ void router.replace({name:'logs',query:{tab:key,...(key==='access'?{ip:c.ip||undefined,kind:c.kind||undefined,keyword:c.keyword||undefined}:{})}})
 }
 function resetFilters(){
  Object.assign(current.value,makeFilter())
- if(tab.value==='access'||tab.value==='waf')void router.replace({name:'logs',query:{tab:tab.value}})
+ if(tab.value==='access')void router.replace({name:'logs',query:{tab:'access'}})
 }
 function previousPage(){offset.value=Math.max(0,offset.value-pageSize.value);clearRows();void loadHistory()}
 function nextPage(){offset.value+=pageSize.value;clearRows();void loadHistory()}
@@ -253,10 +245,6 @@ function applyRoute(){
   filters.access.ip=typeof route.query.ip==='string'?route.query.ip:''
   filters.access.kind=typeof route.query.kind==='string'?route.query.kind:null
   filters.access.keyword=typeof route.query.keyword==='string'?route.query.keyword:''
- }else if(tab.value==='waf'){
-  filters.waf.ip=typeof route.query.ip==='string'?route.query.ip:''
-  filters.waf.kind=typeof route.query.kind==='string'?route.query.kind:null
-  filters.waf.keyword=typeof route.query.keyword==='string'?route.query.keyword:''
  }
 }
 async function exportHistory(){
@@ -496,15 +484,6 @@ const systemColumns: DataTableColumns<SystemLogEntry> = [
 ]
 
 
-const wafColumns:DataTableColumns<WAFEvent>=[
- {title:'时间',key:'time',width:158,render:row=>logTimeCell(row.time)},
- {title:'服务',key:'service',width:130,render:row=>h('span',{title:row.domain},row.service||row.domain)},
- {title:'来源 IP',key:'client_ip',width:160,render:row=>h('div',[h('div',row.client_ip),h('small',{class:'text-muted'},displayGeoLabel(row.geo||''))])},
- {title:'攻击类型',key:'category',width:104,render:row=>wafCategory(row.category)},
- {title:'规则 ID',key:'rule_ids',width:100,render:row=>row.rule_ids.join(', ')},
- {title:'结果',key:'action',width:96,render:row=>h(NTag,{size:'small',type:row.action==='block'?'error':'warning',bordered:false},()=>row.action==='block'?'已拦截':'仅检测')},
- {title:'评分',key:'score',width:66}
-]
 const showDetail = ref(false)
 const detail = ref<{ fields: {label:string;value:string}[]; raw:string; rawLabel:string; ip?:string; access?:AccessLogEntry } | null>(null)
 function detailRowProps(kind: LogTab, row: unknown) {
@@ -518,9 +497,6 @@ function openDetail(kind: LogTab, row: unknown) {
   if (kind === 'access') {
     const r = row as AccessLogEntry
     add('访问时间', formatLogTime(r.time,{timeZone:logTimeZone.value}));add('服务',resolveAccessServiceLabel(r,proxyBindingIndex.value));add('域名',r.domain);add('端口',r.server_port);add('请求方法',r.method);add('路径',r.path);add('客户端 IP',r.client_ip);add('归属地',r.geo ? displayGeoLabel(r.geo) : '');add('HTTP 状态',r.status);add('响应耗时',formatMs(r.response_time));add('上游',r.upstream);add('User-Agent',r.user_agent);add('请求字节',r.request_length);add('响应字节',r.bytes_sent);add('拦截原因（推测）',r.block_reason);ip=r.client_ip
-  } else if(kind==='waf'){
-    const r=row as WAFEvent
-    add('时间',formatLogTime(r.time,{timeZone:logTimeZone.value}));add('服务',r.service);add('域名',r.domain);add('端口',r.port);add('来源 IP',r.client_ip);add('归属地',displayGeoLabel(r.geo||''));add('请求方法',r.method);add('攻击类型',wafCategory(r.category));add('规则 ID',r.rule_ids.join(', '));add('结果',r.action==='block'?'已拦截':'仅检测');add('异常评分',r.score);add('防护等级','PL'+r.paranoia);add('检测耗时',r.duration_ms+' ms');ip=r.client_ip;rawLabel='结构化事件（不含原始请求内容）'
   } else if (kind === 'system') {
     const r = displaySystemLog(row as SystemLogEntry)
     add('时间',formatLogTime(r.time,{timeZone:logTimeZone.value}));add('级别',r.displayLevel);add('模块',r.displayModule);add('消息',r.message)
@@ -538,9 +514,8 @@ async function copyDetail() {
 function filterDetailIP() {
   if (!detail.value?.ip) return
   showDetail.value=false
-  const source=tab.value==='waf'?'waf':'access'
-  filters[source].ip=detail.value.ip
-  void router.replace({name:'logs',query:{tab:source,ip:detail.value.ip}})
+  filters.access.ip=detail.value.ip
+  void router.replace({name:'logs',query:{tab:'access',ip:detail.value.ip}})
 }
 
 async function manageBlacklist(row:AccessLogEntry){
@@ -553,7 +528,7 @@ async function manageBlacklist(row:AccessLogEntry){
     const global=current.scope==='global'
     const scopeLabel=global?'全局黑名单':'当前规则黑名单'
     if(current.covered&&!current.exact){
-      dialog.info({title:'该 IP 已被'+scopeLabel+'中的网段覆盖',content:'IP：'+current.ip+'。请在'+(global?'系统设置 → WAF':'当前反代规则的安全设置')+'中管理对应 CIDR，快捷操作不会删除整个网段。',positiveText:'知道了'})
+      dialog.info({title:'该 IP 已被'+scopeLabel+'中的网段覆盖',content:'IP：'+current.ip+'。请在'+(global?'系统设置 → 反代安全':'当前反代规则的安全设置')+'中管理对应 CIDR，快捷操作不会删除整个网段。',positiveText:'知道了'})
       return
     }
     const removing=current.exact
@@ -775,7 +750,7 @@ async function manageBlacklist(row:AccessLogEntry){
 .logs-card :deep(.log-table .n-data-table-tr.log-row--warn .n-data-table-td) { background:color-mix(in srgb,var(--fonu-warning) 7%,transparent); }
 
 .log-workspace { display:grid; gap:12px; min-width:0; container-type:inline-size; }
-.log-source-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; }
+.log-source-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
 .log-source { min-width:0; display:grid; gap:6px; padding:14px; border:1px solid var(--fonu-border); border-radius:var(--fonu-radius); background:var(--fonu-surface); text-align:left; color:var(--fonu-text); font:inherit; cursor:pointer; }
 .log-source.is-active { border-color:var(--fonu-brand); background:color-mix(in srgb,var(--fonu-brand-soft) 45%,var(--fonu-surface)); }
 .source-heading { display:flex; align-items:center; gap:7px; font-size:13px; color:var(--fonu-text-secondary); }
@@ -795,7 +770,6 @@ async function manageBlacklist(row:AccessLogEntry){
 .detail-fields strong { font-weight:500; overflow-wrap:anywhere; }
 .detail-console { padding:12px; max-height:260px; margin:0; }
 .detail-actions { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
-@container(max-width:840px) { .log-source-grid {grid-template-columns:repeat(3,minmax(0,1fr))} }
 @container(max-width:680px) { .log-source-grid {grid-template-columns:repeat(2,minmax(0,1fr))} .log-source{padding:10px} .logs-card :deep(.n-tabs-nav){padding-inline:12px} }
 
 .log-workspace { gap:10px; }

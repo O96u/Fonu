@@ -204,16 +204,18 @@ export function compareVersions(a:string,b:string):number {
 }
 export function isPrerelease(version:string):boolean{return parseVersion(version).pre.length>0}
 export function releaseChannelNotes(all:ReleaseNote[],current:string):ReleaseNote[]{
-  return all.filter(item=>isPrerelease(current)||(!item.prerelease&&!isPrerelease(item.version)))
+  return all.filter(item=>(!parseVersion(current).core[0]||parseVersion(item.version).core[0]===parseVersion(current).core[0])&&(isPrerelease(current)||(!item.prerelease&&!isPrerelease(item.version))))
     .sort((a,b)=>compareVersions(b.version,a.version))
 }
 export function isNewerVersion(latest:string,current:string):boolean{
   if(!latest||(!isPrerelease(current)&&isPrerelease(latest)))return false
+  const major=parseVersion(current).core[0]
+  if(major&&parseVersion(latest).core[0]!==major)return false
   return compareVersions(latest,current)>0
 }
 
 export async function fetchLatestRelease(current=''): Promise<LatestRelease | null> {
-  if(isPrerelease(current)){
+  if(parseVersion(current).core[0]){
     const notes=await fetchRecentReleases(30)
     const latest=notes&&releaseChannelNotes(notes,current)[0]
     return latest?{version:latest.version,url:latest.url}:null

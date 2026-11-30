@@ -113,7 +113,7 @@
           </n-button>
         </div>
       </FonuCard></div>
-        <div v-else-if="settingsTab==='security'" class="settings-grid settings-grid--single"><FonuCard title="Web 应用防火墙（WAF）" subtitle="Coraza 与 OWASP CRS"><div class="settings-fields"><n-alert type="info" :bordered="false">WAF 引擎尚未接入。当前仍由 Nginx 执行下方的 IP 访问控制策略。</n-alert></div></FonuCard><FonuCard title="全局访问控制" subtitle="全局 IP 策略与真实客户端 IP">
+        <div v-else-if="settingsTab==='security'" class="settings-grid settings-grid--single"><FonuCard title="全局访问控制" subtitle="全局 IP 策略与真实客户端 IP">
         <div class="security-form proxy-security-form">
           <p class="field-hint proxy-security-form__intro">
             IP 黑白名单、仅中国大陆等策略依赖正确识别客户端 IP。若域名经 CDN/多层反代，请在此配置信任代理。
@@ -418,7 +418,7 @@
               <n-input-number v-model:value="logRetention" :min="1" :max="365" class="settings-field__input" />
             </div>
             <p class="field-hint">按天清理已轮转的日志归档，不删除正在写入的日志；系统日志另受最多 10 份归档的限制。</p>
-          </div><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">WAF 日志保留天数</span><n-input-number v-model:value="wafRetention" :min="1" :max="365" class="settings-field__input"/></div><p class="field-hint">独立清理 WAF 事件；默认 30 天，最多保留最近 20 万条。仅记录规则命中，不存储请求体或凭据。</p></div></div></FonuCard><FonuCard title="访问统计" subtitle="SQLite 入库与仪表盘口径">
+          </div></div></FonuCard><FonuCard title="访问统计" subtitle="SQLite 入库与仪表盘口径">
         <div class="settings-fields">
           <div class="settings-field">
             <div class="settings-field__row">
@@ -847,7 +847,7 @@ const route = useRoute()
 const categories = [
  {key:'general',label:'常规设置',icon:SettingsOutline,description:'界面外观、时区与自动任务'},
  {key:'account',label:'账户安全',icon:ShieldCheckmarkOutline,description:'管理员用户名与密码'},
- {key:'security',label:'WAF',icon:ShieldOutline,description:'Web 应用防火墙与全局访问策略'},
+ {key:'security',label:'访问控制',icon:ShieldOutline,description:'全局 IP 策略与可信代理'},
  {key:'notify',label:'通知管理',icon:NotificationsOutline,description:'通知通道、告警事件与测试'},
  {key:'acme',label:'ACME 证书',icon:LockClosedOutline,description:'自动续签、DNS 验证及 CA 凭据'},
  {key:'logs',label:'日志与统计',icon:StatsChartOutline,description:'数据保留、访问统计与 IP 数据'},
@@ -988,7 +988,6 @@ const localBackupEnabled=ref(false)
 const localBackupKeep=ref<number|null>(7)
 const certThreshold = ref(30)
 const logRetention = ref(30)
-const wafRetention = ref(30)
 const analyticsRetention = ref(30)
 const analyticsExcludePrivate = ref(true)
 const analyticsSkipBackfill = ref(false)
@@ -1165,7 +1164,6 @@ function applySettingsToForm(settings: Record<string, string>, group?:SettingsGr
   if(applies('logs')){
   chinaCIDRHours.value = Number(settings.china_cidr_update_interval_hours ?? 24)
   logRetention.value = Number(settings.log_retention_days ?? 30)
-  wafRetention.value = Number(settings.waf_retention_days ?? 30)
   analyticsRetention.value = Number(settings.analytics_retention_days ?? 30)
   analyticsExcludePrivate.value = settings.analytics_exclude_private_ips !== 'false'
   analyticsSkipBackfill.value = settings.analytics_skip_history_backfill === 'true'
@@ -1632,7 +1630,6 @@ function buildSavePayload() {
     local_backup_keep:String(localBackupKeep.value??7),
     cert_renew_threshold_days: String(certThreshold.value),
     log_retention_days: String(logRetention.value),
-    waf_retention_days: String(wafRetention.value),
     analytics_retention_days: String(analyticsRetention.value),
     analytics_exclude_private_ips: analyticsExcludePrivate.value ? 'true' : 'false',
     analytics_skip_history_backfill: analyticsSkipBackfill.value ? 'true' : 'false',
@@ -1715,7 +1712,7 @@ function groupPayload(group:SettingsGroup):Record<string,string>{
     if(group==='general')return ['theme','timezone','ddns_check_interval_minutes','local_backup_enabled','local_backup_keep'].includes(key)
     if(group==='security')return ['trusted_proxy_json','global_ip_blacklist','global_ip_whitelist'].includes(key)
     if(group==='notify')return key.startsWith('notify_')
-    if(group==='logs')return key==='waf_retention_days'||key==='log_retention_days'||key==='china_cidr_update_interval_hours'||key.startsWith('analytics_')
+    if(group==='logs')return key==='log_retention_days'||key==='china_cidr_update_interval_hours'||key.startsWith('analytics_')
     return key==='cert_renew_threshold_days'||/^(acme_|zerossl_|google_|sslcom_|freessl_|actalis_|custom_acme_)/.test(key)
   }
   return Object.fromEntries(Object.entries(buildSavePayload()).filter(([key])=>belongs(key)))
