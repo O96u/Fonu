@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [v3.0.0-beta.6]
+
+- [完整发布说明](docs/releases/v3.0.0-beta.6.md)
+
 - 修复仪表盘服务排行将未匹配请求的公网 IP、域名及端口误列为服务的问题：按已配置绑定筛选后再取前 20 名，不改变原始日志和总量。
 - 网关运行诊断改为独立弹窗，精简信息布局；系统规则启停统一使用带状态文字的开关。
 
