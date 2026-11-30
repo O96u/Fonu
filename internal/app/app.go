@@ -41,12 +41,14 @@ import (
 	"github.com/fonu/fonu/internal/settings"
 	"github.com/fonu/fonu/internal/traffic"
  "github.com/fonu/fonu/internal/waflog"
+ "github.com/fonu/fonu/internal/wafengine"
 )
 
 type App struct {
 	cfg        config.Config
 	logger     *slog.Logger
 	server     *http.Server
+ wafGateway *wafengine.Gateway
 	nginx      *nginx.Manager
 	frp        *frp.Manager
 	scheduler  *scheduler.Scheduler
@@ -153,6 +155,8 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	})
 
 	wafLogs:=waflog.New(conn,settingsStore)
+ wafGateway, wafErr := wafengine.Start(cfg.NginxDir(), cfg.SessionSecret, wafLogs.Record, logger.With("module", "WAF"))
+ if wafErr != nil { logger.Error("WAF gateway unavailable; protected routes will fail closed", "module", "WAF", "error", wafErr.Error()) }
  handler := api.NewRouter(api.Deps{
 		Config:     cfg,
 		Logger:     logger,
@@ -277,6 +281,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		cfg:        cfg,
 		logger:     logger,
 		server:     server,
+ wafGateway: wafGateway,
 		nginx:      nginxMgr,
 		frp:        frpMgr,
 		scheduler:  sched,
@@ -349,6 +354,7 @@ func (a *App) Shutdown(ctx context.Context) error {
  cleanup,cancel:=context.WithTimeout(context.WithoutCancel(ctx),5*time.Second)
  defer cancel()
  if a.nginx!=nil{result=errors.Join(result,a.nginx.Stop(cleanup))}
+ if a.wafGateway!=nil{result=errors.Join(result,a.wafGateway.Close())}
  if a.frp!=nil{result=errors.Join(result,a.frp.Stop(cleanup))}
  if workersStopped&&a.db!=nil{result=errors.Join(result,a.db.Close());a.closed=true}
  return result

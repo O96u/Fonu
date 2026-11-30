@@ -22,6 +22,7 @@ export interface ConnLimitConfig {
 }
 
 export interface ProxySecurityConfig {
+  waf_mode?: 'off' | 'detect' | 'block'
   ip_blacklist?: string[]
   ip_whitelist?: string[]
   ip_whitelist_mode?: boolean
@@ -83,6 +84,7 @@ export interface ProxyClientConn {
 }
 
 export interface ProxySecurityPayload {
+  waf_mode?: 'off' | 'detect' | 'block'
   ip_blacklist?: string[]
   ip_whitelist?: string[]
   ip_whitelist_mode?: boolean

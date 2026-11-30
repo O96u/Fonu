@@ -727,6 +727,7 @@ const activeSecurityFeatures = computed(() => {
   if (form.basic_auth_enabled) tags.push('Auth')
   if (form.rate_limit_enabled) tags.push('限流')
   if (form.conn_limit_enabled) tags.push('连接限制')
+  if (form.waf_mode !== 'off') tags.push(form.waf_mode === 'block' ? 'WAF 拦截' : 'WAF 检测')
   if (form.security_headers || form.safe_headers) tags.push('响应头')
   if (form.block_sensitive_paths || form.max_body_mb>0 || form.allowed_methods.length) tags.push('请求防护')
   return tags
@@ -743,6 +744,7 @@ function syncSecurityExpanded() {
   }
   if (form.basic_auth_enabled) expanded.add('auth')
   if (form.rate_limit_enabled || form.conn_limit_enabled) expanded.add('traffic')
+  if (form.waf_mode !== 'off') expanded.add('waf')
   if (form.security_headers || form.safe_headers) expanded.add('headers')
   if (form.block_sensitive_paths || form.max_body_mb>0 || form.allowed_methods.length) expanded.add('request')
   if (form.proxy_ssl_verify_off || form.proxy_host_upstream || form.tls_min_13_only) expanded.add('advanced')
@@ -769,6 +771,7 @@ function securityFeatureLabels(rule: ProxyRule): string[] {
   if (sec.proxy_ssl_verify_off) tags.push('跳过 TLS 校验')
   if (sec.proxy_host_upstream) tags.push('目标 Host')
   if (sec.tls_min_13_only) tags.push('TLS 1.3')
+  if (sec.waf_mode === 'detect' || sec.waf_mode === 'block') tags.push(sec.waf_mode === 'block' ? 'WAF 拦截' : 'WAF 检测')
   if (sec.security_headers || sec.safe_headers) tags.push('响应头')
   if (sec.block_sensitive_paths || sec.max_body_mb || sec.allowed_methods?.length) tags.push('请求防护')
   return tags
@@ -1865,6 +1868,7 @@ function loadSecurityToForm(rule?: ProxyRule | null) {
   form.proxy_host_upstream = sec.proxy_host_upstream ?? false
   form.tls_min_13_only = sec.tls_min_13_only ?? false
   form.security_headers = sec.security_headers ?? false
+  form.waf_mode = sec.waf_mode ?? 'off'
   form.safe_headers = sec.safe_headers ?? false
   form.block_sensitive_paths = sec.block_sensitive_paths ?? false
   form.max_body_mb = sec.max_body_mb ?? 0
@@ -1881,6 +1885,7 @@ function buildSecurityPayload() {
     proxy_host_upstream: form.proxy_host_upstream,
     tls_min_13_only: form.tls_min_13_only,
     security_headers: form.security_headers,
+    waf_mode: form.waf_mode,
     safe_headers: form.safe_headers,
     block_sensitive_paths: form.block_sensitive_paths,
     max_body_mb: form.max_body_mb,
@@ -1917,6 +1922,7 @@ function securityTags(rule: ProxyRule): string[] {
   if ((sec.ip_blacklist?.length ?? 0) > 0 || sec.ip_whitelist_mode) tags.push('IP')
   if (sec.china_only) tags.push('CN')
   if (sec.rate_limit?.enabled || sec.conn_limit?.enabled) tags.push('Limit')
+  if(sec.waf_mode === 'detect' || sec.waf_mode === 'block') tags.push('WAF')
   if(sec.block_sensitive_paths || sec.max_body_mb || sec.allowed_methods?.length) tags.push('防护')
   if(sec.safe_headers || sec.security_headers) tags.push('响应头')
   return tags

@@ -27,6 +27,7 @@ type ConnLimitConfig struct {
 }
 
 type SecurityConfig struct {
+	WAFMode string `json:"waf_mode,omitempty"`
 	IPBlacklist       []string         `json:"ip_blacklist,omitempty"`
 	IPWhitelist       []string         `json:"ip_whitelist,omitempty"`
 	IPWhitelistMode   bool             `json:"ip_whitelist_mode,omitempty"`
@@ -46,6 +47,7 @@ type SecurityConfig struct {
 }
 
 type SecurityInput struct {
+	WAFMode *string
 	IPBlacklist       []string
 	IPWhitelist       []string
 	IPWhitelistMode   *bool
@@ -115,6 +117,7 @@ func ParseSecurityJSON(raw string) (SecurityConfig, error) {
 }
 
 func (c SecurityConfig) Normalize() SecurityConfig {
+	if c.WAFMode == "off" { c.WAFMode = "" }
 	if c.RateLimit != nil && c.RateLimit.Enabled {
 		if c.RateLimit.Rate <= 0 {
 			c.RateLimit.Rate = 10
@@ -175,6 +178,8 @@ func (c SecurityConfig) ToJSON() (string, error) {
 	return string(b), nil
 }
 
+func (c SecurityConfig) WAFEnabled() bool { return c.WAFMode == "detect" || c.WAFMode == "block" }
+
 func (c SecurityConfig) BasicAuthEnabled() bool {
 	return c.BasicAuth != nil && c.BasicAuth.Enabled && c.BasicAuth.Username != "" && c.BasicAuth.PasswordHash != ""
 }
@@ -193,6 +198,7 @@ func (c SecurityConfig) WhitelistEnabled() bool {
 
 func MergeSecurity(current SecurityConfig, in SecurityInput) (SecurityConfig, error) {
 	out := current.Normalize()
+	if in.WAFMode != nil { out.WAFMode = *in.WAFMode; if out.WAFMode == "off" { out.WAFMode = "" } }
 	// Never mutate a previously loaded rule's credential object through an aliased pointer.
 	if out.BasicAuth != nil { auth := *out.BasicAuth; out.BasicAuth = &auth }
 
@@ -262,6 +268,7 @@ func MergeSecurity(current SecurityConfig, in SecurityInput) (SecurityConfig, er
 }
 
 func ValidateRequestProtection(cfg SecurityConfig) error {
+	switch cfg.WAFMode { case "", "off", "detect", "block": default: return fmt.Errorf("WAF 模式无效") }
 	if cfg.MaxBodyMB < 0 || cfg.MaxBodyMB > 1048576 { return fmt.Errorf("请求体大小必须在 0–1048576 MB 范围内") }
 	if len(cfg.AllowedMethods)>16 { return fmt.Errorf("请求方法数量超限") }
 	for _, method := range cfg.AllowedMethods {

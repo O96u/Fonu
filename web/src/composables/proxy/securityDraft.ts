@@ -1,4 +1,5 @@
 export const defaultSecurityForm = () => ({
+  waf_mode: 'off' as 'off' | 'detect' | 'block',
   ip_blacklist_text: '',
   ip_blacklist_mode: false,
   ip_whitelist_text: '',

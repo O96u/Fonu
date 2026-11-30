@@ -29,6 +29,14 @@
               </div>
 
               <n-collapse :expanded-names="securityExpanded" @update:expanded-names="updateExpanded" class="security-collapse">
+                <n-collapse-item title="WAF 核心防护" name="waf">
+                  <div class="security-panel">
+                    <n-form-item label="Coraza + OWASP CRS">
+                      <n-select :value="form.waf_mode" :options="wafOptions" :disabled="customNginx" @update:value="emit('patch', { waf_mode: $event })" />
+                    </n-form-item>
+                    <div class="security-option__hint">仅检测记录规则命中，不执行攻击拦截；拦截模式启用 CRS 默认异常评分策略。当前检查 HTTP 请求头及请求体，WebSocket 仅检查握手，不检查响应体。拦截模式请求体上限约 12.5 MiB，大文件上传服务建议先使用检测模式。</div>
+                  </div>
+                </n-collapse-item>
                 <n-collapse-item title="IP 访问控制" name="ip">
                   <div class="security-panel">
                     <div class="security-option">
@@ -209,6 +217,7 @@ const emit = defineEmits<{
   preset: []
   settings: []
 }>()
+const wafOptions = [{label:'关闭',value:'off'},{label:'仅检测',value:'detect'},{label:'检测并拦截',value:'block'}]
 const methodOptions=['GET','HEAD','POST','PUT','PATCH','DELETE','OPTIONS','PROPFIND','PROPPATCH','MKCOL','COPY','MOVE','LOCK','UNLOCK','REPORT','SEARCH'].map(value=>({label:value,value}))
 function updateExpanded(value: string | number | (string | number)[] | null | undefined) {
   emit('update:securityExpanded', (value == null ? [] : Array.isArray(value) ? value : [value]).map(String))

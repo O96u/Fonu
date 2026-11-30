@@ -3,6 +3,10 @@ module github.com/fonu/fonu
 go 1.27.4
 
 require (
+	github.com/corazawaf/coraza/v3 v3.8.1
+	github.com/corazawaf/coraza-coreruleset/coraza/v3 v3.8.1
+	github.com/corazawaf/coraza-coreruleset/crs/v4 v4.30.0
+	github.com/jcchavezs/mergefs v0.1.1
 	github.com/go-acme/lego/v4 v4.35.2
 	github.com/google/uuid v1.6.0
 	github.com/huaweicloud/huaweicloud-sdk-go-v3 v0.1.222

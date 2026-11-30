@@ -9,6 +9,7 @@ import (
 	"github.com/fonu/fonu/internal/config"
 	"github.com/fonu/fonu/internal/proxy"
 	"github.com/fonu/fonu/internal/validate"
+	"github.com/fonu/fonu/internal/wafroute"
 )
 
 func Generate(cfg config.Config, rules []proxy.Rule, certs []CertSource, opts GenerateOptions) (string, error) {
@@ -67,6 +68,7 @@ http {
 			continue
 		}
 		if rule.NginxMode == "custom" {
+			if rule.Security.WAFEnabled() { return "", fmt.Errorf("规则 %d：Coraza WAF 仅支持自动生成 Nginx 配置", rule.ID) }
 			if err := writeCustomRuleBlocks(&b, cfg, rule.ID, opts); err != nil {
 				return "", err
 			}
@@ -161,6 +163,10 @@ func writeRuleBlocks(b *strings.Builder, cfg config.Config, rule proxy.Rule, cer
 		if err:=validate.IPOrCIDRList(list);err!=nil{return fmt.Errorf("规则 %d IP 列表无效",rule.ID)}
 	}
 	if err := proxy.ValidateRequestProtection(rule.Security); err != nil { return fmt.Errorf("规则 %d 请求防护：%w", rule.ID, err) }
+	if rule.Security.WAFEnabled() {
+		if cfg.SessionSecret == "" { return fmt.Errorf("规则 %d：WAF 路由密钥不可用", rule.ID) }
+		if err := wafroute.ValidateSocketPath(absNginxPath(wafroute.SocketPath(cfg.NginxDir()))); err != nil { return err }
+	}
 	if strings.HasPrefix(rule.Upstream,"https://") && rule.Security.ProxySSLVerifyConfigured && !rule.Security.ProxySSLVerifyOff && systemCABundle() == "" {
 		return fmt.Errorf("系统 CA 证书文件不可用，请安装 CA 证书或明确关闭上游 TLS 验证")
 	}
@@ -228,7 +234,15 @@ func writeLocationWithSecurity(b *strings.Builder, cfg config.Config, rule proxy
 	writeLocationHeaderComment(b, rule.Upstream)
 	b.WriteString("    location / {\n")
 	writeLocationSecurity(b, cfg, rule, opts)
-	writeProxyLocationBody(b, rule.Upstream, rule.Security)
+	if rule.Security.WAFEnabled() {
+		sec := rule.Security
+		token := wafroute.Sign(cfg.SessionSecret, wafroute.Route{ID:rule.ID, Name:rule.Name, Upstream:rule.Upstream, Mode:sec.WAFMode, VerifyTLS:sec.ProxySSLVerifyConfigured && !sec.ProxySSLVerifyOff, UpstreamHost:sec.ProxyHostUpstream})
+		fmt.Fprintf(b, "        proxy_set_header %s %s;\n", wafroute.Header, token)
+		sec.ProxyHostUpstream = false // inspect the public Host before rewriting it upstream
+		writeProxyLocationBody(b, "http://unix:"+absNginxPath(wafroute.SocketPath(cfg.NginxDir())), sec)
+	} else {
+		writeProxyLocationBody(b, rule.Upstream, rule.Security)
+	}
 	b.WriteString("    }\n")
 }
 
