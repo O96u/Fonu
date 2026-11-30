@@ -40,11 +40,14 @@ onUnmounted(()=>{active=false;controller?.abort();clearTimeout(timer)})
       <div><strong>{{labels[row.event]||row.event}}</strong><small>{{channels[row.channel]||row.channel||'未选择通道'}} · {{row.detail}}</small></div>
       <div class="history-right"><n-tag size="small" :type="row.state==='sent'?'success':row.state==='failed'?'error':'default'">{{row.state==='sent'?'通道已接收':row.state==='failed'?'发送失败':'未发送'}}</n-tag><small>{{new Date(row.at).toLocaleString()}}</small></div>
     </div>
-    <div v-if="filtered.length" class="history-pagination"><n-pagination v-model:page="page" v-model:page-size="pageSize" :page-count="pageCount" :page-sizes="[10,20,50]" show-size-picker simple/></div>
+    <div v-if="filtered.length" class="history-pagination">
+      <small>显示 {{(page-1)*pageSize+1}}–{{Math.min(page*pageSize,filtered.length)}} 条，共 {{filtered.length}} 条</small>
+      <n-pagination v-if="filtered.length>10" v-model:page="page" v-model:page-size="pageSize" :item-count="filtered.length" :page-sizes="[10,20,50]" :page-slot="5" :show-size-picker="true" size="small" data-testid="notify-history-pagination"/>
+    </div>
     <p class="history-muted">数据库保留最近 1,000 条发送结果，不保存消息正文或通道密钥。通道确认接收不代表终端用户已读。</p>
   </FonuCard>
 </template>
 <style scoped>
-.history-tools,.history-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.history-tools small{font-size:12px;color:var(--fonu-text-secondary)}.history-filters{display:flex;gap:4px;flex-wrap:wrap}.history-pagination{justify-content:flex-end;padding-top:10px}.history-row{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--fonu-border);font-size:12px}.history-row div{min-width:0}.history-row small{display:block;color:var(--fonu-text-secondary);overflow-wrap:anywhere;margin-top:4px}.history-right{text-align:right;flex-shrink:0}.history-muted{font-size:12px;color:var(--fonu-text-secondary);line-height:1.6}
+.history-tools,.history-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.history-tools small{font-size:12px;color:var(--fonu-text-secondary)}.history-filters{display:flex;gap:4px;flex-wrap:wrap}.history-pagination{justify-content:space-between;padding:12px 0 4px;gap:10px}.history-pagination small{font-size:12px;color:var(--fonu-text-secondary)}.history-pagination :deep(.n-pagination){flex-wrap:wrap;max-width:100%}.history-row{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--fonu-border);font-size:12px}.history-row div{min-width:0}.history-row small{display:block;color:var(--fonu-text-secondary);overflow-wrap:anywhere;margin-top:4px}.history-right{text-align:right;flex-shrink:0}.history-muted{font-size:12px;color:var(--fonu-text-secondary);line-height:1.6}
 @media(max-width:480px){.history-row{flex-wrap:wrap}.history-right{text-align:left;display:flex;align-items:center;gap:8px}}
 </style>
