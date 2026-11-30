@@ -241,6 +241,7 @@ func writeLocationWithSecurity(b *strings.Builder, cfg config.Config, rule proxy
 		sec.ProxyHostUpstream = false // inspect the public Host before rewriting it upstream
 		writeProxyLocationBody(b, "http://unix:"+absNginxPath(wafroute.SocketPath(cfg.NginxDir())), sec)
 	} else {
+		fmt.Fprintf(b, "        proxy_set_header %s \"\";\n", wafroute.Header)
 		writeProxyLocationBody(b, rule.Upstream, rule.Security)
 	}
 	b.WriteString("    }\n")
