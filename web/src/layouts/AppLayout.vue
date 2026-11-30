@@ -28,12 +28,6 @@
 
       <div v-if="!collapsed" class="sider-footer">
         <div class="sider-footer__row">
-          <div class="sider-footer__status">
-            <span class="sider-footer__icon">
-              <n-icon :component="Ellipse" class="sider-footer__status-icon" />
-            </span>
-            <span>运行中</span>
-          </div>
           <router-link
             class="sider-footer__version-chip"
             :class="{ 'sider-footer__version-chip--update': hasUpdate }"
@@ -221,7 +215,6 @@ import {
   CloudOutline,
   CogOutline,
   DocumentTextOutline,
-  Ellipse,
   GitNetworkOutline,
   GridOutline,
   LockClosedOutline,
@@ -582,7 +575,7 @@ onUnmounted(() => {
 .sider-footer__row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 8px;
   min-height: 22px;
 }
@@ -635,34 +628,6 @@ onUnmounted(() => {
   background: var(--fonu-error);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--fonu-error) 28%, transparent);
   flex-shrink: 0;
-}
-
-.sider-footer__status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 22px;
-  font-size: 12px;
-  line-height: 1;
-}
-
-.sider-footer__status {
-  color: var(--fonu-success);
-  font-weight: 500;
-}
-
-.sider-footer__icon {
-  width: 16px;
-  height: 16px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.sider-footer__status-icon {
-  font-size: 8px;
-  color: var(--fonu-success);
 }
 
 .app-main {
@@ -822,8 +787,7 @@ onUnmounted(() => {
 .app-layout--fpk.app-layout--compact .side-nav { padding:16px 0; gap:7px; }
 .app-layout--fpk.app-layout--compact .side-nav button { width:42px; padding:0; justify-content:center; }
 .app-layout--fpk .sider-footer { padding:12px; }
-.app-layout--fpk .sider-footer__row { flex-wrap:wrap; gap:6px; }
-.app-layout--fpk .sider-footer__status { gap:5px; }
+.app-layout--fpk .sider-footer__row { justify-content:center; }
 .app-layout--fpk .nav-toggle { min-height:34px; margin:0 12px 12px; font:inherit; font-size:12px; }
 .app-layout--fpk.app-layout--compact .nav-toggle { margin:0 auto 12px; }
 .app-layout--fpk .topbar { justify-content:space-between; padding-inline:16px; height:44px; box-sizing:border-box; gap:8px; }
