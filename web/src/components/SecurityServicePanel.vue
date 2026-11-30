@@ -64,18 +64,22 @@ function events(rule:ProxyRule){void router.push({name:'security',query:{tab:'ev
 </script>
 <template>
  <div class="security-services">
-  <div class="service-head"><span v-if="!rulesOnly">已启用且配置 WAF 的规则：{{protectedCount}} / {{rows.filter(r=>r.enabled).length}}（配置状态）</span><span v-else>服务级规则例外与上传路径</span><n-button size="small" :loading="loading" @click="load">刷新</n-button></div>
+  <div class="service-head"><div class="service-summary"><span>防护覆盖 <strong>{{protectedCount}} / {{rows.filter(r=>r.enabled).length}}</strong></span><span>仅检测 <strong>{{counts.detect}}</strong></span><span>拦截 <strong>{{counts.block}}</strong></span><span>仅大陆 <strong>{{counts.region}}</strong></span></div><n-button size="small" :loading="loading" @click="load">刷新</n-button></div>
   <n-alert v-if="!rulesOnly&&draftMode&&draftMode!==globalMode" type="warning">全局模式尚未保存，将影响 {{affectedCount}} 条已启用的继承规则。列表仍显示已保存配置。</n-alert>
-  <div v-if="!rulesOnly" class="service-stats"><div><small>仅检测</small><strong>{{counts.detect}}</strong></div><div><small>检测并拦截</small><strong>{{counts.block}}</strong></div><div><small>地域受限</small><strong>{{counts.region}}</strong></div></div>
   <div class="service-filters"><n-input v-model:value="query" placeholder="搜索服务、域名、端口" clearable/><n-select v-if="!rulesOnly" v-model:value="filter" :options="filterOptions"/></div>
-  <div v-if="!rulesOnly" class="service-head batch-actions"><n-checkbox :checked="allVisible" :indeterminate="someVisible" :disabled="loading||saving||!visibleRows.length" @update:checked="toggleVisible">全选当前结果（{{selected.length}} 已选）</n-checkbox><n-select v-model:value="batchMode" aria-label="批量防护模式" :options="modeOptions" :disabled="saving" style="width:160px"/><n-select v-model:value="batchProfile" aria-label="批量规则组" :options="batchProfiles" :disabled="saving||!profiles" style="width:170px"/><n-button type="primary" :loading="saving" :disabled="loading||parentBusy||!selected.length||selected.length>100||(batchMode==='unchanged'&&batchProfile==='__unchanged')" @click="applyBatch">批量应用</n-button></div>
+  <div v-if="!rulesOnly" class="batch-actions"><n-checkbox :checked="allVisible" :indeterminate="someVisible" :disabled="loading||saving||!visibleRows.length" @update:checked="toggleVisible">全选当前结果（{{selected.length}} 已选）</n-checkbox><n-select v-model:value="batchMode" aria-label="批量防护模式" :options="modeOptions" :disabled="saving" class="batch-select"/><n-select v-model:value="batchProfile" aria-label="批量规则组" :options="batchProfiles" :disabled="saving||!profiles" class="batch-select"/><n-button type="primary" :loading="saving" :disabled="loading||parentBusy||!selected.length||selected.length>100||(batchMode==='unchanged'&&batchProfile==='__unchanged')" @click="applyBatch">批量应用</n-button></div>
   <n-alert v-if="error" type="error">{{error}}</n-alert>
   <n-spin :show="loading">
    <p v-if="!visibleRows.length&&!loading&&!error">{{rows.length?'没有匹配的服务':'暂无反向代理服务。'}}</p>
-   <div v-for="rule in visibleRows" :key="rule.id" class="service-row">
+   <div v-if="visibleRows.length&&!rulesOnly" class="service-table-head service-grid"><span/><span>服务 / 端口</span><span>WAF 模式</span><span>规则组</span><span>访问控制</span><span>操作</span></div>
+   <div v-for="rule in visibleRows" :key="rule.id" class="service-row service-grid">
     <n-checkbox v-if="!rulesOnly" :checked="selected.includes(rule.id)" :disabled="saving" :aria-label="'选择 '+(rule.name||rule.domain)" @update:checked="checked=>toggle(rule.id,checked)"/>
     <div class="service-name"><strong>{{rule.name||rule.domain}}</strong><small>{{rule.domain}}:{{rule.listen_port}} · {{rule.enabled?'已启用':'已停用'}}</small></div>
-    <div v-if="!rulesOnly" class="service-info"><n-tag size="small" :type="!rule.enabled?'default':effective(rule)==='block'?'success':effective(rule)==='detect'?'warning':'default'">{{rule.enabled?(modes[effective(rule)]||'未知'):'服务停用'}} · {{inherited(rule)?'继承全局':'独立配置'}}</n-tag><small>规则组：{{profileName(rule)}} · 例外 {{rule.security?.waf_exceptions?.length||0}} · 上传路径 {{rule.security?.waf_large_body_paths?.length||0}}</small><div class="service-tags"><n-tag v-if="rule.security?.china_only" size="small" type="warning" :bordered="false">仅大陆 · 独立拦截</n-tag><n-tag v-if="rule.security?.rate_limit?.enabled" size="small" :bordered="false">限流</n-tag><n-tag v-if="rule.security?.conn_limit?.enabled" size="small" :bordered="false">并发限制</n-tag></div></div>
+    <template v-if="!rulesOnly">
+      <div class="service-mode"><n-tag size="small" :type="!rule.enabled?'default':effective(rule)==='block'?'success':effective(rule)==='detect'?'warning':'default'">{{rule.enabled?(modes[effective(rule)]||'未知'):'服务停用'}}</n-tag><small>{{inherited(rule)?'继承全局':'独立配置'}}</small></div>
+      <div class="service-profile"><strong>{{profileName(rule)}}</strong><small>例外 {{rule.security?.waf_exceptions?.length||0}} · 上传 {{rule.security?.waf_large_body_paths?.length||0}}</small></div>
+      <div class="service-tags"><n-tag v-if="rule.security?.china_only" size="small" type="warning" :bordered="false">仅大陆</n-tag><n-tag v-if="rule.security?.ip_blacklist?.length||rule.security?.ip_whitelist_mode" size="small" :bordered="false">IP 控制</n-tag><n-tag v-if="rule.security?.basic_auth?.enabled" size="small" :bordered="false">认证</n-tag><n-tag v-if="rule.security?.rate_limit?.enabled" size="small" :bordered="false">限流</n-tag><n-tag v-if="rule.security?.conn_limit?.enabled" size="small" :bordered="false">并发</n-tag><small v-if="!rule.security?.china_only&&!rule.security?.ip_blacklist?.length&&!rule.security?.ip_whitelist_mode&&!rule.security?.basic_auth?.enabled&&!rule.security?.rate_limit?.enabled&&!rule.security?.conn_limit?.enabled">—</small></div>
+    </template>
     <div v-else class="service-info"><small>规则例外 {{rule.security?.waf_exceptions?.length||0}} 条 · 上传路径 {{rule.security?.waf_large_body_paths?.length||0}} 条</small><small v-for="e in rule.security?.waf_exceptions||[]" :key="e.path+' '+e.rule_id">{{e.path}} · {{e.rule_id}}</small><small v-for="path in rule.security?.waf_large_body_paths||[]" :key="path">上传：{{path}}</small></div>
     <div class="service-links"><n-button size="small" text type="primary" :disabled="saving||parentBusy" @click="edit(rule,'waf')">编辑 WAF</n-button><n-button v-if="!rulesOnly" size="small" text :disabled="saving||parentBusy" @click="edit(rule,'access')">访问控制</n-button><n-button v-if="!rulesOnly" size="small" text @click="events(rule)">安全事件</n-button></div>
    </div>
@@ -84,7 +88,24 @@ function events(rule:ProxyRule){void router.push({name:'security',query:{tab:'ev
  </div>
 </template>
 <style scoped>
-.security-services{display:grid;gap:12px;min-width:0}.service-head,.service-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.service-row{padding:12px 0;border-bottom:1px solid var(--fonu-border)}.service-name,.service-info{display:grid;gap:5px;min-width:0;overflow-wrap:anywhere}.service-info{flex:1;min-width:180px}.service-name small,.service-info small,.service-head{font-size:12px;color:var(--fonu-text-secondary)}.service-row a{color:var(--fonu-primary);text-decoration:none;white-space:nowrap}
-.service-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.service-stats>div{display:grid;gap:5px;padding:10px 12px;border:1px solid var(--fonu-border);border-radius:var(--fonu-radius)}.service-stats small{color:var(--fonu-text-secondary);font-size:12px}.service-stats strong{font-size:21px}.service-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,155px);gap:8px}.service-tags{display:flex;gap:4px;flex-wrap:wrap}.service-info{min-width:140px}.batch-actions{padding:8px;border-radius:var(--fonu-radius);background:var(--fonu-bg-muted)}.service-name{flex:1;min-width:120px}
-.service-links{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.security-services{display:grid;gap:10px;min-width:0;container-type:inline-size}
+.service-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.service-summary{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;font-size:12px;color:var(--fonu-text-secondary)}
+.service-summary strong{font-size:15px;color:var(--fonu-text);margin-left:4px;font-variant-numeric:tabular-nums}
+.service-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,210px);gap:8px}
+.batch-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding:8px;background:var(--fonu-bg-muted);border-radius:8px}
+.batch-actions>.n-checkbox{margin-right:auto}.batch-select{width:160px;max-width:100%}
+.service-grid{display:grid;grid-template-columns:22px minmax(130px,1.35fr) minmax(110px,.85fr) minmax(125px,1fr) minmax(95px,.75fr) minmax(155px,auto);align-items:center;gap:12px}
+.service-table-head{padding:8px 4px;background:var(--fonu-bg-muted);color:var(--fonu-text-secondary);font-size:12px;border-radius:6px}
+.service-row{padding:9px 4px;border-bottom:1px solid var(--fonu-border);min-height:56px}
+.service-row:last-child{border-bottom:0}
+.service-name,.service-mode,.service-profile,.service-info{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere;justify-items:start}
+.service-name strong,.service-profile strong{font-size:13px;font-weight:600}
+.service-row small{font-size:12px;color:var(--fonu-text-secondary);line-height:1.4}
+.service-mode :deep(.n-tag){width:max-content;max-width:100%;justify-self:start}
+.service-tags,.service-links{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;min-width:0}
+.service-links{justify-content:flex-end;white-space:nowrap}
+@container(max-width:940px){.service-grid{grid-template-columns:22px minmax(120px,1fr) minmax(105px,.8fr) minmax(110px,1fr) minmax(85px,.7fr) minmax(110px,auto);gap:8px}.service-links{gap:4px 8px}}
+@container(max-width:760px){.service-table-head{display:none}.service-row{grid-template-columns:22px minmax(0,1fr) minmax(0,1fr);gap:6px 10px;padding:10px 2px}.service-name{grid-column:2}.service-mode{grid-column:3;justify-items:end;text-align:right}.service-mode :deep(.n-tag){justify-self:end}.service-profile{grid-column:2}.service-tags{grid-column:3;justify-content:flex-end}.service-links{grid-column:2/-1;justify-content:flex-end}.service-info{grid-column:2/-1}}
+@container(max-width:450px){.service-filters{grid-template-columns:1fr}.batch-actions>.n-checkbox{flex-basis:100%;margin:0}.batch-select{flex:1;min-width:100px;width:auto}.service-links{justify-content:flex-start}.service-summary{gap:6px 12px}}
 </style>

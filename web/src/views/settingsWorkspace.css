@@ -615,13 +615,3 @@
 .geo-db-family .field-hint { flex-basis:100%; margin-top:0; }
 @container(max-width:540px){.geo-db-families{grid-template-columns:1fr;}}
 .ip-data-separator { border-top:1px solid var(--fonu-border); margin:4px 0; }
-.waf-workspace .settings-navigation{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:4px}
-.waf-workspace .settings-nav-item{min-height:44px;flex-direction:row;gap:7px}
-.waf-workspace .settings-nav-item .n-icon{font-size:17px}
-.waf-workspace .settings-category-head h2{font-size:16px}
-.waf-mode-grid,.waf-quick-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.waf-mode-grid button,.waf-quick-links a{display:grid;align-content:start;text-align:left;gap:6px;padding:12px;border:1px solid var(--fonu-border);border-radius:var(--fonu-radius);background:var(--fonu-surface);color:var(--fonu-text);font:inherit;text-decoration:none;cursor:pointer;min-width:0}
-.waf-mode-grid button:hover,.waf-quick-links a:hover{border-color:var(--fonu-brand)}
-.waf-mode-grid button.is-active{border-color:var(--fonu-brand);background:var(--fonu-brand-soft);color:var(--fonu-brand-text)}
-.waf-mode-grid small,.waf-quick-links small{font-size:12px;line-height:1.5;color:var(--fonu-text-secondary)}
-@container(max-width:560px){.waf-workspace .settings-nav-item{flex-direction:column;font-size:11px;gap:3px;min-height:48px}.waf-mode-grid,.waf-quick-links{grid-template-columns:1fr}.waf-mode-grid button,.waf-quick-links a{padding:9px 12px}}

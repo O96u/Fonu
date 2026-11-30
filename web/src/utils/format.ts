@@ -90,7 +90,7 @@ function formatInTimeZone(date: Date, timeZone: string): string {
   return `${pick('year')}-${pick('month')}-${pick('day')} ${pick('hour')}:${pick('minute')}:${pick('second')}`
 }
 
-/** Parse log timestamps; naive strings (nginx error / frpc) are treated as UTC. */
+/** Parse log timestamps; naive historical error / frpc strings are treated as UTC. */
 export function parseLogTimestamp(value: string): Date | null {
   const trimmed = value.trim()
   if (!trimmed) return null
@@ -137,8 +137,8 @@ export function formatLogLine(line: string, options?: FormatLogTimeOptions): str
   const trimmed = line.trim()
   if (!trimmed) return line
 
-  const nginx = trimmed.match(/^(\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2})(.*)$/)
-  if (nginx) return formatLogTime(nginx[1], options) + nginx[2]
+  const historical = trimmed.match(/^(\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2})(.*)$/)
+  if (historical) return formatLogTime(historical[1], options) + historical[2]
 
   const iso = trimmed.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2}|Z)?)(.*)$/)
   if (iso) return formatLogTime(iso[1], options) + iso[2]

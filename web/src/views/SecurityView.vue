@@ -9,14 +9,29 @@
           <n-icon :component="item.icon" /><span class="settings-nav-label">{{ item.label }}</span><span v-if="dirtyGroups[item.key]||(item.key==='rules'&&ruleGroupDirty)" class="dirty-dot" title="未保存修改" />
         </button>
       </nav>
-      <div class="settings-category-head"><div><h2>{{ categoryTitle }}</h2><p>{{ categoryDescription }}</p></div><StatusBadge v-if="currentCanSave" :kind="currentDirty?'warning':'success'" :text="currentDirty?'未保存修改':'配置已保存'"/></div>
+      <div class="settings-category-head waf-category-head"><p>{{ categoryDescription }}</p><StatusBadge v-if="currentCanSave" :kind="currentDirty?'warning':'success'" :text="currentDirty?'未保存修改':'配置已保存'"/></div>
       <fieldset class="settings-content" :disabled="saving">
-        <div v-if="settingsTab==='overview'" class="settings-grid settings-grid--single"><FonuCard title="最近 24 小时安全事件"><WAFSummaryPanel/></FonuCard><FonuCard title="防护引擎" subtitle="Coraza + OWASP CRS"><NativeGatewayPanel security-only/><div class="waf-quick-links"><router-link :to="{name:'proxies',query:{diagnostics:'1'}}"><strong>运行诊断</strong><small>检查网关发布与监听状态</small></router-link></div></FonuCard><div class="waf-quick-links"><router-link :to="{name:'security',query:{tab:'services'}}"><strong>服务策略</strong><small>配置检测模式及服务绑定</small></router-link><router-link :to="{name:'security',query:{tab:'rules'}}"><strong>规则管理</strong><small>规则组、防护等级及上传兼容</small></router-link><router-link :to="{name:'security',query:{tab:'access'}}"><strong>访问控制</strong><small>独立 IP、地域及可信代理策略</small></router-link></div></div>
-        <div v-else-if="settingsTab==='services'" class="settings-grid settings-grid--single"><FonuCard title="Web 应用防火墙（WAF）" subtitle="Coraza 与 OWASP CRS"><div class="settings-fields"><div class="settings-field"><div class="settings-field__label">全局默认防护模式</div><div class="waf-mode-grid"><button v-for="option in wafModeOptions" :key="option.value" type="button" :aria-pressed="wafDefaultMode===option.value" :class="{'is-active':wafDefaultMode===option.value}" @click="wafDefaultMode=option.value"><strong>{{option.label}}</strong><small>{{option.value==='off'?'不执行 CRS 检测':option.value==='detect'?'记录规则命中，不因 WAF 拦截':'检测并拒绝命中阻断条件的请求'}}</small></button></div><p class="field-hint">仅影响继承全局模式的服务。IP 黑白名单、地域限制、认证、限流及网关请求大小限制独立生效。</p></div></div></FonuCard><FonuCard title="服务防护策略" subtitle="显示已保存的防护模式及继承结果"><SecurityServicePanel :global-mode="savedSettings.waf_default_mode || 'off'" :draft-mode="wafDefaultMode" :parent-busy="saving" @busy="servicePolicyBusy=$event"/></FonuCard></div>
-        <div v-else-if="settingsTab==='access'" class="settings-grid settings-grid--single"><FonuCard title="全局访问控制" subtitle="全局 IP 策略与真实客户端 IP">
+        <div v-if="settingsTab==='overview'" class="waf-overview">
+          <FonuCard title="最近 24 小时安全事件"><WAFSummaryPanel/></FonuCard>
+          <FonuCard title="防护引擎" subtitle="Coraza + OWASP CRS">
+            <template #header><router-link class="waf-text-link" :to="{name:'proxies',query:{diagnostics:'1'}}">运行诊断</router-link></template>
+            <NativeGatewayPanel security-only/>
+          </FonuCard>
+        </div>
+        <div v-else-if="settingsTab==='services'" class="settings-grid settings-grid--single">
+          <FonuCard title="全局默认策略">
+            <div class="waf-default-row">
+              <div class="waf-default-label"><strong>防护模式</strong><p class="field-hint">仅影响继承全局的服务；访问控制独立生效。</p></div>
+              <n-select v-model:value="wafDefaultMode" :options="wafModeOptions" class="waf-mode-select" aria-label="全局默认防护模式" data-testid="waf-default-mode"/>
+            </div>
+            <p class="field-hint waf-mode-hint">{{wafDefaultMode==='off'?'不执行 CRS 检测。':wafDefaultMode==='detect'?'记录规则命中，不因 WAF 拦截请求。':'检测并拒绝命中阻断条件的请求。'}} IP 黑白名单、地域限制、认证、限流及请求大小限制不受此模式影响。</p>
+          </FonuCard>
+          <FonuCard title="服务防护策略"><SecurityServicePanel :global-mode="savedSettings.waf_default_mode || 'off'" :draft-mode="wafDefaultMode" :parent-busy="saving" @busy="servicePolicyBusy=$event"/></FonuCard>
+        </div>
+        <div v-else-if="settingsTab==='access'" class="waf-access-grid"><FonuCard title="可信代理" subtitle="真实客户端 IP">
         <div class="security-form proxy-security-form">
           <p class="field-hint proxy-security-form__intro">
-            IP 黑白名单、仅中国大陆等策略依赖正确识别客户端 IP。若域名经 CDN/多层反代，请在此配置信任代理。
+            仅在 CDN 或多层 HTTP 代理场景配置，确保访问控制识别真实客户端 IP。
           </p>
           <div class="form-switch-row">
             <div class="form-switch-row__text">
@@ -43,34 +58,9 @@
               </div>
             </template>
           </div>
-          <div class="ip-policy-grid">
-            <div class="settings-field ip-policy-field">
-              <div class="settings-field__label">全局 IP 黑名单</div>
-              <div class="ip-policy-field__input">
-                <n-input
-                  v-model:value="globalIPBlacklistText"
-                  type="textarea"
-                  :rows="6"
-                  placeholder="1.2.3.4&#10;5.6.7.0/24"
-                />
-              </div>
-              <p class="field-hint">每行一个，优先于所有规则拦截</p>
-            </div>
-            <div class="settings-field ip-policy-field">
-              <div class="settings-field__label">全局 IP 白名单</div>
-              <div class="ip-policy-field__input">
-                <n-input
-                  v-model:value="globalIPWhitelistText"
-                  type="textarea"
-                  :rows="6"
-                  placeholder="203.0.113.10&#10;203.0.113.0/24"
-                />
-              </div>
-              <p class="field-hint">内网段已默认放行（已预填），可在下方追加额外 IP，每行一个</p>
-            </div>
-          </div>
         </div>
-      </FonuCard><FonuCard title="地域访问控制" subtitle="中国大陆 IP 段 · 独立于日志归属地查询"><div class="settings-fields">          <p class="field-hint">地域限制是可选的服务访问控制，不属于 CRS 规则。启用后，境外公网请求在 WAF 之前被拒绝（403）；仅检测或关闭 WAF 均不改变此行为。已有配置保留，内网和允许的白名单例外仍按原策略处理。</p>
+      </FonuCard>
+<FonuCard title="地域访问控制" class="waf-region-card" subtitle="中国大陆 IP 段"><div class="settings-fields">          <p class="field-hint">服务开启仅大陆访问后，境外公网请求在 WAF 前返回 403；仅检测或关闭 WAF 不影响地域限制。内网及白名单例外维持原策略。</p>
           <div class="china-cidr-panel">
             <div class="settings-field__row china-cidr-panel__head">
               <span class="settings-field__label">中国 IP 段</span>
@@ -110,11 +100,38 @@
             </div>
             <p class="field-hint">默认 24 小时自动更新；下载、格式校验或网关发布失败时保留上次有效数据。</p>
           </div>
-</div></FonuCard></div>
+</div></FonuCard>
+      <FonuCard title="全局 IP 名单" class="waf-ip-card"><div class="ip-policy-grid">
+            <div class="settings-field ip-policy-field">
+              <div class="settings-field__label">全局 IP 黑名单</div>
+              <div class="ip-policy-field__input">
+                <n-input
+                  v-model:value="globalIPBlacklistText"
+                  type="textarea"
+                  :rows="6"
+                  placeholder="1.2.3.4&#10;5.6.7.0/24"
+                />
+              </div>
+              <p class="field-hint">每行一个，优先于所有规则拦截</p>
+            </div>
+            <div class="settings-field ip-policy-field">
+              <div class="settings-field__label">全局 IP 白名单</div>
+              <div class="ip-policy-field__input">
+                <n-input
+                  v-model:value="globalIPWhitelistText"
+                  type="textarea"
+                  :rows="6"
+                  placeholder="203.0.113.10&#10;203.0.113.0/24"
+                />
+              </div>
+              <p class="field-hint">内网段已默认放行（已预填），可在下方追加额外 IP，每行一个</p>
+            </div>
+          </div>
+      </FonuCard></div>
         <div v-else-if="settingsTab==='rules'" class="settings-grid settings-grid--single"><WAFProfilePanel @dirty="ruleGroupDirty=$event" @busy="ruleGroupBusy=$event"/></div>
-        <div v-else-if="settingsTab==='events'" class="settings-grid settings-grid--single"><LogsView security-only/><FonuCard title="独立访问控制事件" subtitle="IP、地域、认证与限流拒绝不属于 CRS 命中统计"><router-link :to="{name:'logs',query:{tab:'access'}}">查看访问日志与拦截原因</router-link></FonuCard><WAFBanPanel/><FonuCard title="安全事件保留" subtitle="独立于系统和访问日志"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">WAF 日志保留天数</span><n-input-number v-model:value="wafRetention" :min="1" :max="365" class="settings-field__input"/></div><p class="field-hint">独立清理 WAF 事件；默认 30 天，最多保留最近 20 万条。仅记录规则命中，不存储请求体或凭据。</p></div></div></FonuCard></div>
+        <div v-else-if="settingsTab==='events'" class="settings-grid settings-grid--single"><LogsView security-only/><FonuCard title="访问控制记录"><template #header><router-link class="waf-text-link" :to="{name:'logs',query:{tab:'access'}}">查看访问日志</router-link></template><p class="field-hint">IP、地域、认证及限流拒绝不计入 CRS 命中统计。</p></FonuCard><WAFBanPanel/><FonuCard title="安全事件保留" subtitle="独立于系统和访问日志"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">WAF 日志保留天数</span><n-input-number v-model:value="wafRetention" :min="1" :max="365" class="settings-field__input"/></div><p class="field-hint">独立清理 WAF 事件；默认 30 天，最多保留最近 20 万条。仅记录规则命中，不存储请求体或凭据。</p></div></div></FonuCard></div>
       </fieldset>
-      <div v-if="currentCanSave" class="save-bar" data-testid="settings-save-bar">
+      <div v-if="currentCanSave&&currentDirty" class="save-bar" data-testid="settings-save-bar">
         <div><strong>{{ currentDirty?'当前分类有未保存修改':'当前配置已保存' }}</strong><small>仅保存当前分类，其他分类草稿保持不变。</small></div>
         <div class="save-bar-actions"><n-button :disabled="!currentDirty || saving" @click="discardCurrent">取消修改</n-button><n-button type="primary" :loading="saving" :disabled="!currentDirty || saving || loading || servicePolicyBusy" @click="save">保存设置</n-button></div>
       </div>
@@ -155,7 +172,6 @@ const saveGroups:SettingsGroup[]=['services','access','events']
 const settingsTab=ref('overview'),savedSettings=ref<Record<string,string>>({}),baseline=ref<Partial<Record<SettingsGroup,Record<string,string>>>>({})
 const initialized=ref(false),saving=ref(false),loading=ref(false),pageError=ref('')
 const ruleGroupDirty=ref(false),ruleGroupBusy=ref(false),servicePolicyBusy=ref(false)
-const categoryTitle=computed(()=>categories.find(c=>c.key===settingsTab.value)?.label||'防护概览')
 const categoryDescription=computed(()=>categories.find(c=>c.key===settingsTab.value)?.description||'')
 const currentCanSave=computed(()=>saveGroups.includes(settingsTab.value as SettingsGroup))
 const dirtyGroups=computed<Record<string,boolean>>(()=>Object.fromEntries(saveGroups.map(g=>[g,initialized.value&&JSON.stringify(groupPayload(g))!==JSON.stringify(baseline.value[g])])))
@@ -355,3 +371,4 @@ onMounted(()=>{applyTab(route.query.tab);void load()})
 onBeforeUnmount(()=>{disposed=true;stopChinaCIDRPoll()})
 </script>
 <style scoped src="./settingsWorkspace.css"/>
+<style scoped src="./securityWorkspace.css"/>

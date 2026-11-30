@@ -1,1 +1,1 @@
-v3 unified validation: proxy and WAF workspace P0-P2
+v3 unified validation: compact WAF workspace and retired reference gate correction

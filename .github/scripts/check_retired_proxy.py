@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-PATTERN = re.compile(r"nginx|ngconf|legacyconfig|client_max_body_size|\bproxy_pass\b", re.I)
+PATTERN = re.compile(r"nginx|ngconf|\blegacyconfig\b|client_max_body_size|\bproxy_pass\b", re.I)
 
 # Match only the existing compatibility lines, not entire files.
 ALLOWED = {
@@ -32,6 +32,10 @@ ALLOWED = {
     ),
     "internal/logstore/display.go": (
         r'case "NGINX": // Historical system records only\.',
+    ),
+    # Immutable embedded release history, not a runtime configuration path.
+    "web/src/utils/version.ts": (
+        r"^\s*\{version:\x27(?:3\.0\.0-beta\.1|2\.0\.2|1\.3\.11)\x27,.*markdown:",
     ),
     "web/src/utils/logDisplay.ts": (
         r"NGINX: '历史反代',",

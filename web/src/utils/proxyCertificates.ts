@@ -1,6 +1,6 @@
 import type {CertificateRecord} from '../api/types'
 
-// Advisory only: Nginx validates the actual SAN, validity and key pair at publish time.
+// Advisory only: The native gateway validates the actual SAN, validity and key pair at publish time.
 export function previewProxyCertificates(inputs:string[], certificates:CertificateRecord[], now=Date.now()){
   const normalize=(value:string)=>value.trim().toLowerCase().replace(/:\d+$/,'').replace(/\.$/,'')
   const hosts=[...new Set(inputs.map(normalize).filter(Boolean))]
