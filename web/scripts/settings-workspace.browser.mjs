@@ -34,6 +34,7 @@ try {
    data=saved
   }
   else if(url.pathname==='/api/settings/notify/history')data=Array.from({length:12},(_,i)=>({at:new Date(Date.UTC(2026,10,28,0,i)).toISOString(),event:i===1?'ddns_failure':'test',channel:i===1?'wecom_app':'telegram',state:i===1?'failed':'sent',detail:i===1?'通道未确认接收':'测试消息已获通道确认'}))
+  else if(url.pathname==='/api/native-gateway/compatibility')data={rules:2,compatible:1,listeners:1,routes:1,low_ports:[],issues:[{rule_id:2,service:'Test service',code:'custom_rule',message:'手动 Nginx 规则需要转换'}],ready:false}
   else if(url.pathname==='/api/native-gateway/status')data={production_engine:'nginx',state:'disabled',mode:'off',coraza_version:'3.8.1',crs_version:'4.25.0',requests:0,matches:0,blocks:0,partial:0,dropped_events:0,body_limit:131072}
   else if(url.pathname==='/api/native-gateway/self-test')data={normal_status:200,detect_status:200,block_status:403,rule_ids:[942100],detect_rule_ids:[942100],passed:true}
   else if(url.pathname==='/api/settings/china-cidr')data={entry_count_v4:0,entry_count_v6:0}
@@ -73,6 +74,8 @@ try {
  await page.getByTestId('settings-tab-security').click()
  await page.getByText('Web 应用防火墙（WAF）',{exact:true}).waitFor()
  await page.getByText('3.8.1',{exact:true}).waitFor()
+ await page.getByRole('button',{name:'检查兼容性',exact:true}).click()
+ await page.getByText('手动 Nginx 规则需要转换',{exact:true}).waitFor()
  await page.getByRole('button',{name:'运行自检',exact:true}).click()
  await page.getByText('自检通过',{exact:true}).waitFor()
  await page.getByText('仅检测命中：942100',{exact:true}).waitFor()

@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import {ref,onMounted} from 'vue'
 import {NAlert,NButton,NTag,NSpin} from 'naive-ui'
-import {api,type NativeGatewayStatus,type NativeGatewayTest} from '../api/client'
+import {api,type NativeGatewayStatus,type NativeGatewayTest,type NativeCompatibility} from '../api/client'
 const status=ref<NativeGatewayStatus|null>(null)
 const result=ref<NativeGatewayTest|null>(null)
+const compatibility=ref<NativeCompatibility|null>(null)
+const scanning=ref(false)
+async function scan(){if(scanning.value)return;scanning.value=true;error.value='';try{compatibility.value=await api.nativeGatewayCompatibility()}catch(e){compatibility.value=null;error.value=e instanceof Error?e.message:'迁移检查失败'}finally{scanning.value=false}}
 const busy=ref(false),loading=ref(false),error=ref('')
 async function refresh(){
  if(loading.value)return
@@ -37,6 +40,12 @@ onMounted(()=>void refresh())
   </n-spin>
   <p v-if="status?.address" class="native-hint">测试地址：{{status.address}}（仅回环地址）</p>
   <p v-if="status?.error" class="native-hint">{{status.error}}</p>
+  <div class="native-head"><div><strong>现有反代配置迁移检查</strong><p class="native-hint">只读取已保存的规则、证书及 IP 策略，不切换监听或修改配置。</p></div><n-button size="small" :loading="scanning" @click="scan">检查兼容性</n-button></div>
+  <template v-if="compatibility">
+   <n-alert :type="compatibility.ready?'success':'warning'" :bordered="false">{{compatibility.compatible}} / {{compatibility.rules}} 个服务通过当前阶段检查 · {{compatibility.listeners}} 个监听 · {{compatibility.routes}} 个路由。通过检查不代表已经允许切换生产网关。</n-alert>
+   <p v-if="compatibility.low_ports.length" class="native-hint">低端口权限需验证：{{compatibility.low_ports.join(', ')}}</p>
+   <div v-for="(issue,i) in compatibility.issues" :key="i" class="native-issue"><strong>{{issue.service|| (issue.rule_id?'规则 #'+issue.rule_id:'全局配置')}}</strong><span>{{issue.message}}</span></div>
+  </template>
   <div class="native-head"><div><strong>引擎自检</strong><p class="native-hint">使用内置测试请求，不访问真实服务、不写入攻击日志。</p></div><n-button type="primary" secondary :loading="busy" @click="selfTest">运行自检</n-button></div>
   <n-alert v-if="error" type="error" :bordered="false">{{error}}</n-alert>
   <n-alert v-if="result" :type="result.passed?'success':'error'" :bordered="false" :title="result.passed?'自检通过':'自检未通过'">
@@ -47,5 +56,5 @@ onMounted(()=>void refresh())
  </div>
 </template>
 <style scoped>
-.native-panel{display:grid;gap:12px;min-width:0}.native-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.native-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}.native-grid>div{display:grid;gap:6px;padding:10px;border:1px solid var(--fonu-border);border-radius:8px}.native-grid small,.native-hint{color:var(--fonu-text-secondary);font-size:12px;line-height:1.6;margin:0}
+.native-issue{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;font-size:12px;padding:8px;border:1px solid var(--fonu-border);border-radius:6px}.native-panel{display:grid;gap:12px;min-width:0}.native-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.native-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}.native-grid>div{display:grid;gap:6px;padding:10px;border:1px solid var(--fonu-border);border-radius:8px}.native-grid small,.native-hint{color:var(--fonu-text-secondary);font-size:12px;line-height:1.6;margin:0}
 </style>

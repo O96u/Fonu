@@ -16,19 +16,24 @@ import (
 // NewProxy constructs a reusable HTTP reverse proxy. The caller is responsible
 // for routing, access controls and providing a validated upstream.
 func NewProxy(target *url.URL, engine *Engine, onDecision func(*http.Request,Decision), transport http.RoundTripper) http.Handler {
+ return newProxy(target,engine,onDecision,transport,true,false)
+}
+
+func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decision),transport http.RoundTripper,upstreamHost,skipTLSVerify bool) http.Handler {
  if transport==nil{
   transport=&http.Transport{
    DialContext:(&net.Dialer{Timeout:10*time.Second,KeepAlive:30*time.Second}).DialContext,
    ForceAttemptHTTP2:true,MaxIdleConns:100,MaxIdleConnsPerHost:16,
    IdleConnTimeout:90*time.Second,TLSHandshakeTimeout:10*time.Second,
    ResponseHeaderTimeout:60*time.Second,ExpectContinueTimeout:time.Second,
-   TLSClientConfig:&tls.Config{MinVersion:tls.VersionTLS12},
+   TLSClientConfig:&tls.Config{MinVersion:tls.VersionTLS12,InsecureSkipVerify:skipTLSVerify},
   }
  }
  proxy:=&httputil.ReverseProxy{
   Transport:transport,
   Rewrite:func(pr *httputil.ProxyRequest){
    pr.SetURL(target)
+   if !upstreamHost{pr.Out.Host=pr.In.Host}
    pr.SetXForwarded()
    for _,h:=range []string{"X-Real-IP","True-Client-IP","CF-Connecting-IP","X-Fonu-Preview-Token"}{pr.Out.Header.Del(h)}
   },

@@ -119,3 +119,6 @@ func(c TrustedProxyConfig) Validate()error{
  }
  return nil
 }
+
+// NativeTrust exposes validated effective policy to the migration adapter.
+func(c TrustedProxyConfig) NativeTrust()([]string,string,error){if err:=c.Validate();err!=nil{return nil,"",err};return c.effectiveCIDRs(),c.effectiveHeader(),nil}

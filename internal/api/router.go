@@ -48,6 +48,7 @@ func NewRouter(deps Deps) http.Handler {
 	protect("POST /api/auth/username", r.authHandler.ChangeUsername)
 	protect("GET /api/status", r.statusHandler.Get)
  if deps.NativeGateway!=nil{
+  protect("GET /api/native-gateway/compatibility",func(w http.ResponseWriter,r *http.Request){result,err:=deps.Proxy.NativeCompatibility(r.Context());if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取原生网关迁移配置失败");return};writeJSON(w,http.StatusOK,result)})
   protect("GET /api/native-gateway/status",func(w http.ResponseWriter,r *http.Request){writeJSON(w,http.StatusOK,deps.NativeGateway.Status())})
   protect("POST /api/native-gateway/self-test",func(w http.ResponseWriter,r *http.Request){result,err:=deps.NativeGateway.SelfTest();if err!=nil{writeError(r,w,http.StatusServiceUnavailable,"Coraza/CRS 初始化失败，请检查开发构建");return};writeJSON(w,http.StatusOK,result)})
  }

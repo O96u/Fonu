@@ -1,0 +1,191 @@
+package nativegateway
+
+import (
+ "crypto/subtle"
+ "crypto/tls"
+ "fmt"
+ "net"
+ "net/http"
+ "net/netip"
+ "net/url"
+ "regexp"
+ "strings"
+
+ "github.com/fonu/fonu/internal/proxy"
+ "github.com/fonu/fonu/internal/validate"
+ "golang.org/x/crypto/bcrypt"
+)
+
+// Compile builds an immutable candidate without opening sockets or contacting
+// upstreams. An incompatible configuration never yields an activatable snapshot.
+type CompileOptions struct {
+ GlobalBlacklist,GlobalWhitelist,Trusted,China []string
+ TrustedHeader string
+ GlobalCustom bool
+ Certificate func(string)(*tls.Certificate,error)
+ Engine *Engine
+ OnDecision func(proxy.Rule,*http.Request,Decision)
+ Transport http.RoundTripper
+}
+type Issue struct{
+ RuleID int64 `json:"rule_id"`
+ Service string `json:"service"`
+ Code string `json:"code"`
+ Message string `json:"message"`
+}
+type Compatibility struct{
+ Rules int `json:"rules"`
+ Compatible int `json:"compatible"`
+ Listeners int `json:"listeners"`
+ Routes int `json:"routes"`
+ LowPorts []int `json:"low_ports"`
+ Issues []Issue `json:"issues"`
+ Ready bool `json:"ready"`
+}
+type ListenerKey struct{Network string;Port int}
+type route struct{handler http.Handler;cert *tls.Certificate;minTLS uint16}
+type listener struct{secure bool;routes map[string]route}
+type Snapshot struct{listeners map[ListenerKey]*listener}
+type prefixes map[netip.Prefix]struct{}
+func parsePrefixes(values []string)(prefixes,error){
+ p:=prefixes{}
+ for _,v:=range values{
+  v=strings.TrimSpace(v);if v==""{continue}
+  prefix,err:=netip.ParsePrefix(v)
+  if err!=nil{
+   ip,e:=netip.ParseAddr(v);if e!=nil||ip.Zone()!=""{return nil,fmt.Errorf("invalid IP/CIDR")}
+   ip=ip.Unmap();prefix=netip.PrefixFrom(ip,ip.BitLen())
+  }
+  if prefix.Addr().Is4In6(){if prefix.Bits()<96{return nil,fmt.Errorf("ambiguous mapped prefix")};prefix=netip.PrefixFrom(prefix.Addr().Unmap(),prefix.Bits()-96)}
+  p[prefix.Masked()]=struct{}{}
+ }
+ return p,nil
+}
+func(p prefixes)contains(ip netip.Addr)bool{
+ if !ip.IsValid(){return false}
+ ip=ip.Unmap()
+ for n:=ip.BitLen();n>=0;n--{if _,ok:=p[netip.PrefixFrom(ip,n).Masked()];ok{return true}}
+ return false
+}
+func resolvedIP(r *http.Request,trusted prefixes,header string)netip.Addr{
+ h,_,err:=net.SplitHostPort(r.RemoteAddr);if err!=nil{return netip.Addr{}}
+ ip,_:=netip.ParseAddr(h);ip=ip.Unmap()
+ if !trusted.contains(ip){return ip}
+ raw:=r.Header.Values(header);if len(raw)==0{return ip}
+ if header!="X-Forwarded-For"{
+  if len(raw)!=1{return ip}
+  v,e:=netip.ParseAddr(strings.TrimSpace(raw[0]));if e!=nil||v.Zone()!=""{return ip};return v.Unmap()
+ }
+ chain:=strings.Split(strings.Join(raw,","),",");if len(chain)>64{return ip}
+ current:=ip
+ for i:=len(chain)-1;i>=0;i--{
+  if !trusted.contains(current){break}
+  v,e:=netip.ParseAddr(strings.TrimSpace(chain[i]));if e!=nil||v.Zone()!=""{return ip}
+  current=v.Unmap()
+ }
+ return current
+}
+var sensitivePath=regexp.MustCompile("(?i)(^|/)[.](env([./]|$)|git(/|$)|svn(/|$))")
+func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,china prefixes,next http.Handler)(http.Handler,error){
+ sec:=rule.Security.Normalize()
+ if err:=proxy.ValidateSecurity(sec);err!=nil{return nil,err}
+ deny,err:=parsePrefixes(sec.IPBlacklist);if err!=nil{return nil,err}
+ allow,err:=parsePrefixes(sec.IPWhitelist);if err!=nil{return nil,err}
+ private,err:=parsePrefixes(proxy.DefaultPrivateCIDRs);if err!=nil{return nil,err}
+ if sec.BasicAuthEnabled(){if _,err:=bcrypt.Cost([]byte(sec.BasicAuth.PasswordHash));err!=nil{return nil,fmt.Errorf("invalid Basic Auth hash")}}
+ return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  ip:=resolvedIP(r,trusted,opts.TrustedHeader)
+  if sec.SafeHeaders||(rule.HTTPSEnabled&&sec.SecurityHeaders){w.Header().Set("X-Content-Type-Options","nosniff")}
+  if sec.SafeHeaders{w.Header().Set("Referrer-Policy","strict-origin-when-cross-origin")}
+  if rule.HTTPSEnabled&&sec.SecurityHeaders{w.Header().Set("Strict-Transport-Security","max-age=31536000; includeSubDomains");w.Header().Set("X-Frame-Options","SAMEORIGIN")}
+  if !ip.IsValid()||globalDeny.contains(ip)||deny.contains(ip){http.Error(w,"forbidden",403);return}
+  if sec.ChinaOnly&&!private.contains(ip){
+   if len(china)==0||(!china.contains(ip)&&!globalAllow.contains(ip)&&!allow.contains(ip)){http.Error(w,"forbidden",403);return}
+  }
+  if sec.IPWhitelistMode&&!allow.contains(ip){http.Error(w,"forbidden",403);return}
+  if sec.BlockSensitivePaths&&sensitivePath.MatchString(r.URL.Path){http.Error(w,"forbidden",403);return}
+  if len(sec.AllowedMethods)>0{
+   permitted:=false;for _,m:=range sec.AllowedMethods{if r.Method==m{permitted=true;break}}
+   if !permitted{http.Error(w,"method not allowed",405);return}
+  }
+  if sec.BasicAuthEnabled(){
+   u,p,ok:=r.BasicAuth()
+   valid:=bcrypt.CompareHashAndPassword([]byte(sec.BasicAuth.PasswordHash),[]byte(p))==nil
+   if !ok||!valid||subtle.ConstantTimeCompare([]byte(u),[]byte(sec.BasicAuth.Username))!=1{
+    w.Header().Set("WWW-Authenticate",`Basic realm="Restricted"`);http.Error(w,"unauthorized",401);return
+   }
+  }
+  req:=r.Clone(r.Context())
+  _,port,_:=net.SplitHostPort(r.RemoteAddr);req.RemoteAddr=net.JoinHostPort(ip.String(),port)
+  for _,h:=range []string{"Forwarded","X-Forwarded-For","X-Forwarded-Host","X-Forwarded-Proto","X-Forwarded-Port","X-Real-IP","X-Real-Proto","CF-Connecting-IP","True-Client-IP"}{req.Header.Del(h)}
+  next.ServeHTTP(w,req)
+ }),nil
+}
+func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
+ report:=Compatibility{Issues:[]Issue{},LowPorts:[]int{}}
+ snap:=&Snapshot{listeners:map[ListenerKey]*listener{}}
+ issue:=func(r proxy.Rule,code,msg string){report.Issues=append(report.Issues,Issue{r.ID,r.Name,code,msg})}
+ if opts.GlobalCustom{issue(proxy.Rule{},"global_custom","全局手动 Nginx 配置需要转换")}
+ gd,e1:=parsePrefixes(opts.GlobalBlacklist);ga,e2:=parsePrefixes(opts.GlobalWhitelist);tr,e3:=parsePrefixes(opts.Trusted);cn,e4:=parsePrefixes(opts.China)
+ if e1!=nil||e2!=nil||e3!=nil||e4!=nil{issue(proxy.Rule{},"global_policy","全局 IP 策略或中国 IP 库格式无效")}
+ if len(tr)>0&&opts.TrustedHeader!="X-Forwarded-For"&&opts.TrustedHeader!="X-Real-IP"&&opts.TrustedHeader!="CF-Connecting-IP"{issue(proxy.Rule{},"trusted_header","不支持的可信代理请求头")}
+ low:=map[int]bool{}
+ for _,r:=range rules{
+  if !r.Enabled{continue}
+  report.Rules++;before:=len(report.Issues)
+  if r.NginxMode=="custom"{issue(r,"custom_rule","手动 Nginx 规则需要转换")}
+  if r.HTTPRedirect{issue(r,"http_redirect","同端口 HTTP → HTTPS 跳转尚待迁移")}
+  if r.Security.RateLimitEnabled()||r.Security.ConnLimitEnabled(){issue(r,"limits","限流与并发限制尚待迁移")}
+  if r.Security.MaxBodyMB>0{issue(r,"body_limit","流式请求体限额尚待迁移")}
+  if !r.ListenIPv4&&!r.ListenIPv6{issue(r,"listen","没有启用监听地址族")}
+  targetRaw,err:=validate.Upstream(r.Upstream);if err!=nil{issue(r,"upstream","上游地址无效")}
+  if len(report.Issues)>before{continue}
+  target,_:=url.Parse(targetRaw)
+  rr:=r
+  h:=newProxy(target,opts.Engine,func(req *http.Request,d Decision){if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}},opts.Transport,r.Security.ProxyHostUpstream,!r.Security.ProxySSLVerifyConfigured||r.Security.ProxySSLVerifyOff)
+  handler,err:=policy(r,opts,gd,ga,tr,cn,h)
+  if err!=nil{issue(r,"security","服务安全配置无效");continue}
+  endpoints:=r.Endpoints()
+  if len(endpoints)==0{issue(r,"host","没有前端域名");continue}
+  for _,ep:=range endpoints{
+   host:=strings.ToLower(strings.TrimSuffix(ep.Hostname,"."))
+   if validate.Domain(host)!=nil||validate.ListenPort(ep.Port)!=nil||strings.Contains(host,"*"){issue(r,"binding","不支持或无效的前端绑定");continue}
+   var cert *tls.Certificate
+   if r.HTTPSEnabled{
+    if opts.Certificate!=nil{cert,err=opts.Certificate(host)}
+    if cert==nil||err!=nil{issue(r,"certificate","HTTPS 证书不可用或不匹配");continue}
+   }
+   min:=uint16(tls.VersionTLS12);if r.Security.TLSMin13Only{min=tls.VersionTLS13}
+   for _,network:=range []string{"tcp4","tcp6"}{
+    if network=="tcp4"&&!r.ListenIPv4||network=="tcp6"&&!r.ListenIPv6{continue}
+    key:=ListenerKey{network,ep.Port}
+    l:=snap.listeners[key];if l==nil{l=&listener{secure:r.HTTPSEnabled,routes:map[string]route{}};snap.listeners[key]=l}
+    if l.secure!=r.HTTPSEnabled{issue(r,"protocol_conflict","同一监听不能同时为 HTTP 和 HTTPS");continue}
+    if _,ok:=l.routes[host];ok{issue(r,"host_conflict","监听入口域名冲突");continue}
+    l.routes[host]=route{handler,cert,min};report.Routes++
+    if ep.Port<1024&&!low[ep.Port]{low[ep.Port]=true;report.LowPorts=append(report.LowPorts,ep.Port)}
+   }
+  }
+  if len(report.Issues)==before{report.Compatible++}
+ }
+ report.Listeners=len(snap.listeners);report.Ready=len(report.Issues)==0
+ if !report.Ready{return nil,report};return snap,report
+}
+func(s *Snapshot)Handler(key ListenerKey)http.Handler{
+ l:=s.listeners[key]
+ return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  if l==nil{http.NotFound(w,r);return}
+  host:=r.Host;if h,_,err:=net.SplitHostPort(host);err==nil{host=h}
+  host=strings.ToLower(strings.TrimSuffix(host,"."))
+  rt,ok:=l.routes[host];if !ok{http.NotFound(w,r);return}
+  if l.secure&&(r.TLS==nil||!strings.EqualFold(r.TLS.ServerName,host)||r.TLS.Version<rt.minTLS){http.Error(w,"misdirected request",421);return}
+  rt.handler.ServeHTTP(w,r)
+ })
+}
+func(s *Snapshot)TLSConfig(key ListenerKey)*tls.Config{
+ l:=s.listeners[key];if l==nil||!l.secure{return nil}
+ return &tls.Config{MinVersion:tls.VersionTLS12,GetConfigForClient:func(hello *tls.ClientHelloInfo)(*tls.Config,error){
+  rt,ok:=l.routes[strings.ToLower(hello.ServerName)];if !ok||rt.cert==nil{return nil,fmt.Errorf("unknown server name")}
+  return &tls.Config{MinVersion:rt.minTLS,Certificates:[]tls.Certificate{*rt.cert},NextProtos:[]string{"h2","http/1.1"}},nil
+ }}
+}
