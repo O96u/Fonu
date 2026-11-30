@@ -17,6 +17,7 @@ const SYSTEM_LEVEL_LABELS: Record<string, string> = {
 const SYSTEM_MODULE_LABELS: Record<string, string> = {
   SYSTEM: '系统',
   GATEWAY: '原生网关',
+  NATIVE_GATEWAY: '原生网关',
   NGINX: '历史反代',
   DDNS: '域名解析',
   ACME: '证书',
@@ -177,7 +178,10 @@ export function systemLevelTagType(level: string): LogTagType {
 export function systemModuleTagType(module: string): LogTagType {
   const upper = module.trim().toUpperCase()
   switch (upper) {
-    case 'NGINX':
+    case 'NGINX': // Historical records only.
+    case '历史反代':
+    case 'NATIVE_GATEWAY':
+    case '原生网关':
     case 'GATEWAY':
       return 'warning'
     case 'SYSTEM':

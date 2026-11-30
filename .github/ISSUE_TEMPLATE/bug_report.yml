@@ -59,7 +59,7 @@ body:
       render: shell
       placeholder: |
         证书申请失败：error: …
-        或粘贴 nginx / fonu 日志片段
+        或粘贴 Fonu 系统、网关、WAF 或 FRP 日志片段
 
   - type: textarea
     id: extra

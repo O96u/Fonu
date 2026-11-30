@@ -71,11 +71,7 @@ func BuildStatus(cfg config.Config, frpCfg Config, enabled bool, lastError, star
 	if ok {
 		st.Connected = true
 		st.Message = "已连接"
-		st.HTTPGatewayState = registrationState(registrations, "fonu-nginx-http")
-		st.HTTPSGatewayState = registrationState(registrations, "fonu-nginx-https")
-		for _, tunnel := range frpCfg.TCPProxies {
-			if tunnel.Enabled { st.TunnelStates[tunnel.ID] = registrationState(registrations, frpcTunnelProxyName(tunnel.Protocol, tunnel.Name)) }
-		}
+		applyRegistrationStates(&st, frpCfg, registrations)
 		applyConnectedTiming(&st, startedAt)
 		return st
 	}
@@ -111,6 +107,17 @@ func isProcessRunning(cfg config.Config) (bool, error) {
 		return false, err
 	}
 	return isOwnedProcess(cfg, pid), nil
+}
+
+// Use the same registration identifiers as Generate, never historical names.
+func applyRegistrationStates(st *Status, frpCfg Config, registrations map[string]string) {
+	st.HTTPGatewayState = registrationState(registrations, httpGatewayProxyName)
+	st.HTTPSGatewayState = registrationState(registrations, httpsGatewayProxyName)
+	for _, tunnel := range frpCfg.TCPProxies {
+		if tunnel.Enabled {
+			st.TunnelStates[tunnel.ID] = registrationState(registrations, frpcTunnelProxyName(tunnel.Protocol, tunnel.Name))
+		}
+	}
 }
 
 func registrationState(states map[string]string, name string) string {

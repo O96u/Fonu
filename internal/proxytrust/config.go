@@ -76,7 +76,7 @@ func (c TrustedProxyConfig) EffectiveHeader() string {
 	return "X-Forwarded-For"
 }
 
-// Validate protects both saved settings and generated Nginx configuration.
+// Validate protects saved settings and the compiled native gateway trust policy.
 func(c TrustedProxyConfig) Validate()error{
  if !c.Enabled{return nil}
  if c.Preset!="cloudflare"&&c.Preset!="custom"&&c.Preset!=""{return fmt.Errorf("不支持的信任代理预设")}

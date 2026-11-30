@@ -23,6 +23,8 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
       - run: bash scripts/install-deps.sh
         working-directory: web
+      - name: Check retired proxy runtime references
+        run: python3 .github/scripts/check_retired_proxy.py
       - name: Validate FPK lifecycle shell scripts
         run: |
           bash -n packaging/fonu-fpk/scripts/build-fpk.sh

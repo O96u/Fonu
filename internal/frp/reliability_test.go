@@ -103,3 +103,26 @@ func TestCommandOutputBounded(t *testing.T){
 	n,err=output.Write(raw)
 	if err!=nil||n!=len(raw)||output.Len()!=maxCommandOutput{t.Fatal("output grew beyond limit")}
 }
+
+func TestNativeGatewayRegistrationNames(t *testing.T) {
+	cfg := Config{TCPProxies: []TCPProxy{{ID: "1", Name: "ssh", Enabled: true}}}
+	tests := []struct {
+		name string
+		lines []string
+		http, https string
+	}{
+		{"current names", []string{sessionMarker, "login to server success", "[fonu-gateway-http] start proxy success", "[fonu-gateway-https] start error: port used", "[fonu-tcp-ssh] start proxy success"}, "registered", "failed"},
+		{"old names are not current evidence", []string{sessionMarker, "login to server success", "[fonu-nginx-http] start proxy success", "[fonu-nginx-https] start proxy success", "[fonu-tcp-ssh] start proxy success"}, "unknown", "unknown"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ok, _, registrations := sessionStatus(tc.lines)
+			if !ok { t.Fatal("expected connected session") }
+			st := Status{TunnelStates: map[string]string{}}
+			applyRegistrationStates(&st, cfg, registrations)
+			if st.HTTPGatewayState != tc.http || st.HTTPSGatewayState != tc.https || st.TunnelStates["1"] != "registered" {
+				t.Fatalf("unexpected registration state: %+v", st)
+			}
+		})
+	}
+}

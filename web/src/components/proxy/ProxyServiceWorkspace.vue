@@ -122,7 +122,7 @@ function groupMenu(id:number):DropdownOption[]{return [{label:'移至未分组',
 function assignBlock(ids:number[],key:string|number){void props.changeBusiness({action:'assign',id:Number(key),rule_ids:ids})}
 async function createGroup(){if(!newName.value.trim()||props.groupBusy)return;if(await props.changeBusiness({action:'create',name:newName.value.trim()}))newName.value=''}
 function rename(id:number,name:string){const draft=ref(name);dialog.create({title:'重命名分组',content:()=>h(NInput,{value:draft.value,maxlength:60,'onUpdate:value':(v:string)=>draft.value=v}),positiveText:'保存',negativeText:'取消',onPositiveClick:async()=>!!draft.value.trim()&&await props.changeBusiness({action:'rename',id,name:draft.value.trim()})})}
-function remove(id:number,name:string){dialog.warning({title:'删除分组「'+name+'」？',content:'规则将移至未分组，不会删除规则或重载 Nginx。',positiveText:'删除分组',negativeText:'取消',positiveButtonProps:{type:'error'},onPositiveClick:()=>props.changeBusiness({action:'delete',id})})}
+function remove(id:number,name:string){dialog.warning({title:'删除分组「'+name+'」？',content:'规则将移至未分组，不会删除规则或重新发布网关配置。',positiveText:'删除分组',negativeText:'取消',positiveButtonProps:{type:'error'},onPositiveClick:()=>props.changeBusiness({action:'delete',id})})}
 function moveGroup(i:number,d:number){const ids=props.business.groups.map(g=>g.id);[ids[i],ids[i+d]]=[ids[i+d],ids[i]];void props.changeBusiness({action:'reorder',ids})}
 const canDrag=computed(()=>!props.reordering&&!search.value.trim()&&status.value==='all'&&protocol.value==='all'&&entry.value===-1)
 const dragging=ref<number[]>([]),dragTarget=ref<string|null>(null),dragAfter=ref(false)

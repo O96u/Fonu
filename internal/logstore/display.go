@@ -19,8 +19,10 @@ func localizeSystemModule(module string) string {
 	switch strings.ToUpper(strings.TrimSpace(module)) {
 	case "SYSTEM":
 		return "系统"
-	case "NGINX":
-		return "Nginx"
+	case "GATEWAY", "NATIVE_GATEWAY":
+		return "原生网关"
+	case "NGINX": // Historical system records only.
+		return "历史反代"
 	case "DDNS":
 		return "域名解析"
 	case "ACME", "CERT":
@@ -54,34 +56,8 @@ func localizeSystemMessage(msg string, raw map[string]any) string {
 		return "应用已启动"
 	case "application shutting down":
 		return "应用正在关闭"
-	case "nginx started":
-		return "Nginx 已启动"
-	case "nginx stopped":
-		return "Nginx 已停止"
-	case "nginx reloaded":
-		return "Nginx 已重载"
-	case "nginx reloaded existing master":
-		return "Nginx 已重载（使用现有主进程）"
-	case "nginx start skipped duplicate master, reloaded instead":
-		return "检测到重复 Nginx 主进程，已改为重载"
-	case "nginx reload failed, trying restart":
-		return fmt.Sprintf("Nginx 重载失败，正在尝试重启：%s", rawString(raw, "error"))
-	case "nginx signal reload failed, falling back to cli":
-		return fmt.Sprintf("Nginx 信号重载失败，回退到命令行重载（PID %s）：%s", rawString(raw, "pid"), rawString(raw, "error"))
-	case "nginx command failed":
-		return fmt.Sprintf("Nginx 命令执行失败（%s）：%s", rawString(raw, "args"), rawString(raw, "error"))
-	case "nginx start failed":
-		return fmt.Sprintf("Nginx 启动失败（%s）：%s", rawString(raw, "args"), rawString(raw, "error"))
-	case "nginx binary not found, applied syntax-only validation":
-		return fmt.Sprintf("未找到 Nginx 可执行文件，仅进行配置语法校验（%s）", rawString(raw, "bin"))
-	case "nginx binary not found, syntax-only validation":
-		return fmt.Sprintf("未找到 Nginx 可执行文件，仅进行语法校验（%s）", rawString(raw, "bin"))
-	case "initial nginx apply skipped":
-		return fmt.Sprintf("初始 Nginx 配置应用已跳过：%s", rawString(raw, "error"))
 	case "initial frpc bootstrap skipped":
 		return fmt.Sprintf("初始 frpc 引导已跳过：%s", rawString(raw, "error"))
-	case "nginx stop failed":
-		return fmt.Sprintf("Nginx 停止失败：%s", rawString(raw, "error"))
 	case "frpc stop failed":
 		return fmt.Sprintf("frpc 停止失败：%s", rawString(raw, "error"))
 	case "frpc started":
@@ -141,14 +117,18 @@ func localizeSystemMessage(msg string, raw map[string]any) string {
 		return fmt.Sprintf("证书续签失败（%s）：%s", rawString(raw, "domain"), rawString(raw, "error"))
 	case "save cert error status failed":
 		return fmt.Sprintf("保存证书错误状态失败（%s）：%s", rawString(raw, "domain"), rawString(raw, "error"))
-	case "nginx reload after cert apply failed":
-		return fmt.Sprintf("证书申请后 Nginx 重载失败：%s", rawString(raw, "error"))
-	case "nginx reload after cert import failed":
-		return fmt.Sprintf("证书导入后 Nginx 重载失败：%s", rawString(raw, "error"))
-	case "nginx reload after cert delete failed":
-		return fmt.Sprintf("证书删除后 Nginx 重载失败：%s", rawString(raw, "error"))
-	case "nginx reload after cert renew failed":
-		return fmt.Sprintf("证书续签后 Nginx 重载失败：%s", rawString(raw, "error"))
+	case "gateway publication after cert apply failed":
+		return fmt.Sprintf("证书申请后原生网关发布失败：%s", rawString(raw, "error"))
+	case "gateway publication after cert import failed":
+		return fmt.Sprintf("证书导入后原生网关发布失败：%s", rawString(raw, "error"))
+	case "gateway publication after cert delete failed":
+		return fmt.Sprintf("证书删除后原生网关发布失败：%s", rawString(raw, "error"))
+	case "gateway publication after cert renew failed":
+		return fmt.Sprintf("证书续签后原生网关发布失败：%s", rawString(raw, "error"))
+	case "gateway publication after cert update failed":
+		return fmt.Sprintf("证书更新后原生网关发布失败：%s", rawString(raw, "error"))
+	case "native preview failed":
+		return fmt.Sprintf("网关独立诊断监听启动失败：%s", rawString(raw, "error"))
 	case "save acme ca setting failed":
 		return fmt.Sprintf("保存 ACME 颁发机构设置失败：%s", rawString(raw, "error"))
 	case "save acme email failed":

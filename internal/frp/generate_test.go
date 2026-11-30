@@ -27,6 +27,9 @@ func TestGenerateNativeGateway(t *testing.T) {
 	if !strings.Contains(out, `serverAddr = "vps.example.com"`) {
 		t.Fatalf("missing server addr: %s", out)
 	}
+	for _, want := range []string{`name = "fonu-gateway-http"`, `name = "fonu-gateway-https"`} {
+		if !strings.Contains(out, want) { t.Fatalf("missing canonical gateway name %q", want) }
+	}
 	if !strings.Contains(out, `localPort = 18080`) {
 		t.Fatalf("missing http local port: %s", out)
 	}

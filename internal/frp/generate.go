@@ -8,6 +8,11 @@ import (
 	"github.com/fonu/fonu/internal/config"
 )
 
+const (
+	httpGatewayProxyName = "fonu-gateway-http"
+	httpsGatewayProxyName = "fonu-gateway-https"
+)
+
 func Generate(cfg config.Config, frpCfg Config, authToken string, httpPort, httpsPort int) (string, error) {
 	if strings.TrimSpace(frpCfg.ServerAddr) == "" {
 		return "", fmt.Errorf("FRP 服务器地址未配置")
@@ -42,14 +47,14 @@ func Generate(cfg config.Config, frpCfg Config, authToken string, httpPort, http
 
 	if len(domains) > 0 {
 		b.WriteString("[[proxies]]\n")
-		b.WriteString("name = \"fonu-gateway-http\"\n")
+		fmt.Fprintf(&b, "name = %q\n", httpGatewayProxyName)
 		b.WriteString("type = \"http\"\n")
 		b.WriteString("localIP = \"127.0.0.1\"\n")
 		b.WriteString(fmt.Sprintf("localPort = %d\n", httpPort))
 		b.WriteString(fmt.Sprintf("customDomains = %s\n\n", formatTOMLStringArray(domains)))
 
 		b.WriteString("[[proxies]]\n")
-		b.WriteString("name = \"fonu-gateway-https\"\n")
+		fmt.Fprintf(&b, "name = %q\n", httpsGatewayProxyName)
 		b.WriteString("type = \"https\"\n")
 		b.WriteString(fmt.Sprintf("customDomains = %s\n", formatTOMLStringArray(domains)))
 		b.WriteString("[proxies.plugin]\n")

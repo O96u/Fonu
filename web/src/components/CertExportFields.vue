@@ -215,7 +215,7 @@
           </n-collapse-transition>
 
           <n-form-item label="远程目录" :show-feedback="false">
-            <n-input v-model:value="form.ssh.remote_dir" placeholder="/etc/nginx/certs" size="small" />
+            <n-input v-model:value="form.ssh.remote_dir" placeholder="/etc/ssl/your-service" size="small" />
           </n-form-item>
 
           <n-form-item label="上传后执行（选填）" :show-feedback="false">
@@ -223,7 +223,7 @@
               v-model:value="form.ssh.on_upload_shell"
               type="textarea"
               :autosize="{ minRows: 2, maxRows: 2 }"
-              placeholder="systemctl reload nginx"
+              placeholder="选填：按远程服务器实际服务填写重载命令"
               size="small"
             />
           </n-form-item>
