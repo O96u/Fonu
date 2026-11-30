@@ -1,6 +1,6 @@
 <template>
   <n-button @click="open">网络设置</n-button>
-  <n-modal v-model:show="visible" preset="card" title="动态域名网络设置" :style="{ width: 'min(680px, calc(100vw - 24px))' }" :mask-closable="!busy" :closable="!busy">
+  <n-modal v-model:show="visible" preset="card" title="动态域名网络设置" :style="{ width: 'min(680px, calc(100vw - 24px))' }" :mask-closable="!busy" :close-on-esc="!busy" :closable="!busy">
     <n-spin :show="loading">
       <div v-if="draft" class="network-body">
         <p class="hint">配置公网 IP 检测来源。检测始终直连，独立探测 IPv4 与 IPv6，不影响 DNS 服务商 API 请求。</p>
@@ -16,11 +16,11 @@
         <section v-for="field in fields" :key="field.key" class="source-section">
           <div class="source-head">
             <strong>{{ field.label }}</strong>
-            <n-button size="small" :disabled="busy || draft[field.key].length >= 12" @click="draft[field.key].push('')">＋ 新增地址</n-button>
+            <n-button size="small" :disabled="busy || draft[field.key].length >= 12" @click="addSource(field.key)">＋ 新增地址</n-button>
           </div>
           <div v-for="(_, i) in draft[field.key]" :key="i" class="source-row">
             <n-input v-model:value="draft[field.key][i]" :disabled="busy" placeholder="https://..." />
-            <n-button quaternary :disabled="busy || draft[field.key].length <= 1" @click="draft[field.key].splice(i, 1)">删除</n-button>
+            <n-button quaternary :disabled="busy || draft[field.key].length <= 1" @click="removeSource(field.key, i)">删除</n-button>
           </div>
         </section>
         <p class="hint">按顺序尝试地址，仅接受对应 IP 类型的公网 IP 响应。</p>
@@ -88,6 +88,12 @@ async function open() {
   } catch (error) {
     message.error(error instanceof Error ? error.message : '读取网络设置失败')
   } finally { loading.value = false }
+}
+function addSource(key: 'ipv4_sources' | 'ipv6_sources') {
+  if (draft.value && draft.value[key].length < 12) draft.value[key].push('')
+}
+function removeSource(key: 'ipv4_sources' | 'ipv6_sources', index: number) {
+  if (draft.value && draft.value[key].length > 1) draft.value[key].splice(index, 1)
 }
 function restore() {
   if (defaults.value) draft.value = clone(defaults.value)
