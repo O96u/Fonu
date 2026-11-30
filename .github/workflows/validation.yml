@@ -1,20 +1,14 @@
-name: PR validation
+name: Shared validation
 on:
-  pull_request:
-    branches: [v2]
+  workflow_call:
 permissions:
   contents: read
-concurrency:
-  group: pr-validation-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
 jobs:
-  test:
+  frontend-build:
+    name: Frontend build and FPK lifecycle
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
       - uses: pnpm/action-setup@v4
         with:
           version: 10.28.2
@@ -22,12 +16,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: bash scripts/install-deps.sh
+        working-directory: web
       - name: Validate FPK lifecycle shell scripts
         run: |
           bash -n packaging/fonu-fpk/scripts/build-fpk.sh
           for f in packaging/fonu-fpk/cmd/*; do bash -n "$f"; done
-      - run: bash scripts/install-deps.sh
-        working-directory: web
       - name: Test FPK lifecycle callbacks
         run: bash packaging/fonu-fpk/scripts/test-lifecycle.sh
       - name: Audit pnpm dependency vulnerabilities
@@ -41,6 +37,36 @@ jobs:
         run: node --experimental-strip-types --test scripts/live-access-log.test.mjs
       - run: pnpm run build
         working-directory: web
+      - name: Share built frontend for browser and Go validation
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-web-dist
+          path: web/dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+  browser:
+    name: Chromium UI tests
+    needs: frontend-build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.2
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: bash scripts/install-deps.sh
+        working-directory: web
+      - name: Restore the validated frontend build
+        uses: actions/download-artifact@v4
+        with:
+          name: validation-web-dist
+          path: web/dist
       - name: Install isolated browser test runner
         run: |
           npm install --prefix "$RUNNER_TEMP/fonu-ui-test" --no-audit --no-fund playwright@1.56.1
@@ -77,6 +103,20 @@ jobs:
           name: proxy-workspace-ui
           path: web/ui-screenshots/
           if-no-files-found: ignore
+  go-core:
+    name: Go checks and Nginx integration
+    needs: frontend-build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Restore the validated frontend build
+        uses: actions/download-artifact@v4
+        with:
+          name: validation-web-dist
+          path: web/dist
       - run: mkdir -p cmd/fonu/web/dist && cp -a web/dist/. cmd/fonu/web/dist/
       - run: go vet ./...
       - name: Install Nginx for real runtime integration
@@ -87,6 +127,33 @@ jobs:
       - name: Test actual Nginx startup, reload and rejection
         run: go test -v ./internal/nginx -run '^(TestApply(WithNginxIfAvailable|HTTPSWithMultipleCertificates)|TestTrustedProxyRealNginx)$' -count=1
       - run: go test ./...
+  race:
+    name: Go race detection
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install Nginx for real runtime integration
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nginx
+          command -v nginx
+      - run: go test -race ./internal/auth ./internal/nginx ./internal/secret ./internal/scheduler ./internal/api ./internal/backup ./internal/acme ./internal/ddns ./internal/frp ./internal/notify ./internal/ingest ./internal/certexport ./internal/logstore ./internal/analytics
+  performance:
+    name: Runtime soak and performance benchmarks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install Nginx for real runtime integration
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nginx
+          command -v nginx
       - name: Runtime resource sampling smoke soak (30 seconds)
         run: FONU_SOAK_SECONDS=30 go test -v ./internal/api -run '^TestRuntimeSamplingSoak$' -count=1
       - name: Benchmark realtime access aggregation
@@ -97,4 +164,3 @@ jobs:
         run: go test ./internal/analytics -run '^$' -bench '^BenchmarkDashboardOverview30Days$' -benchtime=1x -benchmem
       - name: Benchmark analytics rollups (100k events)
         run: go test ./internal/analytics -run '^$' -bench '^BenchmarkSeriesRawVsRollup$' -benchtime=3x -benchmem
-      - run: go test -race ./internal/auth ./internal/nginx ./internal/secret ./internal/scheduler ./internal/api ./internal/backup ./internal/acme ./internal/ddns ./internal/frp ./internal/notify ./internal/ingest ./internal/certexport ./internal/logstore ./internal/analytics
