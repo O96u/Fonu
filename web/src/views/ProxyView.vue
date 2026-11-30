@@ -217,7 +217,6 @@
       <span class="editor-footer-info">{{ruleDraftDirty?'有未保存的配置':'配置保存后自动发布'}}</span>
       <n-button :disabled="saving" @click="closeModal">取消</n-button>
       <n-button type="primary" :loading="saving" @click="save">{{editing?'保存配置':copySource?'创建副本':'创建代理'}}</n-button>
-      <n-button v-else-if="ruleDraftDirty" type="primary" :loading="saving" @click="save">保存规则配置</n-button>
     </template>
   </ProxyEditorFrame>
 
