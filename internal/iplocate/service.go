@@ -31,6 +31,7 @@ type Service struct {
 	mu sync.RWMutex
 	v4, v6 *ipservice.Ip2Region
 	v4Revision,v6Revision string
+ v4Format,v6Format string
 	dbUpdating atomic.Bool
 	ensureMu sync.Mutex
 	ensureTry sync.Once
@@ -79,7 +80,10 @@ func (s *Service) ensureFamily(ctx context.Context,v6 bool) error {
 	s.mu.RUnlock()
 	if ready { return nil }
 	path := s.dbPath(v6)
-	db,err := openDatabase(path,v6)
+ selection,err:=s.readSelection(v6)
+ if err!=nil{return err}
+ if selection!=nil{path=filepath.Join(filepath.Dir(path),selection.File);db,err:=openDatabase(path,v6);if err!=nil{return fmt.Errorf("自定义 XDB 无法加载: %w",err)};s.installDatabaseFormat(db,path,v6,selection.Format);return nil}
+ db,err := openDatabase(path,v6)
 	if err != nil {
 		url := xdbBaseURL+filepath.Base(path)
 		for _, source := range []string{url,"https://ghfast.top/"+url} {
@@ -127,15 +131,14 @@ func (s *Service) kickEnsure() {
 		_ = s.Ensure(ctx)
 	}()})
 }
-func (s *Service) lookupRaw(ip string) string {
-	parsed:=net.ParseIP(ip);if parsed==nil{return ""}
-	s.mu.RLock()
-	db:=s.v4;if parsed.To4()==nil{db=s.v6}
-	if db==nil{s.mu.RUnlock();s.kickEnsure();return ""}
-	raw,err:=db.Search(parsed.String())
-	s.mu.RUnlock()
-	if err!=nil{return ""}
-	return strings.TrimSpace(raw)
+func (s *Service) lookupRaw(ip string) string {raw,_:=s.lookupFormatted(ip);return raw}
+func (s *Service) lookupFormatted(ip string)(string,string){
+ parsed:=net.ParseIP(ip);if parsed==nil{return "",""}
+ s.mu.RLock()
+ db,format:=s.v4,s.v4Format;if parsed.To4()==nil{db,format=s.v6,s.v6Format}
+ if db==nil{s.mu.RUnlock();s.kickEnsure();return "",""}
+ raw,err:=safeSearch(db,parsed.String());s.mu.RUnlock()
+ if err!=nil{return "",""};return strings.TrimSpace(raw),format
 }
 func (s *Service) Lookup(ip string) string { return s.ParseRegion(ip).Label }
 func (s *Service) LookupCached(ip string,cache map[string]string) string {

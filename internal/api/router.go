@@ -12,6 +12,7 @@ import (
  "strconv"
 
 	"github.com/fonu/fonu/internal/auth"
+ "github.com/fonu/fonu/internal/iplocate"
 )
 
 func NewRouter(deps Deps) http.Handler {
@@ -144,6 +145,17 @@ func NewRouter(deps Deps) http.Handler {
 	protect("POST /api/settings/geo/test",r.settingsHandler.TestGeoAPI)
 	if deps.IPLocate!=nil{
 		protect("GET /api/settings/geo/database",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Cache-Control","no-store");writeJSON(w,http.StatusOK,deps.IPLocate.DatabaseStatus())})
+		protect("POST /api/settings/geo/database/import",func(w http.ResponseWriter,r *http.Request){
+ family:=r.URL.Query().Get("family");if family!="ipv4"&&family!="ipv6"{writeError(r,w,http.StatusBadRequest,"无效地址类型");return}
+ r.Body=http.MaxBytesReader(w,r.Body,iplocate.MaxImportBytes)
+ if err:=deps.IPLocate.ImportDatabase(r.Context(),family=="ipv6",r.URL.Query().Get("format"),r.URL.Query().Get("sample"),r.Body);err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}
+ writeJSON(w,http.StatusOK,deps.IPLocate.DatabaseStatus())
+ })
+ protect("POST /api/settings/geo/database/restore",func(w http.ResponseWriter,r *http.Request){
+ family:=r.URL.Query().Get("family");if family!="ipv4"&&family!="ipv6"{writeError(r,w,http.StatusBadRequest,"无效地址类型");return}
+ if err:=deps.IPLocate.RestoreOfficial(r.Context(),family=="ipv6");err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}
+ writeJSON(w,http.StatusOK,deps.IPLocate.DatabaseStatus())
+ })
 		protect("POST /api/settings/geo/database/refresh",func(w http.ResponseWriter,r *http.Request){
 			result,err:=deps.IPLocate.RefreshDatabase(r.Context())
 			if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}

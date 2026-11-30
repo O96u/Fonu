@@ -15,7 +15,8 @@ type Region struct {
 func (s *Service) LocalRegion(ip string) Region {
 	ip = strings.TrimSpace(ip)
 	if label,ok:=LabelForPrivate(ip);ok{return Region{Country:"本地",Label:label}}
-	return regionFromRaw(s.lookupRaw(ip))
+	raw,format:=s.lookupFormatted(ip)
+ return regionFromFormat(raw,format)
 }
 
 func regionFromRaw(raw string) Region {

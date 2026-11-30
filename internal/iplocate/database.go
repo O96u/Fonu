@@ -12,6 +12,10 @@ import (
 
 type DatabaseInfo struct {
  Ready bool `json:"ready"`
+ Source string `json:"source"`
+ Format string `json:"format"`
+ District bool `json:"district"`
+ SelectionError string `json:"selection_error,omitempty"`
  Size int64 `json:"size"`
  UpdatedAt string `json:"updated_at,omitempty"`
 }
@@ -36,14 +40,15 @@ func databaseInfo(path string,ready bool) DatabaseInfo{
 }
 func(s *Service) DatabaseStatus()DatabaseStatus{
  s.mu.RLock();defer s.mu.RUnlock()
- return DatabaseStatus{IPv4:databaseInfo(s.dbPath(false),s.v4!=nil),IPv6:databaseInfo(s.dbPath(true),s.v6!=nil),Updating:s.dbUpdating.Load()}
+ return DatabaseStatus{IPv4:s.familyInfo(false,s.v4!=nil),IPv6:s.familyInfo(true,s.v6!=nil),Updating:s.dbUpdating.Load()}
 }
-func(s *Service) installDatabase(next *ipservice.Ip2Region,path string,v6 bool){
+func(s *Service) installDatabase(next *ipservice.Ip2Region,path string,v6 bool){s.installDatabaseFormat(next,path,v6,FormatOpen)}
+func(s *Service) installDatabaseFormat(next *ipservice.Ip2Region,path string,v6 bool,format string){
  revision:=""
- if info,err:=os.Stat(path);err==nil{revision=fmt.Sprintf("%d-%d",info.ModTime().UnixNano(),info.Size())}
+ if info,err:=os.Stat(path);err==nil{revision=fmt.Sprintf("%s-%s-%d-%d",filepath.Base(path),format,info.ModTime().UnixNano(),info.Size())}
  s.mu.Lock()
  old:=s.v4
- if v6{old=s.v6;s.v6=next;s.v6Revision=revision}else{s.v4=next;s.v4Revision=revision}
+ if v6{old=s.v6;s.v6=next;s.v6Revision=revision;s.v6Format=format}else{s.v4=next;s.v4Revision=revision;s.v4Format=format}
  s.mu.Unlock()
  if old!=nil{old.Close()}
 }
@@ -62,8 +67,8 @@ func(s *Service) RefreshDatabase(ctx context.Context)(RefreshResult,error){
  if err:=os.MkdirAll(filepath.Dir(s.DBPath()),0755);err!=nil{return RefreshResult{},err}
  ctx,cancel:=context.WithTimeout(ctx,90*time.Second);defer cancel()
  v4,v6:=make(chan error,1),make(chan error,1)
- go func(){v4<-s.refreshFamily(ctx,false)}()
- go func(){v6<-s.refreshFamily(ctx,true)}()
+ go func(){v4<-s.refreshOpenIfSelected(ctx,false)}()
+ go func(){v6<-s.refreshOpenIfSelected(ctx,true)}()
  result:=RefreshResult{}
  if err:=<-v4;err!=nil{result.IPv4Error="IPv4 数据库更新失败，保留已有数据库"}
  if err:=<-v6;err!=nil{result.IPv6Error="IPv6 数据库更新失败，保留已有数据库"}
@@ -71,6 +76,7 @@ func(s *Service) RefreshDatabase(ctx context.Context)(RefreshResult,error){
  result.Status.Updating=false
  return result,nil
 }
+func(s *Service) refreshOpenIfSelected(ctx context.Context,v6 bool)error{selection,err:=s.readSelection(v6);if err!=nil{return err};if selection!=nil{return nil};return s.refreshFamily(ctx,v6)}
 func(s *Service) refreshFamily(ctx context.Context,v6 bool)error{
  dest:=s.dbPath(v6)
  dir,err:=os.MkdirTemp(filepath.Dir(dest),".geo-refresh-")
