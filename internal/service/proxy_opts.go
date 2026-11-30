@@ -9,6 +9,7 @@ import (
 
 	"github.com/fonu/fonu/internal/chinacidr"
 	"github.com/fonu/fonu/internal/nginx"
+ "github.com/fonu/fonu/internal/proxytrust"
 	"github.com/fonu/fonu/internal/settings"
 )
 
@@ -20,7 +21,7 @@ func (s *ProxyService) loadGenerateOptions(ctx context.Context) nginx.GenerateOp
 	opts.GlobalCustomMode, _ = s.settings.Get(ctx, settings.KeyNginxGlobalMode)
 	raw, err := s.settings.Get(ctx, settings.KeyTrustedProxy)
 	if err == nil {
-		opts.TrustedProxy = nginx.ParseTrustedProxyJSON(raw)
+		opts.TrustedProxy = proxytrust.ParseTrustedProxyJSON(raw)
 	}
 	blRaw, err := s.settings.Get(ctx, settings.KeyGlobalIPBlacklist)
 	if err == nil {
@@ -43,9 +44,9 @@ func (s *ProxyService) SaveSettingsWithPublication(ctx context.Context, values m
 
 // Caller holds applyMu; read-modify-write actions must share this lock.
 func (s *ProxyService) saveSettingsWithPublicationLocked(ctx context.Context, values map[string]string) error {
-	var trusted *nginx.TrustedProxyConfig
+	var trusted *proxytrust.TrustedProxyConfig
 	if raw,ok:=values[settings.KeyTrustedProxy];ok {
-		var cfg nginx.TrustedProxyConfig
+		var cfg proxytrust.TrustedProxyConfig
 		if raw!="" {
 			if err:=json.Unmarshal([]byte(raw),&cfg);err!=nil{return err}
 		}

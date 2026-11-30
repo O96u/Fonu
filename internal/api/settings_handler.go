@@ -11,7 +11,7 @@ import (
  "sync"
 
 	"github.com/fonu/fonu/internal/notify"
- "github.com/fonu/fonu/internal/nginx"
+ "github.com/fonu/fonu/internal/proxytrust"
 	"github.com/fonu/fonu/internal/service"
 	"github.com/fonu/fonu/internal/settings"
 	"github.com/fonu/fonu/internal/iplocate"
@@ -306,7 +306,7 @@ func (h *SettingsHandler) validateSetting(key, value string) error {
 			}
 		}
 	case settings.KeyTrustedProxy:
-		if value!="" {var cfg nginx.TrustedProxyConfig;if err:=json.Unmarshal([]byte(value),&cfg);err!=nil{return fmt.Errorf("信任代理配置无效")};return cfg.Validate()}
+		if value!="" {var cfg proxytrust.TrustedProxyConfig;if err:=json.Unmarshal([]byte(value),&cfg);err!=nil{return fmt.Errorf("信任代理配置无效")};return cfg.Validate()}
 	}
 	return nil
 }

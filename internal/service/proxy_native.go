@@ -13,6 +13,7 @@ import (
  "strings"
 
  "github.com/fonu/fonu/internal/nativegateway"
+ "github.com/fonu/fonu/internal/certresolve"
  "github.com/fonu/fonu/internal/nginx"
  "github.com/fonu/fonu/internal/settings"
  "github.com/fonu/fonu/internal/waflog"
@@ -42,6 +43,7 @@ func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []nginx.CertSou
  china,err:=readNativeChina(cidr);if err!=nil{return nil,nativegateway.Compatibility{},err}
  globalCustom:=opts.GlobalCustomMode=="custom"
  if opts.GlobalCustomMode!="auto"&&!globalCustom{if raw,e:=nginx.ReadGlobalCustom(s.cfg);e==nil&&strings.TrimSpace(raw)!=""&&strings.TrimSpace(raw)!=strings.TrimSpace(nginx.DefaultGlobalHTTPSnippet()){globalCustom=true}}
+ resolver:=certresolve.NewResolver(s.cfg.CertsDir(),certs)
  var onAccess func(logstore.AccessEntry);if events!=nil&&s.nativeAccess!=nil{onAccess=s.nativeAccess.Write}
  candidate,report:=nativegateway.Compile(rules,nativegateway.CompileOptions{
   OnDecision:nativegateway.RuleEventSink(events),OnAccess:onAccess,OnBytes:func(host string,port int,ip string,up,down int64){if events!=nil&&s.nativeBytes!=nil{s.nativeBytes(host,port,ip,up,down)}},
@@ -49,7 +51,7 @@ func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []nginx.CertSou
   GlobalBlacklist:opts.GlobalIPBlacklist,GlobalWhitelist:opts.GlobalIPWhitelist,
   Trusted:trusted,TrustedHeader:header,China:china,GlobalCustom:globalCustom,
   Certificate:func(host string)(*tls.Certificate,error){
-   found:=nginx.FindCertificateForHosts(s.cfg.CertsDir(),[]string{host},certs)
+   found:=resolver.Find([]string{host})
    if found==nil{return nil,fmt.Errorf("missing certificate")}
    pair,err:=tls.LoadX509KeyPair(found.CertPath,found.KeyPath);if err!=nil{return nil,err}
    return &pair,nil

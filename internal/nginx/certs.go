@@ -9,17 +9,14 @@ import (
 	"time"
 
 	"github.com/fonu/fonu/internal/proxy"
+ "github.com/fonu/fonu/internal/certresolve"
 )
 
 func osReadDir(path string) ([]os.DirEntry, error) {
 	return os.ReadDir(path)
 }
 
-type CertSource struct {
-	Domains  []string
-	CertPath string
-	KeyPath  string
-}
+type CertSource = certresolve.CertSource
 
 func FindCertificateForHosts(certsDir string, hostnames []string, certs []CertSource) *certFiles {
 	return findCertificateForHosts(certsDir, hostnames, certs)

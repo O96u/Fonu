@@ -139,11 +139,11 @@ func writeGlobalDenyListComment(b *strings.Builder) {
 }
 
 func writeRealIPComment(b *strings.Builder, cfg TrustedProxyConfig) {
-	if len(cfg.effectiveCIDRs()) == 0 {
+	if len(cfg.EffectiveCIDRs()) == 0 {
 		writeCommentLine(b, 4, "未启用信任代理：客户端 IP 取 $remote_addr")
 		return
 	}
-	writeCommentLine(b, 4, fmt.Sprintf("信任代理：从 %s 解析真实客户端 IP", cfg.effectiveHeader()))
+	writeCommentLine(b, 4, fmt.Sprintf("信任代理：从 %s 解析真实客户端 IP", cfg.EffectiveHeader()))
 }
 
 func writeChinaGeoComment(b *strings.Builder) {

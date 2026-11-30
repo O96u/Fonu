@@ -15,6 +15,7 @@ import (
 	"github.com/fonu/fonu/internal/certificate"
 	"github.com/fonu/fonu/internal/config"
 	"github.com/fonu/fonu/internal/nginx"
+ "github.com/fonu/fonu/internal/certresolve"
  "github.com/fonu/fonu/internal/nativegateway"
  "github.com/fonu/fonu/internal/waflog"
 	"github.com/fonu/fonu/internal/notify"
@@ -256,21 +257,21 @@ func (s *ProxyService) validateHTTPSInput(ctx context.Context, hosts []string, h
 		parsedHosts = append(parsedHosts, hostname)
 	}
 	for _, hostname := range parsedHosts {
-		if !nginx.HasCertificateForHosts(s.cfg.CertsDir(), []string{hostname}, certs) {
-			return nginx.HTTPSCoverageError(hostname, certs)
+		if !certresolve.HasCertificateForHosts(s.cfg.CertsDir(), []string{hostname}, certs) {
+			return certresolve.HTTPSCoverageError(hostname, certs)
 		}
 	}
 	return nil
 }
 
-func (s *ProxyService) loadCertSources(ctx context.Context) ([]nginx.CertSource, error) {
+func (s *ProxyService) loadCertSources(ctx context.Context) ([]certresolve.CertSource, error) {
 	records, err := s.certStore.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	sources := make([]nginx.CertSource, 0, len(records))
+	sources := make([]certresolve.CertSource, 0, len(records))
 	for _, record := range records {
-		sources = append(sources, nginx.CertSource{
+		sources = append(sources, certresolve.CertSource{
 			Domains:  record.Domains,
 			CertPath: record.CertPath,
 			KeyPath:  record.KeyPath,
@@ -400,6 +401,7 @@ func (s *ProxyService) CheckCertificateDeletionLocked(ctx context.Context,rec ce
 			}
 		}
 	}
+	if s.live!=nil{return nil}
 	content,err:=os.ReadFile(s.cfg.NginxConfigPath())
 	if err!=nil&&!os.IsNotExist(err){return err}
 	normalized:=filepath.ToSlash(string(content))
