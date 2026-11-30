@@ -41,88 +41,13 @@ export wizard_http_port=19080 wizard_https_port=19443
 bash "$cmd/config_callback"
 grep -q '^FONU_PROXY_HTTP_PORT=19080$' "$TRIM_PKGETC/fonu.env"
 grep -q '^FONU_PROXY_HTTPS_PORT=19443$' "$TRIM_PKGETC/fonu.env"
-# Legacy environment is converted once, without modifying existing DB/certs.
+# Verify one-time environment migration and preserve unrelated secrets.
 cp "$TRIM_PKGETC/fonu.env" "$root/native.env"
 printf '%s\n' 'FONU_ADMIN_PORT=16893' 'FONU_NGINX_HTTP_PORT=19080' 'FONU_NGINX_HTTPS_PORT=19443' 'FONU_NGINX_BIN=/obsolete' 'FONU_SESSION_SECRET=keep-me' > "$TRIM_PKGETC/fonu.env"
 bash "$cmd/upgrade_callback"
-grep -q '^FONU_PROXY_HTTP_PORT=19080
-
-# A stale PID must never cause a foreign process to be stopped.
-sleep 60 &
-foreign=$!
-trap 'kill "$foreign" 2>/dev/null || true; rm -rf "$root"' EXIT
-printf '%s\n' "$foreign" > "$TRIM_PKGVAR/fonu.pid"
-mkdir -p "$TRIM_PKGVAR/nginx"
-printf '%s\n' "$foreign" > "$TRIM_PKGVAR/nginx/nginx.pid"
-printf '%s\n' "$foreign" > "$TRIM_PKGVAR/frp/frpc.pid"
-if bash "$cmd/main" status; then echo "foreign PID accepted" >&2; exit 1; fi
-bash "$cmd/main" stop
-kill -0 "$foreign"
-bash "$cmd/upgrade_callback"
-test ! -e "$TRIM_PKGVAR/nginx/nginx.pid"
-kill -0 "$foreign"
-kill "$foreign"
-wait "$foreign" || true
-echo "FPK stale PID checks passed"
-
-# Validate purge candidates without executing destructive callbacks.
-. "$cmd/uninstall_purge_data.sh"
-is_fonu_share_path "$root/fonu/certs"
-for bad in / /etc /volume1 /volume1/fonu /volume1/fonu/../fonu/certs /volume1/fonu/other; do
-  if is_fonu_share_path "$bad"; then echo "unsafe share accepted: $bad" >&2; exit 1; fi
-done
-echo "FPK purge path checks passed"
- "$TRIM_PKGETC/fonu.env"
-grep -q '^FONU_PROXY_HTTPS_PORT=19443
-
-# A stale PID must never cause a foreign process to be stopped.
-sleep 60 &
-foreign=$!
-trap 'kill "$foreign" 2>/dev/null || true; rm -rf "$root"' EXIT
-printf '%s\n' "$foreign" > "$TRIM_PKGVAR/fonu.pid"
-mkdir -p "$TRIM_PKGVAR/nginx"
-printf '%s\n' "$foreign" > "$TRIM_PKGVAR/nginx/nginx.pid"
-printf '%s\n' "$foreign" > "$TRIM_PKGVAR/frp/frpc.pid"
-if bash "$cmd/main" status; then echo "foreign PID accepted" >&2; exit 1; fi
-bash "$cmd/main" stop
-kill -0 "$foreign"
-kill "$foreign"
-wait "$foreign" || true
-echo "FPK stale PID checks passed"
-
-# Validate purge candidates without executing destructive callbacks.
-. "$cmd/uninstall_purge_data.sh"
-is_fonu_share_path "$root/fonu/certs"
-for bad in / /etc /volume1 /volume1/fonu /volume1/fonu/../fonu/certs /volume1/fonu/other; do
-  if is_fonu_share_path "$bad"; then echo "unsafe share accepted: $bad" >&2; exit 1; fi
-done
-echo "FPK purge path checks passed"
- "$TRIM_PKGETC/fonu.env"
-grep -q '^FONU_SESSION_SECRET=keep-me
-
-# A stale PID must never cause a foreign process to be stopped.
-sleep 60 &
-foreign=$!
-trap 'kill "$foreign" 2>/dev/null || true; rm -rf "$root"' EXIT
-printf '%s\n' "$foreign" > "$TRIM_PKGVAR/fonu.pid"
-mkdir -p "$TRIM_PKGVAR/nginx"
-printf '%s\n' "$foreign" > "$TRIM_PKGVAR/nginx/nginx.pid"
-printf '%s\n' "$foreign" > "$TRIM_PKGVAR/frp/frpc.pid"
-if bash "$cmd/main" status; then echo "foreign PID accepted" >&2; exit 1; fi
-bash "$cmd/main" stop
-kill -0 "$foreign"
-kill "$foreign"
-wait "$foreign" || true
-echo "FPK stale PID checks passed"
-
-# Validate purge candidates without executing destructive callbacks.
-. "$cmd/uninstall_purge_data.sh"
-is_fonu_share_path "$root/fonu/certs"
-for bad in / /etc /volume1 /volume1/fonu /volume1/fonu/../fonu/certs /volume1/fonu/other; do
-  if is_fonu_share_path "$bad"; then echo "unsafe share accepted: $bad" >&2; exit 1; fi
-done
-echo "FPK purge path checks passed"
- "$TRIM_PKGETC/fonu.env"
+grep -q '^FONU_PROXY_HTTP_PORT=19080$' "$TRIM_PKGETC/fonu.env"
+grep -q '^FONU_PROXY_HTTPS_PORT=19443$' "$TRIM_PKGETC/fonu.env"
+grep -q '^FONU_SESSION_SECRET=keep-me$' "$TRIM_PKGETC/fonu.env"
 if grep -q '^FONU_NGINX_' "$TRIM_PKGETC/fonu.env"; then echo 'old environment retained' >&2; exit 1; fi
 converted="$(sha256sum "$TRIM_PKGETC/fonu.env")"
 bash "$cmd/upgrade_callback"
@@ -140,6 +65,9 @@ printf '%s\n' "$foreign" > "$TRIM_PKGVAR/nginx/nginx.pid"
 printf '%s\n' "$foreign" > "$TRIM_PKGVAR/frp/frpc.pid"
 if bash "$cmd/main" status; then echo "foreign PID accepted" >&2; exit 1; fi
 bash "$cmd/main" stop
+kill -0 "$foreign"
+bash "$cmd/upgrade_callback"
+test ! -e "$TRIM_PKGVAR/nginx/nginx.pid"
 kill -0 "$foreign"
 kill "$foreign"
 wait "$foreign" || true

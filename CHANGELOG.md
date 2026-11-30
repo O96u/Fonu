@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [v3.0.0-beta.5]
+
+- 修复 FPK 生命周期测试脚本重复拼接导致的未定义变量错误，保留升级迁移和外部进程隔离测试。
+- [完整发布说明](docs/releases/v3.0.0-beta.5.md)
+
 - WAF 页面布局精简：默认模式使用普通下拉表单，服务策略改为对齐列与窄窗口双列布局，概览与访问控制采用自适应分栏，删除重复导航与无修改时的保存栏。
 - 修复退役引擎源码检查对迁移字段及历史发布记录的误判，保持运行依赖检查。
 
@@ -23,6 +28,8 @@ All notable changes to this project will be documented in this file.
 - 清理 v3 旧反代运行依赖：端口环境变量只使用 `FONU_PROXY_*`，FPK 一次性迁移旧变量；正常启停不再管理退役进程。
 - 删除旧配置文件恢复实现、无用配置路径及写入接口，原生发布独立管理事务日志；未提交的旧版文件发布明确要求在 v2 恢复，已提交记录及地域 CIDR 保留安全迁移。
 - 新备份不再打包退役配置目录，保留历史备份导入及恢复事务兼容。
+
+## [v3.0.0-beta.2 至 beta.4]
 
 - 优化 WAF 工作区：紧凑导航、服务筛选、分组配置、规则文件检索及状态筛选，明确地域访问控制独立于 WAF。
 - 统一中国 IPv4/IPv6 默认源为 gaoyifan/china-operator-ip 官方镜像及 ip-lists 分支；校验地址族与有效条目数，失败保留已发布的旧库。
