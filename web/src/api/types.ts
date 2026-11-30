@@ -25,6 +25,7 @@ export type WAFMode = 'inherit'|'off'|'detect'|'block'
 export interface WAFException {path:string;rule_id:number}
 export interface ProxySecurityConfig {
   waf_mode?: WAFMode
+  waf_large_body_paths?: string[]
   waf_exceptions?: WAFException[]
   ip_blacklist?: string[]
   ip_whitelist?: string[]
@@ -88,6 +89,7 @@ export interface ProxyClientConn {
 
 export interface ProxySecurityPayload {
   waf_mode?: WAFMode
+  waf_large_body_paths?: string[]
   waf_exceptions?: WAFException[]
   ip_blacklist?: string[]
   ip_whitelist?: string[]

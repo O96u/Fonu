@@ -744,7 +744,7 @@ function syncSecurityExpanded() {
     expanded.add('ip')
   }
   if (form.basic_auth_enabled) expanded.add('auth')
-  if(form.waf_mode!=='inherit'||form.waf_exceptions_text)expanded.add('waf')
+  if(form.waf_mode!=='inherit'||form.waf_exceptions_text||form.waf_large_body_paths_text)expanded.add('waf')
   if (form.rate_limit_enabled || form.conn_limit_enabled) expanded.add('traffic')
   if (form.security_headers || form.safe_headers) expanded.add('headers')
   if (form.block_sensitive_paths || form.max_body_mb>0 || form.allowed_methods.length) expanded.add('request')
@@ -1874,6 +1874,7 @@ function loadSecurityToForm(rule?: ProxyRule | null) {
   form.max_body_mb = sec.max_body_mb ?? 0
   form.allowed_methods = [...(sec.allowed_methods ?? [])]
   form.waf_mode=sec.waf_mode||'inherit'
+  form.waf_large_body_paths_text=(sec.waf_large_body_paths||[]).join('\n')
   form.waf_exceptions_text=(sec.waf_exceptions||[]).map(e=>e.path+' '+e.rule_id).join('\n')
 }
 
@@ -1892,6 +1893,7 @@ function buildSecurityPayload() {
     max_body_mb: form.max_body_mb,
     allowed_methods: form.allowed_methods,
     waf_mode:form.waf_mode,
+    waf_large_body_paths:form.waf_large_body_paths_text.split('\n').map(s=>s.trim()).filter(Boolean),
     waf_exceptions:form.waf_exceptions_text.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>{const parts=s.split(/\s+/);return {path:parts[0]||'',rule_id:parts.length===2&&/^\d+$/.test(parts[1]||'')?Number(parts[1]):0}}),
     basic_auth: {
       enabled: form.basic_auth_enabled,

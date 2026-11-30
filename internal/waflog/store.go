@@ -32,6 +32,7 @@ type Event struct {
  Score int `json:"score"`
  Paranoia int `json:"paranoia"`
  DurationMS float64 `json:"duration_ms"`
+ Partial bool `json:"partial"`
  Geo string `json:"geo,omitempty"`
 }
 type Store struct{
@@ -39,9 +40,12 @@ type Store struct{
  settings *settings.Store
  queue chan Event
  dropped atomic.Uint64
+ partial,partialBlocked atomic.Uint64
 }
 func New(db *sql.DB,settings *settings.Store)*Store{return &Store{db:db,settings:settings,queue:make(chan Event,queueSize)}}
 func(s *Store) Dropped()uint64{return s.dropped.Load()}
+func(s *Store) ObservePartial(blocked bool){s.partial.Add(1);if blocked{s.partialBlocked.Add(1)}}
+func(s *Store) PartialCounts()(uint64,uint64){return s.partial.Load(),s.partialBlocked.Load()}
 func bounded(s string,n int)string{
  s=strings.Map(func(r rune)rune{if r<32||r==127{return -1};return r},s)
  if len(s)>n{s=s[:n];for !utf8.ValidString(s){s=s[:len(s)-1]}}
@@ -86,7 +90,7 @@ func(s *Store) flush(ctx context.Context,events []Event)error{
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  for _,e:=range events{
   ids,_:=json.Marshal(e.RuleIDs)
-  if _,err=tx.ExecContext(ctx,"INSERT INTO waf_events(at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,action,score,paranoia,duration_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",e.Time.UnixMilli(),e.ServiceID,e.Service,e.Domain,e.Port,e.ClientIP,e.Method,string(ids),e.Category,e.Action,e.Score,e.Paranoia,e.DurationMS);err!=nil{return err}
+  if _,err=tx.ExecContext(ctx,"INSERT INTO waf_events(at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,action,score,paranoia,duration_ms,partial) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",e.Time.UnixMilli(),e.ServiceID,e.Service,e.Domain,e.Port,e.ClientIP,e.Method,string(ids),e.Category,e.Action,e.Score,e.Paranoia,e.DurationMS,e.Partial);err!=nil{return err}
  }
  if _,err=tx.ExecContext(ctx,"DELETE FROM waf_events WHERE id <= (SELECT id FROM waf_events ORDER BY id DESC LIMIT 1 OFFSET ?)",maxRows);err!=nil{return err}
  return tx.Commit()
@@ -132,12 +136,12 @@ func(s *Store) Query(ctx context.Context,f Filter)([]Event,bool,error){
  if f.Service!=""{add("instr(lower(service || ' ' || domain),lower(?))>0",f.Service)}
  if f.Keyword!=""{add("instr(lower(service || ' ' || domain || ' ' || client_ip || ' ' || rule_ids || ' ' || category || ' ' || method),lower(?))>0",f.Keyword)}
  args=append(args,f.Limit+1,f.Offset)
- rows,err:=s.db.QueryContext(ctx,"SELECT id,at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,action,score,paranoia,duration_ms FROM waf_events WHERE "+strings.Join(clauses," AND ")+" ORDER BY at_ms DESC,id DESC LIMIT ? OFFSET ?",args...)
+ rows,err:=s.db.QueryContext(ctx,"SELECT id,at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,action,score,paranoia,duration_ms,partial FROM waf_events WHERE "+strings.Join(clauses," AND ")+" ORDER BY at_ms DESC,id DESC LIMIT ? OFFSET ?",args...)
  if err!=nil{return nil,false,err};defer rows.Close()
  out:=make([]Event,0,f.Limit)
  for rows.Next(){
   var e Event;var ms int64;var ids string
-  if err=rows.Scan(&e.ID,&ms,&e.ServiceID,&e.Service,&e.Domain,&e.Port,&e.ClientIP,&e.Method,&ids,&e.Category,&e.Action,&e.Score,&e.Paranoia,&e.DurationMS);err!=nil{return nil,false,err}
+  if err=rows.Scan(&e.ID,&ms,&e.ServiceID,&e.Service,&e.Domain,&e.Port,&e.ClientIP,&e.Method,&ids,&e.Category,&e.Action,&e.Score,&e.Paranoia,&e.DurationMS,&e.Partial);err!=nil{return nil,false,err}
   e.Time=time.UnixMilli(ms).UTC();if err=json.Unmarshal([]byte(ids),&e.RuleIDs);err!=nil{return nil,false,err}
   if len(out)==f.Limit{return out,true,nil};out=append(out,e)
  }

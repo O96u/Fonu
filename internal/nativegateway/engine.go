@@ -44,12 +44,16 @@ type Engine struct {
  mode Mode
  waf coraza.WAF
  slots chan struct{}
+ largePaths map[string]bool
 }
 func NewEngine(mode Mode)(*Engine,error){return newEngine(mode,nil)}
-func newEngine(mode Mode,exceptions []proxy.WAFException)(*Engine,error){
+func newEngine(mode Mode,exceptions []proxy.WAFException)(*Engine,error){return newConfiguredEngine(mode,exceptions,nil)}
+func newConfiguredEngine(mode Mode,exceptions []proxy.WAFException,paths []string)(*Engine,error){
+ if err:=proxy.ValidateWAFLargeBodyPaths(paths);err!=nil{return nil,err}
  if err:=proxy.ValidateWAFExceptions(exceptions);err!=nil{return nil,err}
  if !mode.Valid(){return nil,fmt.Errorf("invalid WAF mode")}
- e:=&Engine{mode:mode,slots:make(chan struct{},16)}
+ e:=&Engine{mode:mode,slots:make(chan struct{},16),largePaths:map[string]bool{}}
+ for _,p:=range paths{e.largePaths[p]=true}
  if mode==Off{return e,nil}
  ruleEngine:="DetectionOnly"
  if mode==Block{ruleEngine="On"}
@@ -81,7 +85,8 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
  start:=time.Now()
  defer func(){d.DurationMS=float64(time.Since(start).Microseconds())/1000}()
  if e.mode==Off{return d,nil}
- if e.mode==Block&&r.ContentLength>BodyLimit{d.Status=http.StatusRequestEntityTooLarge;d.Partial=true;return d,nil}
+ partialAllowed:=e.largePaths[r.URL.EscapedPath()]&&(r.Method=="POST"||r.Method=="PUT"||r.Method=="PATCH")
+ if e.mode==Block&&!partialAllowed&&r.ContentLength>BodyLimit{d.Status=http.StatusRequestEntityTooLarge;d.Partial=true;return d,nil}
  select{case e.slots<-struct{}{}:defer func(){<-e.slots}();default:return d,fmt.Errorf("WAF capacity exceeded")}
  tx:=e.waf.NewTransaction()
  defer func(){tx.ProcessLogging();_ = tx.Close()}()
@@ -104,14 +109,14 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
  it:=tx.ProcessRequestHeaders()
  if it==nil{
   if r.Body!=nil&&r.Body!=http.NoBody&&tx.IsRequestBodyAccessible(){
-   // Explicit bounded inspection. Detection mode forwards the untouched body
-   // with a partial counter; blocking mode rejects an oversized body.
+   // Explicit bounded inspection. An opted-in upload path still runs all
+   // request-header and prefix rules; the uninspected tail is replayed.
    original:=r.Body
    prefix,readErr:=io.ReadAll(io.LimitReader(original,BodyLimit+1))
    if readErr!=nil{return d,readErr}
    r.Body=&replayBody{Reader:io.MultiReader(bytes.NewReader(prefix),original),original:original}
    d.Partial=len(prefix)>BodyLimit
-   if d.Partial&&e.mode==Block{d.Status=http.StatusRequestEntityTooLarge;return d,nil}
+   if d.Partial&&e.mode==Block&&!partialAllowed{d.Status=http.StatusRequestEntityTooLarge;return d,nil}
    if len(prefix)>BodyLimit{prefix=prefix[:BodyLimit]}
    if len(prefix)>0{
     var n int

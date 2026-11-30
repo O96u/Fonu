@@ -161,18 +161,18 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
   rr:=r
   selected:=opts.Engine
   // Explicit configured modes override the legacy preview-only engine.
-  if opts.WAFDefaultMode!=""||r.Security.WAFMode!=""||len(r.Security.WAFExceptions)>0{
+  if opts.WAFDefaultMode!=""||r.Security.WAFMode!=""||len(r.Security.WAFExceptions)>0||len(r.Security.WAFLargeBodyPaths)>0{
    mode:=Mode(proxy.EffectiveWAFMode(r.Security.WAFMode,opts.WAFDefaultMode))
    if err:=proxy.ValidateWAFMode(string(mode),false);err!=nil{issue(r,"waf_mode","WAF 模式无效");continue}
    if err:=proxy.ValidateWAFExceptions(r.Security.WAFExceptions);err!=nil{issue(r,"waf_exception",err.Error());continue}
    switch mode{
    case Off: selected=nil;report.WAFOff++
    case Detect,Block:
-    keyBytes,_:=json.Marshal(r.Security.WAFExceptions);key:=string(mode)+":"+string(keyBytes)
+    keyBytes,_:=json.Marshal(struct{Exceptions []proxy.WAFException;Paths []string}{r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths});key:=string(mode)+":"+string(keyBytes)
     selected=engines[key]
     if selected==nil{
      if len(engines)>=8{issue(r,"waf_capacity","当前开发版最多支持 8 组不同的启用规则配置");continue}
-     selected,err=newEngine(mode,r.Security.WAFExceptions)
+     selected,err=newConfiguredEngine(mode,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths)
      if err!=nil{issue(r,"waf_compile","WAF 规则编译失败");continue}
      engines[key]=selected
     }

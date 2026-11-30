@@ -13,7 +13,9 @@ import(
 // trusted-client policy has sanitized RemoteAddr. No raw URL/query/body.
 func RuleEventSink(store *waflog.Store)func(proxy.Rule,*http.Request,Decision){
  return func(rule proxy.Rule,r *http.Request,d Decision){
-  if store==nil||len(d.RuleIDs)==0{return}
+  if store==nil{return}
+  if d.Partial{store.ObservePartial(d.Status!=0)}
+  if len(d.RuleIDs)==0{return}
   ip,_,err:=net.SplitHostPort(r.RemoteAddr);if err!=nil{return}
   host:=r.Host
   if h,_,err:=net.SplitHostPort(host);err==nil{host=h}
@@ -22,6 +24,6 @@ func RuleEventSink(store *waflog.Store)func(proxy.Rule,*http.Request,Decision){
    if _,p,err:=net.SplitHostPort(addr.String());err==nil{if n,e:=strconv.Atoi(p);e==nil{port=n}}
   }
   action:="detect";if d.Status!=0{action="block"}
-  store.Record(waflog.Event{ServiceID:rule.ID,Service:rule.Name,Domain:host,Port:port,ClientIP:ip,Method:r.Method,RuleIDs:d.RuleIDs,Category:d.Category,Action:action,Score:-1,Paranoia:1,DurationMS:d.DurationMS})
+  store.Record(waflog.Event{ServiceID:rule.ID,Service:rule.Name,Domain:host,Port:port,ClientIP:ip,Method:r.Method,RuleIDs:d.RuleIDs,Category:d.Category,Action:action,Score:-1,Paranoia:1,DurationMS:d.DurationMS,Partial:d.Partial})
  }
 }

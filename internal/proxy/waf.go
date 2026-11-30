@@ -34,3 +34,14 @@ func EffectiveWAFMode(mode,global string)string{
  if mode==""||mode=="inherit"{if global==""{return "off"};return global}
  return mode
 }
+
+ // ValidateWAFLargeBodyPaths limits exceptions to literal upload paths.
+func ValidateWAFLargeBodyPaths(paths []string)error{
+ if len(paths)>16{return fmt.Errorf("每服务最多 16 条大文件上传路径")}
+ seen:=map[string]bool{}
+ for _,p:=range paths{
+  if p=="/"||!wafPathPattern.MatchString(p)||strings.Contains(p,"//")||path.Clean(p)!=strings.TrimSuffix(p,"/")||seen[p]{return fmt.Errorf("大文件上传路径必须是唯一、非根目录的精确路径")}
+  seen[p]=true
+ }
+ return nil
+}

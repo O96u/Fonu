@@ -1,0 +1,14 @@
+package nativegateway
+import("io";"strings";"net/http/httptest";"testing")
+func TestExplicitLargeBodyPath(t *testing.T){
+ e,err:=newConfiguredEngine(Block,nil,[]string{"/upload"});if err!=nil{t.Fatal(err)}
+ body:="field="+strings.Repeat("a",BodyLimit+20)
+ for _,tc:=range []struct{method,path string;status int}{{"POST","/upload",0},{"PUT","/upload",0},{"POST","/upload/other",413},{"POST","/%75pload",413},{"GET","/upload",413}}{
+  r:=httptest.NewRequest(tc.method,"http://example.test"+tc.path,strings.NewReader(body))
+  r.Header.Set("Content-Type","application/x-www-form-urlencoded");r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*")
+  d,err:=e.Inspect(r);if err!=nil||d.Status!=tc.status||!d.Partial{t.Fatalf("%+v: %+v %v",tc,d,err)}
+  if tc.status==0{got,err:=io.ReadAll(r.Body);if err!=nil||string(got)!=body{t.Fatal("body changed")}}
+ }
+ r:=httptest.NewRequest("POST","http://example.test/upload?q=1%27%20OR%201%3D1--",strings.NewReader(body));r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*");r.Header.Set("Content-Type","application/x-www-form-urlencoded")
+ d,err:=e.Inspect(r);if err!=nil||d.Status!=403{t.Fatalf("query not blocked: %+v %v",d,err)}
+}

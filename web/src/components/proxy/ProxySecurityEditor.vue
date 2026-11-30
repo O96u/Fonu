@@ -35,6 +35,10 @@
                       <n-select :value="form.waf_mode" :options="wafOptions" @update:value="emit('patch',{waf_mode:$event as ProxySecurityDraft['waf_mode']})"/>
                     </n-form-item>
                     <div class="security-option__hint">{{nativeEngine?'保存后随原生网关配置发布生效。建议先仅检测。':'Nginx 不执行 WAF；保存的配置将在原生网关启用后生效。'}}</div>
+                    <n-form-item label="大文件上传路径（每行一个精确路径）">
+                      <ProxyDraftInput type="textarea" :rows="2" :value="form.waf_large_body_paths_text" @update:value="emit('patch',{waf_large_body_paths_text:$event})" placeholder="/api/upload"/>
+                    </n-form-item>
+                    <div class="security-option__hint">默认拦截超过 128 KiB 的请求体。仅填写的 POST、PUT、PATCH 路径允许前缀检测后流式转发；后续内容未检测，存在风险。原有请求大小限制继续生效。禁止根路径和通配符。</div>
                     <n-form-item label="规则例外（每行：精确路径 规则 ID）">
                       <ProxyDraftInput type="textarea" :rows="3" :value="form.waf_exceptions_text" @update:value="emit('patch',{waf_exceptions_text:$event})" placeholder="/api/example 942100"/>
                     </n-form-item>
