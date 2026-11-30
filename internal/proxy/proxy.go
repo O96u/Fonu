@@ -437,27 +437,6 @@ func (s *Store) Update(ctx context.Context, id int64, in UpdateInput) (Rule, err
 	return s.Get(ctx, id)
 }
 
-func (s *Store) SetLegacyConfigMode(ctx context.Context, id int64, mode string) error {
-	mode = strings.TrimSpace(mode)
-	if mode != "auto" && mode != "custom" {
-		return fmt.Errorf("无效的历史配置迁移状态")
-	}
-	res, err := s.querier().ExecContext(ctx, `
-		UPDATE proxy_rules SET legacy_config_mode = ?, updated_at = datetime('now') WHERE id = ?
-	`, mode, id)
-	if err != nil {
-		return err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return fmt.Errorf("规则不存在")
-	}
-	return nil
-}
-
 func (s *Store) Delete(ctx context.Context, id int64) error {
 	res, err := s.querier().ExecContext(ctx, `DELETE FROM proxy_rules WHERE id = ?`, id)
 	if err != nil {

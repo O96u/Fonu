@@ -12,7 +12,7 @@ type Config struct {
 	TLSKeyFile string
 	DataDir               string
 	SessionSecret         string
-	LegacyProxyPIDFile          string
+	LegacyProxyPIDFile          string // upgrade guard only; never used to launch a process
 	GatewayDefaultHTTPPort  int
 	GatewayDefaultHTTPSPort int
 	FrpcBin               string
@@ -30,9 +30,9 @@ func Load() Config {
 		TLSKeyFile: os.Getenv("FONU_TLS_KEY_FILE"),
 		DataDir:               dataDir,
 		SessionSecret:         os.Getenv("FONU_SESSION_SECRET"),
-		LegacyProxyPIDFile:          envOr("FONU_NGINX_PID", dataDir+"/nginx/nginx.pid"),
-		GatewayDefaultHTTPPort:  envIntOr("FONU_PROXY_HTTP_PORT", envIntOr("FONU_NGINX_HTTP_PORT", 18080)),
-		GatewayDefaultHTTPSPort: envIntOr("FONU_PROXY_HTTPS_PORT", envIntOr("FONU_NGINX_HTTPS_PORT", 9443)),
+		LegacyProxyPIDFile:          filepath.Join(dataDir,"nginx","nginx.pid"),
+		GatewayDefaultHTTPPort:  envIntOr("FONU_PROXY_HTTP_PORT", 18080),
+		GatewayDefaultHTTPSPort: envIntOr("FONU_PROXY_HTTPS_PORT", 9443),
 		FrpcBin:               envOr("FONU_FRPC_BIN", "frpc"),
 		FrpPIDFile:            envOr("FONU_FRP_PID", dataDir+"/frp/frpc.pid"),
 	}
@@ -51,22 +51,6 @@ func (c Config) DBPath() string {
 
 func (c Config) LegacyConfigDir() string {
 	return c.DataDir + "/nginx"
-}
-
-func (c Config) LegacyMainConfigPath() string {
-	return c.LegacyConfigDir() + "/nginx.conf"
-}
-
-func (c Config) LegacyCustomDir() string {
-	return c.LegacyConfigDir() + "/custom"
-}
-
-func (c Config) LegacyGlobalCustomPath() string {
-	return c.LegacyCustomDir() + "/global.conf"
-}
-
-func (c Config) LegacyRulesDir() string {
-	return c.LegacyConfigDir() + "/rules"
 }
 
 func (c Config) LogsDir() string {

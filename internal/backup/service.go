@@ -71,7 +71,6 @@ func(s *Service) exportLocked(ctx context.Context)(string,error){
 		secret.KeyFileName,
 		"certs",
 		"gateway",
-		"nginx", // upgrade archive only
 	}
 	for _, entry := range entries {
 		var err error

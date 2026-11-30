@@ -6,7 +6,6 @@ APP_BIN="${TRIM_APPDEST}/fonu"
 PID_FILE="${TRIM_PKGVAR}/fonu.pid"
 LOG_FILE="${TRIM_PKGVAR}/fonu.log"
 ENV_FILE="${TRIM_PKGETC}/fonu.env"
-LEGACY_PROXY_PID="${TRIM_PKGVAR}/nginx/nginx.pid"
 FRPC_PID="${TRIM_PKGVAR}/frp/frpc.pid"
 APP_ROOT="/var/apps/${TRIM_APPNAME:-fonu}"
 
@@ -72,8 +71,8 @@ load_env() {
   fi
   export FONU_FRPC_BIN="${FONU_FRPC_BIN:-${TRIM_APPDEST}/frpc}"
   export FONU_MIGRATIONS_DIR="${FONU_MIGRATIONS_DIR:-${TRIM_APPDEST}/migrations}"
-  export FONU_PROXY_HTTP_PORT="${FONU_PROXY_HTTP_PORT:-${FONU_NGINX_HTTP_PORT:-18080}}"
-  export FONU_PROXY_HTTPS_PORT="${FONU_PROXY_HTTPS_PORT:-${FONU_NGINX_HTTPS_PORT:-9443}}"
+  export FONU_PROXY_HTTP_PORT="${FONU_PROXY_HTTP_PORT:-18080}"
+  export FONU_PROXY_HTTPS_PORT="${FONU_PROXY_HTTPS_PORT:-9443}"
   export FONU_SESSION_SECRET
   export TRIM_DATA_SHARE_PATHS="${TRIM_DATA_SHARE_PATHS:-}"
   export TRIM_DATA_ACCESSIBLE_PATHS="${TRIM_DATA_ACCESSIBLE_PATHS:-}"
@@ -127,8 +126,6 @@ start_app() {
   fi
 
   load_env
-  # Upgrade-only cleanup: verify the historical executable identity before signaling.
-  stop_child_pidfile "$LEGACY_PROXY_PID" "legacy nginx" "${FONU_NGINX_BIN:-${TRIM_APPDEST}/Nginx}"
   if ! command -v curl >/dev/null 2>&1; then
     log_msg "curl is required for Fonu HTTP health checks"
     return 1
@@ -189,7 +186,6 @@ stop_app() {
     fi
     rm -f "$PID_FILE"
   fi
-  stop_child_pidfile "$LEGACY_PROXY_PID" "legacy nginx" "${FONU_NGINX_BIN:-${TRIM_APPDEST}/Nginx}"
   stop_child_pidfile "$FRPC_PID" "frpc" "${FONU_FRPC_BIN:-${TRIM_APPDEST}/frpc}"
 }
 

@@ -24,7 +24,7 @@ func TestAccessBlacklistValidation(t *testing.T) {
 	if _,err:=accessBlacklistRule([]proxy.Rule{r,r},"a.example.com",8080);err==nil {t.Fatal("ambiguous rule accepted")}
 	if _,err:=accessBlacklistRule([]proxy.Rule{r},"a.example.com",80);err==nil {t.Fatal("wrong port accepted")}
 	r.LegacyConfigMode="custom"
-	if _,err:=accessBlacklistRule([]proxy.Rule{r},"a.example.com",8080);err==nil {t.Fatal("custom nginx accepted")}
+	if _,err:=accessBlacklistRule([]proxy.Rule{r},"a.example.com",8080);err==nil {t.Fatal("unconverted historical rule accepted")}
 }
 
 func TestAccessBlacklistMutationPreservesOtherRules(t *testing.T) {

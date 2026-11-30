@@ -160,6 +160,8 @@ func TestExportSnapshotsOpenDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err:=os.MkdirAll(filepath.Join(dataDir,"nginx"),0700);err!=nil{t.Fatal(err)}
+	if err:=os.WriteFile(filepath.Join(dataDir,"nginx","obsolete.conf"),[]byte("retired"),0600);err!=nil{t.Fatal(err)}
 	archive, err := New(dataDir).Export(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -178,6 +180,7 @@ func TestExportSnapshotsOpenDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer restored.Close()
+	if _,err:=os.Stat(filepath.Join(outDir,"nginx"));!os.IsNotExist(err){t.Fatal("native backup exported retired files")}
 	var id int
 	if err := restored.QueryRow(`SELECT id FROM kept`).Scan(&id); err != nil {
 		t.Fatal(err)

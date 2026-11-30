@@ -156,7 +156,7 @@ func RulesForAPI(rules []Rule) []Rule {
 
 func (c SecurityConfig) ForAPI() SecurityConfig {
 	out := c.Normalize()
-	// Older versions never enabled Nginx verification. Expose the effective
+	// Older versions did not verify upstream TLS certificates. Expose the effective
 	// behavior so editing an existing rule does not silently break PVE/NAS.
 	out.ProxySSLVerifyOff = !c.ProxySSLVerifyConfigured || c.ProxySSLVerifyOff
 	if out.BasicAuth != nil {

@@ -1,4 +1,45 @@
 #!/bin/bash
 set -euo pipefail
-# Data under TRIM_PKGVAR is preserved across upgrades.
+umask 077
+
+# One-time migration of v2 configuration. Never signal a process from an
+# untrusted/stale PID file; if the old executable is still alive, abort.
+ENV_FILE="${TRIM_PKGETC}/fonu.env"
+PID_FILE="${TRIM_PKGVAR}/nginx/nginx.pid"
+if [ -f "$ENV_FILE" ] && grep -Eq '^(export[[:space:]]+)?FONU_NGINX_[A-Z0-9_]+=' "$ENV_FILE"; then
+  # shellcheck disable=SC1090
+  source "$ENV_FILE"
+  http="${FONU_PROXY_HTTP_PORT:-${FONU_NGINX_HTTP_PORT:-18080}}"
+  https="${FONU_PROXY_HTTPS_PORT:-${FONU_NGINX_HTTPS_PORT:-9443}}"
+  for port in "$http" "$https"; do
+    if ! [[ "$port" =~ ^[0-9]{1,5}$ ]] || ((10#$port < 1 || 10#$port > 65535)); then
+      echo "Invalid historical proxy port; correct fonu.env before upgrade" >&2
+      exit 1
+    fi
+  done
+  if [ "$http" = "$https" ]; then
+    echo "Historical proxy ports conflict; correct fonu.env before upgrade" >&2
+    exit 1
+  fi
+  tmp="$(mktemp "${ENV_FILE}.XXXXXX")"
+  trap 'rm -f -- "$tmp"' EXIT
+  # Keep unrelated assignments (including secrets) without reserializing.
+  awk '!/^(export[[:space:]]+)?FONU_(NGINX_[A-Z0-9_]+|PROXY_HTTP_PORT|PROXY_HTTPS_PORT)=/' "$ENV_FILE" >"$tmp"
+  printf 'FONU_PROXY_HTTP_PORT=%q\nFONU_PROXY_HTTPS_PORT=%q\n' "$http" "$https" >>"$tmp"
+  chmod 600 "$tmp"
+  mv -f -- "$tmp" "$ENV_FILE"
+  trap - EXIT
+fi
+if [ -f "$PID_FILE" ]; then
+  pid="$(head -n 1 "$PID_FILE" | tr -d '[:space:]')"
+  if [[ "$pid" =~ ^[1-9][0-9]*$ ]] && kill -0 "$pid" 2>/dev/null; then
+    actual="$(readlink "/proc/$pid/exe" 2>/dev/null || true)"
+    actual="${actual% (deleted)}"
+    case "$actual" in
+      */Nginx|*/nginx|"") echo "Stop the old proxy process before upgrading" >&2; exit 1 ;;
+    esac
+  fi
+  rm -f -- "$PID_FILE"
+fi
+# Historical data files are preserved for rollback, not executed or regenerated.
 exit 0

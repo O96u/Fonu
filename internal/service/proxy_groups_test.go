@@ -11,7 +11,7 @@ func TestProxyBusinessMetadata(t *testing.T){
  ctx:=context.Background()
  conn,err:=db.Open(filepath.Join(t.TempDir(),"test.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
  if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
- // No nginx manager: metadata operations must never publish.
+ // Metadata operations must never publish the gateway.
  s:=&ProxyService{db:conn}
  rule,err:=proxy.NewStore(conn).Create(ctx,proxy.CreateInput{Upstream:"http://127.0.0.1:8080",Hosts:[]string{"a.example.com"},ListenPort:8080,ListenIPv4:true,Enabled:true});if err!=nil{t.Fatal(err)}
  state,err:=s.ChangeProxyBusiness(ctx,ProxyBusinessChange{Action:"create",Name:"影视"});if err!=nil||len(state.Groups)!=1{t.Fatalf("%+v %v",state,err)}

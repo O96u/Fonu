@@ -12,12 +12,12 @@ import (
 	"path/filepath"
  "strings"
 
-	"github.com/fonu/fonu/internal/legacyconfig"
 )
 
 type proxyJournal struct {
 	Token string `json:"token"`
-	Files *legacyconfig.PublicationFiles `json:"files,omitempty"`
+	// Read historical journal metadata only; never restore retired configuration files.
+	Files json.RawMessage `json:"files,omitempty"`
 	// Only CIDR updates need to snapshot the potentially large IP database.
 	CIDR *cidrSnapshot `json:"cidr,omitempty"`
 }
@@ -43,7 +43,7 @@ func(s *ProxyService) beginProxyJournalWithCIDR(cidr *cidrSnapshot)(proxyJournal
 	j.Token=hex.EncodeToString(token)
 	data,err:=json.Marshal(j)
 	if err!=nil{return j,err}
-	if err=legacyconfig.WriteAtomic(s.journalPath(),string(data));err!=nil{return j,err}
+	if err=writePublicationJournal(s.journalPath(),data);err!=nil{return j,err}
 	return j,nil
 }
 
@@ -65,7 +65,7 @@ func(s *ProxyService) restoreJournalFilesAt(j proxyJournal,path string) error {
 			if err=os.Rename(tmp,path);err!=nil{return err}
 		} else if err:=os.Remove(path);err!=nil&&!os.IsNotExist(err){return err}
 	}
-	if j.Files!=nil{return legacyconfig.RestorePublicationFiles(s.cfg,*j.Files)};return nil
+	return nil
 }
 
 func(s *ProxyService) abortProxyJournal(j proxyJournal,cause error)error{
@@ -96,6 +96,9 @@ func(s *ProxyService) recoverPendingAt(ctx context.Context,data []byte,journalPa
 	err=s.db.QueryRowContext(ctx,"SELECT token FROM proxy_publication_commit WHERE id=1").Scan(&committed)
 	if err!=nil&&!errors.Is(err,sql.ErrNoRows){return err}
 	if committed!=j.Token{
+		// An unfinished v2 configuration publication must be recovered by v2.
+		// Do not silently discard the snapshot or regenerate retired config files.
+		if len(j.Files)>0&&string(j.Files)!="null"{return fmt.Errorf("存在未完成的旧版手动配置发布，请先使用 v2 恢复并正常停止后再升级")}
 		if err:=s.restoreJournalFilesAt(j,cidrPath);err!=nil{return err}
 	}
  return os.Remove(journalPath)
@@ -111,4 +114,16 @@ func(s *ProxyService) migrateLegacyCIDRLocked()error{
  body:=strings.Join(cidrs,"\n")+"\n"
  tmp,err:=writeCIDRTemp(s.cfg.GatewayDir(),[]byte(body));if err!=nil{return err};defer os.Remove(tmp)
  return os.Rename(tmp,s.cfg.ChinaCIDRPath())
+}
+
+func writePublicationJournal(path string,data []byte)error{
+ if err:=os.MkdirAll(filepath.Dir(path),0755);err!=nil{return err}
+ f,err:=os.CreateTemp(filepath.Dir(path),".publication-*")
+ if err!=nil{return err}
+ defer os.Remove(f.Name())
+ if err=f.Chmod(0600);err==nil{_,err=f.Write(data)}
+ if err==nil{err=f.Sync()}
+ closeErr:=f.Close();if err==nil{err=closeErr}
+ if err!=nil{return err}
+ return os.Rename(f.Name(),path)
 }

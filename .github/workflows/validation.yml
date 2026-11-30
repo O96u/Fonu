@@ -135,7 +135,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - run: go test -race ./internal/auth ./internal/certresolve ./internal/proxytrust ./internal/service ./internal/legacyconfig ./internal/secret ./internal/scheduler ./internal/api ./internal/backup ./internal/acme ./internal/ddns ./internal/frp ./internal/notify ./internal/ingest ./internal/certexport ./internal/logstore ./internal/analytics ./internal/nativegateway ./internal/waflog
+      - run: go test -race ./internal/auth ./internal/certresolve ./internal/proxytrust ./internal/service ./internal/secret ./internal/scheduler ./internal/api ./internal/backup ./internal/acme ./internal/ddns ./internal/frp ./internal/notify ./internal/ingest ./internal/certexport ./internal/logstore ./internal/analytics ./internal/nativegateway ./internal/waflog
   performance:
     name: Runtime soak and performance benchmarks
     runs-on: ubuntu-24.04

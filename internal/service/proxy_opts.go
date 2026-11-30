@@ -21,7 +21,7 @@ type gatewayOptions struct{
  WAFProfilesError error
 }
 
-func (s *ProxyService) loadGenerateOptions(ctx context.Context) gatewayOptions {
+func (s *ProxyService) loadGatewayOptions(ctx context.Context) gatewayOptions {
 	opts := gatewayOptions{}
 	opts.WAFProfilesRaw,opts.WAFProfilesError=readWAFProfilesRaw(ctx,s.db,proxy.WAFProfileKey)
 	if s.settings == nil {

@@ -161,7 +161,7 @@ func (s *ProxyService) applyGatewayLocked(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	opts := s.loadGenerateOptions(ctx)
+	opts := s.loadGatewayOptions(ctx)
  if s.live==nil{return fmt.Errorf("原生网关未初始化")}
  mode,err:=s.nativeMode(ctx);if err!=nil{return err}
  candidate,err:=s.compileForPublication(rules,certs,opts,mode);if err!=nil{return err}
@@ -193,7 +193,7 @@ func (s *ProxyService) ValidateRule(ctx context.Context, candidate proxy.Rule, e
 		return err
 	}
  mode,err:=s.nativeMode(ctx);if err!=nil{return err}
- snapshot,err:=s.compileForPublication(rules,certs,s.loadGenerateOptions(ctx),mode)
+ snapshot,err:=s.compileForPublication(rules,certs,s.loadGatewayOptions(ctx),mode)
  if snapshot!=nil{snapshot.Discard()}
  return err
 }
@@ -267,7 +267,7 @@ func (s *ProxyService) ApplyChinaCIDR(ctx context.Context, body string) error {
 	tmp, err := writeCIDRTemp(filepath.Dir(final), []byte(body))
 	if err != nil { return err }
 	defer os.Remove(tmp)
-	opts := s.loadGenerateOptions(ctx)
+	opts := s.loadGatewayOptions(ctx)
 	opts.ChinaCIDRPathOverride = tmp
  if s.live==nil{return fmt.Errorf("原生网关未初始化")}
  mode,err:=s.nativeMode(ctx);if err!=nil{return err}
@@ -283,7 +283,7 @@ func (s *ProxyService) ApplyChinaCIDR(ctx context.Context, body string) error {
 }
 
 func writeCIDRTemp(dir string, body []byte) (string, error) {
-	f, err := os.CreateTemp(dir, "cidr-*.conf")
+	f, err := os.CreateTemp(dir, "cidr-*.txt")
 	if err != nil { return "", err }
 	if err = f.Chmod(0644); err == nil { _, err = f.Write(body) }
 	if err==nil{err=f.Sync()}
@@ -323,7 +323,7 @@ func (s *ProxyService) ListTrafficRules(ctx context.Context)([]proxy.Rule,error)
 
 
 // LockCertificateMutation protects the short local certificate file/record
-// replacement phase from configuration generation. Do not hold it during
+// replacement phase from gateway publication. Do not hold it during
 // ACME network operations or call ReloadAll before releasing it.
 func (s *ProxyService) LockCertificateMutation() func(){
 	if s==nil{return func(){}}

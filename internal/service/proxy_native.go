@@ -15,7 +15,6 @@ import (
 
  "github.com/fonu/fonu/internal/nativegateway"
  "github.com/fonu/fonu/internal/certresolve"
- "github.com/fonu/fonu/internal/legacyconfig"
  "github.com/fonu/fonu/internal/settings"
  "github.com/fonu/fonu/internal/waflog"
 )
@@ -25,13 +24,13 @@ import (
 func(s *ProxyService)NativeCompatibility(ctx context.Context)(nativegateway.Compatibility,error){
  candidate,report,err:=s.compileNativeCandidate(ctx,nil);if candidate!=nil{candidate.Discard()};return report,err
 }
-// compileNativeCandidate is shared with the future production publisher.
+// compileNativeCandidate shares the production compiler.
 // Passing a real event store associates inspected requests with service IDs.
 func(s *ProxyService)compileNativeCandidate(ctx context.Context,events *waflog.Store)(*nativegateway.Snapshot,nativegateway.Compatibility,error){
  s.applyMu.Lock();defer s.applyMu.Unlock()
  rules,err:=s.store.ListEnabled(ctx);if err!=nil{return nil,nativegateway.Compatibility{},err}
  certs,err:=s.loadCertSources(ctx);if err!=nil{return nil,nativegateway.Compatibility{},err}
- opts:=s.loadGenerateOptions(ctx)
+ opts:=s.loadGatewayOptions(ctx)
  mode,err:=s.nativeMode(ctx);if err!=nil{return nil,nativegateway.Compatibility{},err}
  return s.compileNativeWith(rules,certs,opts,mode,events)
 }
@@ -45,7 +44,7 @@ func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []certresolve.C
  cidr:=s.cfg.ChinaCIDRPath();if opts.ChinaCIDRPathOverride!=""{cidr=opts.ChinaCIDRPathOverride}
  china,err:=readNativeChina(cidr);if err!=nil{return nil,nativegateway.Compatibility{},err}
  globalCustom:=opts.GlobalCustomMode=="custom"
- if opts.GlobalCustomMode!="auto"&&!globalCustom{raw,e:=legacyconfig.ReadGlobalCustom(s.cfg);if e!=nil{return nil,nativegateway.Compatibility{},e};if strings.TrimSpace(raw)!=""&&strings.TrimSpace(raw)!=strings.TrimSpace(legacyconfig.DefaultGlobalHTTPSnippet()){globalCustom=true}}
+ if opts.GlobalCustomMode!="auto"&&!globalCustom{var e error;globalCustom,e=hasUnconvertedGlobalConfig(s.cfg.LegacyConfigDir());if e!=nil{return nil,nativegateway.Compatibility{},e}}
  resolver:=certresolve.NewResolver(s.cfg.CertsDir(),certs)
  var onAccess func(logstore.AccessEntry);if events!=nil&&s.nativeAccess!=nil{onAccess=s.nativeAccess.Write}
  compile:=nativegateway.Compile

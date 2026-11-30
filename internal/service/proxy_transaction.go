@@ -22,7 +22,7 @@ func mutateProxyWithOptions[T any](ctx context.Context,s *ProxyService,mutate fu
  if s.live==nil{return zero,fmt.Errorf("原生网关未初始化")}
  if err:=s.recoverPendingLocked(ctx);err!=nil{return zero,err}
  certs,err:=s.loadCertSources(ctx);if err!=nil{return zero,err}
- opts:=s.loadGenerateOptions(ctx);if override!=nil{override(&opts)}
+ opts:=s.loadGatewayOptions(ctx);if override!=nil{override(&opts)}
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return zero,err};defer tx.Rollback()
  store:=proxy.NewStoreWithTx(tx)
  value,err:=mutate(store,tx);if err!=nil{return zero,err}
