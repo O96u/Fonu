@@ -5,10 +5,8 @@ import (
  "context"
  "fmt"
  "os/exec"
- "path/filepath"
- "github.com/fonu/fonu/internal/nginx"
+ "github.com/fonu/fonu/internal/processutil"
  "github.com/fonu/fonu/internal/version"
- "github.com/fonu/fonu/internal/logstore"
  "os"
  "runtime"
  "strconv"
@@ -36,14 +34,9 @@ func (h *StatusHandler) Runtime(w http.ResponseWriter, r *http.Request) {
  out["versions"]=h.versions(r.Context())
  processes:=map[string]processGroup{}
  if p,ok:=readRuntimeProcess(os.Getpid());ok{processes["fonu"]=groupProcesses([]runtimeProcess{p})}
- if h.proxySvc==nil||!h.proxySvc.IsNative(){processes["nginx"]=readProcessGroup(h.cfg.NginxPIDFile,h.cfg.NginxBin,true)}
  processes["frpc"]=readProcessGroup(h.cfg.FrpPIDFile,h.cfg.FrpcBin,false)
  out["processes"]=processes
- if h.proxySvc!=nil{engine,live,completed,failed:=h.proxySvc.EngineStatus();out["proxy_engine"]=engine;out["native_live"]=live;out["access_completed"]=completed;out["access_failed"]=failed;if engine=="nginx"{out["nginx_apply"]=h.proxySvc.NginxApplyStatus()}}
- if h.proxySvc==nil||!h.proxySvc.IsNative(){if lines,err:=logstore.TailLines(filepath.Join(h.cfg.LogsDir(),"error.log"),5);err==nil{
-  for i,line:=range lines{if len(line)>2048{lines[i]=line[:2048]+"…"}}
-  out["nginx_errors"]=lines
- }}
+ if h.proxySvc!=nil{engine,live,completed,failed:=h.proxySvc.EngineStatus();out["proxy_engine"]=engine;out["native_live"]=live;out["access_completed"]=completed;out["access_failed"]=failed}
  w.Header().Set("Cache-Control","no-store")
  writeJSON(w,http.StatusOK,out)
 }
@@ -98,7 +91,7 @@ func readRuntimeProcess(pid int)(runtimeProcess,bool){
 }
 func readProcessGroup(pidfile,bin string,children bool)processGroup{
  empty:=groupProcesses([]runtimeProcess{})
- pid,err:=nginx.ReadPID(pidfile);if err!=nil||pid<=1{return empty}
+ pid,err:=processutil.ReadPID(pidfile);if err!=nil||pid<=1{return empty}
  path,err:=exec.LookPath(bin);if err!=nil{return empty}
  expected,err:=os.Stat(path);if err!=nil{return empty}
  matches:=func(pid int)bool{actual,err:=os.Stat(fmt.Sprintf("/proc/%d/exe",pid));return err==nil&&os.SameFile(expected,actual)}
@@ -127,14 +120,11 @@ func readBinaryVersion(ctx context.Context,bin,arg string)string{
  if err:=cmd.Run();err!=nil{return ""}
  line,_,_:=strings.Cut(strings.TrimSpace(string(output.data)),"\n")
  line=strings.TrimSpace(line)
- line=strings.TrimPrefix(line,"nginx version: ")
- line=strings.TrimPrefix(line,"nginx/")
  return strings.TrimSpace(line)
 }
 func(h *StatusHandler) versions(ctx context.Context)map[string]string{
  h.runtimeMu.Lock();defer h.runtimeMu.Unlock()
  if h.runtimeVersions!=nil&&time.Since(h.runtimeVersionAt)<10*time.Minute{return h.runtimeVersions}
  out:=map[string]string{"fonu":version.Version,"go":runtime.Version(),"frpc":readBinaryVersion(ctx,h.cfg.FrpcBin,"--version")}
- if h.proxySvc==nil||!h.proxySvc.IsNative(){out["nginx"]=readBinaryVersion(ctx,h.cfg.NginxBin,"-v")}
  h.runtimeVersions=out;h.runtimeVersionAt=time.Now();return out
 }

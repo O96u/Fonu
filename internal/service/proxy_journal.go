@@ -11,12 +11,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/fonu/fonu/internal/nginx"
+	"github.com/fonu/fonu/internal/legacyconfig"
 )
 
 type proxyJournal struct {
 	Token string `json:"token"`
-	Files nginx.PublicationFiles `json:"files"`
+	Files *legacyconfig.PublicationFiles `json:"files,omitempty"`
 	// Only CIDR updates need to snapshot the potentially large IP database.
 	CIDR *cidrSnapshot `json:"cidr,omitempty"`
 }
@@ -39,12 +39,9 @@ func(s *ProxyService) beginProxyJournalWithCIDR(cidr *cidrSnapshot)(proxyJournal
 	token:=make([]byte,16)
 	if _,err:=rand.Read(token);err!=nil{return j,err}
 	j.Token=hex.EncodeToString(token)
-	files,err:=nginx.SnapshotPublicationFiles(s.cfg)
-	if err!=nil{return j,err}
-	j.Files=files
 	data,err:=json.Marshal(j)
 	if err!=nil{return j,err}
-	if err=nginx.WriteCustomAtomic(s.journalPath(),string(data));err!=nil{return j,err}
+	if err=legacyconfig.WriteAtomic(s.journalPath(),string(data));err!=nil{return j,err}
 	return j,nil
 }
 
@@ -64,19 +61,12 @@ func(s *ProxyService) restoreJournalFiles(j proxyJournal) error {
 			if err=os.Rename(tmp,path);err!=nil{return err}
 		} else if err:=os.Remove(path);err!=nil&&!os.IsNotExist(err){return err}
 	}
-	return nginx.RestorePublicationFiles(s.cfg,j.Files)
+	if j.Files!=nil{return legacyconfig.RestorePublicationFiles(s.cfg,*j.Files)};return nil
 }
 
 func(s *ProxyService) abortProxyJournal(j proxyJournal,cause error)error{
 	if err:=s.restoreJournalFiles(j);err!=nil{return errors.Join(cause,fmt.Errorf("恢复发布文件失败：%w",err))}
 	return errors.Join(cause,s.clearProxyJournal())
-}
-
-// Keep the journal if publication failed: a subsequent recovery must verify
-// disk and running configuration against the committed database.
-func(s *ProxyService) retainFailedPublication(j proxyJournal,cause error)error{
-	if err:=s.restoreJournalFiles(j);err!=nil{return errors.Join(cause,err)}
-	return cause
 }
 
 // The token is committed in the same transaction as rule/global mode changes.
@@ -93,6 +83,5 @@ func(s *ProxyService) recoverPendingLocked(ctx context.Context)error{
 	if committed!=j.Token{
 		if err:=s.restoreJournalFiles(j);err!=nil{return err}
 	}
-	if err:=s.applyNginxLocked(ctx);err!=nil{return fmt.Errorf("恢复反代配置失败：%w",err)}
 	return s.clearProxyJournal()
 }

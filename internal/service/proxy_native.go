@@ -14,7 +14,7 @@ import (
 
  "github.com/fonu/fonu/internal/nativegateway"
  "github.com/fonu/fonu/internal/certresolve"
- "github.com/fonu/fonu/internal/nginx"
+ "github.com/fonu/fonu/internal/legacyconfig"
  "github.com/fonu/fonu/internal/settings"
  "github.com/fonu/fonu/internal/waflog"
 )
@@ -37,12 +37,12 @@ func(s *ProxyService)compileNativeCandidate(ctx context.Context,events *waflog.S
 func(s *ProxyService) nativeMode(ctx context.Context)(string,error){
  if s.settings==nil{return "off",nil};mode,err:=s.settings.Get(ctx,settings.KeyWAFDefaultMode);if mode==""{mode="off"};return mode,err
 }
-func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []nginx.CertSource,opts nginx.GenerateOptions,mode string,events *waflog.Store)(*nativegateway.Snapshot,nativegateway.Compatibility,error){
+func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []certresolve.CertSource,opts gatewayOptions,mode string,events *waflog.Store)(*nativegateway.Snapshot,nativegateway.Compatibility,error){
  trusted,header,err:=opts.TrustedProxy.NativeTrust();if err!=nil{return nil,nativegateway.Compatibility{},err}
  cidr:=s.cfg.ChinaCIDRPath();if opts.ChinaCIDRPathOverride!=""{cidr=opts.ChinaCIDRPathOverride}
  china,err:=readNativeChina(cidr);if err!=nil{return nil,nativegateway.Compatibility{},err}
  globalCustom:=opts.GlobalCustomMode=="custom"
- if opts.GlobalCustomMode!="auto"&&!globalCustom{if raw,e:=nginx.ReadGlobalCustom(s.cfg);e==nil&&strings.TrimSpace(raw)!=""&&strings.TrimSpace(raw)!=strings.TrimSpace(nginx.DefaultGlobalHTTPSnippet()){globalCustom=true}}
+ if opts.GlobalCustomMode!="auto"&&!globalCustom{if raw,e:=legacyconfig.ReadGlobalCustom(s.cfg);e==nil&&strings.TrimSpace(raw)!=""&&strings.TrimSpace(raw)!=strings.TrimSpace(legacyconfig.DefaultGlobalHTTPSnippet()){globalCustom=true}}
  resolver:=certresolve.NewResolver(s.cfg.CertsDir(),certs)
  var onAccess func(logstore.AccessEntry);if events!=nil&&s.nativeAccess!=nil{onAccess=s.nativeAccess.Write}
  candidate,report:=nativegateway.Compile(rules,nativegateway.CompileOptions{
@@ -57,7 +57,7 @@ func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []nginx.CertSou
    return &pair,nil
   },
  })
- if !report.Ready&&events!=nil{return nil,report,fmt.Errorf("原生网关配置不兼容：%d 项，请检查兼容性",len(report.Issues))}
+ 
  return candidate,report,nil
 }
 // EnableNative is startup-only. Refuse stale or active Nginx PID files to
@@ -72,10 +72,10 @@ func(s *ProxyService) EnableNative(events *waflog.Store,accessPath string)error{
 func(s *ProxyService) SetNativeByteObserver(observer nativegateway.ByteObserver){s.nativeBytes=observer}
 func(s *ProxyService) IsNative()bool{return s.live!=nil}
 func(s *ProxyService) EngineStatus()(string,nativegateway.LiveStatus,uint64,uint64){
- if s.live==nil{return "nginx",nativegateway.LiveStatus{},0,0}
- return "go",s.live.Status(),s.nativeAccess.Completed(),s.nativeAccess.Failures()
+ if s.live==nil{return "go",nativegateway.LiveStatus{State:"stopped"},0,0}
+ if s.nativeAccess==nil{return "go",s.live.Status(),0,0};return "go",s.live.Status(),s.nativeAccess.Completed(),s.nativeAccess.Failures()
 }
-func(s *ProxyService) CloseNative()error{if s.live==nil{return nil};err:=s.live.Close();_ = s.nativeAccess.Close();return err}
+func(s *ProxyService) CloseNative()error{if s.live==nil{return nil};err:=s.live.Close();if s.nativeAccess!=nil{_ = s.nativeAccess.Close()};return err}
 func readNativeChina(path string)([]string,error){
  f,err:=os.Open(path);if os.IsNotExist(err){return nil,nil};if err!=nil{return nil,err};defer f.Close()
  var out []string
@@ -86,4 +86,14 @@ func readNativeChina(path string)([]string,error){
   out=append(out,fields[0]);if len(out)>200000{return nil,fmt.Errorf("China CIDR limit exceeded")}
  }
  return out,scanner.Err()
+}
+
+func(s *ProxyService) compileForPublication(rules []proxy.Rule,certs []certresolve.CertSource,opts gatewayOptions,mode string)(*nativegateway.Snapshot,error){
+ candidate,report,err:=s.compileNativeWith(rules,certs,opts,mode,s.nativeEvents)
+ if err!=nil{return nil,err}
+ if candidate==nil||!report.Ready{
+  if len(report.Issues)>0{return nil,fmt.Errorf("原生网关配置不兼容：%s",report.Issues[0].Message)}
+  return nil,fmt.Errorf("原生网关配置不兼容")
+ }
+ return candidate,nil
 }

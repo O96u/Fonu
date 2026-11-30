@@ -3,14 +3,12 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"log/slog"
 	"path/filepath"
 	"testing"
 
 	"github.com/fonu/fonu/internal/certificate"
 	"github.com/fonu/fonu/internal/config"
 	"github.com/fonu/fonu/internal/db"
-	"github.com/fonu/fonu/internal/nginx"
 	"github.com/fonu/fonu/internal/proxy"
 	"github.com/fonu/fonu/internal/settings"
 )
@@ -24,7 +22,7 @@ func TestGlobalBlacklistRequiresConfirmationAndPreservesPolicy(t *testing.T){
 	cfg:=config.Config{DataDir:dir,NginxBin:"fonu-missing-nginx-binary",NginxPIDFile:filepath.Join(dir,"nginx.pid"),NginxMimeTypes:filepath.Join(dir,"mime.types")}
 	st:=settings.NewStore(conn)
 	store:=proxy.NewStore(conn)
-	svc:=NewProxyService(cfg,conn,store,certificate.NewStore(conn),st,nginx.NewManager(cfg,slog.Default()))
+	svc:=newTestProxyService(t,cfg,conn,store,certificate.NewStore(conn),st)
 	if err=svc.SaveSettingsWithPublication(ctx,map[string]string{settings.KeyGlobalIPBlacklist:`["198.51.100.0/24"]`,settings.KeyGlobalIPWhitelist:`["192.0.2.50"]`});err!=nil{t.Fatal(err)}
 	req:=GlobalBlacklistRequest{IP:"192.0.2.1",Action:"inspect"}
 	result,err:=svc.GlobalBlacklist(ctx,req);if err!=nil||result.Exact||result.Changed{t.Fatalf("inspect: %+v %v",result,err)}

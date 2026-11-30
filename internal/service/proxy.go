@@ -3,10 +3,8 @@ package service
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"os"
 	"path/filepath"
-	"time"
 	"fmt"
 	"strconv"
 	"strings"
@@ -14,7 +12,6 @@ import (
 
 	"github.com/fonu/fonu/internal/certificate"
 	"github.com/fonu/fonu/internal/config"
-	"github.com/fonu/fonu/internal/nginx"
  "github.com/fonu/fonu/internal/certresolve"
  "github.com/fonu/fonu/internal/nativegateway"
  "github.com/fonu/fonu/internal/waflog"
@@ -31,7 +28,7 @@ type ProxyService struct {
 	store     *proxy.Store
 	certStore *certificate.Store
 	settings  *settings.Store
-	nginx     *nginx.Manager
+
  live *nativegateway.ListenerManager
  nativeAccess *nativegateway.AccessLog
  nativeBytes nativegateway.ByteObserver
@@ -39,8 +36,8 @@ type ProxyService struct {
 	notify    *notify.Service
 }
 
-func NewProxyService(cfg config.Config, db *sql.DB, store *proxy.Store, certStore *certificate.Store, settingsStore *settings.Store, nginxMgr *nginx.Manager) *ProxyService {
-	return &ProxyService{db: db, cfg: cfg, store: store, certStore: certStore, settings: settingsStore, nginx: nginxMgr}
+func NewProxyService(cfg config.Config, db *sql.DB, store *proxy.Store, certStore *certificate.Store, settingsStore *settings.Store) *ProxyService {
+	return &ProxyService{db: db, cfg: cfg, store: store, certStore: certStore, settings: settingsStore}
 }
 
 func (s *ProxyService) SetNotify(notifySvc *notify.Service) {
@@ -80,46 +77,28 @@ func (s *ProxyService) UpdateEntry(ctx context.Context, id int64, in proxy.Entry
 func (s *ProxyService) DeleteEntry(ctx context.Context, id int64) error {
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
-	ids, err := mutateProxy(ctx, s, func(store *proxy.Store) ([]int64, error) {
-		ids, err := store.RuleIDsByEntry(ctx, id)
-		if err != nil { return nil, err }
-		return ids, store.DeleteEntry(ctx, id)
-	})
-	if err != nil { return err }
-	for _, id := range ids { _ = nginx.RemoveRuleCustom(s.cfg, id) }
-	return nil
+ _,err:=mutateProxy(ctx,s,func(store *proxy.Store)(struct{},error){
+  return struct{}{},store.DeleteEntry(ctx,id)
+ })
+ return err
 }
 
 func (s *ProxyService) CloneEntry(ctx context.Context, sourceID int64, in proxy.EntryCloneInput) (proxy.Entry, int, error) {
-	s.applyMu.Lock()
-	defer s.applyMu.Unlock()
-	var copied []int64
-	count := 0
-	entry, err := mutateProxy(ctx, s, func(store *proxy.Store) (proxy.Entry, error) {
-		entry, idMap, err := store.CloneEntry(ctx, sourceID, in)
-		if err != nil { return proxy.Entry{}, err }
-		count = len(idMap)
-		for oldID, newID := range idMap {
-			content, err := nginx.ReadRuleCustom(s.cfg, oldID)
-			if err != nil { return proxy.Entry{}, err }
-			if strings.TrimSpace(content) == "" { continue }
-			// A custom server block may contain the source port, host and auth paths.
-			// Require explicit conversion/edit instead of copying an active conflicting block.
-			old, err := store.Get(ctx, oldID)
-			if err != nil { return proxy.Entry{}, err }
-			if old.NginxMode == "custom" && old.Enabled {
-				return proxy.Entry{}, fmt.Errorf("入口包含启用的手动 Nginx 规则，请先切换为自动模式后复制")
-			}
-			copied = append(copied, newID)
-			if err := nginx.WriteRuleCustom(s.cfg, newID, content); err != nil { return proxy.Entry{}, err }
-		}
-		return entry, nil
-	})
-	if err != nil {
-		for _, id := range copied { _ = nginx.RemoveRuleCustom(s.cfg, id) }
-		return proxy.Entry{}, 0, err
-	}
-	return entry, count, nil
+ s.applyMu.Lock()
+ defer s.applyMu.Unlock()
+ count:=0
+ entry,err:=mutateProxy(ctx,s,func(store *proxy.Store)(proxy.Entry,error){
+  entry,ids,err:=store.CloneEntry(ctx,sourceID,in)
+  if err!=nil{return proxy.Entry{},err}
+  count=len(ids)
+  for oldID:=range ids{
+   old,err:=store.Get(ctx,oldID);if err!=nil{return proxy.Entry{},err}
+   if old.NginxMode=="custom"{return proxy.Entry{},fmt.Errorf("历史手动规则需先转换，不能复制")}
+  }
+  return entry,nil
+ })
+ if err!=nil{return proxy.Entry{},0,err}
+ return entry,count,nil
 }
 
 func (s *ProxyService) List(ctx context.Context) ([]proxy.Rule, error) {
@@ -159,22 +138,21 @@ func (s *ProxyService) Delete(ctx context.Context, id int64) error {
 		return struct{}{}, store.Delete(ctx, id)
 	})
 	if err != nil { return err }
-	_ = nginx.RemoveRuleCustom(s.cfg, id)
 	return nil
 }
 
 func (s *ProxyService) ReloadAll(ctx context.Context) error {
-	return s.applyNginx(ctx)
+	return s.applyGateway(ctx)
 }
 
-func (s *ProxyService) applyNginx(ctx context.Context) error {
+func (s *ProxyService) applyGateway(ctx context.Context) error {
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
 	if err := s.recoverPendingLocked(ctx); err != nil { return err }
-	return s.applyNginxLocked(ctx)
+	return s.applyGatewayLocked(ctx)
 }
 
-func (s *ProxyService) applyNginxLocked(ctx context.Context) error {
+func (s *ProxyService) applyGatewayLocked(ctx context.Context) error {
 	rules, err := s.store.ListEnabled(ctx)
 	if err != nil {
 		return err
@@ -184,17 +162,12 @@ func (s *ProxyService) applyNginxLocked(ctx context.Context) error {
 		return err
 	}
 	opts := s.loadGenerateOptions(ctx)
- if s.live!=nil{
-  mode,err:=s.nativeMode(ctx);if err!=nil{return err}
-  candidate,_,err:=s.compileNativeWith(rules,certs,opts,mode,s.nativeEvents);if err!=nil{return err}
-  return s.live.Apply(candidate)
- }
-	s.nginx.SetGenerateOptions(opts)
-	_, err = s.nginx.ApplyWithOptions(ctx, rules, certs, opts)
-	if err != nil && s.notify != nil {
-		s.notify.Alert(ctx, notify.EventNginxReloadFailure, "Nginx 重载失败", err.Error())
-	}
-	return err
+ if s.live==nil{return fmt.Errorf("原生网关未初始化")}
+ mode,err:=s.nativeMode(ctx);if err!=nil{return err}
+ candidate,err:=s.compileForPublication(rules,certs,opts,mode);if err!=nil{return err}
+ err=s.live.Apply(candidate)
+ if err!=nil&&s.notify!=nil{s.notify.Alert(ctx,notify.EventNginxReloadFailure,"原生网关配置发布失败",err.Error())}
+ return err
 }
 
 func (s *ProxyService) ValidateRule(ctx context.Context, candidate proxy.Rule, existing []proxy.Rule) error {
@@ -219,13 +192,9 @@ func (s *ProxyService) ValidateRule(ctx context.Context, candidate proxy.Rule, e
 	if err != nil {
 		return err
 	}
- if s.live!=nil{
-  mode,err:=s.nativeMode(ctx);if err!=nil{return err};candidate,_,err:=s.compileNativeWith(rules,certs,s.loadGenerateOptions(ctx),mode,nil);if err==nil&&candidate==nil{return fmt.Errorf("原生网关配置不兼容")};return err
- }
-	if err := s.nginx.ValidateOnlyWithOptions(ctx, rules, certs, s.loadGenerateOptions(ctx)); err != nil {
-		return err
-	}
-	return nil
+ mode,err:=s.nativeMode(ctx);if err!=nil{return err}
+ _,err=s.compileForPublication(rules,certs,s.loadGenerateOptions(ctx),mode)
+ return err
 }
 
 func hostsFromRule(rule proxy.Rule) []string {
@@ -280,12 +249,6 @@ func (s *ProxyService) loadCertSources(ctx context.Context) ([]certresolve.CertS
 	return sources, nil
 }
 
-func (s *ProxyService) NginxApplyStatus() nginx.ApplyStatus {
- if s.live!=nil{live:=s.live.Status();state:="confirmed";if live.State!="running"{state="unknown"};return nginx.ApplyStatus{State:state,Confirmed:fmt.Sprint(live.Revision)}}
-	if s.nginx == nil { return nginx.ApplyStatus{State: "unknown"} }
-	return s.nginx.ApplyStatus()
-}
-
  // ApplyChinaCIDR serializes CIDR publication with the regular full configuration flow.
 func (s *ProxyService) ApplyChinaCIDR(ctx context.Context, body string) error {
 	s.applyMu.Lock()
@@ -305,31 +268,17 @@ func (s *ProxyService) ApplyChinaCIDR(ctx context.Context, body string) error {
 	defer os.Remove(tmp)
 	opts := s.loadGenerateOptions(ctx)
 	opts.ChinaCIDRPathOverride = tmp
-	opts.ChinaCIDRAvailable = true
- if s.live!=nil{mode,err:=s.nativeMode(ctx);if err!=nil{return err};candidate,_,err:=s.compileNativeWith(rules,certs,opts,mode,nil);if err!=nil{return err};if candidate==nil{return fmt.Errorf("原生网关配置不兼容")}}else{
-	if err := s.nginx.ValidateOnlyWithOptions(ctx, rules, certs, opts); err != nil { return err }
- }
-
-	journal,err:=s.beginProxyJournalWithCIDR(&cidrSnapshot{Exists:hadOld,Body:old})
-	if err!=nil{return err}
-	if err := os.Rename(tmp, final); err != nil { return s.abortProxyJournal(journal,err) }
-
-	applyErr:=s.applyNginxLocked(ctx)
-	if applyErr==nil {
-		// The commit token is persisted only after the new CIDR publication
-		// succeeds. An interrupted update restores the previous file.
-		_,applyErr=s.db.ExecContext(ctx,`INSERT INTO proxy_publication_commit(id,token) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET token=excluded.token`,journal.Token)
-	}
-	if applyErr!=nil {
-		if err:=s.restoreJournalFiles(journal);err!=nil{return errors.Join(applyErr,err)}
-		recovery,cancel:=context.WithTimeout(context.Background(),20*time.Second)
-		defer cancel()
-		if err:=s.applyNginxLocked(recovery);err!=nil{return errors.Join(applyErr,err)}
-		return errors.Join(applyErr,s.clearProxyJournal())
-	}
-	// A committed journal left behind is safe to reconcile on next startup.
-	_ = s.clearProxyJournal()
-	return nil
+ if s.live==nil{return fmt.Errorf("原生网关未初始化")}
+ mode,err:=s.nativeMode(ctx);if err!=nil{return err}
+ candidate,err:=s.compileForPublication(rules,certs,opts,mode);if err!=nil{return err}
+ commit,abort,err:=s.live.Prepare(candidate);if err!=nil{return err};defer abort()
+ journal,err:=s.beginProxyJournalWithCIDR(&cidrSnapshot{Exists:hadOld,Body:old})
+ if err!=nil{return err}
+ if err=os.Rename(tmp,final);err!=nil{return s.abortProxyJournal(journal,err)}
+ if _,err=s.db.ExecContext(ctx,`INSERT INTO proxy_publication_commit(id,token) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET token=excluded.token`,journal.Token);err!=nil{return s.abortProxyJournal(journal,err)}
+ commit()
+ _=s.clearProxyJournal()
+ return nil
 }
 
 func writeCIDRTemp(dir string, body []byte) (string, error) {
@@ -344,7 +293,7 @@ func writeCIDRTemp(dir string, body []byte) (string, error) {
 }
 
 // SaveBatch applies the entire edit/create set in one SQLite transaction
-// and one Nginx publication. No partial success is returned.
+// and one native publication. No partial success is returned.
 func (s *ProxyService) SaveBatch(ctx context.Context, id int64, update *proxy.UpdateInput, creates []proxy.CreateInput)([]proxy.Rule,error){
 	count:=len(creates)
 	if update!=nil{count++}
@@ -400,14 +349,6 @@ func (s *ProxyService) CheckCertificateDeletionLocked(ctx context.Context,rec ce
 				}
 			}
 		}
-	}
-	if s.live!=nil{return nil}
-	content,err:=os.ReadFile(s.cfg.NginxConfigPath())
-	if err!=nil&&!os.IsNotExist(err){return err}
-	normalized:=filepath.ToSlash(string(content))
-	for _,name:=range certificate.RecordStorageNames(rec){
-		path:=filepath.ToSlash(filepath.Join(s.cfg.CertsDir(),name))+"/"
-		if strings.Contains(normalized,path){return fmt.Errorf("当前 Nginx 配置仍引用证书 %s，请先调整规则",rec.Domain)}
 	}
 	return nil
 }

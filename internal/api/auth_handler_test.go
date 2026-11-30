@@ -34,7 +34,7 @@ func TestAuthSetupAndLoginFlow(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	authSvc := auth.New(conn)
-	proxySvc := service.NewProxyService(config.Config{DataDir: tmpDir, NginxPIDFile: tmpDir + "/nginx.pid"}, conn, proxy.NewStore(conn), certificate.NewStore(conn), settings.NewStore(conn), nil)
+	proxySvc := service.NewProxyService(config.Config{DataDir: tmpDir, NginxPIDFile: tmpDir + "/nginx.pid"}, conn, proxy.NewStore(conn), certificate.NewStore(conn), settings.NewStore(conn))
 	handler := NewRouter(Deps{
 		Config:    config.Config{DataDir: tmpDir, NginxPIDFile: tmpDir + "/nginx.pid"},
 		Auth:      authSvc,

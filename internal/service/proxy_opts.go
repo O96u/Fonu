@@ -8,13 +8,19 @@ import (
 	"github.com/fonu/fonu/internal/proxy"
 
 	"github.com/fonu/fonu/internal/chinacidr"
-	"github.com/fonu/fonu/internal/nginx"
  "github.com/fonu/fonu/internal/proxytrust"
 	"github.com/fonu/fonu/internal/settings"
 )
 
-func (s *ProxyService) loadGenerateOptions(ctx context.Context) nginx.GenerateOptions {
-	opts := nginx.GenerateOptions{}
+type gatewayOptions struct{
+ TrustedProxy proxytrust.TrustedProxyConfig
+ GlobalIPBlacklist,GlobalIPWhitelist []string
+ ChinaCIDRPathOverride string
+ GlobalCustomMode string
+}
+
+func (s *ProxyService) loadGenerateOptions(ctx context.Context) gatewayOptions {
+	opts := gatewayOptions{}
 	if s.settings == nil {
 		return opts
 	}
@@ -35,7 +41,7 @@ func (s *ProxyService) loadGenerateOptions(ctx context.Context) nginx.GenerateOp
 }
 
  // SaveSettingsWithPublication commits global policy changes together with
- // the candidate Nginx configuration, rather than storing a rejected policy.
+ // the candidate native gateway snapshot, rather than storing a rejected policy.
 func (s *ProxyService) SaveSettingsWithPublication(ctx context.Context, values map[string]string) error {
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
@@ -52,15 +58,15 @@ func (s *ProxyService) saveSettingsWithPublicationLocked(ctx context.Context, va
 		}
 		trusted=&cfg
 	}
-	_,err:=mutateProxyWithFiles(ctx,s,func(_ *proxy.Store,tx *sql.Tx)(struct{},error){
+	_,err:=mutateProxyWithOptions(ctx,s,func(_ *proxy.Store,tx *sql.Tx)(struct{},error){
 		for key,value:=range values{
 			if _,err:=tx.ExecContext(ctx,`INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`,key,value);err!=nil{return struct{}{},err}
 		}
 		return struct{}{},nil
-	},func(opts *nginx.GenerateOptions){
+	},func(opts *gatewayOptions){
 		if trusted!=nil{opts.TrustedProxy=*trusted}
 		if raw,ok:=values[settings.KeyGlobalIPBlacklist];ok{opts.GlobalIPBlacklist=chinacidr.ParseGlobalIPList(raw)}
 		if raw,ok:=values[settings.KeyGlobalIPWhitelist];ok{opts.GlobalIPWhitelist=chinacidr.ParseGlobalIPList(raw)}
-	},nil,nil)
+	})
 	return err
 }

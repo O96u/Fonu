@@ -13,8 +13,6 @@ import (
 	"time"
 
 	"github.com/fonu/fonu/internal/config"
-	"github.com/fonu/fonu/internal/nginx"
-	"github.com/fonu/fonu/internal/proxy"
 	"github.com/fonu/fonu/internal/settings"
 )
 
@@ -33,8 +31,7 @@ var defaultV6URLs = []string{
 type Service struct {
 	cfg        config.Config
 	settings   *settings.Store
-	nginxMgr   *nginx.Manager
-	proxyStore *proxy.Store
+
 	logger     *slog.Logger
 	updating   atomic.Bool
 	applyCIDR func(context.Context, string) error
@@ -49,8 +46,8 @@ type Status struct {
 	Ready        bool   `json:"ready"`
 }
 
-func New(cfg config.Config, settingsStore *settings.Store, nginxMgr *nginx.Manager, proxyStore *proxy.Store, logger *slog.Logger) *Service {
-	return &Service{cfg: cfg, settings: settingsStore, nginxMgr: nginxMgr, proxyStore: proxyStore, logger: logger}
+func New(cfg config.Config, settingsStore *settings.Store, logger *slog.Logger) *Service {
+	return &Service{cfg: cfg, settings: settingsStore, logger: logger}
 }
 
 // SetApplyCIDR is configured before the service is started.
@@ -290,17 +287,6 @@ func cidrTo4(cidr string) net.IP {
 		return nil
 	}
 	return ip.To4()
-}
-
-func (s *Service) loadGenerateOptions(ctx context.Context) nginx.GenerateOptions {
-	opts := nginx.GenerateOptions{}
-	raw, _ := s.settings.Get(ctx, settings.KeyTrustedProxy)
-	opts.TrustedProxy = nginx.ParseTrustedProxyJSON(raw)
-	blRaw, _ := s.settings.Get(ctx, settings.KeyGlobalIPBlacklist)
-	opts.GlobalIPBlacklist = ParseGlobalIPList(blRaw)
-	wlRaw, _ := s.settings.Get(ctx, settings.KeyGlobalIPWhitelist)
-	opts.GlobalIPWhitelist = ParseGlobalIPList(wlRaw)
-	return opts
 }
 
 func ParseGlobalIPList(raw string) []string {

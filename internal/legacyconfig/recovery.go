@@ -1,4 +1,4 @@
-package nginx
+package legacyconfig
 
 import (
 	"fmt"
@@ -25,26 +25,8 @@ func readOptionalRegular(path string)([]byte,error){
 	return data,err
 }
 
-func SnapshotPublicationFiles(cfg config.Config)(PublicationFiles,error){
-	var out PublicationFiles
-	var err error
-	if out.Main,err=readOptionalRegular(cfg.NginxConfigPath());err!=nil{return out,err}
-	if out.Global,err=readOptionalRegular(cfg.NginxGlobalCustomPath());err!=nil{return out,err}
-	out.Rules=map[string][]byte{}
-	entries,err:=os.ReadDir(cfg.NginxRulesDir())
-	if err!=nil&&!os.IsNotExist(err){return out,err}
-	for _,entry:=range entries{
-		if !managedHtpasswd(entry.Name()){continue}
-		data,err:=readOptionalRegular(filepath.Join(cfg.NginxRulesDir(),entry.Name()))
-		if err!=nil{return out,err}
-		out.Rules[entry.Name()]=data
-	}
-	out.Auth,err=snapshotHtpasswd(cfg)
-	return out,err
-}
-
 func restoreOptional(path string,data []byte)error{
-	if data!=nil{return WriteCustomAtomic(path,string(data))}
+	if data!=nil{return WriteAtomic(path,string(data))}
 	err:=os.Remove(path)
 	if os.IsNotExist(err){return nil}
 	return err
@@ -69,4 +51,47 @@ func RestorePublicationFiles(cfg config.Config,files PublicationFiles)error{
 	}
 	if err:=restoreHtpasswd(cfg,files.Auth);err!=nil{return err}
 	return restoreOptional(cfg.NginxConfigPath(),files.Main)
+}
+
+func managedHtpasswd(name string)bool{
+ var id int64
+ _,err:=fmt.Sscanf(name,"rule_%d.conf",&id)
+ return err==nil&&id>0&&name==fmt.Sprintf("rule_%d.conf",id)
+}
+func restoreHtpasswd(cfg config.Config,snapshot map[string][]byte)error{
+ dir:=filepath.Join(cfg.NginxDir(),"htpasswd")
+ entries,err:=os.ReadDir(dir);if err!=nil&&!os.IsNotExist(err){return err}
+ for _,entry:=range entries{if managedHtpasswd(entry.Name()){if _,ok:=snapshot[entry.Name()];!ok{if err:=restoreOptional(filepath.Join(dir,entry.Name()),nil);err!=nil{return err}}}}
+ for name,data:=range snapshot{if err:=restoreOptional(filepath.Join(dir,name),data);err!=nil{return err}}
+ return nil
+}
+func ReadGlobalCustom(cfg config.Config) (string, error) {
+	data, err := os.ReadFile(cfg.NginxGlobalCustomPath())
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	return string(data), nil
+}
+
+func DefaultGlobalHTTPSnippet() string {
+	return `# 全局 http 块片段（自动生成）
+# 上传大小限制（全局默认 50M，单条规则可在 server 块覆盖）
+client_max_body_size 50m;
+`
+}
+
+func WriteAtomic(path,content string)error{
+	if err:=os.MkdirAll(filepath.Dir(path),0755);err!=nil{return err}
+	f,err:=os.CreateTemp(filepath.Dir(path),".custom-*")
+	if err!=nil{return err}
+	defer os.Remove(f.Name())
+	if err=f.Chmod(0600);err==nil{_,err=f.WriteString(content)}
+	if err==nil{err=f.Sync()}
+	closeErr:=f.Close()
+	if err==nil{err=closeErr}
+	if err!=nil{return err}
+	return os.Rename(f.Name(),path)
 }

@@ -111,7 +111,7 @@ jobs:
           path: web/ui-screenshots/
           if-no-files-found: ignore
   go-core:
-    name: Go checks and Nginx integration
+    name: Go checks and native gateway integration
     needs: frontend-build
     runs-on: ubuntu-24.04
     steps:
@@ -126,13 +126,8 @@ jobs:
           path: web/dist
       - run: mkdir -p cmd/fonu/web/dist && cp -a web/dist/. cmd/fonu/web/dist/
       - run: go vet ./...
-      - name: Install Nginx for real runtime integration
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y nginx
-          command -v nginx
-      - name: Test actual Nginx startup, reload and rejection
-        run: go test -v ./internal/nginx -run '^(TestApply(WithNginxIfAvailable|HTTPSWithMultipleCertificates)|TestTrustedProxyRealNginx)$' -count=1
+      - name: Test native gateway and transaction rollback
+        run: go test -v ./internal/nativegateway ./internal/service -count=1
       - run: go test ./...
   race:
     name: Go race detection
@@ -142,12 +137,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Install Nginx for real runtime integration
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y nginx
-          command -v nginx
-      - run: go test -race ./internal/auth ./internal/nginx ./internal/secret ./internal/scheduler ./internal/api ./internal/backup ./internal/acme ./internal/ddns ./internal/frp ./internal/notify ./internal/ingest ./internal/certexport ./internal/logstore ./internal/analytics ./internal/nativegateway ./internal/waflog
+      - run: go test -race ./internal/auth ./internal/certresolve ./internal/proxytrust ./internal/service ./internal/legacyconfig ./internal/secret ./internal/scheduler ./internal/api ./internal/backup ./internal/acme ./internal/ddns ./internal/frp ./internal/notify ./internal/ingest ./internal/certexport ./internal/logstore ./internal/analytics ./internal/nativegateway ./internal/waflog
   performance:
     name: Runtime soak and performance benchmarks
     runs-on: ubuntu-24.04
@@ -156,11 +146,6 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Install Nginx for real runtime integration
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y nginx
-          command -v nginx
       - name: Runtime resource sampling smoke soak (30 seconds)
         run: FONU_SOAK_SECONDS=30 go test -v ./internal/api -run '^TestRuntimeSamplingSoak$' -count=1
       - name: Benchmark realtime access aggregation

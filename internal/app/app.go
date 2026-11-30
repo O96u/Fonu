@@ -32,7 +32,6 @@ import (
 	"github.com/fonu/fonu/internal/ingest"
 	"github.com/fonu/fonu/internal/iplocate"
 	"github.com/fonu/fonu/internal/logstore"
-	"github.com/fonu/fonu/internal/nginx"
  "github.com/fonu/fonu/internal/nativegateway"
 	"github.com/fonu/fonu/internal/notify"
 	"github.com/fonu/fonu/internal/proxy"
@@ -115,12 +114,12 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		conn.Close()
 		return nil, fmt.Errorf("migrate certificate deployment credentials: %w", err)
 	}
-	nginxMgr := nginx.NewManager(cfg, logger.With("module", "NGINX"))
+
 	// Legacy storage is retained for certificate selection, CIDR and
  // interrupted-publication recovery. Do not create Nginx worker/temp dirs.
 
-	proxySvc := service.NewProxyService(cfg, conn, proxyStore, certStore, settingsStore, nginxMgr)
-	chinaCIDRSvc := chinacidr.New(cfg, settingsStore, nginxMgr, proxyStore, logger.With("module", "CHINA_CIDR"))
+	proxySvc := service.NewProxyService(cfg, conn, proxyStore, certStore, settingsStore)
+	chinaCIDRSvc := chinacidr.New(cfg, settingsStore, logger.With("module", "CHINA_CIDR"))
 	chinaCIDRSvc.SetApplyCIDR(proxySvc.ApplyChinaCIDR)
 	notifySvc := notify.New(settingsStore, secretBox, logger, conn)
 	proxySvc.SetNotify(notifySvc)

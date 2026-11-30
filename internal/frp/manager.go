@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/fonu/fonu/internal/config"
-	"github.com/fonu/fonu/internal/nginx"
+	"github.com/fonu/fonu/internal/processutil"
 )
 
 const (
@@ -500,7 +500,7 @@ func (m *Manager) isRunning() (bool, error) {
 
 // Verify the executable and config argument before trusting a recycled PID.
 func isOwnedProcess(cfg config.Config, pid int) bool {
-	if pid <= 1 || !nginx.IsPIDAlive(pid) { return false }
+	if pid <= 1 || !processutil.IsPIDAlive(pid) { return false }
 	bin, err := exec.LookPath(cfg.FrpcBin)
 	if err != nil { return false }
 	expected, err := os.Stat(bin)
@@ -522,7 +522,7 @@ func (m *Manager) isRunningQuick() bool {
 }
 
 func readPIDFile(path string) (int, error) {
-	return nginx.ReadPID(path)
+	return processutil.ReadPID(path)
 }
 
 func removePIDFile(path string) {
@@ -532,7 +532,7 @@ func removePIDFile(path string) {
 func waitProcessExit(pid int, timeout time.Duration) {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
-		if !nginx.IsPIDAlive(pid) {
+		if !processutil.IsPIDAlive(pid) {
 			return
 		}
 		time.Sleep(100 * time.Millisecond)

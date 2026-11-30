@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -15,7 +14,6 @@ import (
 	certstore "github.com/fonu/fonu/internal/certificate"
 	"github.com/fonu/fonu/internal/config"
 	"github.com/fonu/fonu/internal/ddns"
-	"github.com/fonu/fonu/internal/nginx"
 	"github.com/fonu/fonu/internal/publicip"
 	"github.com/fonu/fonu/internal/service"
 )
@@ -27,7 +25,7 @@ type StatusHandler struct {
 	acmeSvc      *acme.Service
 	analytics    *analytics.Service
 	startedAt    string
-	nginxPIDFile string
+
 
 	publicIPMu       sync.Mutex
 	publicIPv4       string
@@ -41,7 +39,7 @@ type StatusHandler struct {
  runtimeVersionAt time.Time
 }
 
-func NewStatusHandler(cfg config.Config, proxySvc *service.ProxyService, ddnsSvc *ddns.Service, acmeSvc *acme.Service, analyticsSvc *analytics.Service, startedAt, nginxPIDFile string) *StatusHandler {
+func NewStatusHandler(cfg config.Config, proxySvc *service.ProxyService, ddnsSvc *ddns.Service, acmeSvc *acme.Service, analyticsSvc *analytics.Service, startedAt, _ string) *StatusHandler {
 	return &StatusHandler{
 		cfg:          cfg,
 		proxySvc:     proxySvc,
@@ -49,7 +47,7 @@ func NewStatusHandler(cfg config.Config, proxySvc *service.ProxyService, ddnsSvc
 		acmeSvc:      acmeSvc,
 		analytics:    analyticsSvc,
 		startedAt:    startedAt,
-		nginxPIDFile: nginxPIDFile,
+
 	}
 }
 
@@ -87,15 +85,10 @@ func (h *StatusHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	nginxStatus := "unknown"
-	if _, err := os.Stat(h.nginxPIDFile); err == nil {
-		nginxStatus = "running"
-	} else if os.IsNotExist(err) {
-		nginxStatus = "stopped"
-	}
+ engine,live,_,_:=h.proxySvc.EngineStatus()
+ // nginx_status remains a wire compatibility alias until API migration.
+ nginxStatus:=live.State
 
- engine,live,_,_:=h.proxySvc.EngineStatus();if engine=="go"{nginxStatus=live.State}
- legacyBin:="";if engine!="go"{legacyBin=h.cfg.NginxBin}
 	ddnsStatus, ddnsLastUpdated, ddnsCount := h.ddnsSvc.Summary(r.Context())
 	ipv4, ipv6, ipSource := h.resolvePublicIPs(r.Context())
 
@@ -123,8 +116,8 @@ func (h *StatusHandler) Get(w http.ResponseWriter, r *http.Request) {
 		ProxyCount:           len(rules),
 		ProxyEngine: engine,
 		NginxStatus:          nginxStatus,
-		NginxAvailable:       engine!="go" && nginx.BinAvailable(h.cfg.NginxBin),
-		NginxBin:             legacyBin,
+		NginxAvailable:       true,
+		
 		RequestsHourly:       hourly,
 		RequestsHourlyLabels: hourlyLabels,
 		StartedAt:            h.startedAt,
