@@ -313,11 +313,11 @@ const emit=defineEmits<{toggle:[];create:[];discover:[];edit:[];duplicate:[];del
 }
 
 .proxy-entry-card__actions :deep(.proxy-entry-card__action-btn--danger) {
-  color: #ef4444;
+  color: var(--fonu-error);
 }
 
 .proxy-entry-card__actions :deep(.proxy-entry-card__action-btn--danger:hover) {
-  color: #dc2626;
+  color: var(--fonu-error);
   background: rgba(239, 68, 68, 0.1);
 }
 

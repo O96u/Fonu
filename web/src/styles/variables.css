@@ -7,7 +7,7 @@
 
   --fonu-success: #10b981;
   --fonu-warning: #f59e0b;
-  --fonu-error: #ef4444;
+  --fonu-error: #dc2626;
   --fonu-disabled: #94a3b8;
   --fonu-info: #3b82f6;
   --fonu-info-soft: rgba(59, 130, 246, 0.1);
@@ -47,6 +47,7 @@ html.dark,
 [data-theme='dark'] {
   --fonu-brand: #10b981;
   --fonu-success: #65c69b;
+  --fonu-error: #f87171;
   --fonu-brand-soft: #10b9812e;
   --fonu-brand-text: #6ee7b7;
   --fonu-info-soft: rgba(59, 130, 246, 0.16);
