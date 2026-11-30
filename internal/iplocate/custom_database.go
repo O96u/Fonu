@@ -85,7 +85,7 @@ func(s *Service) ImportDatabase(ctx context.Context,v6 bool,format,sample string
  raw,err:=safeSearch(next,ip.String());if err!=nil{return err}
  sampleRegion:=regionFromFormat(raw,format)
  if sampleRegion.Country!="中国"||sampleRegion.Province==""{return fmt.Errorf("测试 IP 未返回有效中国大陆省份，请检查数据库格式和测试 IP")}
- if districtFormat(format)&&sampleRegion.District==""{return fmt.Errorf("测试 IP 未返回区县，请选择具有已知区县归属的公网 IP 或检查字段格式")}
+ if districtFormat(format)&&(sampleRegion.District==""||isCNISPName(sampleRegion.District)||!containsHan(sampleRegion.District)){return fmt.Errorf("测试 IP 未返回有效区县，请选择具有已知区县归属的公网 IP 或检查字段格式")}
  if err=ctx.Err();err!=nil{return err}
  selection:=databaseSelection{File:filepath.Base(path),Format:format}
  b,_:=json.Marshal(selection)

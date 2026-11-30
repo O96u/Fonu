@@ -9,7 +9,7 @@ import {api,type GeoDatabaseStatus} from '../api/client'
 const props=defineProps<{value:RegionPolicy;allowInherit?:boolean}>()
 const emit=defineEmits<{'update:value':[value:RegionPolicy]}>()
 const provinces=Object.keys(mainlandCities).map(value=>({label:value,value}))
-const modes=computed(()=>[...(props.allowInherit?[{label:'继承全局',value:'inherit'}]:[]),{label:props.allowInherit?'不继承地域策略':'关闭',value:'off'},{label:'仅中国大陆访问',value:'china'},{label:'仅允许指定省市区县',value:'allow'},{label:'仅大陆 · 排除指定省市区县',value:'deny'}])
+const modes=computed(()=>[...(props.allowInherit?[{label:'继承全局',value:'inherit'}]:[]),{label:props.allowInherit?'不继承地域策略':'关闭',value:'off'},{label:'仅中国大陆访问',value:'china'},{label:districtReady.value?'仅允许指定省市区县':'仅允许指定省市',value:'allow'},{label:districtReady.value?'仅大陆 · 排除指定省市区县':'仅大陆 · 排除指定省市',value:'deny'}])
 const province=ref(''),city=ref(''),district=ref('')
 const db=ref<GeoDatabaseStatus|null>(null)
 const districtReady=computed(()=>!!db.value?.ipv4.district||!!db.value?.ipv6.district)
