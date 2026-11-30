@@ -24,11 +24,11 @@ func(s *Service) Options()RemoteOptions{
  opt:=RemoteOptions{Fallback:true}
  if s.settings!=nil{
   ctx,cancel:=context.WithTimeout(context.Background(),time.Second);defer cancel()
-  enabled,e1:=s.settings.GetBool(ctx,settings.KeyAnalyticsGeoRemoteEnabled)
+  mode,e1:=s.settings.Get(ctx,settings.KeyAnalyticsGeoMode)
   endpoint,e2:=s.settings.Get(ctx,settings.KeyAnalyticsGeoRemoteURL)
   fallback,e3:=s.settings.GetBool(ctx,settings.KeyAnalyticsGeoRemoteFallback)
   if e1!=nil||e2!=nil||e3!=nil{return s.remoteOptions}
-  opt.Enabled=enabled;opt.URL=strings.TrimSpace(endpoint);opt.Fallback=fallback
+  opt.Enabled=mode=="api";opt.URL=strings.TrimSpace(endpoint);opt.Fallback=fallback
  }
  if opt!=s.remoteOptions{
   s.remoteCache=nil;s.remotePending=nil

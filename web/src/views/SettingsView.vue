@@ -493,7 +493,7 @@
             <div class="settings-field">
               <div class="settings-field__label">远程批量查询 URL</div>
               <n-input v-model:value="analyticsGeoRemoteURL" placeholder="http://192.168.1.100:8080/batch" />
-              <p class="field-hint">支持兼容 ip-api 的 POST JSON 数组接口。启用后，公网访客 IP 将发送到此地址，请使用可信服务。</p>
+              <p class="field-hint">支持兼容 ip-api 的 POST JSON 数组接口。启用并保存后，公网访客 IP 将发送到此地址，请使用可信服务。旧版远程补齐不会自动启用远程优先。</p>
               <n-button size="small" :loading="geoTesting" :disabled="!analyticsGeoRemoteURL.trim()" @click="testGeoConnection">测试连接</n-button>
               <p v-if="geoTestResult" class="field-hint">{{ geoTestResult }}</p>
             </div>
@@ -1120,7 +1120,7 @@ function applySettingsToForm(settings: Record<string, string>, group?:SettingsGr
   analyticsRetention.value = Number(settings.analytics_retention_days ?? 30)
   analyticsExcludePrivate.value = settings.analytics_exclude_private_ips !== 'false'
   analyticsSkipBackfill.value = settings.analytics_skip_history_backfill === 'true'
-  analyticsGeoRemote.value = settings.analytics_geo_remote_enabled === 'true'
+  analyticsGeoRemote.value = settings.analytics_geo_mode === 'api'
   analyticsGeoFallback.value = settings.analytics_geo_remote_fallback !== 'false'
   analyticsGeoRemoteURL.value =
     settings.analytics_geo_remote_url ??
@@ -1587,7 +1587,7 @@ function buildSavePayload() {
     analytics_retention_days: String(analyticsRetention.value),
     analytics_exclude_private_ips: analyticsExcludePrivate.value ? 'true' : 'false',
     analytics_skip_history_backfill: analyticsSkipBackfill.value ? 'true' : 'false',
-    analytics_geo_remote_enabled: analyticsGeoRemote.value ? 'true' : 'false',
+    analytics_geo_mode: analyticsGeoRemote.value ? 'api' : 'local',
     analytics_geo_remote_url: analyticsGeoRemoteURL.value.trim(),
     analytics_geo_remote_fallback: analyticsGeoFallback.value ? 'true' : 'false',
     acme_email: acmeEmail.value.trim(),

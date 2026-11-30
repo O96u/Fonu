@@ -95,6 +95,7 @@ const (
 	KeyAnalyticsRetentionDays       = "analytics_retention_days"
 	KeyAnalyticsExcludePrivateIPs   = "analytics_exclude_private_ips"
 	KeyAnalyticsGeoRemoteEnabled    = "analytics_geo_remote_enabled"
+	KeyAnalyticsGeoMode             = "analytics_geo_mode"
 	KeyAnalyticsGeoRemoteURL        = "analytics_geo_remote_url"
 	KeyAnalyticsGeoRemoteFallback   = "analytics_geo_remote_fallback"
 	KeyAnalyticsSkipHistoryBackfill = "analytics_skip_history_backfill"
@@ -116,6 +117,7 @@ var Defaults = map[string]string{
 	KeyAnalyticsRetentionDays:       "30",
 	KeyAnalyticsExcludePrivateIPs:   "true",
 	KeyAnalyticsGeoRemoteEnabled:    "false",
+	KeyAnalyticsGeoMode:             "local",
 	KeyAnalyticsGeoRemoteFallback:   "true",
 	KeyAnalyticsGeoRemoteURL:        "http://ip-api.com/batch?fields=status,country,regionName,city,query&lang=zh-CN",
 	KeyAnalyticsSkipHistoryBackfill: "false",

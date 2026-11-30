@@ -111,6 +111,7 @@ func (h *SettingsHandler) Put(w http.ResponseWriter, r *http.Request) {
 		settings.KeyAnalyticsRetentionDays:       true,
 		settings.KeyAnalyticsExcludePrivateIPs:   true,
 		settings.KeyAnalyticsGeoRemoteEnabled:    true,
+		settings.KeyAnalyticsGeoMode:             true,
 		settings.KeyAnalyticsGeoRemoteURL:        true,
 		settings.KeyAnalyticsGeoRemoteFallback:   true,
 		settings.KeyAnalyticsSkipHistoryBackfill: true,
@@ -127,6 +128,25 @@ func (h *SettingsHandler) Put(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		filtered[key] = value
+	}
+	_, geoModeChanged := filtered[settings.KeyAnalyticsGeoMode]
+	_, geoURLChanged := filtered[settings.KeyAnalyticsGeoRemoteURL]
+	if geoModeChanged || geoURLChanged {
+		mode, ok := filtered[settings.KeyAnalyticsGeoMode]
+		if !ok {
+			var err error
+			mode, err = h.store.Get(r.Context(),settings.KeyAnalyticsGeoMode)
+			if err != nil { writeError(r,w,http.StatusInternalServerError,"读取归属地设置失败"); return }
+		}
+		if mode=="api" {
+			endpoint, ok := filtered[settings.KeyAnalyticsGeoRemoteURL]
+			if !ok {
+				var err error
+				endpoint, err = h.store.Get(r.Context(),settings.KeyAnalyticsGeoRemoteURL)
+				if err != nil { writeError(r,w,http.StatusInternalServerError,"读取归属地设置失败"); return }
+			}
+			if err := iplocate.ValidateRemoteURL(endpoint); err != nil { writeError(r,w,http.StatusBadRequest,err.Error()); return }
+		}
 	}
 	hasNotify:=false
 	for key:=range filtered{if isNotifySettingKey(key){hasNotify=true;break}}
@@ -209,10 +229,12 @@ func isNotifySettingKey(key string) bool {
 
 func (h *SettingsHandler) validateSetting(key, value string) error {
 	switch key {
+ case settings.KeyAnalyticsGeoMode:
+  if value!="local"&&value!="api"{return fmt.Errorf("无效的归属地查询模式")}
  case settings.KeyAnalyticsGeoRemoteEnabled,settings.KeyAnalyticsGeoRemoteFallback:
   if value!="true"&&value!="false"{return fmt.Errorf("无效的归属地配置")}
  case settings.KeyAnalyticsGeoRemoteURL:
-  return iplocate.ValidateRemoteURL(value)
+  if strings.TrimSpace(value)!=""{return iplocate.ValidateRemoteURL(value)}
  case settings.KeyLocalBackupEnabled:
   if value!="true"&&value!="false"{return fmt.Errorf("本地备份开关无效")}
  case settings.KeyLocalBackupKeep:
