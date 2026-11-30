@@ -547,7 +547,16 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 	if err != nil { return err }
 	cfg = latest
 	if !cfg.Enabled || cfg.AcmeOnly { return fmt.Errorf("该 DDNS 配置未启用或仅用于证书申请") }
- defer func(){if runErr!=nil&&s.notify!=nil&&ctx.Err()==nil{s.notify.Alert(ctx,notify.EventDDNSFailure,"DDNS 更新失败",cfg.RootDomain+": "+runErr.Error())}}()
+	localSaveOnly := false
+	defer func() {
+		if runErr != nil && s.notify != nil && ctx.Err() == nil {
+			title := "DDNS 更新失败"
+			if localSaveOnly {
+				title = "DDNS 同步状态保存失败"
+			}
+			s.notify.Alert(ctx, notify.EventDDNSFailure, title, cfg.RootDomain+": "+runErr.Error())
+		}
+	}()
 
 	cred, err := s.loadCredentialsByID(ctx, cfg.ID)
 	if err != nil {
@@ -717,7 +726,7 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 	}
 	// Persist synchronization before sending, so a slow notification cannot
 	// prevent the DNS result from being visible in the task.
-	persistCtx,cancel:=context.WithTimeout(context.WithoutCancel(ctx),5*time.Second)
+	persistCtx,cancel:=context.WithTimeout(context.WithoutCancel(ctx),15*time.Second)
 	persistErr:=s.store.UpdateSyncResult(persistCtx,cfg.ID,storeIPv4,storeIPv6,overallStatus,overallError,domainRecords)
 	cancel()
 	if len(changes)>0{
@@ -729,7 +738,14 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 			s.notify.Alert(ctx,notify.EventDDNSIPChange,"DDNS IP 已变更",msg)
 		}else{s.logger.Warn("ddns notification service unavailable","domain",cfg.RootDomain)}
 	}
-	if persistErr!=nil{return errors.Join(lastErr,fmt.Errorf("保存 DDNS 同步结果失败: %w",persistErr))}
+	if persistErr != nil {
+		localSaveOnly = errCount == 0
+		s.logger.Error("ddns sync result persistence failed", "domain", cfg.RootDomain, "error", persistErr)
+		if localSaveOnly {
+			return fmt.Errorf("DNS 同步已完成，但本地状态保存失败: %w", persistErr)
+		}
+		return errors.Join(lastErr, fmt.Errorf("保存 DDNS 同步结果失败: %w", persistErr))
+	}
 	return lastErr
 }
 

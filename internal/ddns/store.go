@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/fonu/fonu/internal/db"
 )
 
 type Config struct {
@@ -204,21 +206,25 @@ func (s *Store) UpdateSyncResult(ctx context.Context, id int64, ipv4, ipv6, stat
 	if records != nil {
 		domainRecordsJSON = EncodeDomainRecords(records)
 	}
-	if domainRecordsJSON != "" {
+	// Retry only the local, idempotent UPDATE. DNS providers have already
+	// been called and must never be invoked again because of a database lock.
+	return db.RetryBusy(ctx, func(ctx context.Context) error {
+		if domainRecordsJSON != "" {
+			_, err := s.db.ExecContext(ctx, `
+				UPDATE ddns_configs
+				SET last_ipv4 = ?, last_ipv6 = ?, last_status = ?, last_error = ?, domain_records = ?,
+				    last_updated_at = datetime('now'), updated_at = datetime('now')
+				WHERE id = ?
+			`, ipv4, ipv6, status, lastError, domainRecordsJSON, id)
+			return err
+		}
 		_, err := s.db.ExecContext(ctx, `
 			UPDATE ddns_configs
-			SET last_ipv4 = ?, last_ipv6 = ?, last_status = ?, last_error = ?, domain_records = ?,
-			    last_updated_at = datetime('now'), updated_at = datetime('now')
+			SET last_ipv4 = ?, last_ipv6 = ?, last_status = ?, last_error = ?, last_updated_at = datetime('now'), updated_at = datetime('now')
 			WHERE id = ?
-		`, ipv4, ipv6, status, lastError, domainRecordsJSON, id)
+		`, ipv4, ipv6, status, lastError, id)
 		return err
-	}
-	_, err := s.db.ExecContext(ctx, `
-		UPDATE ddns_configs
-		SET last_ipv4 = ?, last_ipv6 = ?, last_status = ?, last_error = ?, last_updated_at = datetime('now'), updated_at = datetime('now')
-		WHERE id = ?
-	`, ipv4, ipv6, status, lastError, id)
-	return err
+	})
 }
 
 func normalizeInput(in SaveInput) (rootDomain, recordName, recordNamesJSON, provider string, err error) {

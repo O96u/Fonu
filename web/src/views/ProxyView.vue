@@ -2022,7 +2022,6 @@ onMounted(async () => {
   if(editId>0&&!loadError.value){
     const target=rules.value.find(r=>r.id===editId)
     if(target){const section=route.query.section==='waf'?'waf':'access';openEdit(target,section);securityExpanded.value=section==='waf'?['waf']:['ip']}else message.warning('对应服务已不存在，请刷新服务列表')
-    else message.warning('该服务已不存在')
     void router.replace({name:'proxies',query:{}})
   }
   await refreshTraffic()

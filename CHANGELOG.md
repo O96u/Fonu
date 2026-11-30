@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ## [v3.0.0-beta.5]
 
+- 修复反代编辑深链接分支重复 else 导致前端 TypeScript 无法构建的问题。
+- DDNS 同步结果本地写入增加 SQLite BUSY/BUSY_SNAPSHOT 有界重试（不重复调用 DNS 服务商），区分本地保存失败通知与 DNS 更新失败；增加真实 WAL 快照冲突测试。
+
 - 修复 FPK 生命周期测试脚本重复拼接导致的未定义变量错误，保留升级迁移和外部进程隔离测试。
 - [完整发布说明](docs/releases/v3.0.0-beta.5.md)
 

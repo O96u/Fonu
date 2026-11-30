@@ -68,7 +68,7 @@ func eventGuidance(event string) (status, action string) {
 	case EventDDNSIPChange:
 		return "已同步", "通常无需操作；如服务仍不可访问，请检查 DNS 解析及入口连通性。"
 	case EventDDNSFailure:
-		return "需要检查", "前往 DDNS 查看任务状态、失败域名及服务商凭证。"
+		return "需要检查", "前往 DDNS 查看错误详情。DNS 服务商错误请检查凭证及记录；本地状态保存失败请检查系统日志及数据库写入状态。"
 	case EventCertExpiry:
 		return "到期提醒", "前往证书管理检查到期时间、自动续签及 DNS 凭证。"
 	case EventCertRenewSuccess:
