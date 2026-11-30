@@ -28,6 +28,7 @@ export function withLocalPreview(notes: ReleaseNote[]): ReleaseNote[] {
 
 /** 连不上 GitHub 时仍能展示最近五次发版说明。 */
 export const FALLBACK_RELEASE_NOTES: ReleaseNote[] = [
+  {version:'2.0.2',date:'2026-11-30',url:GITHUB_RELEASES+'/tag/v2.0.2',markdown:"### 动态域名与证书\n\n- DDNS 统一显示为「动态域名」，新增网络设置，可自定义 IPv4 / IPv6 探测源及公共 DNS，支持恢复默认和独立测试反馈。\n- 新增百度云公网 DNS，支持 A/AAAA 动态解析及 ACME DNS-01 证书验证。\n- DDNS 成功通知按实际修改的 DNS 记录生成，先保存同步结果，再发送通知；优化通知发送历史分页。\n\n### IP 数据与统计\n\n- ip2region 本地离线查询支持 IPv4 / IPv6，可选可信自建 API（兼容 ip-api 批量格式）；默认本地查询，不向外部 API 发送访客 IP。\n- 统一管理中国 IP 段库和 IP 归属地库，展示数据库状态并支持手动更新。\n- 国内归属地显示国家、省市及数据源实际提供的区县；国外显示国家，不推测缺失区县。\n- 首页访问趋势时间范围随统计保留天数调整，日志文件与统计数据分别保留。\n\n### 界面与稳定性\n\n- 优化飞牛 FPK 侧栏、图标、折叠、滚动与仪表盘布局；移除冗余运行提示。\n- 优化反代服务列表和端口分组在不同窗口宽度下的布局，统一删除操作危险色。\n- 设置分类保持单排，新增独立更新日志，优化弹窗间距与分页。\n- 正式版仅提示正式版更新，测试版可接收测试版及正式版更新；修正预发布版本排序。\n- 并行化验证流程，升级 GitHub Actions 运行时。\n\n### 版本边界\n\n- 本版继续采用 Nginx 反代与现有 IP 访问控制，不包含 Coraza / OWASP CRS WAF；原生 Go 网关及 WAF 另在 v2.1 开发。\n- 百度云真实账户、不同网络环境下的 DDNS 通知与 FPK 真机体验仍欢迎反馈。"},
   {version:'2.0.2-beta.3',date:'2026-11-30',url:GITHUB_RELEASES+'/tag/v2.0.2-beta.3',markdown:'### 测试版\n\n- [完整变更记录](https://github.com/O96u/Fonu/compare/v2.0.2-beta.2...v2.0.2-beta.3)'},
   {version:'2.0.1',date:'2026-11-28',url:GITHUB_RELEASES+'/tag/v2.0.1',markdown:'### 稳定性与使用体验\n\n- 恢复端口分组、记忆服务视图；优化 HTTPS 候选证书及主题。\n- 修复 DDNS 域名与 DNSPod 首次记录创建，调整阿里云 DNS-01 TTL。\n- 通知历史持久化、SMTP 中文主题编码、访问日志黑名单快捷管理。'},
   {version:'2.0.0',date:'2026-11-26',url:GITHUB_RELEASES+'/tag/v2.0.0',markdown:'### V2 正式版\n\n- 全新响应式界面、反向代理服务分组与运行诊断、内置 FRP。\n- DDNS、ACME、证书部署、访问分析、通知与备份恢复。'},

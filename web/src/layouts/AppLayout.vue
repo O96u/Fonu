@@ -7,7 +7,7 @@
       :collapsed-width="56"
       :width="embedded ? 176 : 208"
       :collapsed="collapsed"
-       :show-trigger="embedded ? false : 'bar'"
+       show-trigger="bar"
       @collapse="setNavigation(true)"
       @expand="setNavigation(false)"
     >
@@ -40,7 +40,6 @@
         </div>
 
       </div>
-      <button v-if="embedded" type="button" class="nav-toggle" :aria-label="collapsed ? '展开菜单' : '折叠菜单'" :title="collapsed ? '展开菜单' : '折叠菜单'" @click="setNavigation(!collapsed)"><n-icon :component="collapsed ? ChevronForwardOutline : ChevronBackOutline"/><span v-if="!collapsed">折叠菜单</span></button>
     </n-layout-sider>
 
     <component :is="embedded ? 'section' : NLayout" class="app-main">
@@ -210,8 +209,6 @@ import {
 } from "naive-ui";
 import {
   ChevronDownOutline,
-  ChevronBackOutline,
-  ChevronForwardOutline,
   CloudOutline,
   CogOutline,
   DocumentTextOutline,
@@ -780,7 +777,7 @@ onUnmounted(() => {
 .appearance-preview em { background:var(--preview-surface); border-color:var(--preview-border); }
 /* Embedded fnOS window: comfortable icon-and-label navigation, no duplicate brand. */
 .app-layout--fpk { display:flex; width:100%; height:100%; height:100dvh; min-height:0; overflow:hidden; }
-.app-layout--fpk .app-sider { position:relative; z-index:auto; box-shadow:none; flex-shrink:0; height:100%; overflow:hidden; }
+.app-layout--fpk .app-sider { position:relative; z-index:2; box-shadow:none; flex-shrink:0; height:100%; overflow:visible; }
 .app-layout--fpk .app-sider :deep(.n-layout-sider-scroll-container) { height:100%; min-height:0; overflow:hidden; }
 .app-layout--fpk .app-main { display:flex; flex:1 1 0; flex-direction:column; margin-left:0; min-width:0; min-height:0; height:100%; overflow:hidden; }
 .app-layout--fpk .side-nav button { flex-shrink:0; }
@@ -792,8 +789,7 @@ onUnmounted(() => {
 .app-layout--fpk.app-layout--compact .side-nav button { width:42px; padding:0; justify-content:center; }
 .app-layout--fpk .sider-footer { padding:12px; }
 .app-layout--fpk .sider-footer__row { justify-content:center; }
-.app-layout--fpk .nav-toggle { min-height:34px; margin:0 12px 12px; font:inherit; font-size:12px; }
-.app-layout--fpk.app-layout--compact .nav-toggle { margin:0 auto 12px; }
+.app-layout--fpk .app-sider :deep(.n-layout-toggle-bar) { z-index:3; }
 .app-layout--fpk .topbar { justify-content:space-between; padding-inline:16px; height:44px; box-sizing:border-box; gap:8px; }
 .app-layout--fpk .topbar__page { font-size:14px; }
 .app-layout--fpk .content { flex:1 1 0; width:100%; min-width:0; min-height:0; padding:16px; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }

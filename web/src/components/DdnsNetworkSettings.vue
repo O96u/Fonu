@@ -151,8 +151,10 @@ async function save() {
 .source-head, .network-footer { justify-content:space-between; }
 .source-row :deep(.n-input) { flex:1; min-width:0; }
 .network-actions, .network-footer { flex-wrap:wrap; }
+.network-footer { padding:12px 0; row-gap:10px; }
+.network-actions { margin-left:auto; }
 .network-body :deep(.n-select) { margin-top:6px; }
-.network-feedback:not(:empty) { margin-bottom:10px; }
+.network-feedback:not(:empty) { margin:8px 0 4px; }
 .probe-results { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .probe-results > div { min-width:0; display:grid; gap:3px; overflow-wrap:anywhere; }
 @media(max-width:540px) { .probe-results {grid-template-columns:1fr;} }

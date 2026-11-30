@@ -6,7 +6,7 @@
     <div class="settings-workspace">
       <nav class="settings-navigation" aria-label="设置分类">
         <button v-for="item in categories" :key="item.key" type="button" class="settings-nav-item" :class="{'is-active':settingsTab===item.key}" :aria-current="settingsTab===item.key?'page':undefined" :disabled="saving || restoring" :data-testid="'settings-tab-'+item.key" @click="switchTab(item.key)">
-          <n-icon :component="item.icon" /><span v-if="item.key==='acme'" class="settings-acme-label">ACME<br/>证书</span><span v-else>{{ item.label }}</span><span v-if="dirtyGroups[item.key]" class="dirty-dot" title="未保存修改" />
+          <n-icon :component="item.icon" /><span class="settings-nav-label">{{ item.label }}</span><span v-if="dirtyGroups[item.key]" class="dirty-dot" title="未保存修改" />
         </button>
       </nav>
       <div class="settings-category-head"><div><h2>{{ categoryTitle }}</h2><p>{{ categoryDescription }}</p></div><StatusBadge v-if="currentCanSave" :kind="currentDirty?'warning':'success'" :text="currentDirty?'未保存修改':'配置已保存'"/></div>
@@ -2497,9 +2497,9 @@ onMounted(() => {
 @media(max-width:960px) { .settings-grid { grid-template-columns:minmax(0,1fr); } }
 
 .settings-workspace { display:grid; gap:14px; min-width:0; container-type:inline-size; }
-.settings-navigation { display:grid; grid-template-columns:repeat(9,minmax(72px,1fr)); gap:4px; padding:6px; min-width:0; max-width:100%; box-sizing:border-box; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; border:1px solid var(--fonu-border); border-radius:var(--fonu-radius); background:var(--fonu-surface); }
+.settings-navigation { display:grid; grid-template-columns:repeat(9,minmax(82px,1fr)); gap:4px; padding:6px; min-width:0; max-width:100%; box-sizing:border-box; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; border:1px solid var(--fonu-border); border-radius:var(--fonu-radius); background:var(--fonu-surface); }
 .settings-nav-item { position:relative; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:4px; min-width:0; min-height:54px; border:1px solid transparent; border-radius:8px; background:transparent; color:var(--fonu-text-secondary); cursor:pointer; font:inherit; font-size:12px; padding:8px 4px; white-space:nowrap; }
-.settings-acme-label { white-space:nowrap; line-height:1.15; text-align:center; }
+.settings-nav-label { display:block; flex-shrink:0; white-space:nowrap; word-break:keep-all; overflow-wrap:normal; line-height:1.35; text-align:center; }
 .settings-nav-item .n-icon { font-size:19px; flex-shrink:0; }
 .settings-nav-item:hover { background:var(--fonu-bg-muted); }
 .settings-nav-item.is-active { color:var(--fonu-brand-text); background:var(--fonu-brand-soft); border-color:color-mix(in srgb,var(--fonu-brand) 28%,transparent); font-weight:600; }
