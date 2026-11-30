@@ -68,10 +68,10 @@ onMounted(()=>void refreshNotes())
         <span v-if="hasUpdate && latest" class="version-card__badge version-card__badge--update">有新版本 v{{ latest.version }}</span>
         <span v-else class="version-card__badge">{{ checking ? '检查中…' : fromGitHub ? '已是最新' : '未确认最新版本' }}</span>
       </div>
-      <n-button size="small" :loading="checking" @click="refreshNotes">检查更新</n-button>
-      <a v-if="hasUpdate && latest" class="version-card__update-link" :href="latest.url" target="_blank" rel="noreferrer">
-        前往 GitHub 查看
-      </a>
+      <div class="version-card__actions">
+        <n-button size="small" :loading="checking" @click="refreshNotes">检查更新</n-button>
+        <a v-if="hasUpdate && latest" class="version-card__update-link" :href="latest.url" target="_blank" rel="noreferrer">前往 GitHub 查看</a>
+      </div>
     </div>
 
     <ol class="version-card__list">
@@ -105,8 +105,11 @@ onMounted(()=>void refreshNotes())
   flex-wrap:wrap;
 }
 
+.version-card__actions { display:flex; align-items:center; gap:12px; margin-left:auto; flex-wrap:wrap; }
+
 .version-card__current {
   display: flex;
+  flex-wrap:wrap;
   align-items: center;
   gap: 10px;
   min-width: 0;
