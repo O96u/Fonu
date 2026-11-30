@@ -32,12 +32,6 @@
           <p v-else class="stat-desc">还没有 HTTPS 证书</p>
         </StatCard>
 
-        <StatCard label="Go 原生网关" tone="teal">
-          <template #icon><n-icon :component="GitNetworkOutline" /></template>
-          <template #extra><StatusBadge :value="status?.gateway_status" /></template>
-          <template #value>{{ gatewayRunningLabel }}</template>
-          <p class="stat-desc">{{status?.proxy_engine==='go'?'内置反代引擎':'反代进程'}}</p>
-        </StatCard>
       </div>
     </n-spin></FonuCard>
     <div class="workspace-grid"><div class="workspace-main"><FonuCard class="traffic-panel"><AnalyticsInsightSection v-model:range="awarenessRange" compact :show-kpis="true" :show-map="false" section-title="访问趋势" :data="analyticsOverview" :loading="awarenessLoading" :error="awarenessError" @retry="refreshAwareness(true)" /><div class="chart-caption"><span>{{ awarenessTrendTitle }}</span><span>{{ awarenessTrendTag }} · 更新于 {{ awarenessUpdatedLabel }}</span></div><AwarenessTrendChart v-if="analyticsOverview" :labels="analyticsOverview.series.labels" :requests="analyticsOverview.series.requests" :uniqueIPs="analyticsOverview.series.unique_ips" :current-bucket="analyticsOverview.series.current_bucket" /><EmptyState v-else title="正在读取访问趋势" description="统计数据加载后将显示访问趋势。"/></FonuCard>
@@ -45,13 +39,11 @@
       <FonuCard title="来源排行" class="rank-card" data-testid="dashboard-source-rank">
         <template #header><button class="text-link" @click="selectTab('access')">查看分析 →</button></template>
         <div v-for="r in sourceRanking" :key="r.country" class="rank-row"><span :title="r.country">{{ r.country }}</span><div class="rank-track"><i :style="{width:rankPercent(r.requests,sourceRanking[0]?.requests)}"/></div><strong>{{ r.requests.toLocaleString() }}</strong></div>
-        <div v-for="n in Math.max(0, HOME_PREVIEW_LIMIT-sourceRanking.length)" :key="'source-empty-'+n" class="rank-row rank-placeholder" aria-hidden="true"><span>—</span><div class="rank-track"/><span>—</span></div>
         <p v-if="!sourceRanking.length" class="rank-empty-label">{{ awarenessLoading ? '正在统计…' : '暂无来源数据' }}</p>
       </FonuCard>
       <FonuCard title="服务排行" class="rank-card" data-testid="dashboard-service-rank">
         <template #header><button class="text-link" @click="selectTab('access')">查看全部 →</button></template>
         <div v-for="r in servicePreview" :key="r.service" class="rank-row service-rank"><span class="service-name"><ServiceFavicon :rule-id="serviceIconRules.get(r.service)" /><span :title="r.service">{{ r.service }}</span></span><div class="rank-track"><i :style="{width:rankPercent(r.requests,servicePreview[0]?.requests)}"/></div><strong>{{ r.requests.toLocaleString() }}</strong></div>
-        <div v-for="n in Math.max(0, HOME_PREVIEW_LIMIT-servicePreview.length)" :key="'service-empty-'+n" class="rank-row rank-placeholder" aria-hidden="true"><span>—</span><div class="rank-track"/><span>—</span></div>
         <p v-if="!servicePreview.length" class="rank-empty-label">{{ awarenessLoading ? '正在统计…' : '暂无已识别服务' }}</p>
       </FonuCard>
     </div>
@@ -78,7 +70,7 @@
   <template v-else-if="activeTab === 'access'">
     <FonuCard class="traffic-panel"><AnalyticsInsightSection v-model:range="awarenessRange" compact :show-kpis="true" :show-map="false" section-title="访问趋势" :data="analyticsOverview" :loading="awarenessLoading" :error="awarenessError" @retry="refreshAwareness(true)" /><div class="chart-caption"><span>{{ awarenessTrendTitle }}</span><span>{{ awarenessTrendTag }} · 更新于 {{ awarenessUpdatedLabel }}</span></div><AwarenessTrendChart v-if="analyticsOverview" :labels="analyticsOverview.series.labels" :requests="analyticsOverview.series.requests" :uniqueIPs="analyticsOverview.series.unique_ips" :current-bucket="analyticsOverview.series.current_bucket" /><EmptyState v-else title="正在读取访问趋势" description="统计数据加载后将显示访问趋势。"/></FonuCard>
     <AnalyticsInsightSection v-model:range="awarenessRange" map-only show-map :data="analyticsOverview" :loading="awarenessLoading" />
-    <FonuCard title="按服务汇总" :subtitle="awarenessServiceListHint"><n-data-table v-if="awarenessServices.length" :columns="awarenessServiceColumns" :data="awarenessServices" :bordered="false" :scroll-x="620" :pagination="{pageSize:8}" size="small"/><EmptyState v-else title="暂无已识别服务" description="当前统计范围内没有可展示的已识别服务。"/></FonuCard>
+    <FonuCard title="按服务汇总" :subtitle="awarenessServiceListHint"><n-data-table v-if="awarenessServices.length" :columns="awarenessServiceColumns" :data="awarenessServices" :bordered="false" :scroll-x="620" :pagination="awarenessServices.length>8?{pageSize:8}:false" size="small"/><EmptyState v-else title="暂无已识别服务" description="当前统计范围内没有可展示的已识别服务。"/></FonuCard>
     <FonuCard title="最近访问 · 30 条"><template #header><router-link class="text-link" :to="{name:'logs',query:{tab:'access'}}">查看全部 →</router-link></template><n-data-table v-if="awarenessEvents.length" :columns="awarenessEventColumns" :data="awarenessEvents" :bordered="false" :max-height="awarenessTableScrollHeight" size="small"/><EmptyState v-else title="暂无访问记录" description="当前统计范围内没有访问记录。"/></FonuCard>
   </template>
   <template v-else>
@@ -183,16 +175,6 @@ const publicIPSourceLabel = computed(() => {
   }
 })
 
-const gatewayRunningLabel = computed(() => {
-  switch (status.value?.gateway_status) {
-    case 'running':
-      return '运行中'
-    case 'stopped':
-      return '已停止'
-    default:
-      return '—'
-  }
-})
 
 const domainCountLabel = computed(() => {
   const count = status.value?.ddns_count ?? ddnsConfigs.value.length
@@ -372,9 +354,7 @@ const awarenessEventColumns: DataTableColumns<AwarenessEvent> = [
     key: 'kind',
     width: 64,
     render: (r) => {
-      if (r.kind === 'access') {
-        return h('span', { class: 'awareness-muted' }, '—')
-      }
+      if (r.kind === 'access') return h('span', { class: 'awareness-muted' }, '正常')
       const t = awarenessKindTag(r.kind)
       return h(NTag, { size: 'small', bordered: false, type: t.type }, () => t.label)
     },
@@ -522,7 +502,7 @@ onUnmounted(pauseDashboard)
 .dashboard-tabs{display:flex;gap:6px;align-items:center}
 .dashboard-tabs button{border:0;background:transparent;color:var(--fonu-text-secondary);padding:8px 16px;border-radius:8px;cursor:pointer;font-size:14px}
 .dashboard-tabs button[aria-pressed=true]{background:var(--fonu-brand-soft);color:var(--fonu-brand-text);font-weight:600}
-.stats-row{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr));gap:0}
+.stats-row{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(2,minmax(0,1fr));gap:0}
 .status-strip :deep(.fonu-card__body){padding:12px 8px}
 .stats-row :deep(.stat-card){min-width:0;min-height:0;padding:5px 12px;border:0;border-right:1px solid var(--fonu-border);border-radius:0;background:transparent;box-shadow:none}
 .stats-row :deep(.stat-card:last-child){border-right:0}
@@ -551,14 +531,18 @@ onUnmounted(pauseDashboard)
 .rank-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;container-type:inline-size}.rank-grid :deep(.fonu-card){min-width:0}.rank-row{display:grid;grid-template-columns:minmax(70px,1fr) minmax(45px,2fr) auto;gap:10px;align-items:center;padding:8px 0;font-size:12px}.rank-row>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rank-row strong{font-variant-numeric:tabular-nums;font-weight:600}.rank-track{height:7px;border-radius:5px;background:var(--fonu-bg-muted);overflow:hidden}.rank-track i{display:block;height:100%;background:var(--fonu-brand);border-radius:5px}.service-name{display:flex;align-items:center;gap:6px}.service-icon{display:grid;place-items:center;flex-shrink:0;width:25px;height:25px;background:var(--fonu-brand-soft);color:var(--fonu-brand-text);border-radius:7px}.muted{color:var(--fonu-text-muted);font-size:12px}.text-link{border:0;background:transparent;color:var(--fonu-brand-text);cursor:pointer;font-size:12px;text-decoration:none}
 @container(max-width:820px){.stats-row{grid-template-columns:repeat(2,minmax(0,1fr))}.stats-row :deep(.stat-card:nth-child(2)){border-right:0}}
 @container(max-width:400px){.stats-row{grid-template-columns:1fr}.stats-row :deep(.stat-card){border-right:0}}
-.service-table-name{display:flex;align-items:center;gap:8px;min-width:0}.service-table-name>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.service-table-volume{display:flex;align-items:center;justify-content:flex-end;gap:10px;font-variant-numeric:tabular-nums}.service-table-bar{width:70px;height:5px;background:var(--fonu-bg-muted);border-radius:5px;overflow:hidden}.service-table-bar i{display:block;height:100%;background:var(--fonu-brand);border-radius:5px}.service-name>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:deep(.service-table-name){display:flex;align-items:center;gap:8px;min-width:0}:deep(.service-table-name>span:last-child){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}:deep(.service-table-volume){display:flex;align-items:center;justify-content:flex-end;gap:10px;font-variant-numeric:tabular-nums}:deep(.service-table-bar){width:70px;height:5px;background:var(--fonu-bg-muted);border-radius:5px;overflow:hidden}:deep(.service-table-bar i){display:block;height:100%;background:var(--fonu-brand);border-radius:5px}.service-name>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* Fixed overview preview slots; the detail tabs keep their original limits. */
 .rank-grid { align-items:stretch; }
+:deep(.ip-geo-cell){display:grid;gap:3px;min-width:0}
+:deep(.ip-geo-cell__ip){color:var(--fonu-brand-text);text-decoration:none;overflow-wrap:anywhere}
+:deep(.ip-geo-cell__geo){font-size:11px;color:var(--fonu-text-secondary);overflow-wrap:anywhere}
+:deep(.awareness-muted){color:var(--fonu-text-secondary);white-space:nowrap}
 .rank-card :deep(.fonu-card__body) { position:relative; }
 .rank-card .rank-row { min-height:44px; box-sizing:border-box; padding:6px 0; grid-template-columns:minmax(75px,1fr) minmax(25px,1.45fr) auto; }
 .rank-placeholder { color:var(--fonu-text-muted); opacity:.55; }
-.rank-empty-label { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); margin:0; padding:6px 10px; white-space:nowrap; background:var(--fonu-surface); color:var(--fonu-text-secondary); font-size:12px; }
+.rank-empty-label { margin:0; padding:18px 10px; text-align:center; color:var(--fonu-text-secondary); font-size:12px; }
 .rank-card .service-name { min-width:0; }
 .rank-card .service-name > span:last-child { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .recent-full { width:100%; min-width:0; }

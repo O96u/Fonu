@@ -134,7 +134,7 @@
           </div>
       </FonuCard></div>
         <div v-else-if="settingsTab==='rules'" class="settings-grid settings-grid--single"><WAFProfilePanel @dirty="ruleGroupDirty=$event" @busy="ruleGroupBusy=$event"/></div>
-        <div v-else-if="settingsTab==='events'" class="settings-grid settings-grid--single"><LogsView security-only/><FonuCard title="访问控制记录"><template #header><router-link class="waf-text-link" :to="{name:'logs',query:{tab:'access'}}">查看访问日志</router-link></template><p class="field-hint">IP、地域、认证及限流拒绝不计入 CRS 命中统计。</p></FonuCard><WAFBanPanel/><FonuCard title="安全事件保留" subtitle="独立于系统和访问日志"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">WAF 日志保留天数</span><n-input-number v-model:value="wafRetention" :min="1" :max="365" class="settings-field__input"/></div><p class="field-hint">独立清理 WAF 事件；默认 30 天，最多保留最近 20 万条。仅记录规则命中，不存储请求体或凭据。</p></div></div></FonuCard></div>
+        <div v-else-if="settingsTab==='events'" class="settings-grid settings-grid--single"><WAFRecentEvents/><FonuCard title="访问控制记录"><template #header><router-link class="waf-text-link" :to="{name:'logs',query:{tab:'access'}}">查看访问日志</router-link></template><p class="field-hint">IP、地域、认证及限流拒绝不计入 CRS 命中统计。</p></FonuCard><WAFBanPanel/><FonuCard title="安全事件保留" subtitle="独立于系统和访问日志"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">WAF 日志保留天数 <FieldHelp title="WAF 日志保留天数" description="仅清理超过保留期的 WAF 事件；与系统及访问日志独立。最多保留最近 20 万条。"/></span><n-input-number v-model:value="wafRetention" :min="1" :max="365" class="settings-field__input"/></div><p class="field-hint">独立清理 WAF 事件；默认 30 天，最多保留最近 20 万条。仅记录规则命中，不存储请求体或凭据。</p></div></div></FonuCard></div>
       </fieldset>
       <div v-if="currentCanSave&&currentDirty" class="save-bar" data-testid="settings-save-bar">
         <div><strong>{{ currentDirty?'当前分类有未保存修改':'当前配置已保存' }}</strong><small>仅保存当前分类，其他分类草稿保持不变。</small></div>
@@ -159,7 +159,7 @@ import WAFSummaryPanel from '../components/WAFSummaryPanel.vue'
 import SecurityServicePanel from '../components/SecurityServicePanel.vue'
 import WAFProfilePanel from '../components/WAFProfilePanel.vue'
 import WAFBanPanel from '../components/WAFBanPanel.vue'
-import LogsView from './LogsView.vue'
+import WAFRecentEvents from '../components/WAFRecentEvents.vue'
 import LoadError from '../components/LoadError.vue'
 import PageHeader from '../components/PageHeader.vue'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -170,7 +170,7 @@ const categories = [
  {key:'services',label:'服务策略',icon:ShieldCheckmarkOutline,description:'全局模式与服务级防护策略'},
  {key:'access',label:'访问控制',icon:LockClosedOutline,description:'独立于 WAF 的可信代理、IP 黑白名单与地域限制'},
  {key:'rules',label:'规则管理',icon:CodeSlashOutline,description:'规则组、检测等级、系统规则及请求体策略'},
- {key:'events',label:'安全事件',icon:StatsChartOutline,description:'规则命中、拦截详情及保留策略'},
+ {key:'events',label:'安全事件',icon:StatsChartOutline,description:'最近规则命中、临时封禁及事件保留策略'},
 ] as const
 
 type SettingsGroup='services'|'access'|'events'

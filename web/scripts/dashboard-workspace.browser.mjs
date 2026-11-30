@@ -43,6 +43,8 @@ try {
  assert.equal(await page.locator('.sider-footer').getByText('运行中',{exact:true}).count(),0)
  assert.equal(await page.locator('.sider-footer__version-chip').count(),1)
  await page.getByTestId('dashboard-recent').getByText('demo-service',{exact:true}).waitFor()
+ assert.equal(await page.locator('.rank-placeholder').count(),0)
+ assert.equal(await page.locator('.stats-row .stat-card').count(),3)
  const ranges=page.getByRole('tablist',{name:'时间范围'})
  assert.deepEqual(await ranges.locator('button').allTextContents(),['今天','7 天','30 天'])
  await page.locator('.workspace-side').getByText('运行状态',{exact:true}).waitFor()

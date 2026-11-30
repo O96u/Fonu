@@ -108,6 +108,8 @@ router.beforeEach(async (to) => {
   }
   if (to.name === 'settings' && to.query.tab === 'security') return {name:'security',query:{tab:'access'},replace:true}
   if (to.name === 'settings' && to.query.tab === 'advanced') return {name:'proxies',query:{diagnostics:'1'},replace:true}
+  // Preserve old filtered WAF event deep links after consolidating log search.
+  if (to.name === 'security' && to.query.tab === 'events' && ['service_id','ip','kind','keyword'].some(key => to.query[key] != null)) return {name:'logs',query:{...to.query,tab:'waf'},replace:true}
   return true
 })
 

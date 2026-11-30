@@ -5,7 +5,7 @@
   <n-spin v-else :show="loading">
     <div class="settings-workspace">
       <nav class="settings-navigation" :style="{ '--settings-columns': categories.length }" :aria-label="'设置分类'">
-        <button v-for="item in categories" :key="item.key" type="button" class="settings-nav-item" :class="{'is-active':settingsTab===item.key}" :aria-current="settingsTab===item.key?'page':undefined" :disabled="saving || restoring" :data-testid="'settings-tab-'+item.key" @click="switchTab(item.key)">
+        <button v-for="item in categories" :key="item.key" type="button" class="settings-nav-item" :class="{'is-active':settingsTab===item.key}" :aria-current="settingsTab===item.key?'page':undefined" :disabled="saving || restoring || changingUsername || changingPassword" :data-testid="'settings-tab-'+item.key" @click="switchTab(item.key)">
           <n-icon :component="item.icon" /><span class="settings-nav-label">{{ item.label }}</span><span v-if="dirtyGroups[item.key]" class="dirty-dot" title="未保存修改" />
         </button>
       </nav>
@@ -68,51 +68,25 @@
 
         </div>
       </FonuCard></div>
-        <div v-else-if="settingsTab==='account'" class="settings-grid settings-grid--single"><FonuCard title="管理员账户" subtitle="修改登录用户名与密码" class="settings-card settings-card--security">
-        <div class="security-form">
-          <div class="settings-fields">
-            <div class="settings-field">
-              <div class="settings-field__label">登录用户名</div>
-              <n-input v-model:value="usernameForm.new_username" placeholder="用户名" />
+        <div v-else-if="settingsTab==='account'" class="account-workspace" data-testid="account-workspace">
+          <FonuCard title="管理员账户" subtitle="管理登录身份">
+            <div class="account-identity"><div class="account-avatar"><n-icon :component="ShieldCheckmarkOutline"/></div><div><strong>{{adminUsername || '—'}}</strong><small>管理员</small></div><n-button size="small" :disabled="!adminUsername || changingPassword || changingUsername" @click="openUsernameEditor">修改用户名</n-button></div>
+            <p class="field-hint">修改用户名需要验证当前密码。</p>
+            <div class="account-security-note"><n-icon :component="LockClosedOutline"/><div><strong>账户验证</strong><p class="field-hint">用户名及密码修改均由服务端验证当前密码；修改密码后需要重新登录。</p></div></div>
+          </FonuCard>
+          <FonuCard title="修改密码" subtitle="更新管理员登录凭据">
+            <div class="account-password-form settings-fields">
+              <div class="settings-field"><div class="settings-field__label">当前密码</div><n-input v-model:value="passwordForm.old_password" type="password" show-password-on="click" placeholder="输入当前密码" :input-props="{autocomplete:'current-password','aria-label':'当前密码'}"/></div>
+              <div class="settings-field"><div class="settings-field__label">新密码 <FieldHelp title="新密码" description="建议使用足够长、独立且不与其他服务重复的密码，避免常见单词或个人信息。"/></div><n-input v-model:value="passwordForm.new_password" type="password" show-password-on="click" placeholder="输入新密码" :input-props="{autocomplete:'new-password','aria-label':'新密码'}"/><p class="field-hint">建议使用长且独立的密码或密码管理器生成的密码。</p></div>
+              <div class="settings-field"><div class="settings-field__label">确认新密码</div><n-input v-model:value="passwordForm.confirm_password" type="password" show-password-on="click" placeholder="再次输入新密码" :status="passwordMismatch?'error':undefined" :input-props="{autocomplete:'new-password','aria-label':'确认新密码'}"/><p v-if="passwordMismatch" class="account-error" role="alert">两次输入的新密码不一致</p></div>
+              <div class="account-actions"><n-button :disabled="changingPassword || changingUsername || !passwordDirty" @click="resetPasswordForm">清空</n-button><n-button type="primary" :loading="changingPassword" :disabled="!passwordReady || changingUsername || changingPassword" @click="changePassword">更新密码</n-button></div>
             </div>
-            <div class="settings-field">
-              <div class="settings-field__label">当前密码</div>
-              <n-input
-                v-model:value="usernameForm.password"
-                type="password"
-                show-password-on="click"
-                placeholder="修改用户名时需验证"
-              />
-            </div>
-          </div>
-          <n-button
-            type="primary"
-            class="password-btn"
-            :loading="changingUsername"
-            :disabled="!usernameChanged || changingPassword || changingUsername"
-            @click="changeUsername"
-          >
-            保存用户名
-          </n-button>
-          <div class="settings-fields settings-fields--password">
-            <div class="settings-field">
-              <div class="settings-field__label">当前密码</div>
-              <n-input v-model:value="passwordForm.old_password" type="password" show-password-on="click" />
-            </div>
-            <div class="settings-field">
-              <div class="settings-field__label">新密码</div>
-              <n-input v-model:value="passwordForm.new_password" type="password" show-password-on="click" />
-            </div>
-            <div class="settings-field">
-              <div class="settings-field__label">确认新密码</div>
-              <n-input v-model:value="passwordForm.confirm_password" type="password" show-password-on="click" />
-            </div>
-          </div>
-          <n-button type="primary" class="password-btn" :loading="changingPassword" :disabled="changingUsername || changingPassword" @click="changePassword">
-            修改管理员密码
-          </n-button>
+          </FonuCard>
+          <n-modal :show="showUsernameEditor" preset="card" title="修改用户名" :mask-closable="false" :closable="!changingUsername" :close-on-esc="!changingUsername" style="width:min(460px,calc(100vw - 24px))" @update:show="value=>{if(!value)closeUsernameEditor()}">
+            <div class="settings-fields"><div class="settings-field"><div class="settings-field__label">新用户名</div><n-input v-model:value="usernameForm.new_username" placeholder="输入新用户名" :input-props="{autocomplete:'username','aria-label':'新用户名'}"/></div><div class="settings-field"><div class="settings-field__label">当前密码</div><n-input v-model:value="usernameForm.password" type="password" show-password-on="click" placeholder="验证当前密码" :input-props="{autocomplete:'current-password','aria-label':'验证当前密码'}"/></div></div>
+            <template #footer><div class="account-actions"><n-button :disabled="changingUsername" @click="closeUsernameEditor">取消</n-button><n-button type="primary" :loading="changingUsername" :disabled="!usernameChanged || !usernameForm.password || changingUsername || changingPassword" @click="changeUsername">保存用户名</n-button></div></template>
+          </n-modal>
         </div>
-      </FonuCard></div>
         <div v-else-if="settingsTab==='notify'" class="settings-grid settings-grid--single"><FonuCard title="通知" subtitle="告警通道与事件（仅可启用一种方式）">
         <div class="security-form notify-form"><div class="notify-channel">
           <div class="settings-field">
@@ -686,6 +660,9 @@ const changingPassword = ref(false)
 const changingUsername = ref(false)
 const adminUsername = ref('')
 const usernameForm = reactive({ new_username: '', password: '' })
+const showUsernameEditor=ref(false)
+function openUsernameEditor(){usernameForm.new_username=adminUsername.value;usernameForm.password='';showUsernameEditor.value=true}
+function closeUsernameEditor(){if(changingUsername.value)return;showUsernameEditor.value=false;usernameForm.new_username=adminUsername.value;usernameForm.password=''}
 const usernameChanged = computed(
   () => usernameForm.new_username.trim() !== '' && usernameForm.new_username.trim() !== adminUsername.value,
 )
@@ -705,6 +682,10 @@ const form = reactive({
 })
 
 const passwordForm = reactive({ old_password: '', new_password: '', confirm_password: '' })
+const passwordMismatch=computed(()=>!!passwordForm.confirm_password&&passwordForm.new_password!==passwordForm.confirm_password)
+const passwordDirty=computed(()=>!!(passwordForm.old_password||passwordForm.new_password||passwordForm.confirm_password))
+const passwordReady=computed(()=>!!passwordForm.old_password&&!!passwordForm.new_password&&passwordForm.new_password===passwordForm.confirm_password)
+function resetPasswordForm(){passwordForm.old_password='';passwordForm.new_password='';passwordForm.confirm_password=''}
 const settingsTab = ref('general')
 const categoryTitle=computed(()=>categories.find(c=>c.key===settingsTab.value)?.label || '关于 Fonu')
 const categoryDescription=computed(()=>categories.find(c=>c.key===settingsTab.value)?.description || '版本信息与更新日志')
@@ -712,7 +693,7 @@ const currentCanSave=computed(()=>saveGroups.includes(settingsTab.value as Setti
 const dirtyGroups=computed<Record<string,boolean>>(()=>Object.fromEntries(saveGroups.map(group=>[group,initialized.value && JSON.stringify(groupPayload(group))!==JSON.stringify(baseline.value[group]) ])))
 const currentDirty=computed(()=>Boolean(dirtyGroups.value[settingsTab.value]))
 const anyDirty=computed(()=>Object.values(dirtyGroups.value).some(Boolean)||usernameChanged.value||!!usernameForm.password||!!passwordForm.old_password||!!passwordForm.new_password||!!passwordForm.confirm_password)
-function switchTab(tab:string){if(saving.value||restoring.value)return;settingsTab.value=tab;void router.replace({name:'settings',query:{tab}})}
+function switchTab(tab:string){if(saving.value||restoring.value||changingUsername.value||changingPassword.value)return;settingsTab.value=tab;void router.replace({name:'settings',query:{tab}})}
 const notifyType = ref<NotifyType>('')
 const selectedNotifyType=ref<NotifyType>('webhook')
 const notifyEnabled=computed({get:()=>Boolean(notifyType.value),set:(on:boolean)=>{notifyType.value=on?selectedNotifyType.value:''}})
@@ -1350,6 +1331,7 @@ async function changeUsername() {
     adminUsername.value = newUsername
     usernameForm.new_username = newUsername
     usernameForm.password = ''
+    showUsernameEditor.value=false
     message.success('用户名已更新')
   } catch (error) {
     message.error(error instanceof Error ? error.message : '更新用户名失败')
@@ -1468,7 +1450,7 @@ async function loadCategory(tab:string){
   finally{adminLoading=false}
  }
 }
-watch(settingsTab,tab=>void loadCategory(tab))
+watch(settingsTab,tab=>{if(tab!=='account'){closeUsernameEditor();resetPasswordForm()}void loadCategory(tab)})
 watch(() => route.query.tab, applySettingsTab)
 onBeforeRouteLeave(()=>{if(saving.value||restoring.value)return false;if(!initialized.value||!anyDirty.value)return true;return new Promise<boolean>(resolve=>dialog.warning({title:'离开系统设置？',content:'尚有未保存的设置，离开后将丢失草稿。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>{if(dirtyGroups.value.general)setThemeMode(savedSettings.value.theme||'system');resolve(true)},onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))})
 
@@ -1479,3 +1461,8 @@ onMounted(() => {
 </script>
 
 <style scoped src="./settingsWorkspace.css"/>
+<style scoped>
+.account-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:14px;align-items:start;max-width:1080px;width:100%}
+.account-identity{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 0 12px}.account-avatar{display:grid;place-items:center;width:42px;height:42px;border-radius:10px;background:var(--fonu-brand-soft);color:var(--fonu-brand-text);font-size:24px}.account-identity>div:nth-child(2){flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}.account-identity small{color:var(--fonu-text-secondary);font-size:12px}.account-security-note{display:flex;gap:10px;align-items:flex-start;border-top:1px solid var(--fonu-border);padding-top:14px;margin-top:16px}.account-security-note>.n-icon{font-size:18px;color:var(--fonu-brand-text)}.account-security-note strong{font-size:13px}.account-password-form{max-width:100%}.account-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding-top:8px}.account-error{color:var(--fonu-error);font-size:12px;margin:0}
+@media(max-width:900px){.account-workspace{grid-template-columns:minmax(0,1fr);max-width:620px}}
+</style>

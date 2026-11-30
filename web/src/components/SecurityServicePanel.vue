@@ -60,7 +60,7 @@ function applyBatch(){
  }})
 }
 onMounted(()=>void load())
-function events(rule:ProxyRule){void router.push({name:'security',query:{tab:'events',service_id:String(rule.id)}})}
+function events(rule:ProxyRule){void router.push({name:'logs',query:{tab:'waf',service_id:String(rule.id)}})}
 </script>
 <template>
  <div class="security-services">
