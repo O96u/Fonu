@@ -1,12 +1,12 @@
 name: Release
 on:
   push:
-    tags:
-      - 'v2.1.*'
+    branches: [v3]
+    paths: ['.github/release-request.txt']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Version tag (e.g. v2.1.0-beta.1, v2.1.0-rc.01, v2.1.0)'
+        description: 'Version tag (e.g. v3.0.0-beta.1, v3.0.0-rc.1, v3.0.0)'
         required: true
         type: string
       publish:
@@ -29,6 +29,7 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       skip: ${{ steps.availability.outputs.skip }}
     steps:
+      - uses: actions/checkout@v5
       - name: Validate release tag
         id: version
         shell: bash
@@ -42,9 +43,12 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             tag="$INPUT_TAG"
             publish="$INPUT_PUBLISH"
-            [[ "$GITHUB_REF" == refs/heads/v2.1 ]] || { echo 'Select v2.1 as the source branch'; exit 1; }
+            [[ "$GITHUB_REF" == refs/heads/v3 ]] || { echo 'Select v3 as the source branch'; exit 1; }
           fi
-          [[ "$tag" == v2.1.* ]] || { echo "v2.1 only accepts v2.1.* tags"; exit 1; }
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/v3 ]]; then
+            tag="$(cat .github/release-request.txt)"
+          fi
+          [[ "$tag" == v3.* ]] || { echo "v3 only accepts v3.* tags"; exit 1; }
           if [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
             prerelease=false
           elif [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-(beta|rc)[.][0-9]+$ ]]; then
@@ -53,7 +57,10 @@ jobs:
             echo "::error::Unsupported release tag: $tag (use vX.Y.Z, vX.Y.Z-beta.N or vX.Y.Z-rc.N)"
             exit 1
           fi
-          [[ "$publish" != true ]] || { echo "::error::v2.1 native gateway is not ready for release; use an unpublished test build"; exit 1; }
+          if [[ "$publish" == true ]]; then
+            [[ "$prerelease" == true ]] || { echo "::error::Stable v3 release remains gated pending real-device validation"; exit 1; }
+            [[ -s "docs/releases/$tag.md" ]] || { echo "::error::Missing detailed release notes docs/releases/$tag.md"; exit 1; }
+          fi
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
           echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -295,12 +302,12 @@ jobs:
           fi
           docker buildx imagetools create \
             -t "${IMAGE}:${VERSION}" \
-            -t "${IMAGE}:v2.1" \
+            -t "${IMAGE}:v3" \
             "${IMAGE}:${VERSION}-amd64" \
             "${IMAGE}:${VERSION}-arm64"
   publish:
     concurrency:
-      group: publish-v2.1
+      group: publish-v3
       cancel-in-progress: false
     needs: [setup, test, security, fpk, docker-manifest]
     if: ${{ always() && needs.setup.result == 'success' && needs.setup.outputs.publish == 'true' && needs.test.result == 'success' && needs.security.result == 'success' && needs.fpk.result == 'success' && (needs.setup.outputs.prerelease == 'true' || needs.docker-manifest.result == 'success') }}
@@ -337,7 +344,7 @@ jobs:
             git fetch origin "refs/tags/$tag:refs/tags/$tag"
             [[ "$(git rev-list -n 1 "$tag")" == "$SOURCE_SHA" ]] || { echo 'Tag points to another commit'; exit 1; }
           else
-            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || exit 1
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_REF" == refs/heads/v3 ]] || exit 1
             if ! gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$SOURCE_SHA"; then
               echo "::error::Cannot create release tag. Configure V2_RELEASE_TOKEN with repository release/tag permissions, or create the tag at the verified SOURCE_SHA and retry the publish job."
               exit 1
@@ -349,12 +356,8 @@ jobs:
           else
             flags+=(--latest=false)
           fi
-          if [[ -s "docs/releases/$tag.md" ]]; then
-            flags+=(--notes-file "docs/releases/$tag.md")
-          else
-            awk -v heading="## [$tag]" 'index($0, heading)==1 {found=1; next} found && /^## [[]/ {exit} found {print}' CHANGELOG.md > release-notes.md
-            if [[ -s release-notes.md ]]; then flags+=(--notes-file release-notes.md); else flags+=(--generate-notes); fi
-          fi
+          test -s "docs/releases/$tag.md"
+          flags+=(--notes-file "docs/releases/$tag.md")
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "::error::Release $tag already exists; refusing to overwrite its assets"
             exit 1

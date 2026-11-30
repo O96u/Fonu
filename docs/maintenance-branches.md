@@ -1,14 +1,10 @@
 # 双版本维护
 
-- `v2`：持续维护 v2.0.x，Nginx 稳定反代，不引入 Coraza WAF；保留 IP 访问控制、DDNS、ACME、FRP、备份等功能。
-- `v2.1`：从原开发基线接续，目标 v2.1.0，Go 原生反代 + Coraza / OWASP CRS。当前仍是 Nginx 开发基线，尚未实现原生网关。
-- 不再单独开发 v3。旧 Nginx WAF 原型 PR #49 已关闭归档，参考标签 `archive/coraza-nginx-prototype`。
-- v2 与 v2.1 分别测试和发版；版本提醒按 2.0/2.1 和正式/预发布渠道隔离，架构升级需用户主动选择。
-- Docker `latest` 继续指向 2.0 稳定线；2.1 稳定线独立使用 `v2.1` 别名及精确版本标签，不覆盖 2.0 的 latest。GitHub 2.1 发布不改变 latest。
-- CI 仅保留 `validation.yml`（PR、手动验证、Release 复用）和 `release.yml`，合并后不重复执行完整验证。
-- v2 的迁移编号 031 保留，已存在历史事件数据不删除；新安装不创建该表。v2.1 专属迁移从 3000 起编号，保证从 2.0 升级时事件表存在。跨分支共享迁移需保持编号和语义一致。
-- 共享修复按需 cherry-pick，不跨分支合并引擎专属功能。
-
-## v2.1 开发门禁
-
-目前未实现 Go 原生反代，发布流程只允许手动测试构建，不允许发布任何 v2.1 安装包或容器正式/预发布版本。完成原生网关、安全策略、证书热更新、日志统计、WebDAV/大文件、长连接、FPK/Docker、旧配置迁移及回滚验证后再解除发布限制。首个测试版本目标 v2.1.0-beta.1，正式版本目标 v2.1.0。
+- `v2`：v2.0.x 稳定线，保持 Nginx，不引入 v3 专属 Go 网关和 WAF。
+- `v3`：原 v2.1 开发线的延续，目标 v3.0.0。Go 原生反代、Coraza / OWASP CRS 独立维护。
+- 更新通知按大版本和正式/预发布渠道隔离，v2 不自动升级至 v3；Docker latest 仍属于 v2。
+- 开发按阶段集中提交；Validation 仅 PR、手动运行或 Release 复用，不因每次普通 push 重复构建。
+- 发布 Beta/RC：提交完整 `docs/releases/<tag>.md`，更新 CHANGELOG.md，并通过手动 Release 工作流或显式更新 `.github/release-request.txt` 触发一次完整验证、安全审计与双架构 FPK 打包。成功后才创建预发布 Release；不得标记 latest。
+- 稳定版发布仍受门禁限制，待真实 NAS、跨版本升级及回滚、Docker 多架构运行验证。Beta/RC 不推送 Docker Hub。
+- 历史迁移编号保持不变；v3 专属迁移从 3000 起。升级前完整备份，禁止直接使用迁移后的数据库降级。
+- 旧分支历史保留至 v3 测试版发布验证完成，后续仅维护 v2、v3。共享修复按需 cherry-pick，不跨分支合并专属引擎代码。

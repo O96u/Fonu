@@ -1,11 +1,14 @@
 # 飞牛 NAS 等已占用 80/443：host 网络 + 高位默认反代端口（18080/9443）
-# 拉取镜像：docker compose up -d
+# v3 测试线仅本地构建；独立测试数据卷，不覆盖 v2 镜像
 # 本地构建：docker compose up -d --build
 services:
   fonu:
-    build: .
-    image: muxui/fonu:latest
-    container_name: fonu
+    build:
+      context: .
+      args:
+        VERSION: 3.0.0-beta.1
+    image: fonu-local:3.0.0-beta.1
+    container_name: fonu-v3-test
     restart: unless-stopped
     init: true
     stop_grace_period: 30s
@@ -13,7 +16,7 @@ services:
       - no-new-privileges:true
     network_mode: host
     volumes:
-      - fonu-data:/data
+      - fonu-v3-test-data:/data
     environment:
       FONU_DATA_DIR: /data
       FONU_LISTEN: ${FONU_LISTEN:-:6893}
@@ -26,4 +29,4 @@ services:
       FONU_PROXY_HTTPS_PORT: ${FONU_PROXY_HTTPS_PORT:-${FONU_NGINX_HTTPS_PORT:-9443}}
 
 volumes:
-  fonu-data:
+  fonu-v3-test-data:

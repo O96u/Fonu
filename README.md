@@ -13,6 +13,8 @@
 
 Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用，支持 FRP 内网穿透。通过可视化配置，将 NAS、影音服务、容器及其他内网应用映射至自有域名，实现便捷的 HTTP/HTTPS 访问。内置 Go 原生网关与 Coraza + OWASP CRS，无需额外反代进程。 同时集成 DDNS、HTTPS 证书管理、访问与安全分析、消息通知及备份恢复。
 
+> 当前分支为 v3 原生网关测试线（原 v2.1）。v2 稳定版继续独立维护；测试版升级前请完整备份数据，详见 Release 说明。
+
 ## 功能特性
 
 <table>
@@ -79,22 +81,13 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用�
 
 ### Docker
 
-镜像：[muxui/fonu](https://hub.docker.com/r/muxui/fonu)。默认 `latest` 为稳定镜像；候选版本请以 Releases 或镜像标签实际提供情况为准。
+Docker Hub 的 `muxui/fonu:latest` 仍为 v2 稳定版。本测试版不推送 Docker Hub；如需测试 v3，请在独立环境使用本分支源码构建，避免与旧服务端口冲突。
 
 ```bash
-docker run -d \
-  --name fonu \
-  --network host \
-  --restart unless-stopped \
-  --init \
-  --security-opt no-new-privileges:true \
-  -v ./data:/data \
-  -e FONU_PROXY_HTTP_PORT=18080 \
-  -e FONU_PROXY_HTTPS_PORT=9443 \
-  muxui/fonu:latest
+docker compose up -d --build
 ```
 
-也可使用仓库中的 [Docker Compose](docker-compose.yml)；从当前源码构建可执行 `docker compose up -d --build`。
+Compose 使用独立测试数据卷；如在同一主机测试，先确认管理与反代端口不冲突。
 
 | 入口 | 推荐默认端口 |
 | --- | --- |
@@ -121,7 +114,7 @@ docker run -d \
 推荐 Linux / WSL2 环境，准备 Go 1.27（以 go.mod 为准）、Node.js 22、pnpm 10；测试 FRP 时另需 frpc。
 
 ```bash
-git clone -b v2 https://github.com/O96u/Fonu.git
+git clone -b v3 https://github.com/O96u/Fonu.git
 cd Fonu
 corepack enable
 cd web
