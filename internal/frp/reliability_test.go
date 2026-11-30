@@ -27,7 +27,7 @@ func TestApplyVerificationFailureRestoresSettingsAndFile(t *testing.T) {
 	if err := store.Save(ctx, SaveInput{ServerAddr:"old.example.com", ServerPort:7000, AuthToken:"old-token"}, false); err != nil { t.Fatal(err) }
 	bin := filepath.Join(dir,"frpc")
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil { t.Fatal(err) }
-	cfg := config.Config{DataDir:dir, FrpcBin:bin, FrpPIDFile:filepath.Join(dir,"frp","frpc.pid"), NginxDefaultHTTPPort:80, NginxDefaultHTTPSPort:443}
+	cfg := config.Config{DataDir:dir, FrpcBin:bin, FrpPIDFile:filepath.Join(dir,"frp","frpc.pid"), GatewayDefaultHTTPPort:80, GatewayDefaultHTTPSPort:443}
 	m := NewManager(cfg, store, slog.Default())
 	if err := m.EnsureDirs(); err != nil { t.Fatal(err) }
 	if err := os.WriteFile(cfg.FrpConfigPath(), []byte("old config"), 0o600); err != nil { t.Fatal(err) }
@@ -82,7 +82,7 @@ func TestApplyStartFailureRollsBackReplacement(t *testing.T) {
 	if err := store.Save(ctx, SaveInput{ServerAddr:"old.example.com", ServerPort:7000, AuthToken:"old-token"}, false); err != nil { t.Fatal(err) }
 	bin := filepath.Join(dir,"frpc")
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\nif [ \"$1\" = verify ]; then exit 0; fi\nexit 1\n"), 0o700); err != nil { t.Fatal(err) }
-	cfg := config.Config{DataDir:dir, FrpcBin:bin, FrpPIDFile:filepath.Join(dir,"frp","frpc.pid"), NginxDefaultHTTPPort:80, NginxDefaultHTTPSPort:443}
+	cfg := config.Config{DataDir:dir, FrpcBin:bin, FrpPIDFile:filepath.Join(dir,"frp","frpc.pid"), GatewayDefaultHTTPPort:80, GatewayDefaultHTTPSPort:443}
 	m := NewManager(cfg, store, slog.Default())
 	if err := m.EnsureDirs(); err != nil { t.Fatal(err) }
 	if err := os.WriteFile(cfg.FrpConfigPath(), []byte("old config"), 0o600); err != nil { t.Fatal(err) }

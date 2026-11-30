@@ -93,7 +93,7 @@ func (s *ProxyService) CloneEntry(ctx context.Context, sourceID int64, in proxy.
   count=len(ids)
   for oldID:=range ids{
    old,err:=store.Get(ctx,oldID);if err!=nil{return proxy.Entry{},err}
-   if old.NginxMode=="custom"{return proxy.Entry{},fmt.Errorf("历史手动规则需先转换，不能复制")}
+   if old.LegacyConfigMode=="custom"{return proxy.Entry{},fmt.Errorf("历史手动规则需先转换，不能复制")}
   }
   return entry,nil
  })

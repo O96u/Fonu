@@ -48,12 +48,12 @@ func (s *ProxyService) globalBlacklistLocked(ctx context.Context, req GlobalBlac
 		if err=json.Unmarshal([]byte(raw),&list);err!=nil{return GlobalBlacklistResult{},fmt.Errorf("现有全局黑名单格式无效，请先在系统设置修复")}
 	}
 	if err=validate.IPOrCIDRList(list);err!=nil{return GlobalBlacklistResult{},fmt.Errorf("现有全局黑名单包含无效条目，请先在系统设置修复：%w",err)}
-	mode,err:=s.settings.Get(ctx,settings.KeyNginxGlobalMode)
+	mode,err:=s.settings.Get(ctx,settings.KeyLegacyGlobalConfigMode)
 	if err!=nil{return GlobalBlacklistResult{},err}
 	rules,err:=s.store.List(ctx)
 	if err!=nil{return GlobalBlacklistResult{},err}
 	custom:=mode=="custom"
-	for _,rule:=range rules{if rule.Enabled&&rule.NginxMode=="custom"{custom=true;break}}
+	for _,rule:=range rules{if rule.Enabled&&rule.LegacyConfigMode=="custom"{custom=true;break}}
 	exact,covered:=blacklistCoverage(list,ip)
 	result:=GlobalBlacklistResult{IP:ip.String(),Exact:exact,Covered:covered,CustomConfig:custom}
 	if req.Action=="inspect"||req.Action=="block"&&(exact||covered)||req.Action=="unblock"&&!exact{return result,nil}

@@ -167,7 +167,7 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
  report:=Compatibility{Issues:[]Issue{},LowPorts:[]int{}}
  snap:=&Snapshot{listeners:map[ListenerKey]*listener{},transports:map[bool]*http.Transport{}}
  issue:=func(r proxy.Rule,code,msg string){report.Issues=append(report.Issues,Issue{r.ID,r.Name,code,msg})}
- if opts.GlobalCustom{issue(proxy.Rule{},"global_custom","全局手动 Nginx 配置需要转换")}
+ if opts.GlobalCustom{issue(proxy.Rule{},"global_custom","全局历史手动配置需要转换")}
  gd,e1:=parsePrefixes(opts.GlobalBlacklist);ga,e2:=parsePrefixes(opts.GlobalWhitelist);tr,e3:=parsePrefixes(opts.Trusted);cn,e4:=parsePrefixes(opts.China)
  if e1!=nil||e2!=nil||e3!=nil||e4!=nil{issue(proxy.Rule{},"global_policy","全局 IP 策略或中国 IP 库格式无效")}
  if len(tr)>0&&opts.TrustedHeader!="X-Forwarded-For"&&opts.TrustedHeader!="X-Real-IP"&&opts.TrustedHeader!="CF-Connecting-IP"{issue(proxy.Rule{},"trusted_header","不支持的可信代理请求头")}
@@ -177,7 +177,7 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
  for _,r:=range rules{
   if !r.Enabled{continue}
   report.Rules++;before:=len(report.Issues)
-  if r.NginxMode=="custom"{issue(r,"custom_rule","手动 Nginx 规则需要转换")}
+  if r.LegacyConfigMode=="custom"{issue(r,"custom_rule","历史手动规则需要转换")}
   if r.HTTPRedirect&&!r.HTTPSEnabled{issue(r,"http_redirect","HTTP 跳转需要启用 HTTPS")}
   if !r.ListenIPv4&&!r.ListenIPv6{issue(r,"listen","没有启用监听地址族")}
   targetRaw,err:=validate.Upstream(r.Upstream);if err!=nil{issue(r,"upstream","上游地址无效")}

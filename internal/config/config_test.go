@@ -4,16 +4,16 @@ import (
 	"testing"
 )
 
-func TestLoadNginxDefaultPorts(t *testing.T) {
+func TestLoadLegacyGatewayPorts(t *testing.T) {
 	t.Setenv("FONU_NGINX_HTTP_PORT", "18080")
 	t.Setenv("FONU_NGINX_HTTPS_PORT", "9443")
 
 	cfg := Load()
-	if cfg.NginxDefaultHTTPPort != 18080 {
-		t.Fatalf("http port %d", cfg.NginxDefaultHTTPPort)
+	if cfg.GatewayDefaultHTTPPort != 18080 {
+		t.Fatalf("http port %d", cfg.GatewayDefaultHTTPPort)
 	}
-	if cfg.NginxDefaultHTTPSPort != 9443 {
-		t.Fatalf("https port %d", cfg.NginxDefaultHTTPSPort)
+	if cfg.GatewayDefaultHTTPSPort != 9443 {
+		t.Fatalf("https port %d", cfg.GatewayDefaultHTTPSPort)
 	}
 	if cfg.DefaultListenPort(false) != 18080 {
 		t.Fatalf("default http listen %d", cfg.DefaultListenPort(false))
@@ -23,13 +23,13 @@ func TestLoadNginxDefaultPorts(t *testing.T) {
 	}
 }
 
-func TestLoadNginxDefaultPortsFallback(t *testing.T) {
+func TestLoadLegacyGatewayPortsFallback(t *testing.T) {
 	t.Setenv("FONU_NGINX_HTTP_PORT", "")
 	t.Setenv("FONU_NGINX_HTTPS_PORT", "")
 
 	cfg := Load()
-	if cfg.NginxDefaultHTTPPort != 80 || cfg.NginxDefaultHTTPSPort != 443 {
-		t.Fatalf("ports %d %d", cfg.NginxDefaultHTTPPort, cfg.NginxDefaultHTTPSPort)
+	if cfg.GatewayDefaultHTTPPort != 80 || cfg.GatewayDefaultHTTPSPort != 443 {
+		t.Fatalf("ports %d %d", cfg.GatewayDefaultHTTPPort, cfg.GatewayDefaultHTTPSPort)
 	}
 }
 

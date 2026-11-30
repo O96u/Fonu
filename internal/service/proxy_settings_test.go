@@ -16,7 +16,7 @@ func TestGlobalSettingsPublicationRollback(t *testing.T){
  conn,err:=db.Open(filepath.Join(dir,"fonu.db"));if err!=nil{t.Fatal(err)}
  defer conn.Close()
  if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
- cfg:=config.Config{DataDir:dir,NginxPIDFile:filepath.Join(dir,"nginx.pid")}
+ cfg:=config.Config{DataDir:dir,LegacyProxyPIDFile:filepath.Join(dir,"nginx.pid")}
  st:=settings.NewStore(conn)
  svc:=newTestProxyService(t,cfg,conn,proxy.NewStore(conn),certificate.NewStore(conn),st)
  if err=svc.SaveSettingsWithPublication(ctx,map[string]string{settings.KeyTrustedProxy:`{"enabled":true,"cidrs":["0.0.0.0/0"]}`});err==nil{t.Fatal("unsafe setting accepted")}

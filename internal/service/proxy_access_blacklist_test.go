@@ -23,7 +23,7 @@ func TestAccessBlacklistValidation(t *testing.T) {
 	r:=proxy.Rule{ID:1,Domain:"a.example.com",ListenPort:8080,Enabled:true}
 	if _,err:=accessBlacklistRule([]proxy.Rule{r,r},"a.example.com",8080);err==nil {t.Fatal("ambiguous rule accepted")}
 	if _,err:=accessBlacklistRule([]proxy.Rule{r},"a.example.com",80);err==nil {t.Fatal("wrong port accepted")}
-	r.NginxMode="custom"
+	r.LegacyConfigMode="custom"
 	if _,err:=accessBlacklistRule([]proxy.Rule{r},"a.example.com",8080);err==nil {t.Fatal("custom nginx accepted")}
 }
 
@@ -33,7 +33,7 @@ func TestAccessBlacklistMutationPreservesOtherRules(t *testing.T) {
 	conn,err:=db.Open(filepath.Join(dir,"fonu.db"));if err!=nil{t.Fatal(err)}
 	defer conn.Close()
 	if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
-	cfg:=config.Config{DataDir:dir,NginxPIDFile:filepath.Join(dir,"nginx.pid")}
+	cfg:=config.Config{DataDir:dir,LegacyProxyPIDFile:filepath.Join(dir,"nginx.pid")}
 	store:=proxy.NewStore(conn)
 	svc:=newTestProxyService(t,cfg,conn,store,certificate.NewStore(conn),settings.NewStore(conn))
 	a,err:=svc.Create(ctx,proxy.CreateInput{Upstream:"http://127.0.0.1:3000",Hosts:[]string{"a.example.com"},ListenPort:8080,ListenIPv4:true,Enabled:true,Security:proxy.SecurityInput{IPBlacklist:[]string{"198.51.100.0/24"}}});if err!=nil{t.Fatal(err)}
@@ -83,7 +83,7 @@ func TestLogBlacklistScopeMatching(t *testing.T){
 		r,found,err:=logBlacklistRule([]proxy.Rule{a,b},tc.host,tc.port)
 		if (err!=nil)!=tc.fail||(!tc.fail&&(found!=(tc.want!=0)||r.ID!=tc.want)){t.Fatalf("%+v: %+v %t %v",tc,r,found,err)}
 	}
-	b.NginxMode="custom"
+	b.LegacyConfigMode="custom"
 	if _,_,err:=logBlacklistRule([]proxy.Rule{a,b},"nas.example.com",443);err==nil{t.Fatal("custom rule must not fall back to global")}
 	if _,_,err:=logBlacklistRule([]proxy.Rule{a,a},"nas.example.com",443);err==nil{t.Fatal("ambiguous rule must not fall back to global")}
 }

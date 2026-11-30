@@ -29,7 +29,7 @@ type Rule struct {
 	HTTPSEnabled bool           `json:"https_enabled"`
 	HTTPRedirect bool           `json:"http_redirect"`
 	Enabled      bool           `json:"enabled"`
-	NginxMode    string         `json:"nginx_mode"`
+	LegacyConfigMode    string         `json:"-"`
 	Name         string         `json:"name"`
 	SortOrder    int            `json:"sort_order"`
 	Security     SecurityConfig `json:"security"`
@@ -178,7 +178,7 @@ func (s *Store) List(ctx context.Context) ([]Rule, error) {
 	}
 	q := s.querier()
 	rows, err := q.QueryContext(ctx, `
-		SELECT id, entry_id, upstream, listen_port, listen_ipv4, listen_ipv6, https_enabled, http_redirect, enabled, nginx_mode, name, sort_order, security_json, created_at, updated_at
+		SELECT id, entry_id, upstream, listen_port, listen_ipv4, listen_ipv6, https_enabled, http_redirect, enabled, legacy_config_mode, name, sort_order, security_json, created_at, updated_at
 		FROM proxy_rules
 		ORDER BY sort_order ASC, id ASC
 	`)
@@ -203,7 +203,7 @@ func (s *Store) List(ctx context.Context) ([]Rule, error) {
 
 func (s *Store) Get(ctx context.Context, id int64) (Rule, error) {
 	row := s.querier().QueryRowContext(ctx, `
-		SELECT id, entry_id, upstream, listen_port, listen_ipv4, listen_ipv6, https_enabled, http_redirect, enabled, nginx_mode, name, sort_order, security_json, created_at, updated_at
+		SELECT id, entry_id, upstream, listen_port, listen_ipv4, listen_ipv6, https_enabled, http_redirect, enabled, legacy_config_mode, name, sort_order, security_json, created_at, updated_at
 		FROM proxy_rules WHERE id = ?
 	`, id)
 	rule, err := scanRule(row)
@@ -437,13 +437,13 @@ func (s *Store) Update(ctx context.Context, id int64, in UpdateInput) (Rule, err
 	return s.Get(ctx, id)
 }
 
-func (s *Store) SetNginxMode(ctx context.Context, id int64, mode string) error {
+func (s *Store) SetLegacyConfigMode(ctx context.Context, id int64, mode string) error {
 	mode = strings.TrimSpace(mode)
 	if mode != "auto" && mode != "custom" {
-		return fmt.Errorf("无效的 nginx 模式")
+		return fmt.Errorf("无效的历史配置迁移状态")
 	}
 	res, err := s.querier().ExecContext(ctx, `
-		UPDATE proxy_rules SET nginx_mode = ?, updated_at = datetime('now') WHERE id = ?
+		UPDATE proxy_rules SET legacy_config_mode = ?, updated_at = datetime('now') WHERE id = ?
 	`, mode, id)
 	if err != nil {
 		return err
@@ -475,7 +475,7 @@ func (s *Store) Delete(ctx context.Context, id int64) error {
 
 func (s *Store) ListEnabled(ctx context.Context) ([]Rule, error) {
 	rows, err := s.querier().QueryContext(ctx, `
-		SELECT id, entry_id, upstream, listen_port, listen_ipv4, listen_ipv6, https_enabled, http_redirect, enabled, nginx_mode, name, sort_order, security_json, created_at, updated_at
+		SELECT id, entry_id, upstream, listen_port, listen_ipv4, listen_ipv6, https_enabled, http_redirect, enabled, legacy_config_mode, name, sort_order, security_json, created_at, updated_at
 		FROM proxy_rules WHERE enabled = 1 ORDER BY sort_order ASC, id ASC
 	`)
 	if err != nil {
@@ -666,7 +666,7 @@ func scanRule(row rowScanner) (Rule, error) {
 	var httpsEnabled int
 	var httpRedirect int
 	var enabled int
-	var nginxMode string
+	var legacyConfigMode string
 	var securityJSON string
 	var createdAt string
 	var updatedAt string
@@ -680,7 +680,7 @@ func scanRule(row rowScanner) (Rule, error) {
 		&httpsEnabled,
 		&httpRedirect,
 		&enabled,
-		&nginxMode,
+		&legacyConfigMode,
 		&rule.Name,
 		&rule.SortOrder,
 		&securityJSON,
@@ -698,10 +698,10 @@ func scanRule(row rowScanner) (Rule, error) {
 	rule.HTTPSEnabled = httpsEnabled == 1
 	rule.HTTPRedirect = httpRedirect == 1
 	rule.Enabled = enabled == 1
-	if nginxMode == "" {
-		nginxMode = "auto"
+	if legacyConfigMode == "" {
+		legacyConfigMode = "auto"
 	}
-	rule.NginxMode = nginxMode
+	rule.LegacyConfigMode = legacyConfigMode
 	security, err := ParseSecurityJSON(securityJSON)
 	if err != nil {
 		return Rule{}, err

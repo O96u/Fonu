@@ -565,7 +565,7 @@ async function manageBlacklist(row:AccessLogEntry){
         h('p',global?'未匹配当前启用的反代规则。作用范围：全局反代 IP 策略。':'当前规则：'+(current.rule_name||('#'+current.rule_id))+'。作用范围：该规则下的所有域名，不影响其他独立规则。'),
         h('p',removing?'仅移除该范围内的单地址条目；其他黑名单、网段限制或安全策略仍可能拒绝访问。':global?'加入后可能无法访问所有自动生成配置的反代服务，直到手动解除。':'加入后该 IP 将受到当前规则的黑名单限制，直到手动解除。'),
         h('p','请确认此 IP 是真实客户端地址，而非路由器、CDN、转发代理或共享出口。'),
-        current.custom_config?h('p','存在手动 Nginx 配置，可能覆盖全局访问策略，需另行核验。'):null,
+        current.custom_config?h('p','存在尚未转换的历史配置，请先完成迁移。'):null,
         current.whitelist_mode?h('p','当前规则启用了白名单；黑名单优先于白名单。'):null
       ]),
       positiveText:removing?'确认解除':'确认加入',negativeText:'取消',

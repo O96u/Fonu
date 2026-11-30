@@ -83,7 +83,7 @@ const (
 	KeyFRPTCPProxies                = "frp_tcp_proxies"
 	KeyFRPLastError                 = "frp_last_error"
 	KeyFRPStartedAt                 = "frp_started_at"
-	KeyNginxGlobalMode              = "nginx_global_mode"
+	KeyLegacyGlobalConfigMode              = "legacy_global_config_mode"
 	KeyDNSHEAPIKey                  = "dnshe_api_key"
 	KeyDNSHEAPISecret               = "dnshe_api_secret"
 	KeyDNSHEAutoRenew               = "dnshe_auto_renew_enabled"
@@ -116,7 +116,7 @@ var Defaults = map[string]string{
 	KeyCertRenewThreshold:           "30",
 	KeyACMECA:                       "letsencrypt",
 	KeyChinaCIDRUpdateHours:         "24",
-	KeyNginxGlobalMode:              "auto",
+	KeyLegacyGlobalConfigMode:              "auto",
 	KeyAnalyticsRetentionDays:       "30",
 	KeyAnalyticsExcludePrivateIPs:   "true",
 	KeyAnalyticsGeoRemoteEnabled:    "false",

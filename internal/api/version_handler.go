@@ -17,8 +17,8 @@ func Version(cfg config.Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, versionResponse{
 			Version:        version.Version,
-			GatewayHTTPPort:  cfg.NginxDefaultHTTPPort,
-			GatewayHTTPSPort: cfg.NginxDefaultHTTPSPort,
+			GatewayHTTPPort:  cfg.GatewayDefaultHTTPPort,
+			GatewayHTTPSPort: cfg.GatewayDefaultHTTPSPort,
 		})
 	}
 }

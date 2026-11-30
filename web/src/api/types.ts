@@ -56,7 +56,6 @@ export interface ProxyRule {
   https_enabled: boolean
   http_redirect: boolean
   enabled: boolean
-  nginx_mode?: string
   name: string
   sort_order: number
   security: ProxySecurityConfig

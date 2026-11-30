@@ -57,7 +57,7 @@ type cloneSourceRule struct {
 	Upstream     string
 	Enabled      bool
 	Name         string
-	NginxMode    string
+	LegacyConfigMode    string
 	SortOrder    int
 	SecurityJSON string
 	Hostnames    []string
@@ -275,9 +275,9 @@ func (s *Store) CloneEntry(ctx context.Context, sourceID int64, in EntryCloneInp
 	ruleIDMap := make(map[int64]int64, len(sourceRules))
 	for _, src := range sourceRules {
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO proxy_rules(entry_id, upstream, listen_port, listen_ipv4, listen_ipv6, https_enabled, http_redirect, enabled, nginx_mode, name, sort_order, security_json, updated_at)
+			INSERT INTO proxy_rules(entry_id, upstream, listen_port, listen_ipv4, listen_ipv6, https_enabled, http_redirect, enabled, legacy_config_mode, name, sort_order, security_json, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-		`, newEntryID, src.Upstream, in.ListenPort, boolInt(in.ListenIPv4), boolInt(in.ListenIPv6), boolInt(in.HTTPSEnabled), boolInt(in.HTTPRedirect), boolInt(src.Enabled), src.NginxMode, src.Name, src.SortOrder, src.SecurityJSON)
+		`, newEntryID, src.Upstream, in.ListenPort, boolInt(in.ListenIPv4), boolInt(in.ListenIPv6), boolInt(in.HTTPSEnabled), boolInt(in.HTTPRedirect), boolInt(src.Enabled), src.LegacyConfigMode, src.Name, src.SortOrder, src.SecurityJSON)
 		if err != nil {
 			return Entry{}, nil, err
 		}
@@ -308,7 +308,7 @@ func (s *Store) CloneEntry(ctx context.Context, sourceID int64, in EntryCloneInp
 
 func (s *Store) loadCloneSourceRules(ctx context.Context, entryID int64) ([]cloneSourceRule, error) {
 	rows, err := s.querier().QueryContext(ctx, `
-		SELECT id, upstream, enabled, name, nginx_mode, sort_order, security_json
+		SELECT id, upstream, enabled, name, legacy_config_mode, sort_order, security_json
 		FROM proxy_rules
 		WHERE entry_id = ?
 		ORDER BY sort_order ASC, id ASC
@@ -322,12 +322,12 @@ func (s *Store) loadCloneSourceRules(ctx context.Context, entryID int64) ([]clon
 	for rows.Next() {
 		var rule cloneSourceRule
 		var enabled int
-		if err := rows.Scan(&rule.ID, &rule.Upstream, &enabled, &rule.Name, &rule.NginxMode, &rule.SortOrder, &rule.SecurityJSON); err != nil {
+		if err := rows.Scan(&rule.ID, &rule.Upstream, &enabled, &rule.Name, &rule.LegacyConfigMode, &rule.SortOrder, &rule.SecurityJSON); err != nil {
 			return nil, err
 		}
 		rule.Enabled = enabled == 1
-		if rule.NginxMode == "" {
-			rule.NginxMode = "auto"
+		if rule.LegacyConfigMode == "" {
+			rule.LegacyConfigMode = "auto"
 		}
 		out = append(out, rule)
 	}

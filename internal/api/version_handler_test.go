@@ -12,7 +12,7 @@ import (
 
 func TestVersionEndpoint(t *testing.T) {
 	version.Version = "0.1.6"
-	cfg := config.Config{NginxDefaultHTTPPort: 18080, NginxDefaultHTTPSPort: 9443}
+	cfg := config.Config{GatewayDefaultHTTPPort: 18080, GatewayDefaultHTTPSPort: 9443}
 	req := httptest.NewRequest(http.MethodGet, "/api/version", nil)
 	rec := httptest.NewRecorder()
 	Version(cfg)(rec, req)

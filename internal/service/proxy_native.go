@@ -63,7 +63,7 @@ func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []certresolve.C
 // EnableNative is startup-only. Refuse stale or active Nginx PID files to
 // avoid concurrent writers and conflicting listeners during upgrade.
 func(s *ProxyService) EnableNative(events *waflog.Store,accessPath string)error{
- if _,err:=os.Stat(s.cfg.NginxPIDFile);err==nil{return fmt.Errorf("请先停止 Nginx 并确认 PID 文件已清理")}else if !os.IsNotExist(err){return err}
+ if _,err:=os.Stat(s.cfg.LegacyProxyPIDFile);err==nil{return fmt.Errorf("请先停止旧版反代进程并确认历史 PID 文件已清理")}else if !os.IsNotExist(err){return err}
  _,p,err:=net.SplitHostPort(s.cfg.ListenAddr);if err!=nil{return err};port,err:=strconv.Atoi(p);if err!=nil||port<1{return fmt.Errorf("invalid administration port")}
  s.live=nativegateway.NewDevelopmentManager(port);s.nativeEvents=events;s.nativeAccess=nativegateway.NewAccessLog(accessPath)
  return nil

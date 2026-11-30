@@ -1,7 +1,6 @@
 package config
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -13,9 +12,9 @@ type Config struct {
 	TLSKeyFile string
 	DataDir               string
 	SessionSecret         string
-	NginxPIDFile          string
-	NginxDefaultHTTPPort  int
-	NginxDefaultHTTPSPort int
+	LegacyProxyPIDFile          string
+	GatewayDefaultHTTPPort  int
+	GatewayDefaultHTTPSPort int
 	FrpcBin               string
 	FrpPIDFile            string
 }
@@ -31,9 +30,9 @@ func Load() Config {
 		TLSKeyFile: os.Getenv("FONU_TLS_KEY_FILE"),
 		DataDir:               dataDir,
 		SessionSecret:         os.Getenv("FONU_SESSION_SECRET"),
-		NginxPIDFile:          envOr("FONU_NGINX_PID", dataDir+"/nginx/nginx.pid"),
-		NginxDefaultHTTPPort:  envIntOr("FONU_PROXY_HTTP_PORT", envIntOr("FONU_NGINX_HTTP_PORT", 80)),
-		NginxDefaultHTTPSPort: envIntOr("FONU_PROXY_HTTPS_PORT", envIntOr("FONU_NGINX_HTTPS_PORT", 443)),
+		LegacyProxyPIDFile:          envOr("FONU_NGINX_PID", dataDir+"/nginx/nginx.pid"),
+		GatewayDefaultHTTPPort:  envIntOr("FONU_PROXY_HTTP_PORT", envIntOr("FONU_NGINX_HTTP_PORT", 80)),
+		GatewayDefaultHTTPSPort: envIntOr("FONU_PROXY_HTTPS_PORT", envIntOr("FONU_NGINX_HTTPS_PORT", 443)),
 		FrpcBin:               envOr("FONU_FRPC_BIN", "frpc"),
 		FrpPIDFile:            envOr("FONU_FRP_PID", dataDir+"/frp/frpc.pid"),
 	}
@@ -41,49 +40,33 @@ func Load() Config {
 
 func (c Config) DefaultListenPort(httpsEnabled bool) int {
 	if httpsEnabled {
-		return c.NginxDefaultHTTPSPort
+		return c.GatewayDefaultHTTPSPort
 	}
-	return c.NginxDefaultHTTPPort
+	return c.GatewayDefaultHTTPPort
 }
 
 func (c Config) DBPath() string {
 	return c.DataDir + "/fonu.db"
 }
 
-func (c Config) NginxDir() string {
+func (c Config) LegacyConfigDir() string {
 	return c.DataDir + "/nginx"
 }
 
-func (c Config) NginxConfigPath() string {
-	return c.NginxDir() + "/nginx.conf"
+func (c Config) LegacyMainConfigPath() string {
+	return c.LegacyConfigDir() + "/nginx.conf"
 }
 
-func (c Config) NginxCustomDir() string {
-	return c.NginxDir() + "/custom"
+func (c Config) LegacyCustomDir() string {
+	return c.LegacyConfigDir() + "/custom"
 }
 
-func (c Config) NginxGlobalCustomPath() string {
-	return c.NginxCustomDir() + "/global.conf"
+func (c Config) LegacyGlobalCustomPath() string {
+	return c.LegacyCustomDir() + "/global.conf"
 }
 
-func (c Config) NginxRulesDir() string {
-	return c.NginxDir() + "/rules"
-}
-
-func (c Config) NginxRuleCustomPath(ruleID int64) string {
-	return filepath.Join(c.NginxRulesDir(), fmt.Sprintf("rule_%d.conf", ruleID))
-}
-
-func (c Config) NginxBackupsDir() string {
-	return c.NginxDir() + "/backups"
-}
-
-func (c Config) NginxGlobalBackupsDir() string {
-	return c.NginxBackupsDir() + "/global"
-}
-
-func (c Config) NginxRuleBackupsDir(ruleID int64) string {
-	return filepath.Join(c.NginxBackupsDir(), "rules", fmt.Sprintf("%d", ruleID))
+func (c Config) LegacyRulesDir() string {
+	return c.LegacyConfigDir() + "/rules"
 }
 
 func (c Config) LogsDir() string {
@@ -94,16 +77,12 @@ func (c Config) CertsDir() string {
 	return c.DataDir + "/certs"
 }
 
-func (c Config) ErrorsDir() string {
-	return c.NginxDir() + "/errors"
-}
-
 func (c Config) ChinaCIDRPath() string {
-	return c.NginxDir() + "/china_cidr.conf"
+	return c.LegacyConfigDir() + "/china_cidr.conf"
 }
 
 func (c Config) ChinaCIDRTempPath() string {
-	return c.NginxDir() + "/china_cidr.conf.tmp"
+	return c.LegacyConfigDir() + "/china_cidr.conf.tmp"
 }
 
 func (c Config) FrpDir() string {

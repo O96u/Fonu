@@ -16,7 +16,7 @@ func TestSaveBatchAtomic(t *testing.T){
 	conn,err:=db.Open(filepath.Join(dir,"fonu.db"));if err!=nil{t.Fatal(err)}
 	defer conn.Close()
 	if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
-	cfg:=config.Config{DataDir:dir,NginxPIDFile:filepath.Join(dir,"nginx.pid")}
+	cfg:=config.Config{DataDir:dir,LegacyProxyPIDFile:filepath.Join(dir,"nginx.pid")}
 	store:=proxy.NewStore(conn)
 	svc:=newTestProxyService(t,cfg,conn,store,certificate.NewStore(conn),nil)
 	first:=proxy.CreateInput{Upstream:"http://127.0.0.1:3000",Hosts:[]string{"a.example.com"},ListenPort:8080,ListenIPv4:true,Enabled:true}

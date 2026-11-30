@@ -24,7 +24,7 @@ func (s *ProxyService) loadGenerateOptions(ctx context.Context) gatewayOptions {
 	if s.settings == nil {
 		return opts
 	}
-	opts.GlobalCustomMode, _ = s.settings.Get(ctx, settings.KeyNginxGlobalMode)
+	opts.GlobalCustomMode, _ = s.settings.Get(ctx, settings.KeyLegacyGlobalConfigMode)
 	raw, err := s.settings.Get(ctx, settings.KeyTrustedProxy)
 	if err == nil {
 		opts.TrustedProxy = proxytrust.ParseTrustedProxyJSON(raw)

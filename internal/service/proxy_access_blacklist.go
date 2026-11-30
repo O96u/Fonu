@@ -60,8 +60,8 @@ func accessBlacklistRule(rules []proxy.Rule, host string, port int) (proxy.Rule,
 		return proxy.Rule{}, fmt.Errorf("无法唯一匹配当前启用的反代规则，请在反代页面手动确认")
 	}
 	rule := matches[0]
-	if rule.NginxMode == "custom" {
-		return proxy.Rule{}, fmt.Errorf("该规则使用手动 Nginx 配置，快捷黑名单不会可靠生效，请手动管理")
+	if rule.LegacyConfigMode == "custom" {
+		return proxy.Rule{}, fmt.Errorf("该规则使用历史手动配置，快捷黑名单不会可靠生效，请手动管理")
 	}
 	return rule, nil
 }

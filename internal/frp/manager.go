@@ -99,7 +99,7 @@ func (m *Manager) applyLocked(ctx context.Context, in SaveInput) (result ApplyRe
 	runtimeCfg, token, err := m.store.LoadRuntime(ctx)
 	if err != nil { return result, err }
 	if err = m.EnsureDirs(); err != nil { return result, err }
-	content, err := Generate(m.cfg, runtimeCfg, token, m.cfg.NginxDefaultHTTPPort, m.cfg.NginxDefaultHTTPSPort)
+	content, err := Generate(m.cfg, runtimeCfg, token, m.cfg.GatewayDefaultHTTPPort, m.cfg.GatewayDefaultHTTPSPort)
 	if err != nil { return result, err }
 	if hadFile && bytes.Equal(old, []byte(content)) && wasRunning {
 		if err = os.Chmod(path, 0o600); err != nil { return result, err }
@@ -250,7 +250,7 @@ func (m *Manager) FRPSConfig(ctx context.Context) (string, error) {
 	if port <= 0 {
 		port = 7000
 	}
-	return BuildFRPSConfig(port, m.cfg.NginxDefaultHTTPPort, m.cfg.NginxDefaultHTTPSPort, token, tcpRemotePorts(cfg.TCPProxies)), nil
+	return BuildFRPSConfig(port, m.cfg.GatewayDefaultHTTPPort, m.cfg.GatewayDefaultHTTPSPort, token, tcpRemotePorts(cfg.TCPProxies)), nil
 }
 
 type DiagnosticCheck struct {
@@ -288,11 +288,11 @@ func (m *Manager) Diagnostics(ctx context.Context) ([]DiagnosticCheck, error) {
 }
 
 func (m *Manager) GatewayHTTPPort() int {
-	return m.cfg.NginxDefaultHTTPPort
+	return m.cfg.GatewayDefaultHTTPPort
 }
 
 func (m *Manager) GatewayHTTPSPort() int {
-	return m.cfg.NginxDefaultHTTPSPort
+	return m.cfg.GatewayDefaultHTTPSPort
 }
 
 func (m *Manager) verifyConfig(ctx context.Context) error {

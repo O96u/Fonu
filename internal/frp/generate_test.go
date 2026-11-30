@@ -10,8 +10,8 @@ import (
 func TestGenerateNativeGateway(t *testing.T) {
 	cfg := config.Config{
 		DataDir:               "/data",
-		NginxDefaultHTTPPort:  18080,
-		NginxDefaultHTTPSPort: 9443,
+		GatewayDefaultHTTPPort:  18080,
+		GatewayDefaultHTTPSPort: 9443,
 		FrpPIDFile:            "/data/frp/frpc.pid",
 	}
 	frpCfg := Config{

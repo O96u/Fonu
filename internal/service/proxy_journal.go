@@ -21,7 +21,7 @@ type proxyJournal struct {
 	CIDR *cidrSnapshot `json:"cidr,omitempty"`
 }
 
-func(s *ProxyService) journalPath()string{return filepath.Join(s.cfg.NginxDir(),"pending-publication.json")}
+func(s *ProxyService) journalPath()string{return filepath.Join(s.cfg.LegacyConfigDir(),"pending-publication.json")}
 
 type cidrSnapshot struct {
 	Exists bool `json:"exists"`

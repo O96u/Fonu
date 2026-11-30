@@ -36,21 +36,21 @@ func RestorePublicationFiles(cfg config.Config,files PublicationFiles)error{
 	if files.Rules==nil||files.Auth==nil{return fmt.Errorf("incomplete publication snapshot")}
 	for name:=range files.Rules{if !managedHtpasswd(name){return fmt.Errorf("invalid rule snapshot name")}}
 	for name:=range files.Auth{if !managedHtpasswd(name){return fmt.Errorf("invalid auth snapshot name")}}
-	if err:=restoreOptional(cfg.NginxGlobalCustomPath(),files.Global);err!=nil{return err}
-	entries,err:=os.ReadDir(cfg.NginxRulesDir())
+	if err:=restoreOptional(cfg.LegacyGlobalCustomPath(),files.Global);err!=nil{return err}
+	entries,err:=os.ReadDir(cfg.LegacyRulesDir())
 	if err!=nil&&!os.IsNotExist(err){return err}
 	for _,entry:=range entries{
 		name:=entry.Name()
 		if !managedHtpasswd(name){continue}
 		if _,ok:=files.Rules[name];!ok{
-			if err:=restoreOptional(filepath.Join(cfg.NginxRulesDir(),name),nil);err!=nil{return err}
+			if err:=restoreOptional(filepath.Join(cfg.LegacyRulesDir(),name),nil);err!=nil{return err}
 		}
 	}
 	for name,data:=range files.Rules{
-		if err:=restoreOptional(filepath.Join(cfg.NginxRulesDir(),name),data);err!=nil{return err}
+		if err:=restoreOptional(filepath.Join(cfg.LegacyRulesDir(),name),data);err!=nil{return err}
 	}
 	if err:=restoreHtpasswd(cfg,files.Auth);err!=nil{return err}
-	return restoreOptional(cfg.NginxConfigPath(),files.Main)
+	return restoreOptional(cfg.LegacyMainConfigPath(),files.Main)
 }
 
 func managedHtpasswd(name string)bool{
@@ -59,14 +59,14 @@ func managedHtpasswd(name string)bool{
  return err==nil&&id>0&&name==fmt.Sprintf("rule_%d.conf",id)
 }
 func restoreHtpasswd(cfg config.Config,snapshot map[string][]byte)error{
- dir:=filepath.Join(cfg.NginxDir(),"htpasswd")
+ dir:=filepath.Join(cfg.LegacyConfigDir(),"htpasswd")
  entries,err:=os.ReadDir(dir);if err!=nil&&!os.IsNotExist(err){return err}
  for _,entry:=range entries{if managedHtpasswd(entry.Name()){if _,ok:=snapshot[entry.Name()];!ok{if err:=restoreOptional(filepath.Join(dir,entry.Name()),nil);err!=nil{return err}}}}
  for name,data:=range snapshot{if err:=restoreOptional(filepath.Join(dir,name),data);err!=nil{return err}}
  return nil
 }
 func ReadGlobalCustom(cfg config.Config) (string, error) {
-	data, err := os.ReadFile(cfg.NginxGlobalCustomPath())
+	data, err := os.ReadFile(cfg.LegacyGlobalCustomPath())
 	if err != nil {
 		if os.IsNotExist(err) {
 			return "", nil

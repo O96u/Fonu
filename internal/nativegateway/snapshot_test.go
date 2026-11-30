@@ -27,8 +27,8 @@ func TestCompilePolicy(t *testing.T){
  }
 }
 func TestCompileRejectsUnsupportedAndTLS(t *testing.T){
- r:=routeRule();r.NginxMode="custom"
+ r:=routeRule();r.LegacyConfigMode="custom"
  if snap,report:=Compile([]proxy.Rule{r},CompileOptions{});snap!=nil||report.Ready||len(report.Issues)==0{t.Fatalf("%+v",report)}
- r.NginxMode="auto";r.HTTPSEnabled=true
+ r.LegacyConfigMode="auto";r.HTTPSEnabled=true
  if snap,report:=Compile([]proxy.Rule{r},CompileOptions{});snap!=nil||report.Ready{t.Fatal("missing certificate accepted")}
 }

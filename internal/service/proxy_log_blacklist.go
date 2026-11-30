@@ -38,7 +38,7 @@ func logBlacklistHost(host string) string {
 	return strings.ToLower(strings.TrimSuffix(strings.Trim(host,"[]"),"."))
 }
 
-// Nginx exact names outrank wildcard names; longest leading wildcard wins.
+// Exact names outrank wildcard names; longest leading wildcard wins.
 // A known host with missing port cannot safely distinguish listeners.
 func logBlacklistRule(rules []proxy.Rule, host string, port int) (proxy.Rule,bool,error) {
 	host=logBlacklistHost(host)
@@ -65,7 +65,7 @@ func logBlacklistRule(rules []proxy.Rule, host string, port int) (proxy.Rule,boo
 	}
 	if len(matches)==0{return proxy.Rule{},false,nil}
 	if len(matches)!=1{return proxy.Rule{},false,fmt.Errorf("匹配到多个反代规则，请手动确认，不会自动扩大封禁范围")}
-	if matches[0].NginxMode=="custom"{return proxy.Rule{},false,fmt.Errorf("匹配规则使用手动 Nginx 配置，请手动管理黑名单，不会自动扩大封禁范围")}
+	if matches[0].LegacyConfigMode=="custom"{return proxy.Rule{},false,fmt.Errorf("匹配规则使用历史手动配置，请手动管理黑名单，不会自动扩大封禁范围")}
 	return matches[0],true,nil
 }
 
