@@ -5,7 +5,7 @@
         <img class="auth-brand__logo" :src="logoImg" alt="Fonu" />
         <div>
           <h1>Fonu</h1>
-          <p>Go 原生网关 · WAF · FRP</p>
+          <p>让 NAS 访问更简单</p>
         </div>
       </div>
 

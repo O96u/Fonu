@@ -5,7 +5,7 @@
         <img class="auth-brand__logo" :src="logoImg" alt="Fonu" />
         <div>
           <h1>Fonu</h1>
-          <p>Go 原生网关 · WAF · FRP</p>
+          <p>让 NAS 访问更简单</p>
         </div>
       </div>
 
@@ -24,7 +24,7 @@
         <n-button type="primary" block size="large" :loading="loading" attr-type="submit">创建并登录</n-button>
       </n-form>
 
-      <p class="auth-hint">首次使用只需创建管理员账号。登录后在「反向代理」中按需配置服务监听端口和域名，无需预先占用 80/443。账户可在右上角菜单中修改。</p>
+      <p class="auth-hint">首次使用请创建管理员账号，创建后可在右上角账户菜单中修改。</p>
     </div>
   </div>
 </template>

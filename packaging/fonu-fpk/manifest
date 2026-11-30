@@ -1,7 +1,7 @@
 appname=fonu
 version=@VERSION@
 display_name=Fonu
-desc="""Fonu 是面向飞牛 fnOS 的 Go 原生网关与 Web 应用安全管理工具。内置 HTTP/HTTPS 反向代理、Coraza + OWASP CRS WAF、FRP 内网穿透、DDNS 动态域名、ACME 证书申请和续签、访问控制、运行监控、通知及备份恢复。无需额外反代进程，默认使用普通应用权限；服务端口按需配置，不必占用系统 80/443。安装后通过管理后台创建服务，WAF 默认关闭，可按需启用检测或拦截。"""
+desc="""Fonu 是面向飞牛 fnOS 的 Go 原生网关与 Web 应用安全管理工具。内置 HTTP/HTTPS 反向代理、Coraza + OWASP CRS WAF、FRP 内网穿透、DDNS 动态域名、ACME 证书申请和续签、访问控制、运行监控、通知及备份恢复。"""
 platform=@PLATFORM@
 source=thirdparty
 maintainer=muxui
