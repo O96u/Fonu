@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
+	"os"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -16,16 +18,17 @@ import (
 	"github.com/fonu/fonu/internal/settings"
 )
 
-const (
-	defaultV4URL       = "https://raw.githubusercontent.com/17mon/china_ip_list/master/china_ip_list.txt"
-	ghfastProxyPrefix  = "https://ghfast.top/"
-)
-
-// metowolf/iplist 已下线 CN/ipv6.txt；按优先级尝试可用源。
+// Both address families use the same upstream BGP dataset. Prefer the
+// mainland mirror, then the overseas mirror and the actual ip-lists branch.
+var defaultV4URLs = []string{
+	"https://china-operator-ip.yfgao.com/china.txt",
+	"https://gaoyifan.github.io/china-operator-ip/china.txt",
+	"https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china.txt",
+}
 var defaultV6URLs = []string{
+	"https://china-operator-ip.yfgao.com/china6.txt",
 	"https://gaoyifan.github.io/china-operator-ip/china6.txt",
-	"https://raw.githubusercontent.com/gaoyifan/china-operator-ip/china6.txt",
-	"https://raw.githubusercontent.com/carrnot/china-ip-list/release/ipv6.txt",
+	"https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china6.txt",
 }
 
 type Service struct {
@@ -78,18 +81,19 @@ func (s *Service) Update(ctx context.Context) error {
 	defer s.updating.Store(false)
 
 	v4URL, _ := s.settings.Get(ctx, settings.KeyChinaCIDRSourceV4)
+	if isDeprecatedChinaCIDRSource(v4URL) {v4URL="";_ = s.settings.Set(ctx,settings.KeyChinaCIDRSourceV4,"")}
 	customV6URL, _ := s.settings.Get(ctx, settings.KeyChinaCIDRSourceV6)
 	if isDeprecatedChinaCIDRSource(customV6URL) {
 		customV6URL = ""
 		_ = s.settings.Set(ctx, settings.KeyChinaCIDRSourceV6, "")
 	}
 
-	v4Lines, err := downloadFromSources(ctx, v4URL, defaultV4URL)
+	v4Lines, err := downloadFamily(ctx, true, append([]string{v4URL}, defaultV4URLs...)...)
 	if err != nil {
 		return fmt.Errorf("下载 IPv4 CIDR 失败: %w", err)
 	}
 	v6Sources := append([]string{customV6URL}, defaultV6URLs...)
-	v6Lines, err := downloadFromSources(ctx, v6Sources...)
+	v6Lines, err := downloadFamily(ctx, false, v6Sources...)
 	if err != nil {
 		return fmt.Errorf("下载 IPv6 CIDR 失败: %w", err)
 	}
@@ -117,7 +121,8 @@ func (s *Service) Status(ctx context.Context) Status {
 	v4, _ := s.settings.GetInt(ctx, settings.KeyChinaCIDRCountV4)
 	v6, _ := s.settings.GetInt(ctx, settings.KeyChinaCIDRCountV6)
 	lastErr, _ := s.settings.Get(ctx, settings.KeyChinaCIDRLastError)
-	ready := updatedAt != "" && lastErr == "" && v4 > 0 && v6 > 0
+	info, fileErr := os.Stat(s.cfg.ChinaCIDRPath())
+	ready := updatedAt != "" && v4 > 0 && v6 > 0 && fileErr == nil && info.Mode().IsRegular() && info.Size() > 0
 	return Status{
 		UpdatedAt:    updatedAt,
 		EntryCountV4: v4,
@@ -133,18 +138,7 @@ func isDeprecatedChinaCIDRSource(url string) bool {
 	if url == "" {
 		return false
 	}
-	return strings.Contains(url, "metowolf/iplist") || strings.Contains(url, "iplist/meta")
-}
-
-func ghfastProxyURL(origin string) string {
-	origin = strings.TrimSpace(origin)
-	if origin == "" || strings.HasPrefix(origin, ghfastProxyPrefix) {
-		return ""
-	}
-	if !strings.HasPrefix(origin, "http://") && !strings.HasPrefix(origin, "https://") {
-		return ""
-	}
-	return ghfastProxyPrefix + origin
+	return strings.Contains(url, "metowolf/iplist") || strings.Contains(url, "iplist/meta") || url == "https://raw.githubusercontent.com/17mon/china_ip_list/master/china_ip_list.txt" || url == "https://raw.githubusercontent.com/gaoyifan/china-operator-ip/china6.txt"
 }
 
 func expandDownloadSources(sources ...string) []string {
@@ -163,19 +157,25 @@ func expandDownloadSources(sources ...string) []string {
 	}
 	for _, raw := range sources {
 		add(raw)
-		if proxy := ghfastProxyURL(raw); proxy != "" {
-			add(proxy)
-		}
 	}
 	return out
 }
 
 func downloadFromSources(ctx context.Context, sources ...string) ([]string, error) {
+	return downloadValidated(ctx, nil, sources...)
+}
+
+func downloadFamily(ctx context.Context, v4 bool, sources ...string) ([]string,error){
+	return downloadValidated(ctx, func(lines []string)([]string,error){return validateFamily(lines,v4)},sources...)
+}
+
+func downloadValidated(ctx context.Context, validate func([]string)([]string,error), sources ...string) ([]string, error) {
 	var tried []string
 	var errs []string
 	for _, url := range expandDownloadSources(sources...) {
 		tried = append(tried, url)
 		lines, err := downloadLines(ctx, url)
+		if err == nil && validate != nil {lines,err=validate(lines)}
 		if err == nil {
 			return lines, nil
 		}
@@ -228,39 +228,29 @@ func downloadLines(ctx context.Context, url string) ([]string, error) {
 	return lines, nil
 }
 
+// Validate every prefix before accepting a mirror. A truncated, wrong-family,
+// duplicate-filled or malformed response must not replace the last good file.
+func validateFamily(lines []string,v4 bool)([]string,error){
+	minimum:=10
+	if v4{minimum=100}
+	seen:=map[string]bool{}
+	out:=make([]string,0,len(lines))
+	for _,line:=range lines{
+		cidr,err:=normalizeCIDR(line);if err!=nil{return nil,fmt.Errorf("无效 CIDR 数据")}
+		p,err:=netip.ParsePrefix(cidr)
+		if err!=nil||p.Addr().Is4()!=v4||p.Addr().Is4In6()||p.Bits()==0{return nil,fmt.Errorf("地址族或 CIDR 范围无效")}
+		cidr=p.Masked().String()
+		if !seen[cidr]{seen[cidr]=true;out=append(out,cidr)}
+		if len(out)>100000{return nil,fmt.Errorf("CIDR 条目超限")}
+	}
+	if len(out)<minimum{return nil,fmt.Errorf("CIDR 有效条目过少 (%d)，拒绝更新",len(out))}
+	return out,nil
+}
+
 func buildCIDRFile(v4Lines, v6Lines []string) (string, int, int, error) {
-	var b strings.Builder
-	v4Count := 0
-	v6Count := 0
-	for _, line := range v4Lines {
-		cidr, err := normalizeCIDR(line)
-		if err != nil {
-			continue
-		}
-		if cidrTo4(cidr) == nil {
-			continue
-		}
-		b.WriteString(cidr + "\n")
-		v4Count++
-	}
-	for _, line := range v6Lines {
-		cidr, err := normalizeCIDR(line)
-		if err != nil {
-			continue
-		}
-		if cidrTo4(cidr) != nil {
-			continue
-		}
-		b.WriteString(cidr + "\n")
-		v6Count++
-	}
-	if v4Count < 100 {
-		return "", 0, 0, fmt.Errorf("IPv4 条目过少 (%d)，拒绝更新", v4Count)
-	}
-	if v6Count < 10 {
-		return "", 0, 0, fmt.Errorf("IPv6 条目过少 (%d)，拒绝更新", v6Count)
-	}
-	return b.String(), v4Count, v6Count, nil
+	v4,err:=validateFamily(v4Lines,true);if err!=nil{return "",0,0,err}
+	v6,err:=validateFamily(v6Lines,false);if err!=nil{return "",0,0,err}
+	return strings.Join(v4,"\n")+"\n"+strings.Join(v6,"\n")+"\n",len(v4),len(v6),nil
 }
 
 func normalizeCIDR(raw string) (string, error) {

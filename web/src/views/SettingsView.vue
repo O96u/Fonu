@@ -3,10 +3,10 @@
   </PageHeader>
   <LoadError v-if="pageError" :message="pageError" @retry="load" />
   <n-spin v-else :show="loading">
-    <div class="settings-workspace">
+    <div class="settings-workspace" :class="{'waf-workspace':securityWorkspace}">
       <nav class="settings-navigation" :style="{ '--settings-columns': categories.length }" :aria-label="securityWorkspace ? '防护分类' : '设置分类'">
         <button v-for="item in categories" :key="item.key" type="button" class="settings-nav-item" :class="{'is-active':settingsTab===item.key}" :aria-current="settingsTab===item.key?'page':undefined" :disabled="saving || restoring" :data-testid="'settings-tab-'+item.key" @click="switchTab(item.key)">
-          <n-icon :component="item.icon" /><span class="settings-nav-label">{{ item.label }}</span><span v-if="dirtyGroups[item.key]" class="dirty-dot" title="未保存修改" />
+          <n-icon :component="item.icon" /><span class="settings-nav-label">{{ item.label }}</span><span v-if="dirtyGroups[item.key]||(item.key==='rules'&&ruleGroupDirty)" class="dirty-dot" title="未保存修改" />
         </button>
       </nav>
       <div class="settings-category-head"><div><h2>{{ categoryTitle }}</h2><p>{{ categoryDescription }}</p></div><StatusBadge v-if="currentCanSave" :kind="currentDirty?'warning':'success'" :text="currentDirty?'未保存修改':'配置已保存'"/></div>
@@ -113,8 +113,8 @@
           </n-button>
         </div>
       </FonuCard></div>
-        <div v-else-if="settingsTab==='overview'" class="settings-grid settings-grid--single"><FonuCard title="防护引擎" subtitle="Coraza + OWASP CRS"><NativeGatewayPanel security-only/></FonuCard><FonuCard title="最近 24 小时安全事件"><WAFSummaryPanel/></FonuCard></div>
-        <div v-else-if="settingsTab==='services'" class="settings-grid settings-grid--single"><FonuCard title="Web 应用防火墙（WAF）" subtitle="Coraza 与 OWASP CRS"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">全局默认防护模式</span><n-select v-model:value="wafDefaultMode" :options="wafModeOptions" class="settings-field__input"/></div><p class="field-hint">默认关闭；服务可独立覆盖。保存后由 Go 网关生效。建议先仅检测。</p></div></div></FonuCard><FonuCard title="服务防护策略" subtitle="显示已保存的防护模式及继承结果"><SecurityServicePanel :global-mode="savedSettings.waf_default_mode || 'off'"/></FonuCard></div>
+        <div v-else-if="settingsTab==='overview'" class="settings-grid settings-grid--single"><FonuCard title="最近 24 小时安全事件"><WAFSummaryPanel/></FonuCard><FonuCard title="防护引擎" subtitle="Coraza + OWASP CRS"><NativeGatewayPanel security-only/></FonuCard><div class="waf-quick-links"><router-link :to="{name:'security',query:{tab:'services'}}"><strong>服务策略</strong><small>配置检测模式及服务绑定</small></router-link><router-link :to="{name:'security',query:{tab:'rules'}}"><strong>规则管理</strong><small>规则组、防护等级及上传兼容</small></router-link><router-link :to="{name:'security',query:{tab:'access'}}"><strong>访问控制</strong><small>独立 IP、地域及可信代理策略</small></router-link></div></div>
+        <div v-else-if="settingsTab==='services'" class="settings-grid settings-grid--single"><FonuCard title="Web 应用防火墙（WAF）" subtitle="Coraza 与 OWASP CRS"><div class="settings-fields"><div class="settings-field"><div class="settings-field__label">全局默认防护模式</div><div class="waf-mode-grid"><button v-for="option in wafModeOptions" :key="option.value" type="button" :aria-pressed="wafDefaultMode===option.value" :class="{'is-active':wafDefaultMode===option.value}" @click="wafDefaultMode=option.value"><strong>{{option.label}}</strong><small>{{option.value==='off'?'不执行 CRS 检测':option.value==='detect'?'记录规则命中，不因 WAF 拦截':'检测并拒绝命中阻断条件的请求'}}</small></button></div><p class="field-hint">仅影响继承全局模式的服务。IP 黑白名单、地域限制、认证、限流及网关请求大小限制独立生效。</p></div></div></FonuCard><FonuCard title="服务防护策略" subtitle="显示已保存的防护模式及继承结果"><SecurityServicePanel :global-mode="savedSettings.waf_default_mode || 'off'"/></FonuCard></div>
         <div v-else-if="settingsTab==='access'" class="settings-grid settings-grid--single"><FonuCard title="全局访问控制" subtitle="全局 IP 策略与真实客户端 IP">
         <div class="security-form proxy-security-form">
           <p class="field-hint proxy-security-form__intro">
@@ -172,7 +172,7 @@
             </div>
           </div>
         </div>
-      </FonuCard><FonuCard title="地域访问控制" subtitle="中国大陆 IP 段 · 独立于日志归属地查询"><div class="settings-fields">          <p class="field-hint">中国 IP 段仅用于「仅中国大陆」访问控制，不影响归属地查询精度。服务级地域限制默认关闭；已有配置继续生效。数据库未就绪时已启用的地域限制不会自动放开。</p>
+      </FonuCard><FonuCard title="地域访问控制" subtitle="中国大陆 IP 段 · 独立于日志归属地查询"><div class="settings-fields">          <p class="field-hint">地域限制是可选的服务访问控制，不属于 CRS 规则。启用后，境外公网请求在 WAF 之前被拒绝（403）；仅检测或关闭 WAF 均不改变此行为。已有配置保留，内网和允许的白名单例外仍按原策略处理。</p>
           <div class="china-cidr-panel">
             <div class="settings-field__row china-cidr-panel__head">
               <span class="settings-field__label">中国 IP 段</span>
@@ -186,10 +186,11 @@
                 {{ refreshingCIDR || chinaCIDR.updating ? '更新中…' : '立即更新' }}
               </n-button>
             </div>
+            <p class="field-hint">默认数据源：<a href="https://github.com/gaoyifan/china-operator-ip" target="_blank" rel="noopener noreferrer">china-operator-ip</a>（BGP · IPv4 / IPv6，每日生成；保留自定义源）。</p>
             <p class="field-hint">
               <template v-if="chinaCIDR.ready">
                 上次更新：{{ formatDate(chinaCIDR.updated_at) }}（{{ formatRelativeTime(chinaCIDR.updated_at) }}） · IPv4
-                {{ chinaCIDR.entry_count_v4 }} 条 · IPv6 {{ chinaCIDR.entry_count_v6 }} 条
+                {{ chinaCIDR.entry_count_v4 }} 条 · IPv6 {{ chinaCIDR.entry_count_v6 }} 条<span v-if="chinaCIDR.last_error"> · 最近更新失败，仍使用上次有效数据</span>
               </template>
               <template v-else-if="chinaCIDR.updated_at">
                 上次更新：{{ formatDate(chinaCIDR.updated_at) }} · IPv4 {{ chinaCIDR.entry_count_v4 }} 条 · IPv6
@@ -209,11 +210,11 @@
               <span class="settings-field__label">更新间隔（小时）</span>
               <n-input-number v-model:value="chinaCIDRHours" :min="1" :max="168" class="settings-field__input" />
             </div>
-            <p class="field-hint">自动检查并更新中国 IP 段库的间隔</p>
+            <p class="field-hint">默认 24 小时自动更新；下载、格式校验或网关发布失败时保留上次有效数据。</p>
           </div>
 </div></FonuCard></div>
         <div v-else-if="settingsTab==='rules'" class="settings-grid settings-grid--single"><WAFProfilePanel @dirty="ruleGroupDirty=$event" @busy="ruleGroupBusy=$event"/><FonuCard title="CRS 规则与例外" subtitle="精确路径、单条规则 ID 与大文件上传路径"><p class="field-hint">规则例外仅作用于指定服务与路径；访问控制和请求体限制仍独立生效。</p><SecurityServicePanel :global-mode="savedSettings.waf_default_mode || 'off'" rules-only/></FonuCard></div>
-        <div v-else-if="settingsTab==='events'" class="settings-grid settings-grid--single"><FonuCard title="安全事件保留" subtitle="独立于系统和访问日志"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">WAF 日志保留天数</span><n-input-number v-model:value="wafRetention" :min="1" :max="365" class="settings-field__input"/></div><p class="field-hint">独立清理 WAF 事件；默认 30 天，最多保留最近 20 万条。仅记录规则命中，不存储请求体或凭据。</p></div></div></FonuCard><WAFBanPanel/><LogsView security-only/></div>
+        <div v-else-if="settingsTab==='events'" class="settings-grid settings-grid--single"><LogsView security-only/><WAFBanPanel/><FonuCard title="安全事件保留" subtitle="独立于系统和访问日志"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">WAF 日志保留天数</span><n-input-number v-model:value="wafRetention" :min="1" :max="365" class="settings-field__input"/></div><p class="field-hint">独立清理 WAF 事件；默认 30 天，最多保留最近 20 万条。仅记录规则命中，不存储请求体或凭据。</p></div></div></FonuCard></div>
         <div v-else-if="settingsTab==='notify'" class="settings-grid settings-grid--single"><FonuCard title="通知" subtitle="告警通道与事件（仅可启用一种方式）">
         <div class="security-form notify-form"><div class="notify-channel">
           <div class="settings-field">
@@ -776,7 +777,7 @@ const securityWorkspace=props.securityWorkspace===true
 const categories = securityWorkspace ? [
  {key:'overview',label:'防护概览',icon:ShieldOutline,description:'防护引擎状态与真实规则命中'},
  {key:'services',label:'服务策略',icon:ShieldCheckmarkOutline,description:'全局模式与服务级防护策略'},
- {key:'access',label:'访问控制',icon:LockClosedOutline,description:'可信代理、IP 黑白名单和地域限制'},
+ {key:'access',label:'访问控制',icon:LockClosedOutline,description:'独立于 WAF 的可信代理、IP 黑白名单与地域限制'},
  {key:'rules',label:'规则管理',icon:CodeSlashOutline,description:'CRS 规则例外与大文件上传路径'},
  {key:'events',label:'安全事件',icon:StatsChartOutline,description:'规则命中、拦截详情及保留策略'},
 ] as const : [
@@ -1037,6 +1038,7 @@ let chinaCIDRLoading=false
 
 const chinaCIDRBadgeKind = computed((): StatusKind => {
   if (refreshingCIDR.value || chinaCIDR.value.updating) return 'warning'
+  if (chinaCIDR.value.ready && chinaCIDR.value.last_error) return 'warning'
   if (chinaCIDR.value.ready) return 'success'
   if (chinaCIDR.value.last_error) return 'error'
   return 'disabled'
@@ -1044,6 +1046,7 @@ const chinaCIDRBadgeKind = computed((): StatusKind => {
 
 const chinaCIDRBadgeText = computed(() => {
   if (refreshingCIDR.value || chinaCIDR.value.updating) return '更新中'
+  if (chinaCIDR.value.ready && chinaCIDR.value.last_error) return '使用旧库'
   if (chinaCIDR.value.ready) return '已就绪'
   if (chinaCIDR.value.last_error) return '更新失败'
   return '未下载'
@@ -2382,4 +2385,14 @@ onMounted(() => {
 .geo-db-family .field-hint { flex-basis:100%; margin-top:0; }
 @container(max-width:540px){.geo-db-families{grid-template-columns:1fr;}}
 .ip-data-separator { border-top:1px solid var(--fonu-border); margin:4px 0; }
+.waf-workspace .settings-navigation{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:4px}
+.waf-workspace .settings-nav-item{min-height:44px;flex-direction:row;gap:7px}
+.waf-workspace .settings-nav-item .n-icon{font-size:17px}
+.waf-workspace .settings-category-head h2{font-size:16px}
+.waf-mode-grid,.waf-quick-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.waf-mode-grid button,.waf-quick-links a{display:grid;align-content:start;text-align:left;gap:6px;padding:12px;border:1px solid var(--fonu-border);border-radius:var(--fonu-radius);background:var(--fonu-surface);color:var(--fonu-text);font:inherit;text-decoration:none;cursor:pointer;min-width:0}
+.waf-mode-grid button:hover,.waf-quick-links a:hover{border-color:var(--fonu-brand)}
+.waf-mode-grid button.is-active{border-color:var(--fonu-brand);background:var(--fonu-brand-soft);color:var(--fonu-brand-text)}
+.waf-mode-grid small,.waf-quick-links small{font-size:12px;line-height:1.5;color:var(--fonu-text-secondary)}
+@container(max-width:560px){.waf-workspace .settings-nav-item{flex-direction:column;font-size:11px;gap:3px;min-height:48px}.waf-mode-grid,.waf-quick-links{grid-template-columns:1fr}.waf-mode-grid button,.waf-quick-links a{padding:9px 12px}}
 </style>

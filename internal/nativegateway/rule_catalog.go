@@ -87,9 +87,12 @@ func profileDirectives(p proxy.WAFProfile)(string,error){
 	if p.WebDAV{
 		b.WriteString("SecAction \"id:19998,phase:1,pass,nolog,setvar:'tx.allowed_methods=GET HEAD POST OPTIONS PUT DELETE PATCH PROPFIND PROPPATCH MKCOL MOVE COPY LOCK UNLOCK REPORT SEARCH',setvar:'tx.allowed_request_content_type=|application/x-www-form-urlencoded| |multipart/form-data| |text/xml| |application/xml| |application/soap+xml| |application/json| |application/octet-stream| |text/plain|',setvar:'tx.restricted_headers_basic=/content-encoding/ /proxy/ /x-http-method-override/ /x-http-method/ /x-method-override/ /x-middleware-subrequest/ /expect/'\"\n")
 	}
-	if len(disabled)==0 {b.WriteString("Include @owasp_crs/*.conf\n");return b.String(),nil}
+	// CRS post-configuration references detection IDs (e.g. target updates).
+	// Load the complete bundle first, then remove disabled rule ranges so
+	// those references can compile. Keep the mandatory control files intact.
+	b.WriteString("Include @owasp_crs/*.conf\n")
 	for _,f:=range catalog{
-		if !disabled[f.Name]{fmt.Fprintf(&b,"Include @owasp_crs/%s\n",f.Name)}
+		if disabled[f.Name]{fmt.Fprintf(&b,"SecRuleRemoveById %d-%d\n",f.Group*1000,f.Group*1000+999)}
 	}
 	return b.String(),nil
 }

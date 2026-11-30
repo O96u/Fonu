@@ -23,7 +23,7 @@
                   </n-button>
                 </div>
                 <p class="security-header__note">
-                  IP 策略依赖正确的客户端 IP；<n-button text type="primary" size="tiny" @click="emit('settings')">信任代理设置（新窗口）</n-button>。白名单 IP 可豁免「仅中国大陆」限制。
+                  IP 策略依赖正确的客户端 IP；<n-button text type="primary" size="tiny" @click="emit('settings')">信任代理设置（新窗口）</n-button>。白名单 IP 在地域库可用时可豁免地域限制；黑名单优先。
                 </p>
               </div>
 
@@ -33,7 +33,7 @@
                     <n-form-item label="防护模式">
                       <n-select :value="form.waf_mode" :options="wafOptions" @update:value="emit('patch',{waf_mode:$event as ProxySecurityDraft['waf_mode']})"/>
                     </n-form-item>
-                    <div class="security-option__hint">保存后随原生网关配置发布生效。建议先仅检测。</div>
+                    <div class="security-option__hint">仅检测只记录 CRS 命中；关闭或仅检测 WAF 不会关闭 IP 黑白名单、地域限制、认证、限流等独立访问控制。</div>
                     <n-form-item label="防护规则组"><n-select :value="form.waf_profile_id" :options="profileOptions" :loading="profilesLoading" @update:value="emit('patch',{waf_profile_id:$event as string})"/></n-form-item>
                     <p v-if="profilesError" class="security-option__hint">{{profilesError}} <n-button text type="primary" @click="loadProfiles">重试</n-button></p>
                     <n-form-item label="大文件上传路径（每行一个精确路径）">
@@ -52,7 +52,7 @@
                       <div class="security-option__text">
                         <div class="security-option__label">仅中国大陆 IP</div>
                         <div class="security-option__hint">
-                          需先在 WAF 防护 → 访问控制更新中国 IP 段；内网（10/8、172.16/12、192.168/16 等）默认放行
+                          独立于 WAF 模式，境外公网 IP 在 WAF 前直接返回 403。内网豁免地域限制，黑名单仍优先；启用前请在访问控制更新中国 IP 段。
                         </div>
                       </div>
                       <n-switch :value="form.china_only" @update:value="emit('patch', { china_only: Boolean($event) })" size="small" />

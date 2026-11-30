@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- 优化 WAF 工作区：紧凑导航、服务筛选、分组配置、规则文件检索及状态筛选，明确地域访问控制独立于 WAF。
+- 统一中国 IPv4/IPv6 默认源为 gaoyifan/china-operator-ip 官方镜像及 ip-lists 分支；校验地址族与有效条目数，失败保留已发布的旧库。
+- 修复禁用 CRS 文件时后置配置仍引用已移除规则的编译失败：完整加载后按规则组 ID 范围禁用。
+
 ### WAF 规则组
 
 - 真实内置 CRS 文件清单、可选请求规则启停及必需规则保护；命名规则组、全局默认组和服务独立绑定。

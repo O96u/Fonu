@@ -38,6 +38,17 @@ func TestRuleCatalogAndProfiles(t *testing.T) {
 	}
 }
 
+func TestEveryOptionalRuleGroupCompiles(t *testing.T){
+ files,err:=RuleCatalog();if err!=nil{t.Fatal(err)}
+ for _,file:=range files{
+  if file.Locked{continue}
+  t.Run(file.Name,func(t *testing.T){
+   p:=proxy.DefaultWAFProfile();p.DisabledFiles=[]string{file.Name}
+   if _,err:=newProfileEngine(Detect,nil,nil,p);err!=nil{t.Fatal(err)}
+  })
+ }
+}
+
 func TestProfileBodyLimitAndWebDAV(t *testing.T){
 	p:=proxy.DefaultWAFProfile();p.BodyLimitKiB=16;p.WebDAV=true;p.Paranoia=2;p.InboundThreshold=10
 	e,err:=newProfileEngine(Block,nil,nil,p);if err!=nil{t.Fatal(err)}

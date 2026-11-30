@@ -1,6 +1,7 @@
 package nativegateway
 
 import (
+ "net/http"
  "net/http/httptest"
  "testing"
  "github.com/fonu/fonu/internal/proxy"
@@ -49,5 +50,25 @@ func TestExistingRegionPolicyPreserved(t *testing.T) {
   w := httptest.NewRecorder()
   h.ServeHTTP(w,req)
   if w.Code != tc.status { t.Errorf("%s got %d want %d",tc.ip,w.Code,tc.status) }
+ }
+}
+
+func TestRegionControlIndependentOfWAFMode(t *testing.T){
+ for _,mode:=range []string{"off","detect","block"}{
+  t.Run(mode,func(t *testing.T){
+   r:=routeRule();r.Security=proxy.SecurityConfig{ChinaOnly:true,WAFMode:mode}
+   calls:=0
+   s,report:=Compile([]proxy.Rule{r},CompileOptions{China:[]string{"192.0.2.0/24"},GlobalBlacklist:[]string{"192.0.2.9"},Transport:memoryTransport{},OnDecision:func(_ proxy.Rule,_ *http.Request,_ Decision){calls++}})
+   if !report.Ready{t.Fatalf("%+v",report)}
+   defer s.Discard()
+   h:=s.Handler(ListenerKey{"tcp4",18080})
+   for _,tc:=range []struct{ip string;status int}{{"198.51.100.1",403},{"192.0.2.9",403},{"192.0.2.10",200},{"10.0.0.10",200}}{
+    req:=httptest.NewRequest("GET","http://"+r.Domain+"/",nil)
+    req.RemoteAddr=tc.ip+":1234";req.Header.Set("User-Agent","Fonu-test");req.Header.Set("Accept","*/*")
+    before:=calls;w:=httptest.NewRecorder();h.ServeHTTP(w,req)
+    if w.Code!=tc.status{t.Fatalf("%s: %s returned %d wanted %d",mode,tc.ip,w.Code,tc.status)}
+    if tc.status==403&&calls!=before{t.Fatal("region/deny policy must precede WAF")}
+   }
+  })
  }
 }
