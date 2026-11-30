@@ -804,12 +804,12 @@ onUnmounted(() => {
 .app-layout--fpk :deep(.dashboard-v6 .workspace-grid) { grid-template-columns:minmax(0,1fr) minmax(0,min(34%,380px)); }
 @media(max-width:900px){.app-layout--fpk :deep(.dashboard-v6 .workspace-grid){grid-template-columns:minmax(0,1fr);}}
 .app-layout--fpk :deep(.settings-navigation) { gap:4px; padding:6px; }
-.app-layout--fpk :deep(.settings-nav-item) { flex-direction:row; min-height:38px; font-size:13px; gap:4px; }
-.app-layout--fpk :deep(.settings-nav-item .n-icon) { font-size:16px; }
+.app-layout--fpk :deep(.settings-nav-item) { flex-direction:column; min-height:50px; font-size:12px; gap:4px; }
+.app-layout--fpk :deep(.settings-nav-item .n-icon) { font-size:18px; }
 @media(max-width:760px) {
   .app-layout--fpk .content { padding:10px; }
   .app-layout--fpk .topbar { padding-inline:10px; }
   .app-layout--fpk :deep(.settings-nav-item) { font-size:12px; }
-  .app-layout--fpk :deep(.settings-nav-item .n-icon) { display:none; }
+  .app-layout--fpk :deep(.settings-nav-item .n-icon) { font-size:16px; }
 }
 </style>
