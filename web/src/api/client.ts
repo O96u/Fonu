@@ -104,7 +104,16 @@ async function requestWithSignal<T>(path: string, init?: RequestInit, signal?: A
   return (await response.json()) as T
 }
 
+export interface DDNSNetworkConfig {
+  ipv4_sources: string[]
+  ipv6_sources: string[]
+  public_dns: 'system' | 'aliyun' | 'cloudflare' | 'google'
+}
+
 export const api = {
+  getDDNSNetwork: () => request<{config: DDNSNetworkConfig; defaults: DDNSNetworkConfig}>('/api/ddns/network'),
+  saveDDNSNetwork: (config: DDNSNetworkConfig) => request<DDNSNetworkConfig>('/api/ddns/network', {method:'PUT', body:JSON.stringify(config)}),
+  testDDNSNetwork: (config: DDNSNetworkConfig) => request<{public_ipv4:string; public_ipv6:string}>('/api/ddns/network/test', {method:'POST', body:JSON.stringify(config)}),
   getVersion: () => request<AppVersion>('/api/version'),
   authStatus: () => request<AuthStatus>('/api/auth/status'),
   setup: (username: string, password: string) =>

@@ -22,7 +22,7 @@ const router = createRouter({
           path: 'ddns',
           name: 'ddns',
           component: () => import('../views/DdnsView.vue'),
-          meta: { title: 'DDNS', description: '自动同步公网 IP 到 DNS 解析' },
+          meta: { title: '动态域名', description: '自动同步公网 IP 到 DNS 解析' },
         },
         { path: 'dnshe-domains', redirect: { name: 'ddns' } },
         {

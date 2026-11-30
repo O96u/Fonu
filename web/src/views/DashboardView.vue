@@ -133,7 +133,7 @@ const router = useRouter()
 const tabs = [{key:'overview',label:'概览'},{key:'access',label:'访问分析'},{key:'security',label:'安全分析'}] as const
 const activeTab = computed(() => route.query.tab === 'services' ? 'access' : tabs.find(t => t.key === route.query.tab)?.key ?? 'overview')
 function selectTab(key: string) { void router.replace({name:'dashboard',query:key === 'overview' ? {} : {tab:key}}) }
-const quickEntries = [{route:'ddns',label:'DDNS',icon:GlobeOutline},{route:'certificates',label:'证书管理',icon:ShieldCheckmarkOutline},{route:'proxies',label:'反向代理',icon:GitNetworkOutline},{route:'frp',label:'内网穿透',icon:WifiOutline},{route:'logs',label:'日志中心',icon:EyeOutline},{route:'settings',label:'系统设置',icon:SettingsOutline}]
+const quickEntries = [{route:'ddns',label: '动态域名',icon:GlobeOutline},{route:'certificates',label:'证书管理',icon:ShieldCheckmarkOutline},{route:'proxies',label:'反向代理',icon:GitNetworkOutline},{route:'frp',label:'内网穿透',icon:WifiOutline},{route:'logs',label:'日志中心',icon:EyeOutline},{route:'settings',label:'系统设置',icon:SettingsOutline}]
 const message = useMessage()
 const logTimeZone = useAppTimezone()
 const status = shallowRef<DashboardStatus | null>(null)

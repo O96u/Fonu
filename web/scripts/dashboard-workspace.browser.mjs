@@ -75,6 +75,20 @@ try {
  assert.notEqual(graphite.icon,initial.icon)
  assert.equal(graphite.status,initial.status)
  await page.screenshot({path:'ui-screenshots/dashboard-graphite.png',fullPage:true})
+ // The FPK application is rendered inside an iframe, unlike Docker.
+ await page.route(base+'/fpk-preview',route=>route.fulfill({contentType:'text/html',body:'<html><body style="margin:0"><iframe title="Fonu FPK" src="/dashboard" style="display:block;width:100vw;height:100vh;border:0"></iframe></body></html>'}))
+ await page.setViewportSize({width:1100,height:800})
+ await page.goto(base+'/fpk-preview')
+ const frame=page.frameLocator('iframe[title="Fonu FPK"]')
+ await frame.locator('.app-layout--fpk .side-nav').waitFor()
+ const nav=frame.locator('.side-nav')
+ await nav.getByRole('button',{name:'动态域名',exact:true}).waitFor()
+ assert.equal(await nav.locator('.n-icon').count(),0)
+ assert.equal(await frame.locator('.brand').count(),0)
+ const rail=await frame.locator('.app-sider').boundingBox()
+ assert.ok(rail&&rail.width>=90&&rail.width<=100,JSON.stringify(rail))
+ await frame.getByTestId('dashboard-recent').getByText('demo-service',{exact:true}).waitFor()
+ await page.screenshot({path:'ui-screenshots/dashboard-fpk-1100.png',fullPage:true})
  assert.deepEqual(errors,[])
 } catch(e){if(page)await page.screenshot({path:'ui-screenshots/dashboard-failure.png',fullPage:true}).catch(()=>{});throw e}
 finally{await browser?.close();server.kill()}

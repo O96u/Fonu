@@ -6,10 +6,12 @@ import (
 	"strconv"
 
 	"github.com/fonu/fonu/internal/ddns"
+	"github.com/fonu/fonu/internal/publicip"
 )
 
 type DDNSHandler struct {
 	svc *ddns.Service
+	onNetworkChanged func()
 }
 
 func NewDDNSHandler(svc *ddns.Service) *DDNSHandler {
@@ -157,4 +159,45 @@ func (h *DDNSHandler) UpdateAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, configs)
+}
+
+func (h *DDNSHandler) GetNetwork(w http.ResponseWriter, r *http.Request) {
+	cfg, err := h.svc.NetworkConfig(r.Context())
+	if err != nil {
+		writeError(r, w, http.StatusInternalServerError, "读取动态域名网络设置失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]publicip.NetworkConfig{"config":cfg, "defaults":publicip.DefaultNetworkConfig()})
+}
+
+func readDDNSNetwork(w http.ResponseWriter, r *http.Request) (publicip.NetworkConfig, bool) {
+	var cfg publicip.NetworkConfig
+	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
+	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
+		writeError(r, w, http.StatusBadRequest, "请求格式无效")
+		return cfg, false
+	}
+	if err := cfg.Validate(); err != nil {
+		writeError(r, w, http.StatusBadRequest, err.Error())
+		return cfg, false
+	}
+	return cfg, true
+}
+
+func (h *DDNSHandler) SaveNetwork(w http.ResponseWriter, r *http.Request) {
+	cfg, ok := readDDNSNetwork(w, r)
+	if !ok { return }
+	if err := h.svc.SaveNetworkConfig(r.Context(), cfg); err != nil {
+		writeError(r, w, http.StatusInternalServerError, "保存动态域名网络设置失败")
+		return
+	}
+	if h.onNetworkChanged != nil { h.onNetworkChanged() }
+	writeJSON(w, http.StatusOK, cfg)
+}
+
+func (h *DDNSHandler) TestNetwork(w http.ResponseWriter, r *http.Request) {
+	cfg, ok := readDDNSNetwork(w, r)
+	if !ok { return }
+	v4, v6, _ := publicip.DetectWithConfig(r.Context(), cfg)
+	writeJSON(w, http.StatusOK, map[string]string{"public_ipv4":v4, "public_ipv6":v6})
 }
