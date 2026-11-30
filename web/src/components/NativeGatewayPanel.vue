@@ -41,7 +41,7 @@ onMounted(()=>void refresh())
   <n-alert v-if="error" type="error" :bordered="false">{{error}}</n-alert>
   <n-alert v-if="result" :type="result.passed?'success':'error'" :bordered="false" :title="result.passed?'自检通过':'自检未通过'">
    正常请求 {{result.normal_status}} · 仅检测 {{result.detect_status}} · 拦截 {{result.block_status}}
-   <p>命中规则：{{result.rule_ids?.join(', ')||'—'}}</p>
+   <p>仅检测命中：{{result.detect_rule_ids?.join(', ')||'—'}}</p><p>拦截命中：{{result.rule_ids?.join(', ')||'—'}}</p>
   </n-alert>
   <p class="native-hint">当前仍保留原反代访问控制；原生 TLS、配置迁移和规则例外完成后再开放生产防护。</p>
  </div>

@@ -113,7 +113,7 @@ export interface DDNSNetworkConfig {
 export interface GeoDatabaseInfo { ready:boolean; size:number; updated_at?:string }
 export interface GeoDatabaseStatus { ipv4:GeoDatabaseInfo; ipv6:GeoDatabaseInfo; updating:boolean }
 export interface NativeGatewayStatus {production_engine:string;state:'disabled'|'running'|'error';address?:string;mode:'off'|'detect'|'block';coraza_version:string;crs_version:string;error?:string;requests:number;matches:number;blocks:number;partial:number;dropped_events:number;body_limit:number}
-export interface NativeGatewayTest {normal_status:number;detect_status:number;block_status:number;rule_ids:number[];passed:boolean}
+export interface NativeGatewayTest {normal_status:number;detect_status:number;block_status:number;rule_ids:number[];detect_rule_ids:number[];passed:boolean}
 export const api = {
   nativeGatewayStatus:()=>request<NativeGatewayStatus>('/api/native-gateway/status'),
   nativeGatewaySelfTest:()=>request<NativeGatewayTest>('/api/native-gateway/self-test',{method:'POST'},60_000),

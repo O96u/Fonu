@@ -58,13 +58,12 @@ SecAuditEngine Off
 SecDebugLogLevel 0
 SecRequestBodyAccess On
 SecRequestBodyLimit %d
-SecRequestBodyNoFilesLimit %d
 SecRequestBodyInMemoryLimit %d
 SecRequestBodyLimitAction ProcessPartial
 SecResponseBodyAccess Off
 Include @crs-setup.conf.example
 Include @owasp_crs/*.conf
-`,ruleEngine,BodyLimit+1,BodyLimit+1,BodyLimit+1)
+`,ruleEngine,BodyLimit+1,BodyLimit+1)
  w,err:=coraza.NewWAF(coraza.NewWAFConfig().WithRootFS(coreruleset.FS).WithDirectives(directives).WithErrorCallback(func(types.MatchedRule){}))
  if err!=nil{return nil,fmt.Errorf("compile embedded CRS: %w",err)}
  e.waf=w
@@ -78,6 +77,7 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
  start:=time.Now()
  defer func(){d.DurationMS=float64(time.Since(start).Microseconds())/1000}()
  if e.mode==Off{return d,nil}
+ if e.mode==Block&&r.ContentLength>BodyLimit{d.Status=http.StatusRequestEntityTooLarge;d.Partial=true;return d,nil}
  select{case e.slots<-struct{}{}:defer func(){<-e.slots}();default:return d,fmt.Errorf("WAF capacity exceeded")}
  tx:=e.waf.NewTransaction()
  defer func(){tx.ProcessLogging();_ = tx.Close()}()
@@ -102,7 +102,6 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
   if r.Body!=nil&&r.Body!=http.NoBody&&tx.IsRequestBodyAccessible(){
    // Explicit bounded inspection. Detection mode forwards the untouched body
    // with a partial counter; blocking mode rejects an oversized body.
-   if e.mode==Block&&r.ContentLength>BodyLimit{d.Status=http.StatusRequestEntityTooLarge;d.Partial=true;return d,nil}
    original:=r.Body
    prefix,readErr:=io.ReadAll(io.LimitReader(original,BodyLimit+1))
    if readErr!=nil{return d,readErr}

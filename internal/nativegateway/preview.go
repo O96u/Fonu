@@ -88,6 +88,7 @@ type TestResult struct {
  Detect int `json:"detect_status"`
  Block int `json:"block_status"`
  Rules []int `json:"rule_ids"`
+ DetectRules []int `json:"detect_rule_ids"`
  Passed bool `json:"passed"`
 }
 // SelfTest uses only a fixed local in-memory transport, not the network,
@@ -97,17 +98,17 @@ func(p *Preview)SelfTest()(TestResult,error){
  block,err:=p.engines.Get(Block);if err!=nil{return TestResult{},err}
  target:=&url.URL{Scheme:"http",Host:"preview.invalid"}
  var result TestResult
- run:=func(e *Engine,path string,record bool)int{
+ run:=func(e *Engine,path string,record *[]int)int{
   r:=httptest.NewRequest("GET","http://example.test"+path,nil)
   r.Header.Set("User-Agent","Fonu-native-self-test")
   r.Header.Set("Accept","*/*")
   w:=httptest.NewRecorder()
-  NewProxy(target,e,func(_ *http.Request,d Decision){if record{result.Rules=d.RuleIDs}},memoryTransport{}).ServeHTTP(w,r)
+  NewProxy(target,e,func(_ *http.Request,d Decision){if record!=nil{*record=d.RuleIDs}},memoryTransport{}).ServeHTTP(w,r)
   return w.Code
  }
- result.Normal=run(block,"/?q=hello",false)
- result.Detect=run(detect,"/?q=1%27%20OR%201%3D1--",false)
- result.Block=run(block,"/?q=1%27%20OR%201%3D1--",true)
- result.Passed=result.Normal==200&&result.Detect==200&&result.Block==403&&len(result.Rules)>0
+ result.Normal=run(block,"/?q=hello",nil)
+ result.Detect=run(detect,"/?q=1%27%20OR%201%3D1--",&result.DetectRules)
+ result.Block=run(block,"/?q=1%27%20OR%201%3D1--",&result.Rules)
+ result.Passed=result.Normal==200&&result.Detect==200&&result.Block==403&&len(result.Rules)>0&&len(result.DetectRules)>0
  return result,nil
 }

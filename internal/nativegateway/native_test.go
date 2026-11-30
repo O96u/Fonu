@@ -44,13 +44,24 @@ func TestBodyLimitAndReplay(t *testing.T){
  p:=NewPreview(nil)
  for _,mode:=range []Mode{Detect,Block}{
   e,err:=p.engines.Get(mode);if err!=nil{t.Fatal(err)}
-  body:=strings.Repeat("a",BodyLimit+20)
+  body:="field="+strings.Repeat("a",BodyLimit+20)
   r:=httptest.NewRequest("POST","http://example.test/",strings.NewReader(body))
-  r.Header.Set("Content-Type","application/octet-stream");r.Header.Set("User-Agent","Fonu-test")
+  r.Header.Set("Content-Type","application/x-www-form-urlencoded");r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*")
   d,err:=e.Inspect(r)
   if err!=nil||!d.Partial{t.Fatalf("%s %+v %v",mode,d,err)}
   if mode==Block{if d.Status!=413{t.Fatalf("expected 413: %+v",d)}}else{
    got,err:=io.ReadAll(r.Body);if err!=nil||string(got)!=body||d.Status!=0{t.Fatal("detect mode changed original request")}
   }
  }
+}
+
+func TestUnknownLengthBlockBody(t *testing.T){
+ e,err:=NewEngine(Block);if err!=nil{t.Fatal(err)}
+ r:=httptest.NewRequest("POST","http://example.test/",strings.NewReader("field="+strings.Repeat("a",BodyLimit+1)))
+ r.ContentLength=-1
+ r.TransferEncoding=[]string{"chunked"}
+ r.Header.Set("Content-Type","application/x-www-form-urlencoded")
+ r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*")
+ d,err:=e.Inspect(r)
+ if err!=nil||d.Status!=413||!d.Partial{t.Fatalf("%+v %v",d,err)}
 }

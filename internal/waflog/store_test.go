@@ -27,3 +27,12 @@ func TestStoreFiltersAndRetention(t *testing.T){
  if err=s.prune(ctx);err!=nil{t.Fatal(err)}
  count,err:=s.Count(ctx);if err!=nil||count!=2{t.Fatalf("count=%d error=%v",count,err)}
 }
+
+func TestPreviewEventsAreExplicitlyMarked(t *testing.T){
+ s:=New(nil,nil)
+ e:=Event{ServiceID:0,ClientIP:"127.0.0.1",RuleIDs:[]int{942100},Action:"block",Score:-1}
+ if s.Record(e){t.Fatal("normal event accepted without service")}
+ if !s.RecordPreview(e){t.Fatal("preview event rejected")}
+ got:=<-s.queue
+ if got.ServiceID!=0||got.Service!="原生网关测试"||got.Score!=-1{t.Fatalf("%+v",got)}
+}
