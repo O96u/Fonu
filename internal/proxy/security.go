@@ -35,6 +35,7 @@ type SecurityConfig struct {
 	IPWhitelist       []string         `json:"ip_whitelist,omitempty"`
 	IPWhitelistMode   bool             `json:"ip_whitelist_mode,omitempty"`
 	ChinaOnly         bool             `json:"china_only,omitempty"`
+ RegionPolicy *RegionPolicy `json:"region_policy,omitempty"`
 	BasicAuth         *BasicAuthConfig `json:"basic_auth,omitempty"`
 	RateLimit         *RateLimitConfig `json:"rate_limit,omitempty"`
 	ConnLimit         *ConnLimitConfig `json:"conn_limit,omitempty"`
@@ -58,6 +59,7 @@ type SecurityInput struct {
 	IPWhitelist       []string
 	IPWhitelistMode   *bool
 	ChinaOnly         *bool
+ RegionPolicy *RegionPolicy
 	BasicAuth         *BasicAuthInput
 	RateLimit         *RateLimitConfig
 	ConnLimit         *ConnLimitConfig
@@ -217,6 +219,7 @@ func MergeSecurity(current SecurityConfig, in SecurityInput) (SecurityConfig, er
 	if in.IPWhitelistMode != nil {
 		out.IPWhitelistMode = *in.IPWhitelistMode
 	}
+	if in.RegionPolicy!=nil { v:=*in.RegionPolicy;v.Regions=append([]RegionMatch(nil),v.Regions...);out.RegionPolicy=&v }
 	if in.ChinaOnly != nil {
 		out.ChinaOnly = *in.ChinaOnly
 	}
@@ -287,6 +290,7 @@ func ValidateRequestProtection(cfg SecurityConfig) error {
 
 func ValidateSecurity(cfg SecurityConfig) error {
 	cfg = cfg.Normalize()
+ if cfg.RegionPolicy!=nil {if err:=ValidateRegionPolicy(*cfg.RegionPolicy,true);err!=nil{return err}}
  if err:=ValidateWAFMode(cfg.WAFMode,true);err!=nil{return err}
  if err:=ValidateWAFProfileID(cfg.WAFProfileID);err!=nil{return err}
  if err:=ValidateWAFExceptions(cfg.WAFExceptions);err!=nil{return err}

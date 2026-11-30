@@ -12,6 +12,7 @@ import (
 
 	"github.com/fonu/fonu/internal/notify"
  "github.com/fonu/fonu/internal/proxytrust"
+ "github.com/fonu/fonu/internal/proxy"
 	"github.com/fonu/fonu/internal/service"
 	"github.com/fonu/fonu/internal/settings"
 	"github.com/fonu/fonu/internal/iplocate"
@@ -107,6 +108,7 @@ func (h *SettingsHandler) Put(w http.ResponseWriter, r *http.Request) {
 		settings.KeyTrustedProxy:                 true,
 		settings.KeyGlobalIPBlacklist:            true,
 		settings.KeyGlobalIPWhitelist:            true,
+ settings.KeyGlobalRegionPolicy: true,
 		settings.KeyChinaCIDRUpdateHours:         true,
 		settings.KeyChinaCIDRSourceV4:            true,
 		settings.KeyChinaCIDRSourceV6:            true,
@@ -168,7 +170,8 @@ func (h *SettingsHandler) Put(w http.ResponseWriter, r *http.Request) {
 	_, whitelistChanged := filtered[settings.KeyGlobalIPWhitelist]
 	var saveErr error
 	_, wafChanged := filtered[settings.KeyWAFDefaultMode]
-	if h.proxy != nil && (trustedChanged || blacklistChanged || whitelistChanged || wafChanged) {
+ _,regionChanged:=filtered[settings.KeyGlobalRegionPolicy]
+	if h.proxy != nil && (trustedChanged || blacklistChanged || whitelistChanged || wafChanged || regionChanged) {
 		saveErr = h.proxy.SaveSettingsWithPublication(r.Context(), filtered)
 	} else if len(filtered)>0 {
 		saveErr = h.store.SetMany(r.Context(), filtered)
@@ -232,6 +235,8 @@ func isNotifySettingKey(key string) bool {
 
 func (h *SettingsHandler) validateSetting(key, value string) error {
 	switch key {
+ case settings.KeyGlobalRegionPolicy:
+  _,err:=proxy.ParseGlobalRegionPolicy(value);return err
  case settings.KeyWAFDefaultMode:
   if value!="off"&&value!="detect"&&value!="block"{return fmt.Errorf("无效的 WAF 默认模式")}
  case settings.KeyAnalyticsGeoMode:

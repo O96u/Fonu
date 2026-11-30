@@ -35,7 +35,10 @@ type Service struct {
 	ensureMu sync.Mutex
 	ensureTry sync.Once
 
-	remoteMu sync.Mutex
+	policyMu sync.Mutex
+ policyRevision string
+ policyCache map[string]Region
+ remoteMu sync.Mutex
 	remoteOptions RemoteOptions
 	optionsUntil time.Time
 	remoteCache map[string]remoteCacheEntry

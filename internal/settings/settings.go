@@ -67,6 +67,7 @@ const (
 	KeyTrustedProxy                 = "trusted_proxy_json"
 	KeyGlobalIPBlacklist            = "global_ip_blacklist"
 	KeyGlobalIPWhitelist            = "global_ip_whitelist"
+ KeyGlobalRegionPolicy = "global_region_policy_json"
 	KeyChinaCIDRUpdateHours         = "china_cidr_update_interval_hours"
 	KeyChinaCIDRSourceV4            = "china_cidr_source_url_v4"
 	KeyChinaCIDRSourceV6            = "china_cidr_source_url_v6"

@@ -15,6 +15,7 @@ type securityRequest struct {
 	IPBlacklistText   *string                `json:"ip_blacklist_text,omitempty"`
 	IPWhitelistText   *string                `json:"ip_whitelist_text,omitempty"`
 	ChinaOnly         *bool                  `json:"china_only,omitempty"`
+ RegionPolicy *proxy.RegionPolicy `json:"region_policy,omitempty"`
 	BasicAuth         *basicAuthRequest      `json:"basic_auth,omitempty"`
 	RateLimit         *proxy.RateLimitConfig `json:"rate_limit,omitempty"`
 	ConnLimit         *proxy.ConnLimitConfig `json:"conn_limit,omitempty"`
@@ -45,6 +46,7 @@ func (req *proxyRequest) securityInput() proxy.SecurityInput {
 		IPWhitelist:       s.IPWhitelist,
 		IPWhitelistMode:   s.IPWhitelistMode,
 		ChinaOnly:         s.ChinaOnly,
+ RegionPolicy:s.RegionPolicy,
 		RateLimit:         s.RateLimit,
 		ConnLimit:         s.ConnLimit,
 		ProxySSLVerifyOff: s.ProxySSLVerifyOff,

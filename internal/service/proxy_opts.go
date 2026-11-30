@@ -19,6 +19,8 @@ type gatewayOptions struct{
  GlobalCustomMode string
  WAFProfilesRaw string
  WAFProfilesError error
+ GlobalRegion proxy.RegionPolicy
+ GlobalRegionError error
 }
 
 func (s *ProxyService) loadGatewayOptions(ctx context.Context) gatewayOptions {
@@ -28,6 +30,7 @@ func (s *ProxyService) loadGatewayOptions(ctx context.Context) gatewayOptions {
 		return opts
 	}
 	opts.GlobalCustomMode, _ = s.settings.Get(ctx, settings.KeyLegacyGlobalConfigMode)
+ regionRaw,regionErr:=s.settings.Get(ctx,settings.KeyGlobalRegionPolicy);if regionErr!=nil{opts.GlobalRegionError=regionErr}else{opts.GlobalRegion,opts.GlobalRegionError=proxy.ParseGlobalRegionPolicy(regionRaw)}
 	raw, err := s.settings.Get(ctx, settings.KeyTrustedProxy)
 	if err == nil {
 		opts.TrustedProxy = proxytrust.ParseTrustedProxyJSON(raw)
@@ -70,6 +73,7 @@ func (s *ProxyService) saveSettingsWithPublicationLocked(ctx context.Context, va
 		if trusted!=nil{opts.TrustedProxy=*trusted}
 		if raw,ok:=values[settings.KeyGlobalIPBlacklist];ok{opts.GlobalIPBlacklist=chinacidr.ParseGlobalIPList(raw)}
 		if raw,ok:=values[settings.KeyGlobalIPWhitelist];ok{opts.GlobalIPWhitelist=chinacidr.ParseGlobalIPList(raw)}
+  if raw,ok:=values[settings.KeyGlobalRegionPolicy];ok{opts.GlobalRegion,opts.GlobalRegionError=proxy.ParseGlobalRegionPolicy(raw)}
 	})
 	return err
 }

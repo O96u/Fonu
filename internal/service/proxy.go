@@ -14,6 +14,7 @@ import (
 	"github.com/fonu/fonu/internal/config"
  "github.com/fonu/fonu/internal/certresolve"
  "github.com/fonu/fonu/internal/nativegateway"
+ "github.com/fonu/fonu/internal/iplocate"
  "github.com/fonu/fonu/internal/waflog"
 	"github.com/fonu/fonu/internal/notify"
 	"github.com/fonu/fonu/internal/proxy"
@@ -33,8 +34,11 @@ type ProxyService struct {
  nativeAccess *nativegateway.AccessLog
  nativeBytes nativegateway.ByteObserver
  nativeEvents *waflog.Store
+ geo *iplocate.Service
 	notify    *notify.Service
 }
+
+func(s *ProxyService) SetRegionLookup(geo *iplocate.Service){s.geo=geo}
 
 func NewProxyService(cfg config.Config, db *sql.DB, store *proxy.Store, certStore *certificate.Store, settingsStore *settings.Store) *ProxyService {
 	return &ProxyService{db: db, cfg: cfg, store: store, certStore: certStore, settings: settingsStore}

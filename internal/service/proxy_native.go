@@ -38,6 +38,7 @@ func(s *ProxyService) nativeMode(ctx context.Context)(string,error){
  if s.settings==nil{return "off",nil};mode,err:=s.settings.Get(ctx,settings.KeyWAFDefaultMode);if mode==""{mode="off"};return mode,err
 }
 func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []certresolve.CertSource,opts gatewayOptions,mode string,events *waflog.Store)(*nativegateway.Snapshot,nativegateway.Compatibility,error){
+ if opts.GlobalRegionError!=nil{return nil,nativegateway.Compatibility{},opts.GlobalRegionError}
  if opts.WAFProfilesError!=nil{return nil,nativegateway.Compatibility{},opts.WAFProfilesError}
  profiles,err:=nativegateway.ParseWAFProfiles(opts.WAFProfilesRaw);if err!=nil{return nil,nativegateway.Compatibility{},err}
  trusted,header,err:=opts.TrustedProxy.NativeTrust();if err!=nil{return nil,nativegateway.Compatibility{},err}
@@ -49,7 +50,10 @@ func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []certresolve.C
  var onAccess func(logstore.AccessEntry);if events!=nil&&s.nativeAccess!=nil{onAccess=s.nativeAccess.Write}
  compile:=nativegateway.Compile
  if s.live!=nil{compile=s.live.Compile}
+ var regionLookup func(string)(string,string,string)
+ if s.geo!=nil{regionLookup=s.geo.PolicyRegion}
  candidate,report:=compile(rules,nativegateway.CompileOptions{
+  GlobalRegion:opts.GlobalRegion,RegionLookup:regionLookup,
   OnDecision:nativegateway.RuleEventSink(events),OnAccess:onAccess,OnBytes:func(host string,port int,ip string,up,down int64){if events!=nil&&s.nativeBytes!=nil{s.nativeBytes(host,port,ip,up,down)}},
   WAFDefaultMode:mode,WAFProfiles:profiles,
   GlobalBlacklist:opts.GlobalIPBlacklist,GlobalWhitelist:opts.GlobalIPWhitelist,
