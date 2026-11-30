@@ -26,18 +26,32 @@ var ipv6Providers = []string{
 // Probe the two address families independently; IPv4 failures cannot consume
 // the IPv6 budget, and dual-stack providers are dialled on the requested family.
 func Detect(ctx context.Context) (ipv4, ipv6 string, err error) {
+ return DetectWithConfig(ctx, DefaultNetworkConfig())
+}
+
+func DetectWithConfig(ctx context.Context, cfg NetworkConfig) (ipv4, ipv6 string, err error) {
+ if err := cfg.Validate(); err != nil { return "", "", err }
  ctx,cancel:=context.WithTimeout(ctx,6*time.Second);defer cancel()
  type result struct{ip string;err error}
  v4,v6:=make(chan result,1),make(chan result,1)
- go func(){ip,e:=detectIPv4(ctx);v4<-result{ip,e}}()
- go func(){ip,e:=detectIPv6(ctx);v6<-result{ip,e}}()
+ go func(){ip,e:=detectFamilyWithDNS(ctx,cfg.IPv4Sources,false,cfg.PublicDNS);v4<-result{ip,e}}()
+ go func(){ip,e:=detectFamilyWithDNS(ctx,cfg.IPv6Sources,true,cfg.PublicDNS);v6<-result{ip,e}}()
  a,b:=<-v4,<-v6
  if a.ip!=""||b.ip!=""{return a.ip,b.ip,nil}
  return "", "", fmt.Errorf("未检测到公网 IP：%w",a.err)
 }
 
 func detectClient(network string)*http.Client{
+ return detectClientWithDNS(network,"system")
+}
+func detectClientWithDNS(network, dns string)*http.Client{
  dialer:=&net.Dialer{Timeout:2*time.Second,KeepAlive:-1}
+ if server := dnsServers[dns]; server != "" {
+  dialer.Resolver = &net.Resolver{PreferGo:true,Dial:func(ctx context.Context, network, _ string)(net.Conn,error){
+   d:=net.Dialer{Timeout:2*time.Second}
+   return d.DialContext(ctx,network,server)
+  }}
+ }
  return &http.Client{Timeout:2500*time.Millisecond,
  Transport:&http.Transport{Proxy:nil,DisableKeepAlives:true,DialContext:func(ctx context.Context,_,addr string)(net.Conn,error){return dialer.DialContext(ctx,network,addr)}},
  CheckRedirect:func(req *http.Request,via []*http.Request)error{return http.ErrUseLastResponse},
@@ -45,8 +59,11 @@ func detectClient(network string)*http.Client{
 }
 
 func detectFamily(ctx context.Context,providers []string,wantV6 bool)(string,error){
+ return detectFamilyWithDNS(ctx,providers,wantV6,"system")
+}
+func detectFamilyWithDNS(ctx context.Context,providers []string,wantV6 bool,dns string)(string,error){
  network:="tcp4";if wantV6{network="tcp6"}
- client:=detectClient(network);defer client.CloseIdleConnections()
+ client:=detectClientWithDNS(network,dns);defer client.CloseIdleConnections()
  var lastErr error
  for _,endpoint:=range providers{
   if err:=ctx.Err();err!=nil{return "",err}

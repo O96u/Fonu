@@ -1,6 +1,7 @@
 <template>
   <PageHeader title="动态域名" description="通过映射公网 IP 到 DNS 解析，支持多个域名及服务商（含 DNSHE）">
     <template #actions>
+      <DdnsNetworkSettings @saved="refreshPublicIP(true)" />
       <n-button :loading="updatingAll" @click="updateAll">
         <template #icon><n-icon :component="RefreshOutline" /></template>
         全部刷新
@@ -401,6 +402,7 @@ import huaweicloudIcon from '../assets/brand/dns/huaweicloud.png'
 import dnsheIcon from '../assets/brand/dns/dnshe.png'
 import { api, asList } from '../api/client'
 import type { DDNSConfig, DDNSDomainRecord, DNSHEAccount } from '../api/types'
+import DdnsNetworkSettings from '../components/DdnsNetworkSettings.vue'
 import DdnsDnsheDetail from '../components/DdnsDnsheDetail.vue'
 import DdnsDnsheGifts from '../components/DdnsDnsheGifts.vue'
 import EmptyState from '../components/EmptyState.vue'

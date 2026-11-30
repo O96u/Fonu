@@ -558,7 +558,7 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 	cred.Provider = cfg.Provider
 	provider := s.providerFor(cfg.Provider)
 
-	detectedIPv4, detectedIPv6, _ := publicip.Detect(ctx)
+	detectedIPv4, detectedIPv6, _ := s.DetectPublicIP(ctx)
 	if detectedIPv4 != "" && !publicip.IsPublicIPv4(detectedIPv4) {
 		detectedIPv4 = ""
 	}

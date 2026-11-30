@@ -153,21 +153,35 @@ func(h *StatusHandler) detectPublicIPs(ctx context.Context,force bool)(v4,v6 str
  flight:=h.publicIPFlight
  if flight==nil{
   flight=make(chan struct{});h.publicIPFlight=flight
-  detect:=h.publicIPDetect;if detect==nil{detect=publicip.Detect}
+  detect:=h.publicIPDetect
+  if detect==nil {
+   if h.ddnsSvc!=nil { detect=h.ddnsSvc.DetectPublicIP } else { detect=publicip.Detect }
+  }
   // Dashboard callers have a short budget, but a shared probe can finish
   // independently for DDNS and subsequent requests. At most one is active.
   go func(done chan struct{}){
    probeCtx,cancel:=context.WithTimeout(context.Background(),6*time.Second);defer cancel()
    a,b,_:=detect(probeCtx)
    h.publicIPMu.Lock()
-   h.publicIPv4,h.publicIPv6=a,b;h.publicIPCachedAt=time.Now()
-   h.publicIPFlight=nil;close(done);h.publicIPMu.Unlock()
+   if h.publicIPFlight==done {
+    h.publicIPv4,h.publicIPv6=a,b;h.publicIPCachedAt=time.Now()
+    h.publicIPFlight=nil
+   }
+   close(done);h.publicIPMu.Unlock()
   }(flight)
  }
  h.publicIPMu.Unlock()
  select{case <-flight:case <-ctx.Done():}
  h.publicIPMu.Lock();v4,v6,checked=h.publicIPv4,h.publicIPv6,h.publicIPCachedAt;h.publicIPMu.Unlock()
  return
+}
+// InvalidatePublicIP drops cached results and prevents an older probe from publishing.
+func(h *StatusHandler) InvalidatePublicIP() {
+ h.publicIPMu.Lock()
+ defer h.publicIPMu.Unlock()
+ h.publicIPv4,h.publicIPv6="",""
+ h.publicIPCachedAt=time.Time{}
+ h.publicIPFlight=nil
 }
 func(h *StatusHandler) PublicIP(w http.ResponseWriter,r *http.Request){
  v4,v6,checked:=h.detectPublicIPs(r.Context(),r.URL.Query().Get("refresh")=="1")
