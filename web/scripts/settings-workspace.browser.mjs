@@ -82,6 +82,8 @@ try {
  await page.getByRole('button',{name:'取消修改',exact:true}).click()
  assert.equal(await email.inputValue(),'')
  await page.getByTestId('settings-tab-logs').click()
+ await page.getByText('IP 数据',{exact:true}).waitFor()
+ await page.getByText('中国 IP 段',{exact:true}).waitFor()
  const retention=page.locator('.settings-field').filter({hasText:'统计保留天数'}).locator('input')
  await retention.fill('45');await retention.blur();fail=true
  await saveAndWait(400)

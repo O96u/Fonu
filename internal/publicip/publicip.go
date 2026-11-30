@@ -29,16 +29,44 @@ func Detect(ctx context.Context) (ipv4, ipv6 string, err error) {
  return DetectWithConfig(ctx, DefaultNetworkConfig())
 }
 
+type ProbeResult struct {
+ IPv4 string `json:"public_ipv4"`
+ IPv6 string `json:"public_ipv6"`
+ IPv4Error string `json:"ipv4_error"`
+ IPv6Error string `json:"ipv6_error"`
+ ElapsedMS int64 `json:"elapsed_ms"`
+}
+
 func DetectWithConfig(ctx context.Context, cfg NetworkConfig) (ipv4, ipv6 string, err error) {
- if err := cfg.Validate(); err != nil { return "", "", err }
+ result,err:=ProbeWithConfig(ctx,cfg)
+ if err!=nil{return "","",err}
+ if result.IPv4!=""||result.IPv6!=""{return result.IPv4,result.IPv6,nil}
+ return "","",fmt.Errorf("未检测到公网 IP：%s",result.IPv4Error)
+}
+
+// ProbeWithConfig returns an explicit result for each address family, including
+// partial or total probe failure. Both families share a bounded wall-clock budget.
+func ProbeWithConfig(ctx context.Context,cfg NetworkConfig)(ProbeResult,error){
+ if err:=cfg.Validate();err!=nil{return ProbeResult{},err}
+ start:=time.Now()
  ctx,cancel:=context.WithTimeout(ctx,6*time.Second);defer cancel()
  type result struct{ip string;err error}
  v4,v6:=make(chan result,1),make(chan result,1)
  go func(){ip,e:=detectFamilyWithDNS(ctx,cfg.IPv4Sources,false,cfg.PublicDNS);v4<-result{ip,e}}()
  go func(){ip,e:=detectFamilyWithDNS(ctx,cfg.IPv6Sources,true,cfg.PublicDNS);v6<-result{ip,e}}()
  a,b:=<-v4,<-v6
- if a.ip!=""||b.ip!=""{return a.ip,b.ip,nil}
- return "", "", fmt.Errorf("未检测到公网 IP：%w",a.err)
+ return ProbeResult{IPv4:a.ip,IPv6:b.ip,IPv4Error:probeError(a.err),IPv6Error:probeError(b.err),ElapsedMS:time.Since(start).Milliseconds()},nil
+}
+
+func probeError(err error)string{
+ if err==nil{return ""}
+ if err==context.DeadlineExceeded||strings.Contains(err.Error(),"timeout")||strings.Contains(err.Error(),"deadline exceeded"){return "探测超时"}
+ if err==context.Canceled{return "探测已取消"}
+ switch err.Error(){
+ case "invalid ip response","no ipv4","no ipv6","private ipv4","private ipv6":return "响应不是有效的对应公网 IP"
+ }
+ if strings.HasPrefix(err.Error(),"http "){return "探测服务返回 "+err.Error()}
+ return "无法连接探测服务，请检查网络或检测地址"
 }
 
 func detectClient(network string)*http.Client{

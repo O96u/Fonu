@@ -50,7 +50,7 @@
 
     <n-layout class="app-main">
       <header class="topbar">
-        <div v-if="!embedded" class="topbar__context"><span class="topbar__page">{{ route.name === 'dashboard' ? '仪表盘' : route.meta.title }}</span></div>
+        <div class="topbar__context"><span class="topbar__page">{{ route.name === 'dashboard' ? '仪表盘' : route.meta.title }}</span></div>
         <div class="topbar__right">
           <n-button v-if="embedded" tag="a" :href="standaloneUrl" target="_blank" rel="noopener noreferrer" quaternary circle title="独立网页打开" aria-label="独立网页打开"><template #icon><n-icon :component="OpenOutline"/></template></n-button>
           <n-popover trigger="click" placement="bottom-end" :show-arrow="false">
@@ -811,11 +811,29 @@ onUnmounted(() => {
 /* Embedded fnOS window: four-character text rail; leave space for the workspace. */
 .app-layout--fpk .app-sider { position:relative; z-index:auto; box-shadow:none; }
 .app-layout--fpk .app-main { margin-left:0; }
-.app-layout--fpk .side-nav { padding:12px 6px; gap:4px; }
-.app-layout--fpk .side-nav button { justify-content:center; padding:0 4px; min-height:38px; font-size:14px; gap:0; }
+.app-layout--fpk .side-nav { padding:10px 7px; gap:5px; }
+.app-layout--fpk .side-nav button { justify-content:center; padding:0 4px; min-height:38px; font-size:14px; gap:0; color:var(--fonu-text); }
+.app-layout--fpk .side-nav button[aria-current=page] {color:var(--fonu-brand-text);}
 .app-layout--fpk .sider-footer { padding:8px 4px 12px; }
 .app-layout--fpk .sider-footer__row { flex-direction:column; gap:4px; }
 .app-layout--fpk .sider-footer__status { gap:3px; }
-.app-layout--fpk .topbar { justify-content:flex-end; padding-inline:12px; height:36px; }
-.app-layout--fpk .content { padding:12px; }
+.app-layout--fpk .topbar { justify-content:space-between; padding-inline:16px; height:44px; box-sizing:border-box; gap:8px; }
+.app-layout--fpk .topbar__page { font-size:14px; }
+.app-layout--fpk > :deep(.n-layout-scroll-container) { height:100%; min-height:0; overflow:hidden; }
+.app-layout--fpk .app-main > :deep(.n-layout-scroll-container) { height:100%; min-height:0; overflow:hidden; }
+.app-layout--fpk .content { padding:0; overflow:hidden; }
+.app-layout--fpk .content > :deep(.n-layout-scroll-container) { height:100%; min-height:0; overflow:auto; padding:16px; box-sizing:border-box; }
+.app-layout--fpk :deep(.page-header) { margin-bottom:14px; padding-bottom:12px; gap:10px; }
+.app-layout--fpk :deep(.page-header__title) { font-size:22px; }
+.app-layout--fpk :deep(.page-header__desc) { font-size:13px; margin-top:4px; }
+.app-layout--fpk :deep(.dashboard-v6 .workspace-grid) { grid-template-columns:minmax(0,1fr) minmax(0,min(34%,380px)); }
+.app-layout--fpk :deep(.settings-navigation) { gap:4px; padding:6px; }
+.app-layout--fpk :deep(.settings-nav-item) { flex-direction:row; min-height:38px; font-size:13px; gap:4px; }
+.app-layout--fpk :deep(.settings-nav-item .n-icon) { font-size:16px; }
+@media(max-width:760px) {
+  .app-layout--fpk .content > :deep(.n-layout-scroll-container) { padding:10px; }
+  .app-layout--fpk .topbar { padding-inline:10px; }
+  .app-layout--fpk :deep(.settings-nav-item) { font-size:12px; }
+  .app-layout--fpk :deep(.settings-nav-item .n-icon) { display:none; }
+}
 </style>

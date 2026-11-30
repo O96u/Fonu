@@ -85,6 +85,7 @@ try {
  await nav.getByRole('button',{name:'动态域名',exact:true}).waitFor()
  assert.equal(await nav.locator('.n-icon').count(),0)
  assert.equal(await frame.locator('.brand').count(),0)
+ assert.equal(await frame.locator('.topbar__page').innerText(),'仪表盘')
  const rail=await frame.locator('.app-sider').boundingBox()
  assert.ok(rail&&rail.width>=90&&rail.width<=100,JSON.stringify(rail))
  await frame.getByTestId('dashboard-recent').getByText('demo-service',{exact:true}).waitFor()

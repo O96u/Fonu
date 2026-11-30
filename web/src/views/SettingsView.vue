@@ -170,43 +170,8 @@
               <p class="field-hint">内网段已默认放行（已预填），可在下方追加额外 IP，每行一个</p>
             </div>
           </div>
-          <div class="china-cidr-panel">
-            <div class="settings-field__row china-cidr-panel__head">
-              <span class="settings-field__label">中国 IP 段</span>
-              <StatusBadge :kind="chinaCIDRBadgeKind" :text="chinaCIDRBadgeText" />
-              <n-button
-                size="small"
-                :loading="refreshingCIDR || chinaCIDR.updating"
-                :disabled="chinaCIDR.updating && !refreshingCIDR"
-                @click="refreshChinaCIDR"
-              >
-                {{ refreshingCIDR || chinaCIDR.updating ? '更新中…' : '立即更新' }}
-              </n-button>
-            </div>
-            <p class="field-hint">
-              <template v-if="chinaCIDR.ready">
-                上次更新：{{ formatDate(chinaCIDR.updated_at) }}（{{ formatRelativeTime(chinaCIDR.updated_at) }}） · IPv4
-                {{ chinaCIDR.entry_count_v4 }} 条 · IPv6 {{ chinaCIDR.entry_count_v6 }} 条
-              </template>
-              <template v-else-if="chinaCIDR.updated_at">
-                上次更新：{{ formatDate(chinaCIDR.updated_at) }} · IPv4 {{ chinaCIDR.entry_count_v4 }} 条 · IPv6
-                {{ chinaCIDR.entry_count_v6 }} 条（当前不可用，请重新更新）
-              </template>
-              <template v-else-if="refreshingCIDR || chinaCIDR.updating">
-                正在下载 IPv4 / IPv6 段并校验 Nginx 配置，通常需要 10–60 秒…
-              </template>
-              <template v-else>尚未下载中国 IP 段，启用「仅中国大陆」前请先更新</template>
-            </p>
-            <p v-if="chinaCIDR.last_error && !refreshingCIDR && !chinaCIDR.updating" class="field-hint field-hint--error">
-              {{ chinaCIDR.last_error }}
-            </p>
-          </div>
           <div class="settings-field">
-            <div class="settings-field__row">
-              <span class="settings-field__label">更新间隔（小时）</span>
-              <n-input-number v-model:value="chinaCIDRHours" :min="1" :max="168" class="settings-field__input" />
-            </div>
-            <p class="field-hint">自动检查并更新中国 IP 段库的间隔</p>
+            <p class="field-hint">「仅中国大陆」使用独立的中国 IP 段库，可在 <n-button text type="primary" @click="switchTab('logs')">日志与统计 → IP 数据</n-button> 中查看和更新。</p>
           </div>
         </div>
       </FonuCard></div>
@@ -479,10 +444,10 @@
           </div>
         </div>
       </FonuCard>
-      <FonuCard title="IP 归属地" subtitle="国内显示国家、省份、城市和可用区县，国外显示国家">
+      <FonuCard title="IP 数据" subtitle="统一管理 IP 归属地查询与中国 IP 段库，两者用途独立">
         <div class="settings-fields">
           <div class="settings-field">
-            <div class="settings-field__label">查询模式</div>
+            <div class="settings-field__label">IP 归属地 · 查询模式</div>
             <n-radio-group :value="analyticsGeoRemote ? 'api' : 'local'" @update:value="analyticsGeoRemote = $event === 'api'">
               <n-radio value="local">本地离线查询（默认）</n-radio>
               <n-radio value="api">自定义 API 服务</n-radio>
@@ -505,6 +470,46 @@
               <n-switch v-model:value="analyticsGeoFallback" />
             </div>
           </template>
+          <div class="ip-data-separator"></div>
+          <p class="field-hint">中国 IP 段仅用于「仅中国大陆」访问控制，不影响归属地查询精度。</p>
+          <div class="china-cidr-panel">
+            <div class="settings-field__row china-cidr-panel__head">
+              <span class="settings-field__label">中国 IP 段</span>
+              <StatusBadge :kind="chinaCIDRBadgeKind" :text="chinaCIDRBadgeText" />
+              <n-button
+                size="small"
+                :loading="refreshingCIDR || chinaCIDR.updating"
+                :disabled="chinaCIDR.updating && !refreshingCIDR"
+                @click="refreshChinaCIDR"
+              >
+                {{ refreshingCIDR || chinaCIDR.updating ? '更新中…' : '立即更新' }}
+              </n-button>
+            </div>
+            <p class="field-hint">
+              <template v-if="chinaCIDR.ready">
+                上次更新：{{ formatDate(chinaCIDR.updated_at) }}（{{ formatRelativeTime(chinaCIDR.updated_at) }}） · IPv4
+                {{ chinaCIDR.entry_count_v4 }} 条 · IPv6 {{ chinaCIDR.entry_count_v6 }} 条
+              </template>
+              <template v-else-if="chinaCIDR.updated_at">
+                上次更新：{{ formatDate(chinaCIDR.updated_at) }} · IPv4 {{ chinaCIDR.entry_count_v4 }} 条 · IPv6
+                {{ chinaCIDR.entry_count_v6 }} 条（当前不可用，请重新更新）
+              </template>
+              <template v-else-if="refreshingCIDR || chinaCIDR.updating">
+                正在下载 IPv4 / IPv6 段并校验 Nginx 配置，通常需要 10–60 秒…
+              </template>
+              <template v-else>尚未下载中国 IP 段，启用「仅中国大陆」前请先更新</template>
+            </p>
+            <p v-if="chinaCIDR.last_error && !refreshingCIDR && !chinaCIDR.updating" class="field-hint field-hint--error">
+              {{ chinaCIDR.last_error }}
+            </p>
+          </div>
+          <div class="settings-field">
+            <div class="settings-field__row">
+              <span class="settings-field__label">更新间隔（小时）</span>
+              <n-input-number v-model:value="chinaCIDRHours" :min="1" :max="168" class="settings-field__input" />
+            </div>
+            <p class="field-hint">自动检查并更新中国 IP 段库的间隔</p>
+          </div>
         </div>
       </FonuCard></div>
         <div v-else-if="settingsTab==='backup'" class="settings-grid settings-grid--single"><FonuCard title="备份与恢复" subtitle="导出系统配置或恢复已有备份">
@@ -827,10 +832,10 @@ const route = useRoute()
 const categories = [
  {key:'general',label:'常规设置',icon:SettingsOutline,description:'界面外观、时区与自动任务'},
  {key:'account',label:'账户安全',icon:ShieldCheckmarkOutline,description:'管理员用户名与密码'},
- {key:'security',label:'反代安全',icon:ShieldOutline,description:'信任代理、访问策略与中国 IP 段库'},
+ {key:'security',label:'反代安全',icon:ShieldOutline,description:'信任代理与全局访问策略'},
  {key:'notify',label:'通知管理',icon:NotificationsOutline,description:'通知通道、告警事件与测试'},
  {key:'acme',label:'ACME 证书',icon:LockClosedOutline,description:'自动续签、DNS 验证及 CA 凭据'},
- {key:'logs',label:'日志与统计',icon:StatsChartOutline,description:'数据保留、访问统计与 IP 归属地'},
+ {key:'logs',label:'日志与统计',icon:StatsChartOutline,description:'数据保留、访问统计与 IP 数据'},
  {key:'backup',label:'备份与恢复',icon:ServerOutline,description:'系统配置导出与恢复'},
  {key:'advanced',label:'高级配置',icon:CodeSlashOutline,description:'全局 Nginx 配置及历史回滚'},
 ] as const
@@ -1116,6 +1121,7 @@ function applySettingsToForm(settings: Record<string, string>, group?:SettingsGr
   }
   if(applies('notify'))applyNotifySettings(settings)
   if(applies('logs')){
+  chinaCIDRHours.value = Number(settings.china_cidr_update_interval_hours ?? 24)
   logRetention.value = Number(settings.log_retention_days ?? 30)
   analyticsRetention.value = Number(settings.analytics_retention_days ?? 30)
   analyticsExcludePrivate.value = settings.analytics_exclude_private_ips !== 'false'
@@ -1164,7 +1170,6 @@ function applySettingsToForm(settings: Record<string, string>, group?:SettingsGr
   customAcmeEabHmac.value = ''
   }
   if(applies('security')){
-  chinaCIDRHours.value = Number(settings.china_cidr_update_interval_hours ?? 24)
   try {
     const tp = JSON.parse(settings.trusted_proxy_json || '{}') as {
       enabled?: boolean
@@ -1313,11 +1318,11 @@ async function resetGlobalNginxAuto() {
 }
 
 async function loadChinaCIDRStatus() {
-  if(disposed||chinaCIDRLoading||settingsTab.value!=='security')return
+  if(disposed||chinaCIDRLoading||settingsTab.value!=='logs')return
   chinaCIDRLoading=true
   try {
     const status=await api.getChinaCIDRStatus()
-    if(disposed||settingsTab.value!=='security')return
+    if(disposed||settingsTab.value!=='logs')return
     chinaCIDR.value = status
     if (chinaCIDR.value.updating) {
       startChinaCIDRPoll()
@@ -1337,7 +1342,7 @@ function stopChinaCIDRPoll() {
 }
 
 function startChinaCIDRPoll() {
-  if (chinaCIDRPollTimer||disposed||settingsTab.value!=='security') return
+  if (chinaCIDRPollTimer||disposed||settingsTab.value!=='logs') return
   chinaCIDRPollTimer = setInterval(() => {if(!document.hidden)void loadChinaCIDRStatus()}, 2000)
 }
 
@@ -1664,9 +1669,9 @@ function buildSavePayload() {
 function groupPayload(group:SettingsGroup):Record<string,string>{
   const belongs=(key:string)=>{
     if(group==='general')return ['theme','timezone','ddns_check_interval_minutes','local_backup_enabled','local_backup_keep'].includes(key)
-    if(group==='security')return ['trusted_proxy_json','global_ip_blacklist','global_ip_whitelist','china_cidr_update_interval_hours'].includes(key)
+    if(group==='security')return ['trusted_proxy_json','global_ip_blacklist','global_ip_whitelist'].includes(key)
     if(group==='notify')return key.startsWith('notify_')
-    if(group==='logs')return key==='log_retention_days'||key.startsWith('analytics_')
+    if(group==='logs')return key==='log_retention_days'||key==='china_cidr_update_interval_hours'||key.startsWith('analytics_')
     return key==='cert_renew_threshold_days'||/^(acme_|zerossl_|google_|sslcom_|freessl_|actalis_|custom_acme_)/.test(key)
   }
   return Object.fromEntries(Object.entries(buildSavePayload()).filter(([key])=>belongs(key)))
@@ -1855,7 +1860,7 @@ function applySettingsTab(tab: unknown) {
 let adminLoaded=false,adminLoading=false,disposed=false
 async function loadCategory(tab:string){
  if(disposed||!initialized.value)return
- if(tab==='security')void loadChinaCIDRStatus()
+ if(tab==='logs')void loadChinaCIDRStatus()
  else stopChinaCIDRPoll()
  if(tab==='advanced'&&!nginxLoaded.value)void loadGlobalNginx()
  if(tab==='account'&&!adminLoaded&&!adminLoading){
@@ -2503,4 +2508,5 @@ onMounted(() => {
 .notify-config-panel h3{font-size:15px;margin:0}
 .notify-config-panel .notify-test-row{display:flex;flex-direction:column;align-items:flex-end;gap:4px;margin:0}
 .notify-events-disabled{opacity:.7}
+.ip-data-separator { border-top:1px solid var(--fonu-border); margin:4px 0; }
 </style>

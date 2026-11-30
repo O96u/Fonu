@@ -4,10 +4,7 @@
     <n-spin :show="loading">
       <div v-if="draft" class="network-body">
         <p class="hint">配置公网 IP 检测来源。检测始终直连，独立探测 IPv4 与 IPv6，不影响 DNS 服务商 API 请求。</p>
-        <div>
-          <strong>请求实现</strong>
-          <p class="hint">内置 HTTP（Go）</p>
-        </div>
+        <p class="hint">请求实现：内置 HTTP（Go）</p>
         <div>
           <strong>借助公共 DNS</strong>
           <n-select v-model:value="draft.public_dns" :options="dnsOptions" :disabled="busy" />
@@ -24,15 +21,21 @@
           </div>
         </section>
         <p class="hint">按顺序尝试地址，仅接受对应 IP 类型的公网 IP 响应。</p>
-        <n-alert v-if="result" :type="result.public_ipv4 || result.public_ipv6 ? 'info' : 'warning'" :bordered="false" title="直连检测结果">
-          <div>IPv4：{{ result.public_ipv4 || '未检测到' }}</div>
-          <div>IPv6：{{ result.public_ipv6 || '未检测到' }}</div>
-          <div>本次测试未保存设置，也未更新 DNS 记录。</div>
-        </n-alert>
       </div>
       <n-alert v-else-if="!loading" type="error" :bordered="false">读取网络设置失败，请重新打开。</n-alert>
     </n-spin>
     <template #footer>
+      <div class="network-feedback" aria-live="polite" data-testid="ddns-probe-feedback">
+        <n-alert v-if="testing" type="info" :bordered="false">正在分别检测 IPv4 / IPv6，最多约 6 秒…</n-alert>
+        <n-alert v-else-if="testError" type="error" :bordered="false" title="检测失败">{{ testError }}</n-alert>
+        <n-alert v-else-if="result" :type="result.public_ipv4 && result.public_ipv6 ? 'success' : result.public_ipv4 || result.public_ipv6 ? 'warning' : 'error'" :bordered="false" :title="result.public_ipv4 && result.public_ipv6 ? '检测成功' : result.public_ipv4 || result.public_ipv6 ? '部分检测成功' : '未检测到公网 IP'">
+          <div class="probe-results">
+            <div><strong>IPv4</strong><span>{{ result.public_ipv4 || result.ipv4_error || '未检测到' }}</span></div>
+            <div><strong>IPv6</strong><span>{{ result.public_ipv6 || result.ipv6_error || '未检测到' }}</span></div>
+          </div>
+          <p class="hint">耗时 {{ ((result.elapsed_ms ?? 0) / 1000).toFixed(1) }} 秒 · 未保存配置，也未更新 DNS 记录</p>
+        </n-alert>
+      </div>
       <div class="network-footer">
         <n-button quaternary :disabled="busy || !defaults" @click="restore">恢复出厂地址</n-button>
         <div class="network-actions">
@@ -59,7 +62,8 @@ const testing = ref(false)
 const busy = computed(() => loading.value || saving.value || testing.value)
 const draft = ref<DDNSNetworkConfig | null>(null)
 const defaults = ref<DDNSNetworkConfig | null>(null)
-const result = ref<{ public_ipv4: string; public_ipv6: string } | null>(null)
+const result = ref<Awaited<ReturnType<typeof api.testDDNSNetwork>> | null>(null)
+const testError = ref('')
 const fields = [
   { key: 'ipv4_sources', label: 'IPv4 探测地址' },
   { key: 'ipv6_sources', label: 'IPv6 探测地址' },
@@ -73,13 +77,14 @@ const dnsOptions = [
 function clone(cfg: DDNSNetworkConfig): DDNSNetworkConfig {
   return { ...cfg, ipv4_sources: [...cfg.ipv4_sources], ipv6_sources: [...cfg.ipv6_sources] }
 }
-watch(draft, () => { result.value = null }, { deep: true })
+watch(draft, () => { result.value = null; testError.value = '' }, { deep: true })
 async function open() {
   if (busy.value) return
   visible.value = true
   draft.value = null
   defaults.value = null
   result.value = null
+  testError.value = ''
   loading.value = true
   try {
     const data = await api.getDDNSNetwork()
@@ -114,8 +119,14 @@ async function test() {
   if (!cfg || busy.value) return
   testing.value = true
   result.value = null
-  try { result.value = await api.testDDNSNetwork(cfg) }
-  catch (error) { message.error(error instanceof Error ? error.message : '测试失败') }
+  testError.value = ''
+  try {
+    result.value = await api.testDDNSNetwork(cfg)
+    if (result.value.public_ipv4 && result.value.public_ipv6) message.success('IPv4 / IPv6 检测成功')
+    else if (result.value.public_ipv4 || result.value.public_ipv6) message.warning('部分检测成功，请查看结果')
+    else message.error('未检测到公网 IP，请查看结果')
+  }
+  catch (error) { testError.value = error instanceof Error ? error.message : '测试失败'; message.error(testError.value) }
   finally { testing.value = false }
 }
 async function save() {
@@ -133,7 +144,7 @@ async function save() {
 </script>
 
 <style scoped>
-.network-body { display:grid; gap:16px; max-height:calc(100vh - 180px); overflow-y:auto; padding:2px 4px; }
+.network-body { display:grid; gap:16px; max-height:calc(100vh - 320px); overflow-y:auto; padding:2px 4px; }
 .hint { margin:4px 0; color:var(--fonu-text-secondary); font-size:13px; line-height:1.5; }
 .source-section { display:grid; gap:8px; }
 .source-head, .source-row, .network-footer, .network-actions { display:flex; gap:8px; align-items:center; }
@@ -141,4 +152,8 @@ async function save() {
 .source-row :deep(.n-input) { flex:1; min-width:0; }
 .network-actions, .network-footer { flex-wrap:wrap; }
 .network-body :deep(.n-select) { margin-top:6px; }
+.network-feedback:not(:empty) { margin-bottom:10px; }
+.probe-results { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.probe-results > div { min-width:0; display:grid; gap:3px; overflow-wrap:anywhere; }
+@media(max-width:540px) { .probe-results {grid-template-columns:1fr;} }
 </style>

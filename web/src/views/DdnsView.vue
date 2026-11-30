@@ -76,7 +76,7 @@
       <aside class="task-sidebar">
         <div class="task-sidebar__head">
           <div class="task-sidebar__head-row">
-            <h3 class="task-sidebar__title">DDNS 任务列表</h3>
+            <h3 class="task-sidebar__title">动态域名任务</h3>
             <n-button size="small" type="primary" @click="startCreateTask">
               <template #icon><n-icon :component="AddOutline" /></template>
               添加任务

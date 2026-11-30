@@ -31,3 +31,11 @@ func TestDetectWithConfigUsesCustomSources(t *testing.T) {
 	v4, v6, err := DetectWithConfig(context.Background(),cfg)
 	if err != nil || v4 != "8.8.4.4" || v6 != "" { t.Fatalf("custom probes: %q %q %v", v4,v6,err) }
 }
+
+func TestProbeFeedbackPartial(t *testing.T) {
+ server:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){_,_=w.Write([]byte("8.8.4.4"))}))
+ defer server.Close()
+ cfg:=NetworkConfig{IPv4Sources:[]string{server.URL},IPv6Sources:[]string{server.URL},PublicDNS:"system"}
+ result,err:=ProbeWithConfig(context.Background(),cfg)
+ if err!=nil||result.IPv4!="8.8.4.4"||result.IPv4Error!=""||result.IPv6!=""||result.IPv6Error==""{t.Fatalf("unexpected result: %+v %v",result,err)}
+}

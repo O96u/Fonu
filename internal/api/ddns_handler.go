@@ -198,6 +198,7 @@ func (h *DDNSHandler) SaveNetwork(w http.ResponseWriter, r *http.Request) {
 func (h *DDNSHandler) TestNetwork(w http.ResponseWriter, r *http.Request) {
 	cfg, ok := readDDNSNetwork(w, r)
 	if !ok { return }
-	v4, v6, _ := publicip.DetectWithConfig(r.Context(), cfg)
-	writeJSON(w, http.StatusOK, map[string]string{"public_ipv4":v4, "public_ipv6":v6})
+	result, err := publicip.ProbeWithConfig(r.Context(), cfg)
+	if err != nil { writeError(r,w,http.StatusBadRequest,err.Error()); return }
+	writeJSON(w, http.StatusOK, result)
 }
