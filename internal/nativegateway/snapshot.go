@@ -3,6 +3,7 @@ package nativegateway
 import (
  "crypto/subtle"
  "crypto/tls"
+ "encoding/json"
  "fmt"
  "net"
  "net/http"
@@ -24,6 +25,7 @@ type CompileOptions struct {
  GlobalCustom bool
  Certificate func(string)(*tls.Certificate,error)
  Engine *Engine
+ WAFDefaultMode string
  OnDecision func(proxy.Rule,*http.Request,Decision)
  Transport http.RoundTripper
 }
@@ -41,6 +43,9 @@ type Compatibility struct{
  LowPorts []int `json:"low_ports"`
  Issues []Issue `json:"issues"`
  Ready bool `json:"ready"`
+ WAFOff int `json:"waf_off"`
+ WAFDetect int `json:"waf_detect"`
+ WAFBlock int `json:"waf_block"`
 }
 type ListenerKey struct{Network string;Port int}
 type route struct{handler http.Handler;cert *tls.Certificate;minTLS uint16}
@@ -139,6 +144,8 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
  if e1!=nil||e2!=nil||e3!=nil||e4!=nil{issue(proxy.Rule{},"global_policy","全局 IP 策略或中国 IP 库格式无效")}
  if len(tr)>0&&opts.TrustedHeader!="X-Forwarded-For"&&opts.TrustedHeader!="X-Real-IP"&&opts.TrustedHeader!="CF-Connecting-IP"{issue(proxy.Rule{},"trusted_header","不支持的可信代理请求头")}
  low:=map[int]bool{}
+ engines:=map[string]*Engine{}
+ if opts.WAFDefaultMode!=""&&proxy.ValidateWAFMode(opts.WAFDefaultMode,false)!=nil{issue(proxy.Rule{},"waf_mode","全局 WAF 模式无效")}
  for _,r:=range rules{
   if !r.Enabled{continue}
   report.Rules++;before:=len(report.Issues)
@@ -149,7 +156,27 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
   if len(report.Issues)>before{continue}
   target,_:=url.Parse(targetRaw)
   rr:=r
-  h:=newProxy(target,opts.Engine,func(req *http.Request,d Decision){if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}},opts.Transport,r.Security.ProxyHostUpstream,!r.Security.ProxySSLVerifyConfigured||r.Security.ProxySSLVerifyOff)
+  selected:=opts.Engine
+  // Explicit configured modes override the legacy preview-only engine.
+  if opts.WAFDefaultMode!=""||r.Security.WAFMode!=""||len(r.Security.WAFExceptions)>0{
+   mode:=Mode(proxy.EffectiveWAFMode(r.Security.WAFMode,opts.WAFDefaultMode))
+   if err:=proxy.ValidateWAFMode(string(mode),false);err!=nil{issue(r,"waf_mode","WAF 模式无效");continue}
+   if err:=proxy.ValidateWAFExceptions(r.Security.WAFExceptions);err!=nil{issue(r,"waf_exception",err.Error());continue}
+   switch mode{
+   case Off: selected=nil;report.WAFOff++
+   case Detect,Block:
+    keyBytes,_:=json.Marshal(r.Security.WAFExceptions);key:=string(mode)+":"+string(keyBytes)
+    selected=engines[key]
+    if selected==nil{
+     if len(engines)>=8{issue(r,"waf_capacity","当前开发版最多支持 8 组不同的启用规则配置");continue}
+     selected,err=newEngine(mode,r.Security.WAFExceptions)
+     if err!=nil{issue(r,"waf_compile","WAF 规则编译失败");continue}
+     engines[key]=selected
+    }
+    if mode==Detect{report.WAFDetect++}else{report.WAFBlock++}
+   }
+  }else{report.WAFOff++}
+  h:=newProxy(target,selected,func(req *http.Request,d Decision){if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}},opts.Transport,r.Security.ProxyHostUpstream,!r.Security.ProxySSLVerifyConfigured||r.Security.ProxySSLVerifyOff)
   handler,err:=policy(r,opts,gd,ga,tr,cn,h)
   if err!=nil{issue(r,"security","服务安全配置无效");continue}
   endpoints:=r.Endpoints()

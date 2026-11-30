@@ -10,6 +10,7 @@ import (
 
  "github.com/fonu/fonu/internal/nativegateway"
  "github.com/fonu/fonu/internal/nginx"
+ "github.com/fonu/fonu/internal/settings"
 )
 
 // NativeCompatibility uses the same saved rules, certificate and policy inputs
@@ -21,7 +22,10 @@ func(s *ProxyService)NativeCompatibility(ctx context.Context)(nativegateway.Comp
  opts:=s.loadGenerateOptions(ctx)
  trusted,header,err:=opts.TrustedProxy.NativeTrust();if err!=nil{return nativegateway.Compatibility{},err}
  china,err:=readNativeChina(s.cfg.ChinaCIDRPath());if err!=nil{return nativegateway.Compatibility{},err}
+ mode:="off"
+ if s.settings!=nil{mode,err=s.settings.Get(ctx,settings.KeyWAFDefaultMode);if err!=nil{return nativegateway.Compatibility{},err};if mode==""{mode="off"}}
  _,report:=nativegateway.Compile(rules,nativegateway.CompileOptions{
+  WAFDefaultMode:mode,
   GlobalBlacklist:opts.GlobalIPBlacklist,GlobalWhitelist:opts.GlobalIPWhitelist,
   Trusted:trusted,TrustedHeader:header,China:china,GlobalCustom:opts.GlobalCustomMode=="custom",
   Certificate:func(host string)(*tls.Certificate,error){

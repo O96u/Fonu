@@ -721,6 +721,7 @@ function entryGroupTraffic(group: ProxyEntryGroup) {
 
 const activeSecurityFeatures = computed(() => {
   const tags: string[] = []
+  if(form.waf_mode==='detect'||form.waf_mode==='block')tags.push('WAF（待生效）')
   if (form.ip_blacklist_mode) tags.push('黑名单')
   if (form.ip_whitelist_mode) tags.push('白名单')
   if (form.china_only) tags.push('大陆 IP')
@@ -742,6 +743,7 @@ function syncSecurityExpanded() {
     expanded.add('ip')
   }
   if (form.basic_auth_enabled) expanded.add('auth')
+  if(form.waf_mode!=='inherit'||form.waf_exceptions_text)expanded.add('waf')
   if (form.rate_limit_enabled || form.conn_limit_enabled) expanded.add('traffic')
   if (form.security_headers || form.safe_headers) expanded.add('headers')
   if (form.block_sensitive_paths || form.max_body_mb>0 || form.allowed_methods.length) expanded.add('request')
@@ -1869,6 +1871,8 @@ function loadSecurityToForm(rule?: ProxyRule | null) {
   form.block_sensitive_paths = sec.block_sensitive_paths ?? false
   form.max_body_mb = sec.max_body_mb ?? 0
   form.allowed_methods = [...(sec.allowed_methods ?? [])]
+  form.waf_mode=sec.waf_mode||'inherit'
+  form.waf_exceptions_text=(sec.waf_exceptions||[]).map(e=>e.path+' '+e.rule_id).join('\n')
 }
 
 function buildSecurityPayload() {
@@ -1885,6 +1889,8 @@ function buildSecurityPayload() {
     block_sensitive_paths: form.block_sensitive_paths,
     max_body_mb: form.max_body_mb,
     allowed_methods: form.allowed_methods,
+    waf_mode:form.waf_mode,
+    waf_exceptions:form.waf_exceptions_text.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>{const parts=s.split(/\s+/);return {path:parts[0]||'',rule_id:parts.length===2&&/^\d+$/.test(parts[1]||'')?Number(parts[1]):0}}),
     basic_auth: {
       enabled: form.basic_auth_enabled,
       username: form.basic_auth_username.trim(),

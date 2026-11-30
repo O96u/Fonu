@@ -29,6 +29,18 @@
               </div>
 
               <n-collapse :expanded-names="securityExpanded" @update:expanded-names="updateExpanded" class="security-collapse">
+                <n-collapse-item title="Web 应用防火墙（WAF）" name="waf">
+                  <div class="security-panel">
+                    <n-form-item label="防护模式">
+                      <n-select :value="form.waf_mode" :options="wafOptions" @update:value="emit('patch',{waf_mode:$event as ProxySecurityDraft['waf_mode']})"/>
+                    </n-form-item>
+                    <div class="security-option__hint">开发阶段：配置已保存，但生产 Nginx 不执行 WAF；原生网关启用后才生效。</div>
+                    <n-form-item label="规则例外（每行：精确路径 规则 ID）">
+                      <ProxyDraftInput type="textarea" :rows="3" :value="form.waf_exceptions_text" @update:value="emit('patch',{waf_exceptions_text:$event})" placeholder="/api/example 942100"/>
+                    </n-form-item>
+                    <div class="security-option__hint">仅排除当前服务指定路径的单个 CRS 检测规则，最多 16 条。其余规则继续检测；不绕过访问控制和请求体限制。</div>
+                  </div>
+                </n-collapse-item>
                 <n-collapse-item title="IP 访问控制" name="ip">
                   <div class="security-panel">
                     <div class="security-option">
@@ -209,6 +221,7 @@ const emit = defineEmits<{
   preset: []
   settings: []
 }>()
+const wafOptions=[{label:'继承全局',value:'inherit'},{label:'关闭',value:'off'},{label:'仅检测',value:'detect'},{label:'检测并拦截',value:'block'}]
 const methodOptions=['GET','HEAD','POST','PUT','PATCH','DELETE','OPTIONS','PROPFIND','PROPPATCH','MKCOL','COPY','MOVE','LOCK','UNLOCK','REPORT','SEARCH'].map(value=>({label:value,value}))
 function updateExpanded(value: string | number | (string | number)[] | null | undefined) {
   emit('update:securityExpanded', (value == null ? [] : Array.isArray(value) ? value : [value]).map(String))

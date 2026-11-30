@@ -12,6 +12,7 @@ const (
 	KeyTimezone                     = "timezone"
 	KeyLogRetentionDays             = "log_retention_days"
  KeyWAFRetentionDays = "waf_retention_days"
+ KeyWAFDefaultMode = "waf_default_mode"
 	KeyDDNSCheckInterval            = "ddns_check_interval_minutes"
  KeyLocalBackupEnabled = "local_backup_enabled"
  KeyLocalBackupKeep = "local_backup_keep"
@@ -109,6 +110,7 @@ var Defaults = map[string]string{
 	KeyTimezone:                     "Asia/Shanghai",
 	KeyLogRetentionDays:             "30",
  KeyWAFRetentionDays: "30",
+ KeyWAFDefaultMode: "off",
 	KeyDDNSCheckInterval:            "5",
  KeyLocalBackupEnabled:"false",
  KeyLocalBackupKeep:"7",

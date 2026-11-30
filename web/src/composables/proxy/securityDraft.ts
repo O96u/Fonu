@@ -1,4 +1,7 @@
+import type {WAFMode} from '../../api/types'
 export const defaultSecurityForm = () => ({
+  waf_mode: 'inherit' as WAFMode,
+  waf_exceptions_text: '',
   ip_blacklist_text: '',
   ip_blacklist_mode: false,
   ip_whitelist_text: '',

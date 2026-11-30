@@ -18,6 +18,7 @@ import (
  coreruleset "github.com/corazawaf/coraza-coreruleset/v4"
  "github.com/corazawaf/coraza/v3"
  "github.com/corazawaf/coraza/v3/types"
+ "github.com/fonu/fonu/internal/proxy"
 )
 
 const CorazaVersion = "3.8.1"
@@ -44,7 +45,9 @@ type Engine struct {
  waf coraza.WAF
  slots chan struct{}
 }
-func NewEngine(mode Mode)(*Engine,error){
+func NewEngine(mode Mode)(*Engine,error){return newEngine(mode,nil)}
+func newEngine(mode Mode,exceptions []proxy.WAFException)(*Engine,error){
+ if err:=proxy.ValidateWAFExceptions(exceptions);err!=nil{return nil,err}
  if !mode.Valid(){return nil,fmt.Errorf("invalid WAF mode")}
  e:=&Engine{mode:mode,slots:make(chan struct{},16)}
  if mode==Off{return e,nil}
@@ -62,8 +65,9 @@ SecRequestBodyInMemoryLimit %d
 SecRequestBodyLimitAction ProcessPartial
 SecResponseBodyAccess Off
 Include @crs-setup.conf.example
+%s
 Include @owasp_crs/*.conf
-`,ruleEngine,BodyLimit+1,BodyLimit+1)
+`,ruleEngine,BodyLimit+1,BodyLimit+1,exceptionDirectives(exceptions))
  w,err:=coraza.NewWAF(coraza.NewWAFConfig().WithRootFS(coreruleset.FS).WithDirectives(directives).WithErrorCallback(func(types.MatchedRule){}))
  if err!=nil{return nil,fmt.Errorf("compile embedded CRS: %w",err)}
  e.waf=w
@@ -164,3 +168,15 @@ func(e *Engines)Get(mode Mode)(*Engine,error){
 
 // Used by the listener to ensure cancellation reaches long-lived requests.
 func withBaseContext(ctx context.Context)func(net.Listener)context.Context{return func(net.Listener)context.Context{return ctx}}
+
+// Use the raw URI, not decoded REQUEST_FILENAME, to avoid extending an exact
+// exception to encoded or normalized variants. The validated path contains
+// no quotes, escapes, query syntax or regex operators except literal dots.
+func exceptionDirectives(exceptions []proxy.WAFException)string{
+ var b strings.Builder
+ for i,e:=range exceptions{
+  literal:=strings.ReplaceAll(e.Path,".","[.]")
+  fmt.Fprintf(&b,"SecRule REQUEST_URI_RAW \"@rx ^%s(?:[?]|$)\" \"id:%d,phase:1,pass,nolog,t:none,ctl:ruleRemoveById=%d\"\n",literal,10000+i,e.RuleID)
+ }
+ return b.String()
+}

@@ -21,7 +21,11 @@ export interface ConnLimitConfig {
   max?: number
 }
 
+export type WAFMode = 'inherit'|'off'|'detect'|'block'
+export interface WAFException {path:string;rule_id:number}
 export interface ProxySecurityConfig {
+  waf_mode?: WAFMode
+  waf_exceptions?: WAFException[]
   ip_blacklist?: string[]
   ip_whitelist?: string[]
   ip_whitelist_mode?: boolean
@@ -83,6 +87,8 @@ export interface ProxyClientConn {
 }
 
 export interface ProxySecurityPayload {
+  waf_mode?: WAFMode
+  waf_exceptions?: WAFException[]
   ip_blacklist?: string[]
   ip_whitelist?: string[]
   ip_whitelist_mode?: boolean

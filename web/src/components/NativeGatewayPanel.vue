@@ -43,6 +43,7 @@ onMounted(()=>void refresh())
   <div class="native-head"><div><strong>现有反代配置迁移检查</strong><p class="native-hint">只读取已保存的规则、证书及 IP 策略，不切换监听或修改配置。</p></div><n-button size="small" :loading="scanning" @click="scan">检查兼容性</n-button></div>
   <template v-if="compatibility">
    <n-alert :type="compatibility.ready?'success':'warning'" :bordered="false">{{compatibility.compatible}} / {{compatibility.rules}} 个服务通过当前阶段检查 · {{compatibility.listeners}} 个监听 · {{compatibility.routes}} 个路由。通过检查不代表已经允许切换生产网关。</n-alert>
+   <p class="native-hint">候选 WAF：关闭 {{compatibility.waf_off??0}} · 仅检测 {{compatibility.waf_detect??0}} · 拦截 {{compatibility.waf_block??0}}（尚未生效）</p>
    <p v-if="compatibility.low_ports.length" class="native-hint">低端口权限需验证：{{compatibility.low_ports.join(', ')}}</p>
    <div v-for="(issue,i) in compatibility.issues" :key="i" class="native-issue"><strong>{{issue.service|| (issue.rule_id?'规则 #'+issue.rule_id:'全局配置')}}</strong><span>{{issue.message}}</span></div>
   </template>

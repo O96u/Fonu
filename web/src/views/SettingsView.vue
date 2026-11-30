@@ -113,7 +113,7 @@
           </n-button>
         </div>
       </FonuCard></div>
-        <div v-else-if="settingsTab==='security'" class="settings-grid settings-grid--single"><FonuCard title="Web 应用防火墙（WAF）" subtitle="Coraza 与 OWASP CRS"><div class="settings-fields"><NativeGatewayPanel/></div></FonuCard><FonuCard title="全局访问控制" subtitle="全局 IP 策略与真实客户端 IP">
+        <div v-else-if="settingsTab==='security'" class="settings-grid settings-grid--single"><FonuCard title="Web 应用防火墙（WAF）" subtitle="Coraza 与 OWASP CRS"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">全局默认防护模式</span><n-select v-model:value="wafDefaultMode" :options="wafModeOptions" class="settings-field__input"/></div><p class="field-hint">默认关闭；服务可独立覆盖。当前仅保存原生网关候选配置，生产 Nginx 尚不执行 WAF。建议迁移后先仅检测。</p></div><NativeGatewayPanel/></div></FonuCard><FonuCard title="全局访问控制" subtitle="全局 IP 策略与真实客户端 IP">
         <div class="security-form proxy-security-form">
           <p class="field-hint proxy-security-form__intro">
             IP 黑白名单、仅中国大陆等策略依赖正确识别客户端 IP。若域名经 CDN/多层反代，请在此配置信任代理。
@@ -990,6 +990,8 @@ const localBackupKeep=ref<number|null>(7)
 const certThreshold = ref(30)
 const logRetention = ref(30)
 const wafRetention = ref(30)
+const wafDefaultMode=ref('off')
+const wafModeOptions=[{label:'关闭',value:'off'},{label:'仅检测',value:'detect'},{label:'检测并拦截',value:'block'}]
 const analyticsRetention = ref(30)
 const analyticsExcludePrivate = ref(true)
 const analyticsSkipBackfill = ref(false)
@@ -1214,6 +1216,7 @@ function applySettingsToForm(settings: Record<string, string>, group?:SettingsGr
   customAcmeEabHmac.value = ''
   }
   if(applies('security')){
+  wafDefaultMode.value=settings.waf_default_mode||'off'
   try {
     const tp = JSON.parse(settings.trusted_proxy_json || '{}') as {
       enabled?: boolean
@@ -1642,6 +1645,7 @@ function buildSavePayload() {
     analytics_geo_remote_fallback: analyticsGeoFallback.value ? 'true' : 'false',
     acme_email: acmeEmail.value.trim(),
     trusted_proxy_json: buildTrustedProxyJSON(),
+    waf_default_mode:wafDefaultMode.value,
     global_ip_blacklist: buildGlobalIPListJSON(globalIPBlacklistText.value),
     global_ip_whitelist: buildGlobalWhitelistJSON(),
     china_cidr_update_interval_hours: String(chinaCIDRHours.value),
@@ -1714,7 +1718,7 @@ function buildSavePayload() {
 function groupPayload(group:SettingsGroup):Record<string,string>{
   const belongs=(key:string)=>{
     if(group==='general')return ['theme','timezone','ddns_check_interval_minutes','local_backup_enabled','local_backup_keep'].includes(key)
-    if(group==='security')return ['trusted_proxy_json','global_ip_blacklist','global_ip_whitelist'].includes(key)
+    if(group==='security')return ['trusted_proxy_json','global_ip_blacklist','global_ip_whitelist','waf_default_mode'].includes(key)
     if(group==='notify')return key.startsWith('notify_')
     if(group==='logs')return key==='waf_retention_days'||key==='log_retention_days'||key==='china_cidr_update_interval_hours'||key.startsWith('analytics_')
     return key==='cert_renew_threshold_days'||/^(acme_|zerossl_|google_|sslcom_|freessl_|actalis_|custom_acme_)/.test(key)

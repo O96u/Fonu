@@ -54,6 +54,7 @@ func (h *SettingsHandler) Put(w http.ResponseWriter, r *http.Request) {
 		settings.KeyTimezone:                     true,
 		settings.KeyLogRetentionDays:             true,
  settings.KeyWAFRetentionDays: true,
+ settings.KeyWAFDefaultMode: true,
 		settings.KeyDDNSCheckInterval:            true,
  settings.KeyLocalBackupEnabled:true,
  settings.KeyLocalBackupKeep:true,
@@ -230,6 +231,8 @@ func isNotifySettingKey(key string) bool {
 
 func (h *SettingsHandler) validateSetting(key, value string) error {
 	switch key {
+ case settings.KeyWAFDefaultMode:
+  if value!="off"&&value!="detect"&&value!="block"{return fmt.Errorf("无效的 WAF 默认模式")}
  case settings.KeyAnalyticsGeoMode:
   if value!="local"&&value!="api"{return fmt.Errorf("无效的归属地查询模式")}
  case settings.KeyAnalyticsGeoRemoteEnabled,settings.KeyAnalyticsGeoRemoteFallback:
