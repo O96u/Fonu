@@ -1,6 +1,9 @@
-name: Shared validation
+name: Validation
 on:
   workflow_call:
+  pull_request:
+    branches: [v2, v3]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
