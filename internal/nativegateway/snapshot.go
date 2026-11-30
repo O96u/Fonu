@@ -92,6 +92,7 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
  deny,err:=parsePrefixes(sec.IPBlacklist);if err!=nil{return nil,err}
  allow,err:=parsePrefixes(sec.IPWhitelist);if err!=nil{return nil,err}
  private,err:=parsePrefixes(proxy.DefaultPrivateCIDRs);if err!=nil{return nil,err}
+ limits:=newRequestLimits(sec)
  if sec.BasicAuthEnabled(){if _,err:=bcrypt.Cost([]byte(sec.BasicAuth.PasswordHash));err!=nil{return nil,fmt.Errorf("invalid Basic Auth hash")}}
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   ip:=resolvedIP(r,trusted,opts.TrustedHeader)
@@ -107,6 +108,14 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
   if len(sec.AllowedMethods)>0{
    permitted:=false;for _,m:=range sec.AllowedMethods{if r.Method==m{permitted=true;break}}
    if !permitted{http.Error(w,"method not allowed",405);return}
+  }
+  release,ok:=limits.acquire(ip)
+  if !ok{http.Error(w,"request limit exceeded",http.StatusTooManyRequests);return}
+  defer release()
+  if sec.MaxBodyMB>0{
+   maxBytes:=int64(sec.MaxBodyMB)*1024*1024
+   if r.ContentLength>maxBytes{http.Error(w,"request body too large",http.StatusRequestEntityTooLarge);return}
+   if r.Body!=nil{r.Body=http.MaxBytesReader(w,r.Body,maxBytes)}
   }
   if sec.BasicAuthEnabled(){
    u,p,ok:=r.BasicAuth()
@@ -135,8 +144,6 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
   report.Rules++;before:=len(report.Issues)
   if r.NginxMode=="custom"{issue(r,"custom_rule","手动 Nginx 规则需要转换")}
   if r.HTTPRedirect{issue(r,"http_redirect","同端口 HTTP → HTTPS 跳转尚待迁移")}
-  if r.Security.RateLimitEnabled()||r.Security.ConnLimitEnabled(){issue(r,"limits","限流与并发限制尚待迁移")}
-  if r.Security.MaxBodyMB>0{issue(r,"body_limit","流式请求体限额尚待迁移")}
   if !r.ListenIPv4&&!r.ListenIPv6{issue(r,"listen","没有启用监听地址族")}
   targetRaw,err:=validate.Upstream(r.Upstream);if err!=nil{issue(r,"upstream","上游地址无效")}
   if len(report.Issues)>before{continue}

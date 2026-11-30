@@ -52,7 +52,7 @@ onMounted(()=>void refresh())
    正常请求 {{result.normal_status}} · 仅检测 {{result.detect_status}} · 拦截 {{result.block_status}}
    <p>仅检测命中：{{result.detect_rule_ids?.join(', ')||'—'}}</p><p>拦截命中：{{result.rule_ids?.join(', ')||'—'}}</p>
   </n-alert>
-  <p class="native-hint">当前仍保留原反代访问控制；原生 TLS、配置迁移和规则例外完成后再开放生产防护。</p>
+  <p class="native-hint">当前候选配置已接入按 IP 限流、并发请求限制及流式请求体限额。生产监听切换、长连接回收和规则例外仍待验证。</p>
  </div>
 </template>
 <style scoped>

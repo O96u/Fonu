@@ -1,0 +1,99 @@
+package nativegateway
+
+import (
+ "context"
+ "crypto/tls"
+ "errors"
+ "fmt"
+ "net"
+ "net/http"
+ "strconv"
+ "sync"
+ "sync/atomic"
+ "time"
+)
+
+// ListenerManager owns a candidate data plane. It is intentionally not wired
+// to production startup yet. A single snapshot swap publishes all routes and
+// TLS certificates only after every new socket has been reserved.
+type ListenerManager struct{
+ mu sync.Mutex
+ active atomic.Pointer[Snapshot]
+ servers map[ListenerKey]*managedListener
+ bind func(ListenerKey)(net.Listener,error)
+ guard func(http.Handler)http.Handler
+ closed bool
+}
+type managedListener struct{
+ server *http.Server
+ ln net.Listener
+ secure bool
+ done chan struct{}
+}
+func NewLoopbackManager(guard func(http.Handler)http.Handler)*ListenerManager{
+ return &ListenerManager{servers:map[ListenerKey]*managedListener{},guard:guard,bind:func(k ListenerKey)(net.Listener,error){
+  host:="127.0.0.1";if k.Network=="tcp6"{host="::1"}
+  return net.Listen(k.Network,net.JoinHostPort(host,strconv.Itoa(k.Port)))
+ }}
+}
+func(m *ListenerManager)Apply(candidate *Snapshot)error{
+ if candidate==nil{return fmt.Errorf("invalid candidate")}
+ if m.guard==nil{return fmt.Errorf("isolated listener requires access guard")}
+ m.mu.Lock();defer m.mu.Unlock()
+ if m.closed{return fmt.Errorf("listener manager closed")}
+ staged:=map[ListenerKey]*managedListener{}
+ rollback:=func(){for _,s:=range staged{_ = s.ln.Close()}}
+ for k,l:=range candidate.listeners{
+  if existing:=m.servers[k];existing!=nil{
+   select{case <-existing.done:rollback();return fmt.Errorf("existing listener stopped: %v",k);default:}
+   if existing.secure!=l.secure{rollback();return fmt.Errorf("protocol change requires controlled restart: %v",k)}
+   continue
+  }
+  ln,err:=m.bind(k);if err!=nil{rollback();return fmt.Errorf("reserve listener %v: %w",k,err)}
+  handler:=m.guard(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+   s:=m.active.Load();if s==nil{http.Error(w,"gateway not ready",503);return}
+   s.Handler(k).ServeHTTP(w,r)
+  }))
+  server:=&http.Server{Handler:handler,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:64*1024}
+  if l.secure{
+   server.TLSConfig=&tls.Config{MinVersion:tls.VersionTLS12,GetConfigForClient:func(hello *tls.ClientHelloInfo)(*tls.Config,error){
+    s:=m.active.Load();if s==nil{return nil,fmt.Errorf("gateway not ready")}
+    cfg:=s.TLSConfig(k);if cfg==nil{return nil,fmt.Errorf("listener removed")}
+    return cfg.GetConfigForClient(hello)
+   }}
+  }
+  staged[k]=&managedListener{server:server,ln:ln,secure:l.secure,done:make(chan struct{})}
+ }
+ m.active.Store(candidate)
+ for k,s:=range staged{
+  m.servers[k]=s
+  go func(s *managedListener){
+   defer close(s.done)
+   if s.secure{_ = s.server.ServeTLS(s.ln,"","")}else{_ = s.server.Serve(s.ln)}
+  }(s)
+ }
+ for k,s:=range m.servers{
+  if _,ok:=candidate.listeners[k];!ok{
+   delete(m.servers,k)
+   // No new requests can route via the removed key after publication.
+   // Gracefully finish ordinary active requests; bound shutdown duration.
+   go drainListener(s)
+  }
+ }
+ return nil
+}
+func drainListener(s *managedListener){
+ ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second);defer cancel()
+ if err:=s.server.Shutdown(ctx);err!=nil{_ = s.server.Close()}
+}
+func(m *ListenerManager)Close()error{
+ m.mu.Lock();defer m.mu.Unlock()
+ m.closed=true;m.active.Store(nil)
+ var err error
+ for k,s:=range m.servers{
+  err=errors.Join(err,s.server.Close(),s.ln.Close())
+  delete(m.servers,k)
+ }
+ if errors.Is(err,net.ErrClosed){return nil}
+ return err
+}

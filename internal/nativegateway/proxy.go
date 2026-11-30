@@ -3,6 +3,7 @@ package nativegateway
 import (
  "crypto/subtle"
  "crypto/tls"
+ "errors"
  "fmt"
  "io"
  "net"
@@ -37,12 +38,20 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
    pr.SetXForwarded()
    for _,h:=range []string{"X-Real-IP","True-Client-IP","CF-Connecting-IP","X-Fonu-Preview-Token"}{pr.Out.Header.Del(h)}
   },
-  ErrorHandler:func(w http.ResponseWriter,_ *http.Request,_ error){http.Error(w,"upstream unavailable",http.StatusBadGateway)},
+  ErrorHandler:func(w http.ResponseWriter,_ *http.Request,err error){
+   var tooLarge *http.MaxBytesError
+   if errors.As(err,&tooLarge){http.Error(w,"request body too large",http.StatusRequestEntityTooLarge);return}
+   http.Error(w,"upstream unavailable",http.StatusBadGateway)
+  },
  }
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   if engine!=nil{
    decision,err:=engine.Inspect(r)
-   if err!=nil{http.Error(w,"request inspection unavailable",http.StatusServiceUnavailable);return}
+   if err!=nil{
+    var tooLarge *http.MaxBytesError
+    if errors.As(err,&tooLarge){http.Error(w,"request body too large",http.StatusRequestEntityTooLarge);return}
+    http.Error(w,"request inspection unavailable",http.StatusServiceUnavailable);return
+   }
    if onDecision!=nil{onDecision(r,decision)}
    if decision.Status!=0{http.Error(w,http.StatusText(decision.Status),decision.Status);return}
   }
