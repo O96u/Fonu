@@ -28,6 +28,7 @@ type ConnLimitConfig struct {
 
 type SecurityConfig struct {
  WAFMode string `json:"waf_mode,omitempty"`
+ WAFProfileID string `json:"waf_profile_id,omitempty"`
  WAFLargeBodyPaths []string `json:"waf_large_body_paths,omitempty"`
  WAFExceptions []WAFException `json:"waf_exceptions,omitempty"`
 	IPBlacklist       []string         `json:"ip_blacklist,omitempty"`
@@ -50,6 +51,7 @@ type SecurityConfig struct {
 
 type SecurityInput struct {
  WAFMode *string
+ WAFProfileID *string
  WAFLargeBodyPaths *[]string
  WAFExceptions *[]WAFException
 	IPBlacklist       []string
@@ -200,6 +202,7 @@ func (c SecurityConfig) WhitelistEnabled() bool {
 func MergeSecurity(current SecurityConfig, in SecurityInput) (SecurityConfig, error) {
 	out := current.Normalize()
  if in.WAFMode!=nil{out.WAFMode=*in.WAFMode}
+ if in.WAFProfileID!=nil{out.WAFProfileID=*in.WAFProfileID}
  if in.WAFLargeBodyPaths!=nil{out.WAFLargeBodyPaths=append([]string(nil),(*in.WAFLargeBodyPaths)...)}
  if in.WAFExceptions!=nil{out.WAFExceptions=append([]WAFException(nil),(*in.WAFExceptions)...)}
 	// Never mutate a previously loaded rule's credential object through an aliased pointer.
@@ -285,6 +288,7 @@ func ValidateRequestProtection(cfg SecurityConfig) error {
 func ValidateSecurity(cfg SecurityConfig) error {
 	cfg = cfg.Normalize()
  if err:=ValidateWAFMode(cfg.WAFMode,true);err!=nil{return err}
+ if err:=ValidateWAFProfileID(cfg.WAFProfileID);err!=nil{return err}
  if err:=ValidateWAFExceptions(cfg.WAFExceptions);err!=nil{return err}
  if err:=ValidateWAFLargeBodyPaths(cfg.WAFLargeBodyPaths);err!=nil{return err}
 	if err := ValidateRequestProtection(cfg); err != nil { return err }

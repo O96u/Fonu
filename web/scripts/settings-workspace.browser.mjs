@@ -37,6 +37,13 @@ try {
   else if(url.pathname==='/api/native-gateway/compatibility')data={rules:2,compatible:1,listeners:1,routes:1,low_ports:[],issues:[{rule_id:2,service:'Test service',code:'custom_rule',message:'手动 Nginx 规则需要转换'}],ready:false}
   else if(url.pathname==='/api/native-gateway/status')data={production_engine:'go',state:'disabled',mode:'off',coraza_version:'3.8.1',crs_version:'4.25.0',requests:0,matches:0,blocks:0,partial:0,dropped_events:0,body_limit:131072}
   else if(url.pathname==='/api/native-gateway/self-test')data={normal_status:200,detect_status:200,block_status:403,rule_ids:[942100],detect_rule_ids:[942100],passed:true}
+  else if(url.pathname==='/api/waf/profiles'){
+   const profile={id:'default',name:'默认防护',disabled_files:[],paranoia:1,inbound_threshold:5,body_limit_kib:128,overflow:'reject',webdav:false,ban_hits:0,ban_window_seconds:120,ban_duration_seconds:3600}
+   const payload=route.request().method()==='PUT'?route.request().postDataJSON():null
+   if(payload){assert.equal(payload.revision,'test-revision');assert.equal(payload.config.profiles.length,2)}
+   data={config:payload?.config||{default_id:'default',profiles:[profile]},revision:payload?'next-revision':'test-revision',can_rollback:!!payload,files:[{name:'REQUEST-901-INITIALIZATION.conf',group:901,size:100,locked:true,active:true},{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',group:942,size:200,locked:false,active:true}],crs_version:'4.25.0'}
+  }
+  else if(url.pathname==='/api/waf/bans')data=[]
   else if(url.pathname==='/api/waf/summary')data={detect:0,block:0,preview:0,categories:[],dropped:0}
   else if(url.pathname==='/api/proxies')data=[{id:7,name:'Test service',domain:'example.test',listen_port:18080,enabled:true,security:{waf_mode:'inherit'}}]
   else if(url.pathname==='/api/waf/services/mode'){const body=route.request().postDataJSON();assert.deepEqual(body,{ids:[7],mode:'inherit'});data=[{id:7,name:'Test service',domain:'example.test',listen_port:18080,enabled:true,security:{waf_mode:'inherit'}}]}
@@ -81,6 +88,13 @@ try {
  await page.getByText('全局访问控制',{exact:true}).waitFor()
  assert.match(page.url(),/\/security\?tab=access/)
  await page.getByText('中国 IP 段',{exact:true}).waitFor()
+ await page.getByTestId('settings-tab-rules').click()
+ await page.getByText('规则组管理',{exact:true}).waitFor()
+ await page.getByText('REQUEST-942-APPLICATION-ATTACK-SQLI.conf',{exact:false}).waitFor()
+ await page.getByRole('button',{name:'添加规则组',exact:true}).click()
+ await page.getByRole('button',{name:'保存规则组',exact:true}).click()
+ await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/waf/profiles'&&r.request().method()==='PUT'&&r.status()===200),page.getByRole('button',{name:'确认应用',exact:true}).click()])
+ await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent?.trim()==='恢复上一版本'&&!b.disabled))
  await page.getByTestId('settings-tab-services').click()
  await page.getByText('Web 应用防火墙（WAF）',{exact:true}).waitFor()
  await page.getByText('Test service',{exact:true}).waitFor()

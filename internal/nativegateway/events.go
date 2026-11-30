@@ -24,6 +24,6 @@ func RuleEventSink(store *waflog.Store)func(proxy.Rule,*http.Request,Decision){
    if _,p,err:=net.SplitHostPort(addr.String());err==nil{if n,e:=strconv.Atoi(p);e==nil{port=n}}
   }
   action:="detect";if d.Status!=0{action="block"}
-  store.Record(waflog.Event{ServiceID:rule.ID,Service:rule.Name,Domain:host,Port:port,ClientIP:ip,Method:r.Method,RuleIDs:d.RuleIDs,Category:d.Category,Action:action,Score:-1,Paranoia:1,DurationMS:d.DurationMS,Partial:d.Partial})
+  store.Record(waflog.Event{ServiceID:rule.ID,Service:rule.Name,Domain:host,Port:port,ClientIP:ip,Method:r.Method,RuleIDs:d.RuleIDs,Category:d.Category,Action:action,Score:-1,Paranoia:d.Paranoia,DurationMS:d.DurationMS,Partial:d.Partial})
  }
 }

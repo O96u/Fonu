@@ -27,6 +27,9 @@ import type {
   ProxyEntry,
   ProxyEntrySavePayload,
   ProxyRule,
+  WAFProfileState,
+  WAFProfiles,
+  WAFBan,
   ProxySavePayload,
   ProxyTraffic,
   SettingsMap,
@@ -117,6 +120,10 @@ export interface NativeGatewayStatus {live?:NativeLiveStatus;live_partial?:numbe
 export interface NativeGatewayTest {normal_status:number;detect_status:number;block_status:number;rule_ids:number[];detect_rule_ids:number[];passed:boolean}
 export const api = {
   getWAFSummary:()=>request<WAFSummary>('/api/waf/summary'),
+  getWAFProfiles:()=>request<WAFProfileState>('/api/waf/profiles'),
+  saveWAFProfiles:(config:WAFProfiles,revision:string,rollback=false)=>request<WAFProfileState>('/api/waf/profiles',{method:'PUT',body:JSON.stringify({config,revision,rollback})},120_000),
+  getWAFBans:()=>request<WAFBan[]>('/api/waf/bans'),
+  releaseWAFBan:(service_id:number,ip:string)=>request<{released:boolean}>('/api/waf/bans/release',{method:'POST',body:JSON.stringify({service_id,ip})}),
   updateWAFModes:(ids:number[],mode:'inherit'|'off'|'detect'|'block')=>request<ProxyRule[]>('/api/waf/services/mode',{method:'PUT',body:JSON.stringify({ids,mode})}),
   nativeGatewayCompatibility:()=>request<NativeCompatibility>('/api/native-gateway/compatibility'),
   nativeGatewayStatus:()=>request<NativeGatewayStatus>('/api/native-gateway/status'),

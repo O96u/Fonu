@@ -13,6 +13,7 @@ import (
  "strconv"
  "strings"
  "sync/atomic"
+ "time"
 
  "github.com/fonu/fonu/internal/proxy"
  "github.com/fonu/fonu/internal/logstore"
@@ -29,6 +30,7 @@ type CompileOptions struct {
  Certificate func(string)(*tls.Certificate,error)
  Engine *Engine
  WAFDefaultMode string
+ WAFProfiles proxy.WAFProfiles
  OnDecision func(proxy.Rule,*http.Request,Decision)
  OnAccess func(logstore.AccessEntry)
  OnBytes ByteObserver
@@ -62,6 +64,7 @@ type Snapshot struct {
  retired atomic.Bool
  limits map[int64]*requestLimits
  engines map[string]*Engine
+ bans map[int64]*wafBanState
 }
 
 // Only internally created transports belong to a snapshot. Injected transports
@@ -164,7 +167,7 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
 }
 func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
  report:=Compatibility{Issues:[]Issue{},LowPorts:[]int{}}
- snap:=&Snapshot{listeners:map[ListenerKey]*listener{},transports:map[bool]*http.Transport{},limits:map[int64]*requestLimits{},engines:map[string]*Engine{}}
+ snap:=&Snapshot{listeners:map[ListenerKey]*listener{},transports:map[bool]*http.Transport{},limits:map[int64]*requestLimits{},engines:map[string]*Engine{},bans:map[int64]*wafBanState{}}
  issue:=func(r proxy.Rule,code,msg string){report.Issues=append(report.Issues,Issue{r.ID,r.Name,code,msg})}
  if opts.GlobalCustom{issue(proxy.Rule{},"global_custom","全局历史手动配置需要转换")}
  gd,e1:=parsePrefixes(opts.GlobalBlacklist);ga,e2:=parsePrefixes(opts.GlobalWhitelist);tr,e3:=parsePrefixes(opts.Trusted);cn,e4:=parsePrefixes(opts.China)
@@ -173,7 +176,12 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
  low:=map[int]bool{}
  engines:=snap.engines
  if opts.WAFDefaultMode!=""&&proxy.ValidateWAFMode(opts.WAFDefaultMode,false)!=nil{issue(proxy.Rule{},"waf_mode","全局 WAF 模式无效")}
+ profiles:=opts.WAFProfiles
+ if len(profiles.Profiles)==0{profiles=proxy.DefaultWAFProfiles()}
+ if err:=ValidateWAFProfiles(profiles);err!=nil{issue(proxy.Rule{},"waf_profiles",err.Error())}
  for _,r:=range rules{
+  profile,profileErr:=profiles.Resolve(r.Security.WAFProfileID)
+  if profileErr!=nil{issue(r,"waf_profile",profileErr.Error());continue}
   if !r.Enabled{continue}
   report.Rules++;before:=len(report.Issues)
   if r.LegacyConfigMode=="custom"{issue(r,"custom_rule","历史手动规则需要转换")}
@@ -184,28 +192,37 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
   target,_:=url.Parse(targetRaw)
   rr:=r
   selected:=opts.Engine
+  var bans *wafBanState
   // Explicit configured modes override the legacy preview-only engine.
-  if opts.WAFDefaultMode!=""||r.Security.WAFMode!=""||len(r.Security.WAFExceptions)>0||len(r.Security.WAFLargeBodyPaths)>0{
+  if opts.WAFDefaultMode!=""||r.Security.WAFMode!=""||len(r.Security.WAFExceptions)>0||len(r.Security.WAFLargeBodyPaths)>0||r.Security.WAFProfileID!=""{
    mode:=Mode(proxy.EffectiveWAFMode(r.Security.WAFMode,opts.WAFDefaultMode))
    if err:=proxy.ValidateWAFMode(string(mode),false);err!=nil{issue(r,"waf_mode","WAF 模式无效");continue}
    if err:=proxy.ValidateWAFExceptions(r.Security.WAFExceptions);err!=nil{issue(r,"waf_exception",err.Error());continue}
    switch mode{
    case Off: selected=nil;report.WAFOff++
    case Detect,Block:
-    keyBytes,_:=json.Marshal(struct{Exceptions []proxy.WAFException;Paths []string}{r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths});key:=string(mode)+":"+string(keyBytes)
+    keyBytes,_:=json.Marshal(struct{Exceptions []proxy.WAFException;Paths []string;Profile proxy.WAFProfile}{r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,profile});key:=string(mode)+":"+string(keyBytes)
     selected=engines[key]
     if selected==nil{
      if len(engines)>=8{issue(r,"waf_capacity","当前开发版最多支持 8 组不同的启用规则配置");continue}
      if opts.previous!=nil{selected=opts.previous.engines[key]}
-     if selected==nil{selected,err=newConfiguredEngine(mode,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths)}
+     if selected==nil{selected,err=newProfileEngine(mode,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,profile)}
      if err!=nil{issue(r,"waf_compile","WAF 规则编译失败");continue}
      engines[key]=selected
     }
-    if mode==Detect{report.WAFDetect++}else{report.WAFBlock++}
+    if mode==Detect{report.WAFDetect++}else{
+     report.WAFBlock++
+     if profile.BanHits>0&&r.ID>0{
+      bans=newWAFBanState(profile)
+      if opts.previous!=nil{if old:=opts.previous.bans[r.ID];old!=nil&&old.samePolicy(profile){bans=old}}
+      snap.bans[r.ID]=bans
+     }
+    }
    }
   }else{report.WAFOff++}
   skipVerify:=!r.Security.ProxySSLVerifyConfigured||r.Security.ProxySSLVerifyOff
-  h:=newProxy(target,selected,func(req *http.Request,d Decision){if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}},snap.transport(opts.Transport,skipVerify),r.Security.ProxyHostUpstream,skipVerify)
+  h:=newProxy(target,selected,func(req *http.Request,d Decision){if bans!=nil&&d.Status==http.StatusForbidden&&len(d.RuleIDs)>0{bans.record(req,time.Now())};if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}},snap.transport(opts.Transport,skipVerify),r.Security.ProxyHostUpstream,skipVerify)
+  if bans!=nil{h=bans.wrap(h)}
   limits:=newRequestLimits(r.Security.Normalize())
   if r.ID>0&&limits!=nil{
    if opts.previous!=nil{if old:=opts.previous.limits[r.ID];old!=nil&&old.samePolicy(limits){limits=old}}

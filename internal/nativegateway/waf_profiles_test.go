@@ -1,0 +1,69 @@
+package nativegateway
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/fonu/fonu/internal/proxy"
+)
+
+func TestRuleCatalogAndProfiles(t *testing.T) {
+	files,err:=RuleCatalog();if err!=nil||len(files)<10{t.Fatalf("catalog %d: %v",len(files),err)}
+	locked,optional:="",""
+	for _,f:=range files{
+		if f.Group==949&&f.Active&&f.Locked{locked=f.Name}
+		if f.Group==942&&f.Active&&!f.Locked{optional=f.Name}
+	}
+	if locked==""||optional==""{t.Fatal("missing CRS groups")}
+	s:=proxy.DefaultWAFProfiles()
+	s.Profiles[0].DisabledFiles=[]string{locked}
+	if ValidateWAFProfiles(s)==nil{t.Fatal("allowed disabling blocking evaluation")}
+	s.Profiles[0].DisabledFiles=[]string{"../bad.conf"}
+	if ValidateWAFProfiles(s)==nil{t.Fatal("unknown path accepted")}
+	s.Profiles[0].DisabledFiles=[]string{optional}
+	p:=s.Profiles[0]
+	if err=ValidateWAFProfiles(s);err!=nil{t.Fatal(err)}
+	enabled,err:=newProfileEngine(Detect,nil,nil,proxy.DefaultWAFProfile());if err!=nil{t.Fatal(err)}
+	disabled,err:=newProfileEngine(Detect,nil,nil,p);if err!=nil{t.Fatal(err)}
+	for _,tc:=range []struct{engine *Engine;want bool}{{enabled,true},{disabled,false}}{
+		req:=httptest.NewRequest("GET","http://example.test/?q=1%27%20OR%201%3D1--",nil)
+		req.Header.Set("User-Agent","Fonu-test");req.Header.Set("Accept","*/*")
+		d,err:=tc.engine.Inspect(req);if err!=nil{t.Fatal(err)}
+		found:=false;for _,id:=range d.RuleIDs{if id>=942000&&id<943000{found=true}}
+		if found!=tc.want{t.Fatalf("SQLi group expected %v, got %+v",tc.want,d)}
+	}
+}
+
+func TestProfileBodyLimitAndWebDAV(t *testing.T){
+	p:=proxy.DefaultWAFProfile();p.BodyLimitKiB=16;p.WebDAV=true;p.Paranoia=2;p.InboundThreshold=10
+	e,err:=newProfileEngine(Block,nil,nil,p);if err!=nil{t.Fatal(err)}
+	r:=httptest.NewRequest("PUT","http://example.test/upload",strings.NewReader(strings.Repeat("a",16*1024+1)))
+	r.Header.Set("Content-Type","application/octet-stream")
+	d,err:=e.Inspect(r);if err!=nil||d.Status!=http.StatusRequestEntityTooLarge||d.Paranoia!=2{t.Fatalf("%+v %v",d,err)}
+	directives,err:=profileDirectives(p);if err!=nil||!strings.Contains(directives,"tx.inbound_anomaly_score_threshold=10")||!strings.Contains(directives,"PROPFIND"){t.Fatalf("missing profile directives: %v",err)}
+	p.Overflow="partial"
+	e,err=newProfileEngine(Detect,nil,nil,p);if err!=nil{t.Fatal(err)}
+	r=httptest.NewRequest("PUT","http://example.test/upload",strings.NewReader(strings.Repeat("a",16*1024+1)))
+	r.Header.Set("Content-Type","application/octet-stream")
+	r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*")
+	d,err=e.Inspect(r);if err!=nil||!d.Partial||d.Status!=0{t.Fatalf("%+v %v",d,err)}
+}
+
+func TestTemporaryWAFBan(t *testing.T){
+	p:=proxy.DefaultWAFProfile();p.BanHits=2
+	b:=newWAFBanState(p);now:=time.Now()
+	r:=httptest.NewRequest("GET","http://example.test/",nil);r.RemoteAddr="192.0.2.10:1234"
+	ip:=netip.MustParseAddr("192.0.2.10")
+	b.record(r,now);if b.blocked(ip,now){t.Fatal("banned too early")}
+	b.record(r,now.Add(time.Second));if !b.blocked(ip,now.Add(2*time.Second)){t.Fatal("ban not applied")}
+	if len(b.list(1,now.Add(2*time.Second)))!=1{t.Fatal("ban missing")}
+	b.release(ip);if b.blocked(ip,now){t.Fatal("release failed")}
+	b.record(r,now);b.record(r,now)
+	if b.blocked(ip,now.Add(2*time.Hour)){t.Fatal("expired ban")}
+	r.RemoteAddr="192.168.1.2:1234";b.record(r,now);b.record(r,now)
+	if b.blocked(netip.MustParseAddr("192.168.1.2"),now){t.Fatal("private IP was banned")}
+}

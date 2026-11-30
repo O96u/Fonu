@@ -34,10 +34,12 @@
                       <n-select :value="form.waf_mode" :options="wafOptions" @update:value="emit('patch',{waf_mode:$event as ProxySecurityDraft['waf_mode']})"/>
                     </n-form-item>
                     <div class="security-option__hint">保存后随原生网关配置发布生效。建议先仅检测。</div>
+                    <n-form-item label="防护规则组"><n-select :value="form.waf_profile_id" :options="profileOptions" :loading="profilesLoading" @update:value="emit('patch',{waf_profile_id:$event as string})"/></n-form-item>
+                    <p v-if="profilesError" class="security-option__hint">{{profilesError}} <n-button text type="primary" @click="loadProfiles">重试</n-button></p>
                     <n-form-item label="大文件上传路径（每行一个精确路径）">
                       <ProxyDraftInput type="textarea" :rows="2" :value="form.waf_large_body_paths_text" @update:value="emit('patch',{waf_large_body_paths_text:$event})" placeholder="/api/upload"/>
                     </n-form-item>
-                    <div class="security-option__hint">默认拦截超过 128 KiB 的请求体。仅填写的 POST、PUT、PATCH 路径允许前缀检测后流式转发；后续内容未检测，存在风险。原有请求大小限制继续生效。禁止根路径和通配符。</div>
+                    <div class="security-option__hint">请求体上限和默认超限行为由所选规则组决定。仅填写的 POST、PUT、PATCH 路径允许前缀检测后流式转发；后续内容未检测，存在风险。原有请求大小限制继续生效。禁止根路径和通配符。</div>
                     <n-form-item label="规则例外（每行：精确路径 规则 ID）">
                       <ProxyDraftInput type="textarea" :rows="3" :value="form.waf_exceptions_text" @update:value="emit('patch',{waf_exceptions_text:$event})" placeholder="/api/example 942100"/>
                     </n-form-item>
@@ -206,12 +208,15 @@
               </div>
 </template>
 <script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { api } from '../../api/client'
+import type { WAFProfileState } from '../../api/types'
 import { NButton,NIcon,NTag,NCollapse,NCollapseItem,NSwitch,NFormItem,NInputNumber,NSelect } from 'naive-ui'
 import ProxyDraftInput from './ProxyDraftInput.vue'
 import { FlashOutline } from '@vicons/ionicons5'
 import { CONFIGURED_SECRET_PLACEHOLDER, CONFIGURED_SECRET_TAG } from '../../constants/secretField'
 import type { ProxySecurityDraft } from '../../composables/proxy/securityDraft'
-defineProps<{
+const props=defineProps<{
   form: ProxySecurityDraft & { https_enabled: boolean }
   activeSecurityFeatures: string[]
   securityExpanded: string[]
@@ -223,6 +228,18 @@ const emit = defineEmits<{
   preset: []
   settings: []
 }>()
+const profiles=ref<WAFProfileState|null>(null),profilesLoading=ref(false),profilesError=ref('')
+const profileOptions=computed(()=>{
+ const options=[{label:'继承全局规则组',value:''},...(profiles.value?.config.profiles||[]).map(p=>({label:p.name,value:p.id}))]
+ if(props.form.waf_profile_id&&!options.some(o=>o.value===props.form.waf_profile_id))options.push({label:props.form.waf_profile_id+'（当前绑定）',value:props.form.waf_profile_id})
+ return options
+})
+async function loadProfiles(){
+ if(profilesLoading.value)return
+ profilesLoading.value=true;profilesError.value=''
+ try{const result=await api.getWAFProfiles();if(!result?.config?.profiles)throw Error('规则组数据不可用');profiles.value=result}catch(e){profilesError.value=e instanceof Error?e.message:'读取规则组失败'}finally{profilesLoading.value=false}
+}
+onMounted(()=>void loadProfiles())
 const wafOptions=[{label:'继承全局',value:'inherit'},{label:'关闭',value:'off'},{label:'仅检测',value:'detect'},{label:'检测并拦截',value:'block'}]
 const methodOptions=['GET','HEAD','POST','PUT','PATCH','DELETE','OPTIONS','PROPFIND','PROPPATCH','MKCOL','COPY','MOVE','LOCK','UNLOCK','REPORT','SEARCH'].map(value=>({label:value,value}))
 function updateExpanded(value: string | number | (string | number)[] | null | undefined) {

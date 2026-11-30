@@ -26,7 +26,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用�
     <tr><td width="120">DDNS</td><td>多域名、多记录、自动同步 IPv4/IPv6；支持阿里云、Cloudflare、DNSPod、腾讯云、火山引擎、华为云、百度云、DNSHE</td></tr>
     <tr><td width="120">证&#8288;书&#8288;管&#8288;理</td><td>ACME 申请、导入、自动续签、本地与 SSH/SFTP 部署</td></tr>
     <tr><td width="120">反&#8288;向&#8288;代&#8288;理</td><td>HTTP/HTTPS、多域名、多端口、服务分组、发现服务、访问控制、流量统计</td></tr>
-    <tr><td width="120">WAF 防护</td><td>独立工作区：Coraza + OWASP CRS、服务策略、IP / 地域访问控制、精确例外和安全事件</td></tr>
+    <tr><td width="120">WAF 防护</td><td>独立工作区：Coraza + OWASP CRS、命名规则组与服务绑定、防护等级、请求体策略、临时封禁、IP / 地域访问控制及安全事件</td></tr>
     <tr><td width="120">内&#8288;网&#8288;穿&#8288;透</td><td>FRP Web 网关、TCP/UDP 隧道、连接诊断</td></tr>
     <tr><td width="120">日&#8288;志&#8288;中&#8288;心</td><td>系统、访问、WAF、FRP 日志，实时查看、筛选和导出</td></tr>
     <tr><td width="120">系&#8288;统&#8288;设&#8288;置</td><td>主题、账户安全、日志统计、备份恢复；邮件、Webhook、Telegram、企业微信、飞书通知</td></tr>

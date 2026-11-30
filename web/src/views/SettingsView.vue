@@ -212,8 +212,8 @@
             <p class="field-hint">自动检查并更新中国 IP 段库的间隔</p>
           </div>
 </div></FonuCard></div>
-        <div v-else-if="settingsTab==='rules'" class="settings-grid settings-grid--single"><FonuCard title="CRS 规则与例外" subtitle="精确路径、单条规则 ID 与大文件上传路径"><p class="field-hint">规则例外仅作用于指定服务与路径；访问控制和请求体限制仍独立生效。</p><SecurityServicePanel :global-mode="savedSettings.waf_default_mode || 'off'" rules-only/></FonuCard></div>
-        <div v-else-if="settingsTab==='events'" class="settings-grid settings-grid--single"><FonuCard title="安全事件保留" subtitle="独立于系统和访问日志"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">WAF 日志保留天数</span><n-input-number v-model:value="wafRetention" :min="1" :max="365" class="settings-field__input"/></div><p class="field-hint">独立清理 WAF 事件；默认 30 天，最多保留最近 20 万条。仅记录规则命中，不存储请求体或凭据。</p></div></div></FonuCard><LogsView security-only/></div>
+        <div v-else-if="settingsTab==='rules'" class="settings-grid settings-grid--single"><WAFProfilePanel @dirty="ruleGroupDirty=$event" @busy="ruleGroupBusy=$event"/><FonuCard title="CRS 规则与例外" subtitle="精确路径、单条规则 ID 与大文件上传路径"><p class="field-hint">规则例外仅作用于指定服务与路径；访问控制和请求体限制仍独立生效。</p><SecurityServicePanel :global-mode="savedSettings.waf_default_mode || 'off'" rules-only/></FonuCard></div>
+        <div v-else-if="settingsTab==='events'" class="settings-grid settings-grid--single"><FonuCard title="安全事件保留" subtitle="独立于系统和访问日志"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">WAF 日志保留天数</span><n-input-number v-model:value="wafRetention" :min="1" :max="365" class="settings-field__input"/></div><p class="field-hint">独立清理 WAF 事件；默认 30 天，最多保留最近 20 万条。仅记录规则命中，不存储请求体或凭据。</p></div></div></FonuCard><WAFBanPanel/><LogsView security-only/></div>
         <div v-else-if="settingsTab==='notify'" class="settings-grid settings-grid--single"><FonuCard title="通知" subtitle="告警通道与事件（仅可启用一种方式）">
         <div class="security-form notify-form"><div class="notify-channel">
           <div class="settings-field">
@@ -695,7 +695,7 @@
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import {
   NAlert,
   NButton,
@@ -740,6 +740,8 @@ import FonuCard from '../components/FonuCard.vue'
 import NativeGatewayPanel from '../components/NativeGatewayPanel.vue'
 import WAFSummaryPanel from '../components/WAFSummaryPanel.vue'
 import SecurityServicePanel from '../components/SecurityServicePanel.vue'
+import WAFProfilePanel from '../components/WAFProfilePanel.vue'
+import WAFBanPanel from '../components/WAFBanPanel.vue'
 import LogsView from './LogsView.vue'
 import NotifyHistory from '../components/NotifyHistory.vue'
 import LocalBackups from '../components/LocalBackups.vue'
@@ -821,13 +823,20 @@ const form = reactive({
 
 const passwordForm = reactive({ old_password: '', new_password: '', confirm_password: '' })
 const settingsTab = ref(securityWorkspace?'overview':'general')
+const ruleGroupDirty=ref(false),ruleGroupBusy=ref(false)
 const categoryTitle=computed(()=>categories.find(c=>c.key===settingsTab.value)?.label || '关于 Fonu')
 const categoryDescription=computed(()=>categories.find(c=>c.key===settingsTab.value)?.description || '版本信息与更新日志')
 const currentCanSave=computed(()=>saveGroups.includes(settingsTab.value as SettingsGroup))
 const dirtyGroups=computed<Record<string,boolean>>(()=>Object.fromEntries(saveGroups.map(group=>[group,initialized.value && JSON.stringify(groupPayload(group))!==JSON.stringify(baseline.value[group]) ])))
 const currentDirty=computed(()=>Boolean(dirtyGroups.value[settingsTab.value]))
-const anyDirty=computed(()=>Object.values(dirtyGroups.value).some(Boolean)||usernameChanged.value||!!usernameForm.password||!!passwordForm.old_password||!!passwordForm.new_password||!!passwordForm.confirm_password)
-function switchTab(tab:string){if(saving.value||restoring.value)return;settingsTab.value=tab;void router.replace({name:securityWorkspace?'security':'settings',query:{tab}})}
+const anyDirty=computed(()=>ruleGroupDirty.value||Object.values(dirtyGroups.value).some(Boolean)||usernameChanged.value||!!usernameForm.password||!!passwordForm.old_password||!!passwordForm.new_password||!!passwordForm.confirm_password)
+function switchTab(tab:string){if(saving.value||restoring.value||ruleGroupBusy.value)return;if(settingsTab.value!=='rules')settingsTab.value=tab;void router.replace({name:securityWorkspace?'security':'settings',query:{tab}})}
+onBeforeRouteUpdate(to=>{
+ if(settingsTab.value!=='rules'||to.query.tab==='rules')return true
+ if(ruleGroupBusy.value)return false
+ if(!ruleGroupDirty.value)return true
+ return new Promise<boolean>(resolve=>dialog.warning({title:'离开规则组？',content:'未保存的规则组修改将丢失。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>resolve(true),onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))
+})
 const notifyType = ref<NotifyType>('')
 const selectedNotifyType=ref<NotifyType>('webhook')
 const notifyEnabled=computed({get:()=>Boolean(notifyType.value),set:(on:boolean)=>{notifyType.value=on?selectedNotifyType.value:''}})
@@ -1748,7 +1757,7 @@ async function loadCategory(tab:string){
 }
 watch(settingsTab,tab=>void loadCategory(tab))
 watch(() => route.query.tab, applySettingsTab)
-onBeforeRouteLeave(()=>{if(saving.value||restoring.value)return false;if(!initialized.value||!anyDirty.value)return true;return new Promise<boolean>(resolve=>dialog.warning({title:securityWorkspace?'离开 WAF 防护？':'离开系统设置？',content:'尚有未保存的设置，离开后将丢失草稿。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>{if(dirtyGroups.value.general)setThemeMode(savedSettings.value.theme||'system');resolve(true)},onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))})
+onBeforeRouteLeave(()=>{if(saving.value||restoring.value||ruleGroupBusy.value)return false;if(!initialized.value||!anyDirty.value)return true;return new Promise<boolean>(resolve=>dialog.warning({title:securityWorkspace?'离开 WAF 防护？':'离开系统设置？',content:'尚有未保存的设置，离开后将丢失草稿。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>{if(dirtyGroups.value.general)setThemeMode(savedSettings.value.theme||'system');resolve(true)},onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))})
 
 onMounted(() => {
   applySettingsTab(route.query.tab)

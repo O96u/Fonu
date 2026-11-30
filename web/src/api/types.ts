@@ -23,8 +23,14 @@ export interface ConnLimitConfig {
 
 export type WAFMode = 'inherit'|'off'|'detect'|'block'
 export interface WAFException {path:string;rule_id:number}
+export interface WAFProfile {id:string;name:string;disabled_files:string[];paranoia:number;inbound_threshold:number;body_limit_kib:number;overflow:"reject"|"partial";webdav:boolean;ban_hits:number;ban_window_seconds:number;ban_duration_seconds:number}
+export interface WAFProfiles {default_id:string;profiles:WAFProfile[]}
+export interface WAFRuleFile {name:string;group:number;size:number;locked:boolean;active:boolean}
+export interface WAFProfileState {config:WAFProfiles;revision:string;can_rollback:boolean;files:WAFRuleFile[];crs_version:string}
+export interface WAFBan {service_id:number;ip:string;until:string}
 export interface ProxySecurityConfig {
   waf_mode?: WAFMode
+  waf_profile_id?: string
   waf_large_body_paths?: string[]
   waf_exceptions?: WAFException[]
   ip_blacklist?: string[]
@@ -88,6 +94,7 @@ export interface ProxyClientConn {
 
 export interface ProxySecurityPayload {
   waf_mode?: WAFMode
+  waf_profile_id?: string
   waf_large_body_paths?: string[]
   waf_exceptions?: WAFException[]
   ip_blacklist?: string[]

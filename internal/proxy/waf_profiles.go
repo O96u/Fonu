@@ -1,0 +1,59 @@
+package proxy
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
+const WAFProfileKey = "waf_profiles_json"
+const WAFProfilePreviousKey = "waf_profiles_previous_json"
+var wafProfileID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,40}$`)
+
+type WAFProfile struct {
+	ID string `json:"id"`
+	Name string `json:"name"`
+	DisabledFiles []string `json:"disabled_files"`
+	Paranoia int `json:"paranoia"`
+	InboundThreshold int `json:"inbound_threshold"`
+	BodyLimitKiB int `json:"body_limit_kib"`
+	Overflow string `json:"overflow"`
+	WebDAV bool `json:"webdav"`
+	BanHits int `json:"ban_hits"`
+	BanWindowSeconds int `json:"ban_window_seconds"`
+	BanDurationSeconds int `json:"ban_duration_seconds"`
+}
+type WAFProfiles struct {
+	DefaultID string `json:"default_id"`
+	Profiles []WAFProfile `json:"profiles"`
+}
+func DefaultWAFProfile() WAFProfile {
+	return WAFProfile{ID:"default",Name:"默认防护",DisabledFiles:[]string{},Paranoia:1,InboundThreshold:5,BodyLimitKiB:128,Overflow:"reject",BanWindowSeconds:120,BanDurationSeconds:3600}
+}
+func DefaultWAFProfiles() WAFProfiles {
+	return WAFProfiles{DefaultID:"default",Profiles:[]WAFProfile{DefaultWAFProfile()}}
+}
+func ValidateWAFProfileID(id string) error {
+	if id!="" && !wafProfileID.MatchString(id) {return fmt.Errorf("规则组 ID 无效")}
+	return nil
+}
+func (s WAFProfiles) Resolve(id string) (WAFProfile,error) {
+	if id=="" {id=s.DefaultID}
+	for _,p:=range s.Profiles {if p.ID==id {return p,nil}}
+	return WAFProfile{},fmt.Errorf("规则组 %s 不存在或仍被服务引用",id)
+}
+func (s WAFProfiles) Validate() error {
+	if len(s.Profiles)<1||len(s.Profiles)>8 {return fmt.Errorf("规则组数量必须为 1–8")}
+	seen:=map[string]bool{}
+	for _,p:=range s.Profiles {
+		if p.ID==""||ValidateWAFProfileID(p.ID)!=nil||seen[p.ID] {return fmt.Errorf("规则组 ID 无效或重复")}
+		seen[p.ID]=true
+		if strings.TrimSpace(p.Name)==""||len([]rune(p.Name))>60 {return fmt.Errorf("规则组名称必须为 1–60 字符")}
+		if p.Paranoia<1||p.Paranoia>4||p.InboundThreshold<1||p.InboundThreshold>20 {return fmt.Errorf("防护等级或入站阈值超出范围")}
+		if p.BodyLimitKiB<16||p.BodyLimitKiB>4096 {return fmt.Errorf("请求体检测上限必须为 16–4096 KiB")}
+		if p.Overflow!="reject"&&p.Overflow!="partial" {return fmt.Errorf("超限处理策略无效")}
+		if len(p.DisabledFiles)>32 {return fmt.Errorf("规则文件数量超限")}
+		if p.BanHits<0||p.BanHits>100||p.BanHits==1||p.BanWindowSeconds<10||p.BanWindowSeconds>3600||p.BanDurationSeconds<60||p.BanDurationSeconds>86400 {return fmt.Errorf("自动封禁配置无效")}
+	}
+	if !seen[s.DefaultID] {return fmt.Errorf("全局默认规则组不存在")}
+	return nil
+}

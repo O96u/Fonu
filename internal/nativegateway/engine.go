@@ -41,6 +41,7 @@ type Decision struct {
  RuleIDs []int `json:"rule_ids"`
  Category string `json:"category"`
  Partial bool `json:"partial"`
+ Paranoia int `json:"paranoia"`
  DurationMS float64 `json:"duration_ms"`
 }
 type Engine struct {
@@ -48,14 +49,19 @@ type Engine struct {
  waf coraza.WAF
  slots chan struct{}
  largePaths map[string]bool
+ bodyLimit int
+ profile proxy.WAFProfile
 }
 func NewEngine(mode Mode)(*Engine,error){return newEngine(mode,nil)}
 func newEngine(mode Mode,exceptions []proxy.WAFException)(*Engine,error){return newConfiguredEngine(mode,exceptions,nil)}
-func newConfiguredEngine(mode Mode,exceptions []proxy.WAFException,paths []string)(*Engine,error){
+func newConfiguredEngine(mode Mode,exceptions []proxy.WAFException,paths []string)(*Engine,error){return newProfileEngine(mode,exceptions,paths,proxy.DefaultWAFProfile())}
+func newProfileEngine(mode Mode,exceptions []proxy.WAFException,paths []string,profile proxy.WAFProfile)(*Engine,error){
  if err:=proxy.ValidateWAFLargeBodyPaths(paths);err!=nil{return nil,err}
  if err:=proxy.ValidateWAFExceptions(exceptions);err!=nil{return nil,err}
  if !mode.Valid(){return nil,fmt.Errorf("invalid WAF mode")}
- e:=&Engine{mode:mode,slots:make(chan struct{},16),largePaths:map[string]bool{}}
+ profileRules,err:=profileDirectives(profile);if err!=nil{return nil,err}
+ limit:=profile.BodyLimitKiB*1024
+ e:=&Engine{mode:mode,slots:make(chan struct{},16),largePaths:map[string]bool{},bodyLimit:limit,profile:profile}
  for _,p:=range paths{e.largePaths[p]=true}
  if mode==Off{return e,nil}
  ruleEngine:="DetectionOnly"
@@ -73,8 +79,8 @@ SecRequestBodyLimitAction ProcessPartial
 SecResponseBodyAccess Off
 Include @crs-setup.conf.example
 %s
-Include @owasp_crs/*.conf
-`,ruleEngine,BodyLimit+1,BodyLimit+1,exceptionDirectives(exceptions))
+%s
+`,ruleEngine,limit+1,limit+1,exceptionDirectives(exceptions),profileRules)
  w,err:=coraza.NewWAF(coraza.NewWAFConfig().WithRootFS(coreruleset.FS).WithDirectives(directives).WithErrorCallback(func(types.MatchedRule){}))
  if err!=nil{return nil,fmt.Errorf("compile embedded CRS: %w",err)}
  e.waf=w
@@ -88,8 +94,9 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
  start:=time.Now()
  defer func(){d.DurationMS=float64(time.Since(start).Microseconds())/1000}()
  if e.mode==Off{return d,nil}
- partialAllowed:=e.largePaths[r.URL.EscapedPath()]&&(r.Method=="POST"||r.Method=="PUT"||r.Method=="PATCH")
- if e.mode==Block&&!partialAllowed&&r.ContentLength>BodyLimit{d.Status=http.StatusRequestEntityTooLarge;d.Partial=true;return d,nil}
+ d.Paranoia=e.profile.Paranoia
+ partialAllowed:=e.profile.Overflow=="partial"||(e.largePaths[r.URL.EscapedPath()]&&(r.Method=="POST"||r.Method=="PUT"||r.Method=="PATCH"))
+ if e.mode==Block&&!partialAllowed&&r.ContentLength>int64(e.bodyLimit){d.Status=http.StatusRequestEntityTooLarge;d.Partial=true;return d,nil}
  select{case e.slots<-struct{}{}:defer func(){<-e.slots}();default:return d,errWAFCapacity}
  select{case wafSlots<-struct{}{}:defer func(){<-wafSlots}();default:return d,errWAFCapacity}
  tx:=e.waf.NewTransaction()
@@ -116,12 +123,12 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
    // Explicit bounded inspection. An opted-in upload path still runs all
    // request-header and prefix rules; the uninspected tail is replayed.
    original:=r.Body
-   prefix,readErr:=io.ReadAll(io.LimitReader(original,BodyLimit+1))
+   prefix,readErr:=io.ReadAll(io.LimitReader(original,int64(e.bodyLimit)+1))
    if readErr!=nil{return d,readErr}
    r.Body=&replayBody{Reader:io.MultiReader(bytes.NewReader(prefix),original),original:original}
-   d.Partial=len(prefix)>BodyLimit
+   d.Partial=len(prefix)>e.bodyLimit
    if d.Partial&&e.mode==Block&&!partialAllowed{d.Status=http.StatusRequestEntityTooLarge;return d,nil}
-   if len(prefix)>BodyLimit{prefix=prefix[:BodyLimit]}
+   if len(prefix)>e.bodyLimit{prefix=prefix[:e.bodyLimit]}
    if len(prefix)>0{
     var n int
     it,n,err=tx.WriteRequestBody(prefix)

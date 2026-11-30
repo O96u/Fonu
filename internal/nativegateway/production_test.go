@@ -97,7 +97,7 @@ func TestPublicationReusesLimitsAndWAF(t *testing.T){
 func TestWAFGlobalCapacityFailsClosed(t *testing.T){
  for i:=0;i<maxWAFTransactions;i++{wafSlots<-struct{}{}}
  defer func(){for i:=0;i<maxWAFTransactions;i++{<-wafSlots}}()
- engine:=&Engine{mode:Block,slots:make(chan struct{},16)}
+ engine:=&Engine{mode:Block,slots:make(chan struct{},16),bodyLimit:BodyLimit,profile:proxy.DefaultWAFProfile()}
  target,_:=url.Parse("http://example.test")
  m:=&gatewayMetrics{}
  h:=m.wrap(NewProxy(target,engine,nil,memoryTransport{}))

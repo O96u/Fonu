@@ -7,6 +7,7 @@ import (
  "fmt"
 
  "github.com/fonu/fonu/internal/proxy"
+ "github.com/fonu/fonu/internal/nativegateway"
  "github.com/fonu/fonu/internal/settings"
 )
 
@@ -25,6 +26,10 @@ func mutateProxyWithOptions[T any](ctx context.Context,s *ProxyService,mutate fu
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return zero,err};defer tx.Rollback()
  store:=proxy.NewStoreWithTx(tx)
  value,err:=mutate(store,tx);if err!=nil{return zero,err}
+ opts.WAFProfilesRaw,opts.WAFProfilesError=readWAFProfilesRaw(ctx,tx,proxy.WAFProfileKey)
+ if opts.WAFProfilesError!=nil{return zero,opts.WAFProfilesError}
+ profiles,err:=nativegateway.ParseWAFProfiles(opts.WAFProfilesRaw);if err!=nil{return zero,err}
+ if err=validateWAFBindings(ctx,tx,profiles);err!=nil{return zero,err}
  rules,err:=store.ListEnabled(ctx);if err!=nil{return zero,err}
  mode:="off"
  err=tx.QueryRowContext(ctx,"SELECT value FROM settings WHERE key=?",settings.KeyWAFDefaultMode).Scan(&mode)

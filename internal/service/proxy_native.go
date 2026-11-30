@@ -39,6 +39,8 @@ func(s *ProxyService) nativeMode(ctx context.Context)(string,error){
  if s.settings==nil{return "off",nil};mode,err:=s.settings.Get(ctx,settings.KeyWAFDefaultMode);if mode==""{mode="off"};return mode,err
 }
 func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []certresolve.CertSource,opts gatewayOptions,mode string,events *waflog.Store)(*nativegateway.Snapshot,nativegateway.Compatibility,error){
+ if opts.WAFProfilesError!=nil{return nil,nativegateway.Compatibility{},opts.WAFProfilesError}
+ profiles,err:=nativegateway.ParseWAFProfiles(opts.WAFProfilesRaw);if err!=nil{return nil,nativegateway.Compatibility{},err}
  trusted,header,err:=opts.TrustedProxy.NativeTrust();if err!=nil{return nil,nativegateway.Compatibility{},err}
  cidr:=s.cfg.ChinaCIDRPath();if opts.ChinaCIDRPathOverride!=""{cidr=opts.ChinaCIDRPathOverride}
  china,err:=readNativeChina(cidr);if err!=nil{return nil,nativegateway.Compatibility{},err}
@@ -50,7 +52,7 @@ func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []certresolve.C
  if s.live!=nil{compile=s.live.Compile}
  candidate,report:=compile(rules,nativegateway.CompileOptions{
   OnDecision:nativegateway.RuleEventSink(events),OnAccess:onAccess,OnBytes:func(host string,port int,ip string,up,down int64){if events!=nil&&s.nativeBytes!=nil{s.nativeBytes(host,port,ip,up,down)}},
-  WAFDefaultMode:mode,
+  WAFDefaultMode:mode,WAFProfiles:profiles,
   GlobalBlacklist:opts.GlobalIPBlacklist,GlobalWhitelist:opts.GlobalIPWhitelist,
   Trusted:trusted,TrustedHeader:header,China:china,GlobalCustom:globalCustom,
   Certificate:func(host string)(*tls.Certificate,error){

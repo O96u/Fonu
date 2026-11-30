@@ -17,10 +17,13 @@ type gatewayOptions struct{
  GlobalIPBlacklist,GlobalIPWhitelist []string
  ChinaCIDRPathOverride string
  GlobalCustomMode string
+ WAFProfilesRaw string
+ WAFProfilesError error
 }
 
 func (s *ProxyService) loadGenerateOptions(ctx context.Context) gatewayOptions {
 	opts := gatewayOptions{}
+	opts.WAFProfilesRaw,opts.WAFProfilesError=readWAFProfilesRaw(ctx,s.db,proxy.WAFProfileKey)
 	if s.settings == nil {
 		return opts
 	}

@@ -34,5 +34,16 @@ func TestSaveBatchAtomic(t *testing.T){
 	if _,err=svc.UpdateWAFModes(ctx,ids,"off");err!=nil{t.Fatal(err)}
 	for _,id:=range ids{rule,e:=store.Get(ctx,id);if e!=nil||rule.Security.WAFMode!="off"||rule.Upstream!=first.Upstream{t.Fatalf("unexpected rule: %+v %v",rule,e)}}
 	if _,err=svc.UpdateWAFModes(ctx,ids,"inherit");err!=nil{t.Fatal(err)}
+	initial,err:=svc.WAFProfiles(ctx);if err!=nil{t.Fatal(err)}
+	group:=proxy.DefaultWAFProfile();group.ID="files";group.Name="文件服务";group.WebDAV=true
+	next:=proxy.DefaultWAFProfiles();next.Profiles=append(next.Profiles,group)
+	saved,err:=svc.SaveWAFProfiles(ctx,next,initial.Revision,false);if err!=nil{t.Fatal(err)}
+	if !saved.CanRollback||saved.Revision==initial.Revision{t.Fatal("missing profile revision")}
+	if _,err=svc.SaveWAFProfiles(ctx,next,initial.Revision,false);err==nil{t.Fatal("stale revision accepted")}
+	if _,err=svc.Update(ctx,ids[0],proxy.UpdateInput{Security:&proxy.SecurityInput{WAFProfileID:&group.ID}});err!=nil{t.Fatal(err)}
+	if _,err=svc.SaveWAFProfiles(ctx,proxy.DefaultWAFProfiles(),saved.Revision,true);err==nil{t.Fatal("rollback removed referenced profile")}
+	inherit:=""
+	if _,err=svc.Update(ctx,ids[0],proxy.UpdateInput{Security:&proxy.SecurityInput{WAFProfileID:&inherit}});err!=nil{t.Fatal(err)}
+	if _,err=svc.SaveWAFProfiles(ctx,proxy.DefaultWAFProfiles(),saved.Revision,true);err!=nil{t.Fatal(err)}
 }
 
