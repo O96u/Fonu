@@ -73,7 +73,6 @@ func NewRouter(deps Deps) http.Handler {
 	protect("GET /api/proxies", r.proxyHandler.List)
 	protect("PUT /api/waf/services/mode", r.proxyHandler.UpdateWAFModes)
 	protect("GET /api/waf/profiles", r.proxyHandler.WAFProfiles)
-	protect("GET /api/waf/rule-content", r.proxyHandler.WAFRuleContent)
 	protect("PUT /api/waf/profiles", r.proxyHandler.SaveWAFProfiles)
 	protect("GET /api/waf/bans", r.proxyHandler.WAFBans)
 	protect("POST /api/waf/bans/release", r.proxyHandler.ReleaseWAFBan)

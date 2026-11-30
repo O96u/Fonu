@@ -41,16 +41,6 @@ func RuleCatalog() ([]RuleFile,error) {
 	return out,nil
 }
 
-// ReadRuleFile only exposes exact names in the embedded, version-pinned catalog.
-func ReadRuleFile(name string) ([]byte, error) {
- files, err := RuleCatalog()
- if err != nil { return nil, err }
- for _, file := range files {
-  if file.Name == name { return fs.ReadFile(coreruleset.FS, "@owasp_crs/"+file.Name) }
- }
- return nil, fs.ErrNotExist
-}
-
 func ValidateWAFProfiles(s proxy.WAFProfiles) error {
 	if err:=s.Validate();err!=nil{return err}
 	catalog,err:=RuleCatalog();if err!=nil{return err}
