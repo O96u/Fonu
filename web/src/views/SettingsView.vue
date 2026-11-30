@@ -365,7 +365,7 @@
                       <div class="form-switch-row__label">{{ event.label }}</div>
                       <div v-if="event.hint" class="form-switch-row__hint">{{ event.hint }}</div>
                     </div>
-                    <n-switch v-model:value="notifyEventFlags[event.key]" />
+                    <n-switch v-model:value="notifyEventFlags[event.key]" :aria-label="event.label" :data-testid="`notify-event-${event.key}`" />
                   </div>
                   <div
                     v-if="event.hasThreshold && notifyEventFlags[event.key]"

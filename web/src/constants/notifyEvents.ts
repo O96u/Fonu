@@ -79,9 +79,9 @@ export const NOTIFY_EVENT_GROUPS: NotifyEventGroup[] = [
     title: '系统',
     events: [
       {
-        key: 'on_nginx_reload_failure',
-        label: 'Nginx 重载失败',
-        hint: '保存反代或证书后 Nginx 未能成功重载',
+        key: 'on_gateway_publication_failure',
+        label: '原生网关发布失败',
+        hint: '原生网关应用配置失败时提醒，便于检查反代运行状态和系统日志',
       },
     ],
   },

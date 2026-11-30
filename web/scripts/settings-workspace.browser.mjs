@@ -34,7 +34,7 @@ try {
    data=saved
   }
   else if(url.pathname==='/api/settings/notify/history')data=Array.from({length:12},(_,i)=>({at:new Date(Date.UTC(2026,10,28,0,i)).toISOString(),event:i===1?'ddns_failure':'test',channel:i===1?'wecom_app':'telegram',state:i===1?'failed':'sent',detail:i===1?'通道未确认接收':'测试消息已获通道确认'}))
-  else if(url.pathname==='/api/native-gateway/compatibility')data={rules:2,compatible:1,listeners:1,routes:1,low_ports:[],issues:[{rule_id:2,service:'Test service',code:'custom_rule',message:'手动 Nginx 规则需要转换'}],ready:false}
+  else if(url.pathname==='/api/native-gateway/compatibility')data={rules:2,compatible:1,listeners:1,routes:1,low_ports:[],issues:[{rule_id:2,service:'Test service',code:'custom_rule',message:'历史手动规则需要转换'}],ready:false}
   else if(url.pathname==='/api/native-gateway/status')data={production_engine:'go',state:'disabled',mode:'off',coraza_version:'3.8.1',crs_version:'4.25.0',requests:0,matches:0,blocks:0,partial:0,dropped_events:0,body_limit:131072}
   else if(url.pathname==='/api/native-gateway/self-test')data={normal_status:200,detect_status:200,block_status:403,rule_ids:[942100],detect_rule_ids:[942100],passed:true}
   else if(url.pathname==='/api/waf/profiles'){
@@ -149,6 +149,19 @@ try {
  await page.getByTestId('settings-tab-backup').click()
  assert.equal(await page.getByTestId('settings-save-bar').count(),0)
  await page.getByTestId('settings-tab-notify').click()
+ await page.getByText('原生网关发布失败',{exact:true}).waitFor()
+ assert.equal(await page.getByText('Nginx 重载失败',{exact:true}).count(),0)
+ const gatewayAlert=page.getByTestId('notify-event-on_gateway_publication_failure')
+ assert.equal(await gatewayAlert.getAttribute('aria-checked'),'true')
+ await gatewayAlert.click()
+ await saveAndWait()
+ assert.equal(writes.at(-1).notify_on_gateway_publication_failure,'0')
+ assert.equal(Object.hasOwn(writes.at(-1),'notify_on_nginx_reload_failure'),false)
+ assert.equal(await gatewayAlert.getAttribute('aria-checked'),'false')
+ await gatewayAlert.click()
+ await saveAndWait()
+ assert.equal(writes.at(-1).notify_on_gateway_publication_failure,'1')
+ assert.equal(await gatewayAlert.getAttribute('aria-checked'),'true')
  await page.getByText('已保留 12 条记录',{exact:true}).waitFor()
  assert.equal(await page.locator('.history-row').count(),10)
  await page.getByRole('group',{name:'筛选通知状态'}).getByRole('button',{name:'发送失败',exact:true}).click()

@@ -80,7 +80,7 @@ func eventGuidance(event string) (status, action string) {
 	case EventLoginFailure:
 		return "登录异常", "核查登录日志；如非本人操作，请检查账号安全。"
 	case EventGatewayPublicationFailure:
-		return "需要处理", "查看反向代理发布状态及 系统日志，确认实际运行配置。"
+		return "需要处理", "查看原生网关运行状态和系统日志，确认实际运行配置。"
 	case "test":
 		return "手动测试", ""
 	default:
