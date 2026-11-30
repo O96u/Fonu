@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/fonu/fonu/internal/config"
@@ -29,6 +30,8 @@ type Service struct {
 
 	mu sync.RWMutex
 	v4, v6 *ipservice.Ip2Region
+	v4Revision,v6Revision string
+	dbUpdating atomic.Bool
 	ensureMu sync.Mutex
 	ensureTry sync.Once
 
@@ -56,6 +59,8 @@ func (s *Service) dbPath(v6 bool) string {
 func (s *Service) Ensure(ctx context.Context) error {
 	s.ensureMu.Lock()
 	defer s.ensureMu.Unlock()
+	s.dbUpdating.Store(true)
+	defer s.dbUpdating.Store(false)
 	if err := os.MkdirAll(filepath.Dir(s.DBPath()),0755); err != nil { return err }
 	errs := make(chan error,2)
 	for _, v6 := range []bool{false,true} {
@@ -71,30 +76,18 @@ func (s *Service) ensureFamily(ctx context.Context,v6 bool) error {
 	s.mu.RUnlock()
 	if ready { return nil }
 	path := s.dbPath(v6)
-	open := func(path string) (*ipservice.Ip2Region,error) {
-		if v6 {
-			cfg,err := ipservice.NewV6Config(ipservice.VIndexCache,path,4)
-			if err != nil { return nil,err }
-			return ipservice.NewIp2Region(nil,cfg)
-		}
-		cfg,err := ipservice.NewV4Config(ipservice.VIndexCache,path,4)
-		if err != nil { return nil,err }
-		return ipservice.NewIp2Region(cfg,nil)
-	}
-	db,err := open(path)
+	db,err := openDatabase(path,v6)
 	if err != nil {
 		url := xdbBaseURL+filepath.Base(path)
 		for _, source := range []string{url,"https://ghfast.top/"+url} {
 			if ctx.Err()!=nil { return ctx.Err() }
 			if err = s.download(ctx,source,path,v6); err != nil { continue }
-			db,err = open(path)
+			db,err = openDatabase(path,v6)
 			if err == nil { break }
 		}
 	}
 	if err != nil { return fmt.Errorf("%s: %w",filepath.Base(path),err) }
-	s.mu.Lock()
-	if v6 { s.v6=db } else { s.v4=db }
-	s.mu.Unlock()
+	s.installDatabase(db,path,v6)
 	return nil
 }
 
@@ -147,3 +140,15 @@ func (s *Service) LookupCached(ip string,cache map[string]string) string {
 	if v,ok:=cache[ip];ok{return v}
 	v:=s.Lookup(ip);cache[ip]=v;return v
 }
+
+func openDatabase(path string,v6 bool) (*ipservice.Ip2Region,error) {
+		if v6 {
+			cfg,err := ipservice.NewV6Config(ipservice.VIndexCache,path,4)
+			if err != nil { return nil,err }
+			return ipservice.NewIp2Region(nil,cfg)
+		}
+		cfg,err := ipservice.NewV4Config(ipservice.VIndexCache,path,4)
+		if err != nil { return nil,err }
+		return ipservice.NewIp2Region(cfg,nil)
+}
+

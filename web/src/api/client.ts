@@ -110,7 +110,11 @@ export interface DDNSNetworkConfig {
   public_dns: 'system' | 'aliyun' | 'cloudflare' | 'google'
 }
 
+export interface GeoDatabaseInfo { ready:boolean; size:number; updated_at?:string }
+export interface GeoDatabaseStatus { ipv4:GeoDatabaseInfo; ipv6:GeoDatabaseInfo; updating:boolean }
 export const api = {
+  getGeoDatabase: () => request<GeoDatabaseStatus>('/api/settings/geo/database'),
+  refreshGeoDatabase: () => request<{ipv4_error?:string;ipv6_error?:string;status:GeoDatabaseStatus}>('/api/settings/geo/database/refresh',{method:'POST'},100_000),
   testGeoAPI: (url: string) => request<{ipv4:string;ipv6:string}>('/api/settings/geo/test',{method:'POST',body:JSON.stringify({url})}),
   getDDNSNetwork: () => request<{config: DDNSNetworkConfig; defaults: DDNSNetworkConfig}>('/api/ddns/network'),
   saveDDNSNetwork: (config: DDNSNetworkConfig) => request<DDNSNetworkConfig>('/api/ddns/network', {method:'PUT', body:JSON.stringify(config)}),

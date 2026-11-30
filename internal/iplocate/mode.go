@@ -14,6 +14,7 @@ type RemoteOptions struct {
  Enabled bool
  URL string
  Fallback bool
+ LocalRevision string
 }
 type remoteCacheEntry struct { region Region; until time.Time }
 
@@ -30,6 +31,7 @@ func(s *Service) Options()RemoteOptions{
   if e1!=nil||e2!=nil||e3!=nil{return s.remoteOptions}
   opt.Enabled=mode=="api";opt.URL=strings.TrimSpace(endpoint);opt.Fallback=fallback
  }
+ if !opt.Enabled{opt.LocalRevision=s.localRevision()}
  if opt!=s.remoteOptions{
   s.remoteCache=nil;s.remotePending=nil
  }
@@ -37,7 +39,7 @@ func(s *Service) Options()RemoteOptions{
  return opt
 }
 func(o RemoteOptions) CacheKey(ip string)string{
- if !o.Enabled{return "local-v2:"+ip}
+ if !o.Enabled{return "local-v3:"+o.LocalRevision+":"+ip}
  return fmt.Sprintf("api:%x:%s",sha256.Sum256([]byte(o.URL)),ip)
 }
 

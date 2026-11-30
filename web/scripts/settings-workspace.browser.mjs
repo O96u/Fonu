@@ -35,6 +35,7 @@ try {
   }
   else if(url.pathname==='/api/settings/notify/history')data=Array.from({length:12},(_,i)=>({at:new Date(Date.UTC(2026,10,28,0,i)).toISOString(),event:i===1?'ddns_failure':'test',channel:i===1?'wecom_app':'telegram',state:i===1?'failed':'sent',detail:i===1?'通道未确认接收':'测试消息已获通道确认'}))
   else if(url.pathname==='/api/settings/china-cidr')data={entry_count_v4:0,entry_count_v6:0}
+  else if(url.pathname==='/api/settings/geo/database')data={ipv4:{ready:true,size:1000000},ipv6:{ready:true,size:2000000},updating:false}
   else if(url.pathname==='/api/settings/nginx/global')data={mode:'auto',content:'',generated_framework:'http {}',generated_snippet:'# auto',backups:[]}
   return route.fulfill({json:data})
  })
@@ -84,6 +85,7 @@ try {
  await page.getByTestId('settings-tab-logs').click()
  await page.getByText('IP 数据',{exact:true}).waitFor()
  await page.getByText('中国 IP 段',{exact:true}).waitFor()
+ await page.getByText('本地 IP 归属地库（ip2region）',{exact:true}).waitFor()
  const retention=page.locator('.settings-field').filter({hasText:'统计保留天数'}).locator('input')
  await retention.fill('45');await retention.blur();fail=true
  await saveAndWait(400)

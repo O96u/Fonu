@@ -30,7 +30,9 @@ try {
    case '/api/analytics/overview':data=analytics;break
    case '/api/runtime':data={uptime_seconds:1000,rss_bytes:40000000,heap_bytes:4000000,goroutines:25,versions:{fonu:'2.0.0',go:'go1.27.4',nginx:'1.30.8',frpc:'0.72.0'},processes:{},nginx_errors:[]};break
    case '/api/certificates':data=[{id:1,domain:'demo.example.com',days_left:15,status:'ok'}];break
-   case '/api/ddns':case '/api/proxies':data=[];break
+   case '/api/ddns':case '/api/proxies':case '/api/dnshe/accounts':data=[];break
+   case '/api/ddns/network':data={config:{ipv4_sources:['https://example.test/v4'],ipv6_sources:['https://example.test/v6'],public_dns:'system'},defaults:{ipv4_sources:['https://example.test/v4'],ipv6_sources:['https://example.test/v6'],public_dns:'system'}};break
+   case '/api/ddns/network/test':data={public_ipv4:'8.8.4.4',public_ipv6:'',ipv6_error:'探测超时',elapsed_ms:1200};break
   }
   return route.fulfill({json:data})
  })
@@ -90,6 +92,15 @@ try {
  assert.ok(rail&&rail.width>=90&&rail.width<=100,JSON.stringify(rail))
  await frame.getByTestId('dashboard-recent').getByText('demo-service',{exact:true}).waitFor()
  await page.screenshot({path:'ui-screenshots/dashboard-fpk-1100.png',fullPage:true})
+ await nav.getByRole('button',{name:'动态域名',exact:true}).click()
+ await frame.getByRole('button',{name:'网络设置',exact:true}).click()
+ const test=frame.getByRole('button',{name:'测试检测源（直连）',exact:true})
+ await test.click()
+ const feedback=frame.getByTestId('ddns-probe-feedback')
+ await feedback.getByText('部分检测成功',{exact:true}).waitFor()
+ await feedback.getByText('探测超时',{exact:true}).waitFor()
+ const feedbackBox=await feedback.boundingBox()
+ assert.ok(feedbackBox&&feedbackBox.y+feedbackBox.height<=800,JSON.stringify(feedbackBox))
  assert.deepEqual(errors,[])
 } catch(e){if(page)await page.screenshot({path:'ui-screenshots/dashboard-failure.png',fullPage:true}).catch(()=>{});throw e}
 finally{await browser?.close();server.kill()}

@@ -470,6 +470,22 @@
               <n-switch v-model:value="analyticsGeoFallback" />
             </div>
           </template>
+          <div class="china-cidr-panel">
+            <div class="settings-field__row china-cidr-panel__head">
+              <span class="settings-field__label">本地 IP 归属地库（ip2region）</span>
+              <n-button size="small" :loading="refreshingGeoDB" @click="refreshGeoDB">立即更新</n-button>
+            </div>
+            <div v-if="geoDB" class="geo-db-families">
+              <div v-for="family in (['ipv4','ipv6'] as const)" :key="family" class="geo-db-family">
+                <strong>{{ family.toUpperCase() }}</strong>
+                <StatusBadge :kind="geoDB[family]?.ready?'success':'warning'" :text="geoDB[family]?.ready?'已就绪':'未就绪'" />
+                <p class="field-hint">{{ geoDB[family]?.updated_at ? '文件更新时间：'+formatDate(geoDB[family].updated_at) : '尚未加载数据库' }}<template v-if="geoDB[family]?.size"> · {{ (geoDB[family].size/1048576).toFixed(1) }} MiB</template></p>
+              </div>
+            </div>
+            <p v-else class="field-hint">{{ geoDBError || '正在读取数据库状态…' }}</p>
+            <p v-if="refreshingGeoDB" class="field-hint">正在下载并校验数据库，已有查询服务继续运行…</p>
+            <p v-if="geoDBResult" class="field-hint" aria-live="polite">{{ geoDBResult }}</p>
+          </div>
           <div class="ip-data-separator"></div>
           <p class="field-hint">中国 IP 段仅用于「仅中国大陆」访问控制，不影响归属地查询精度。</p>
           <div class="china-cidr-panel">
@@ -784,7 +800,7 @@ import {
   SunnyOutline,
   SettingsOutline, ShieldCheckmarkOutline, ShieldOutline, NotificationsOutline, LockClosedOutline, StatsChartOutline, ServerOutline, CodeSlashOutline, InformationCircleOutline,
 } from '@vicons/ionicons5'
-import { api } from '../api/client'
+import { api, type GeoDatabaseStatus } from '../api/client'
 import type {
   ChinaCIDRStatus,
   GlobalNginxView,
@@ -978,6 +994,31 @@ const analyticsSkipBackfill = ref(false)
 const analyticsGeoRemote = ref(false)
 const analyticsGeoRemoteURL = ref('')
 const analyticsGeoFallback = ref(true)
+const geoDB = ref<GeoDatabaseStatus | null>(null)
+const refreshingGeoDB = ref(false)
+const geoDBError = ref('')
+const geoDBResult = ref('')
+async function loadGeoDB(){
+  try{
+    geoDB.value=await api.getGeoDatabase()
+    geoDBError.value=''
+  }catch(error){geoDBError.value=error instanceof Error?error.message:'读取数据库状态失败'}
+}
+async function refreshGeoDB(){
+  if(refreshingGeoDB.value)return
+  refreshingGeoDB.value=true;geoDBResult.value=''
+  try{
+    const result=await api.refreshGeoDatabase()
+    geoDB.value=result.status
+    const errors=[result.ipv4_error,result.ipv6_error].filter(Boolean)
+    geoDBResult.value=errors.length?errors.join('；'):'IPv4 / IPv6 归属地库已更新'
+    if(errors.length)message.warning(geoDBResult.value);else message.success(geoDBResult.value)
+  }catch(error){
+    geoDBResult.value=error instanceof Error?error.message:'数据库更新失败'
+    message.error(geoDBResult.value)
+    await loadGeoDB()
+  }finally{refreshingGeoDB.value=false}
+}
 const geoTesting = ref(false)
 const geoTestResult = ref('')
 watch(analyticsGeoRemoteURL,()=>{geoTestResult.value=''})
@@ -1860,7 +1901,7 @@ function applySettingsTab(tab: unknown) {
 let adminLoaded=false,adminLoading=false,disposed=false
 async function loadCategory(tab:string){
  if(disposed||!initialized.value)return
- if(tab==='logs')void loadChinaCIDRStatus()
+ if(tab==='logs'){void loadChinaCIDRStatus();void loadGeoDB()}
  else stopChinaCIDRPoll()
  if(tab==='advanced'&&!nginxLoaded.value)void loadGlobalNginx()
  if(tab==='account'&&!adminLoaded&&!adminLoading){
@@ -2508,5 +2549,9 @@ onMounted(() => {
 .notify-config-panel h3{font-size:15px;margin:0}
 .notify-config-panel .notify-test-row{display:flex;flex-direction:column;align-items:flex-end;gap:4px;margin:0}
 .notify-events-disabled{opacity:.7}
+.geo-db-families { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:10px; }
+.geo-db-family { min-width:0; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.geo-db-family .field-hint { flex-basis:100%; margin-top:0; }
+@container(max-width:540px){.geo-db-families{grid-template-columns:1fr;}}
 .ip-data-separator { border-top:1px solid var(--fonu-border); margin:4px 0; }
 </style>

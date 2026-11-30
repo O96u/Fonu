@@ -134,6 +134,14 @@ func NewRouter(deps Deps) http.Handler {
 	protect("GET /api/settings", r.settingsHandler.Get)
 	protect("PUT /api/settings", r.settingsHandler.Put)
 	protect("POST /api/settings/geo/test",r.settingsHandler.TestGeoAPI)
+	if deps.IPLocate!=nil{
+		protect("GET /api/settings/geo/database",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Cache-Control","no-store");writeJSON(w,http.StatusOK,deps.IPLocate.DatabaseStatus())})
+		protect("POST /api/settings/geo/database/refresh",func(w http.ResponseWriter,r *http.Request){
+			result,err:=deps.IPLocate.RefreshDatabase(r.Context())
+			if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}
+			writeJSON(w,http.StatusOK,result)
+		})
+	}
 	protect("POST /api/settings/notify/test", notifyHandler.Test)
  protect("GET /api/settings/notify/history",notifyHandler.History)
 	if deps.ChinaCIDR != nil {
