@@ -8,12 +8,12 @@ jobs:
     name: Frontend build and FPK lifecycle
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
         with:
           version: 10.28.2
           run_install: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
           cache: pnpm
@@ -38,7 +38,7 @@ jobs:
       - run: pnpm run build
         working-directory: web
       - name: Share built frontend for browser and Go validation
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: validation-web-dist
           path: web/dist/
@@ -50,12 +50,12 @@ jobs:
     needs: frontend-build
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
         with:
           version: 10.28.2
           run_install: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
           cache: pnpm
@@ -63,7 +63,7 @@ jobs:
       - run: bash scripts/install-deps.sh
         working-directory: web
       - name: Restore the validated frontend build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: validation-web-dist
           path: web/dist
@@ -98,7 +98,7 @@ jobs:
         run: node scripts/dashboard-workspace.browser.mjs
       - name: Upload workspace screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: proxy-workspace-ui
           path: web/ui-screenshots/
@@ -108,12 +108,12 @@ jobs:
     needs: frontend-build
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - name: Restore the validated frontend build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: validation-web-dist
           path: web/dist
@@ -131,8 +131,8 @@ jobs:
     name: Go race detection
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - name: Install Nginx for real runtime integration
@@ -145,8 +145,8 @@ jobs:
     name: Runtime soak and performance benchmarks
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - name: Install Nginx for real runtime integration
