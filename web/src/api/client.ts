@@ -62,7 +62,7 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs = REQUEST_
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw new Error(
-        path.startsWith('/api/backup/') ? '备份操作超时，请检查备份列表或系统日志' : timeoutMs > REQUEST_TIMEOUT_MS
+        path.startsWith('/api/backup/') ? '备份操作超时，请检查备份列表或系统日志' : path.startsWith('/api/settings/geo/database/') ? '数据库操作超时，请刷新状态后确认结果' : timeoutMs > REQUEST_TIMEOUT_MS
           ? '证书操作超时，请稍后在证书列表查看状态，或在「日志 → 实时日志」查看运行日志'
           : '请求超时，请检查 Fonu 服务或原生网关状态',
       )
@@ -111,7 +111,7 @@ export interface DDNSNetworkConfig {
   public_dns: 'system' | 'aliyun' | 'cloudflare' | 'google'
 }
 
-export interface GeoDatabaseInfo { ready:boolean; size:number; updated_at?:string }
+export interface GeoDatabaseInfo { ready:boolean; size:number; updated_at?:string; source?:'official'|'custom'; format?:string; district?:boolean; selection_error?:string }
 export interface GeoDatabaseStatus { ipv4:GeoDatabaseInfo; ipv6:GeoDatabaseInfo; updating:boolean }
 export interface WAFSummary {from:string;to:string;detect:number;block:number;preview:number;categories:{category:string;count:number}[];trend?:{from:string;detect:number;block:number}[];dropped:number}
 export interface NativeCompatibility {waf_off?:number;waf_detect?:number;waf_block?:number;rules:number;compatible:number;listeners:number;routes:number;low_ports:number[];issues:{rule_id:number;service:string;code:string;message:string}[];ready:boolean}
@@ -130,6 +130,8 @@ export const api = {
   nativeGatewayStatus:()=>request<NativeGatewayStatus>('/api/native-gateway/status'),
   nativeGatewaySelfTest:()=>request<NativeGatewayTest>('/api/native-gateway/self-test',{method:'POST'},60_000),
   getGeoDatabase: () => request<GeoDatabaseStatus>('/api/settings/geo/database'),
+  importGeoDatabase: (family:'ipv4'|'ipv6',format:string,sample:string,file:File) => request<GeoDatabaseStatus>('/api/settings/geo/database/import?'+new URLSearchParams({family,format,sample}),{method:'POST',body:file,headers:{'Content-Type':'application/octet-stream'}},600_000),
+  restoreGeoDatabase: (family:'ipv4'|'ipv6') => request<GeoDatabaseStatus>('/api/settings/geo/database/restore?'+new URLSearchParams({family}),{method:'POST'},360_000),
   refreshGeoDatabase: () => request<{ipv4_error?:string;ipv6_error?:string;status:GeoDatabaseStatus}>('/api/settings/geo/database/refresh',{method:'POST'},100_000),
   testGeoAPI: (url: string) => request<{ipv4:string;ipv6:string}>('/api/settings/geo/test',{method:'POST',body:JSON.stringify({url})}),
   getDDNSNetwork: () => request<{config: DDNSNetworkConfig; defaults: DDNSNetworkConfig}>('/api/ddns/network'),

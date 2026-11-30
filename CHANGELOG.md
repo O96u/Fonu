@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- IP 数据管理支持自定义 XDB 导入、格式选择、样本校验与恢复开源库；地域策略按数据库能力开放区县选择，提示单地址族覆盖差异。
+
 - 地域策略支持区县字段、行政区三级校验和匹配；未知区县不降级为城市级放行，兼容既有省市策略。
 
 - 支持按 IPv4/IPv6 导入独立自定义 XDB，明确字段格式，验证地址类型与样本定位后热切换；官方更新跳过自定义数据，保留原开源库用于恢复。

@@ -385,16 +385,30 @@
           <div class="china-cidr-panel">
             <div class="settings-field__row china-cidr-panel__head">
               <span class="settings-field__label">本地 IP 归属地库（ip2region）</span>
-              <n-button size="small" :loading="refreshingGeoDB" @click="refreshGeoDB">立即更新</n-button>
+              <n-button size="small" :loading="refreshingGeoDB" :disabled="!!geoImportBusy||geoDB?.updating" @click="refreshGeoDB">更新开源库</n-button>
             </div>
             <div v-if="geoDB" class="geo-db-families">
               <div v-for="family in (['ipv4','ipv6'] as const)" :key="family" class="geo-db-family">
                 <strong>{{ family.toUpperCase() }}</strong>
                 <StatusBadge :kind="geoDB[family]?.ready?'success':'warning'" :text="geoDB[family]?.ready?'已就绪':'未就绪'" />
                 <p class="field-hint">{{ geoDB[family]?.updated_at ? '文件更新时间：'+formatDate(geoDB[family].updated_at) : '尚未加载数据库' }}<template v-if="geoDB[family]?.size"> · {{ (geoDB[family].size/1048576).toFixed(1) }} MiB</template></p>
+                <p class="field-hint">{{geoDB[family].source==='custom'?'自定义 XDB':'官方开源库'}} · {{geoDB[family].district?'区县字段可用':'省市级'}}</p>
+                <p v-if="geoDB[family].selection_error" class="field-hint">{{geoDB[family].selection_error}}</p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap"><n-button size="small" :disabled="!!geoImportBusy||refreshingGeoDB||geoDB.updating" @click="openGeoImport(family)">导入 XDB</n-button><n-button v-if="geoDB[family].source==='custom'" size="small" :disabled="!!geoImportBusy||refreshingGeoDB||geoDB.updating" @click="confirmGeoRestore(family)">恢复开源库</n-button></div>
               </div>
             </div>
             <p v-else class="field-hint">{{ geoDBError || '正在读取数据库状态…' }}</p>
+            <div v-if="geoImportFamily" class="geo-db-family" data-testid="geo-import-form">
+              <strong>导入 {{geoImportFamily.toUpperCase()}} 自定义数据库</strong>
+              <p class="field-hint">请使用您合法取得的离线 XDB 文件。商业标准版或满载版具有区县字段，但并非每个 IP 都有区县数据。</p>
+              <n-select v-model:value="geoImportFormat" :options="geoFormatOptions" :disabled="!!geoImportBusy" placeholder="选择数据库字段格式"/>
+              <label class="field-hint">已知归属的中国大陆公网测试 IP（同一地址类型）</label>
+              <n-input v-model:value="geoImportSample" :disabled="!!geoImportBusy" placeholder="填写本地数据库测试 IP"/>
+              <input type="file" accept=".xdb" :disabled="!!geoImportBusy" aria-label="XDB 数据库文件" @change="selectGeoFile"/>
+              <p class="field-hint">单文件最大 512 MiB。导入通过结构、地址类型及样本查询校验后立即生效，失败保留当前库。区县策略在归属未知时拒绝请求。</p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap"><n-button size="small" :disabled="!!geoImportBusy" @click="geoImportFamily=null">取消</n-button><n-button size="small" type="primary" :loading="!!geoImportBusy" :disabled="!geoImportFile||!geoImportSample.trim()||!geoImportFormat||!!geoImportBusy" @click="submitGeoImport">校验并导入</n-button></div>
+            </div>
+            <p class="field-hint">自定义库由用户维护，开源库更新不会覆盖它。恢复开源库会失去该地址类型的区县数据，已配置的区县限制继续严格执行。</p>
             <p v-if="refreshingGeoDB" class="field-hint">正在下载并校验数据库，已有查询服务继续运行…</p>
             <p v-if="geoDBResult" class="field-hint" aria-live="polite">{{ geoDBResult }}</p>
           </div>
@@ -794,6 +808,23 @@ const geoDB = ref<GeoDatabaseStatus | null>(null)
 const refreshingGeoDB = ref(false)
 const geoDBError = ref('')
 const geoDBResult = ref('')
+type GeoFamily='ipv4'|'ipv6'
+const geoImportFamily=ref<GeoFamily|null>(null)
+const geoImportFormat=ref('')
+const geoImportSample=ref('')
+const geoImportFile=ref<File|null>(null)
+const geoImportBusy=ref<GeoFamily|null>(null)
+const geoFormatOptions=[{label:'商业标准版（区县）',value:'standard'},{label:'商业满载版（区县）',value:'full'},{label:'商业精简版（省市）',value:'compact'},{label:'开源格式（省市）',value:'open'}]
+function openGeoImport(family:GeoFamily){geoImportFamily.value=null;geoImportFormat.value='';geoImportSample.value='';geoImportFile.value=null;geoImportFamily.value=family}
+function selectGeoFile(event:Event){const file=(event.target as HTMLInputElement).files?.[0];geoImportFile.value=null;if(!file)return;if(!file.name.toLowerCase().endsWith('.xdb')||file.size>512*1024*1024){message.error('请选择不超过 512 MiB 的 XDB 文件');return}geoImportFile.value=file}
+async function submitGeoImport(){
+ const family=geoImportFamily.value,file=geoImportFile.value;if(!family||!file||!geoImportFormat.value||!geoImportSample.value.trim()||geoImportBusy.value||refreshingGeoDB.value)return
+ geoImportBusy.value=family;geoDBResult.value=''
+ try{geoDB.value=await api.importGeoDatabase(family,geoImportFormat.value,geoImportSample.value.trim(),file);geoImportFamily.value=null;geoImportFile.value=null;message.success('数据库校验通过，已切换')}
+ catch(e){geoDBResult.value=e instanceof Error?e.message:'导入失败';message.error(geoDBResult.value);await loadGeoDB()}
+ finally{geoImportBusy.value=null}
+}
+function confirmGeoRestore(family:GeoFamily){dialog.warning({title:'恢复开源数据库',content:'该地址类型将不再提供区县数据。原有区县限制不会自动放宽，未知区县可能导致正常访问被拒绝。请确认已备份自定义库。',positiveText:'确认恢复',negativeText:'取消',onPositiveClick:async()=>{if(geoImportBusy.value||refreshingGeoDB.value)return;geoImportBusy.value=family;try{geoDB.value=await api.restoreGeoDatabase(family);geoImportFamily.value=null;message.success('已恢复开源库')}catch(e){message.error(e instanceof Error?e.message:'恢复失败');await loadGeoDB()}finally{geoImportBusy.value=null}}})}
 async function loadGeoDB(){
   try{
     geoDB.value=await api.getGeoDatabase()
@@ -801,13 +832,13 @@ async function loadGeoDB(){
   }catch(error){geoDBError.value=error instanceof Error?error.message:'读取数据库状态失败'}
 }
 async function refreshGeoDB(){
-  if(refreshingGeoDB.value)return
+  if(refreshingGeoDB.value||geoImportBusy.value)return
   refreshingGeoDB.value=true;geoDBResult.value=''
   try{
     const result=await api.refreshGeoDatabase()
     geoDB.value=result.status
     const errors=[result.ipv4_error,result.ipv6_error].filter(Boolean)
-    geoDBResult.value=errors.length?errors.join('；'):'IPv4 / IPv6 归属地库已更新'
+    geoDBResult.value=errors.length?errors.join('；'):'开源归属地库已更新，自定义库保持不变'
     if(errors.length)message.warning(geoDBResult.value);else message.success(geoDBResult.value)
   }catch(error){
     geoDBResult.value=error instanceof Error?error.message:'数据库更新失败'
