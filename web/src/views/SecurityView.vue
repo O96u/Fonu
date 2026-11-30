@@ -94,7 +94,7 @@
             </p>
           </div>
           <div class="settings-field">
-            <div class="settings-field__row"><span class="settings-field__label">数据源 <FieldHelp title="中国 IP 数据源" description="预设为同一 BGP 数据集的三个镜像；自动模式按境内、Pages、Raw 顺序尝试。自定义源必须可信，IPv4/IPv6 分开提供纯文本 CIDR。首选源失败会回退到默认镜像；两类数据均通过校验后才发布。"/></span><n-select :value="cidrSourcePreset" :options="cidrSources" @update:value="chooseCIDRSource" class="settings-field__input" data-testid="china-cidr-source"/></div>
+            <div class="settings-field__row"><span class="settings-field__label">数据源 <FieldHelp title="中国 IP 数据源" description="预设为同一 BGP 数据集的三个镜像；自动模式按境内、Pages、Raw 顺序尝试。自定义源必须可信，IPv4/IPv6 分开提供纯文本 CIDR。首选源失败会回退到默认镜像；两类数据均通过校验后才发布。"/></span><n-select :value="cidrSourcePreset" :options="cidrSources" @update:value="chooseCIDRSource" class="settings-field__input cidr-source-select" data-testid="china-cidr-source"/></div>
             <template v-if="cidrSourcePreset==='custom'"><label>IPv4 下载地址</label><n-input v-model:value="cidrV4" placeholder="https://example.com/china.txt" data-testid="china-cidr-source-v4"/><label>IPv6 下载地址</label><n-input v-model:value="cidrV6" placeholder="https://example.com/china6.txt" data-testid="china-cidr-source-v6"/><p class="field-hint">留空的地址族使用自动源；下载失败回退官方镜像。</p></template>
             <p v-if="cidrSourceDirty" class="field-hint">请先保存数据源配置，再立即更新。</p>
           </div>

@@ -11,6 +11,29 @@ import (
 	"github.com/fonu/fonu/internal/proxy"
 )
 
+func TestDefaultProfileAndInitializationNoise(t *testing.T) {
+ profiles,err:=ParseWAFProfiles("")
+ if err!=nil{t.Fatal(err)}
+ profile,err:=profiles.Resolve("")
+ if err!=nil||profile.ID!="default"||profile.Paranoia!=1||len(profile.DisabledFiles)!=0{t.Fatalf("default profile: %+v %v",profile,err)}
+ for _,mode:=range []Mode{Detect,Block}{
+  engine,err:=newProfileEngine(mode,nil,nil,profile);if err!=nil{t.Fatal(err)}
+  req:=httptest.NewRequest("GET","http://example.test/api/accounts/revision-date",nil)
+  req.Header.Set("User-Agent","Fonu-test");req.Header.Set("Accept","*/*")
+  decision,err:=engine.Inspect(req)
+  if err!=nil||decision.Status!=0||len(decision.RuleIDs)!=0{t.Fatalf("%s normal request generated attack event: %+v %v",mode,decision,err)}
+  req=httptest.NewRequest("GET","http://example.test/?q=1%27%20OR%201%3D1--",nil)
+  req.Header.Set("User-Agent","Fonu-test");req.Header.Set("Accept","*/*")
+  decision,err=engine.Inspect(req);if err!=nil{t.Fatal(err)}
+  found:=false
+  for _,id:=range decision.RuleIDs{
+   if id>=900000&&id<902000{t.Fatalf("initialization rule leaked into attack: %d",id)}
+   if id>=942000&&id<943000{found=true}
+  }
+  if !found||(mode==Detect&&decision.Status!=0)||(mode==Block&&decision.Status!=http.StatusForbidden){t.Fatalf("%s actual SQLi not preserved: %+v",mode,decision)}
+ }
+}
+
 func TestRuleCatalogAndProfiles(t *testing.T) {
 	files,err:=RuleCatalog();if err!=nil||len(files)<10{t.Fatalf("catalog %d: %v",len(files),err)}
 	locked,optional:="",""

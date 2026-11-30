@@ -144,10 +144,12 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
  d.Category="other"
  for _,m:=range tx.MatchedRules(){
   if m==nil||m.Rule()==nil{continue}
-  // CRS control/setup rules may match unconditionally; only actual logged
-  // matches with a message, or the interrupting rule, are events.
-  if strings.TrimSpace(m.Message())==""{continue}
+  // CRS 900/901 configuration and initialization rules may have a message
+  // even with nolog/noauditlog (e.g. 901340 enables body inspection).
+  // MatchedRules also contains these internal matches. Never count them as
+  // attack events; an actual interruption is still retained below.
   id:=m.Rule().ID()
+  if (id>=900000&&id<902000)||strings.TrimSpace(m.Message())==""{continue}
   add(id)
   for _,tag:=range m.Rule().Tags(){
    switch tag{
