@@ -116,6 +116,7 @@ func(s *Store) Run(ctx context.Context){
 type Filter struct{
  From,To,Snapshot time.Time
  Keyword,Service,IP,Action string
+ ServiceID int64
  Offset,Limit int
 }
 func(s *Store) Count(ctx context.Context)(int,error){
@@ -133,6 +134,7 @@ func(s *Store) Query(ctx context.Context,f Filter)([]Event,bool,error){
  if !f.Snapshot.IsZero(){add("at_ms<=?",f.Snapshot.UnixMilli())}
  if f.IP!=""{add("client_ip=?",f.IP)}
  if f.Action!=""{add("action=?",f.Action)}
+ if f.ServiceID>0{add("service_id=?",f.ServiceID)}
  if f.Service!=""{add("instr(lower(service || ' ' || domain),lower(?))>0",f.Service)}
  if f.Keyword!=""{add("instr(lower(service || ' ' || domain || ' ' || client_ip || ' ' || rule_ids || ' ' || category || ' ' || method),lower(?))>0",f.Keyword)}
  args=append(args,f.Limit+1,f.Offset)
@@ -154,6 +156,7 @@ type CategoryCount struct{
  Category string `json:"category"`
  Count int `json:"count"`
 }
+type TrendBucket struct {From time.Time `json:"from"`; Detect int `json:"detect"`; Block int `json:"block"`}
 type Summary struct{
  From time.Time `json:"from"`
  To time.Time `json:"to"`
@@ -161,21 +164,29 @@ type Summary struct{
  Block int `json:"block"`
  Preview int `json:"preview"`
  Categories []CategoryCount `json:"categories"`
+ Trend []TrendBucket `json:"trend"`
  Dropped uint64 `json:"dropped"`
 }
-func(s *Store) Summary24h(ctx context.Context)(Summary,error){
+func(s *Store) Summary24h(ctx context.Context)(Summary,error){return s.Summary24hForService(ctx,0)}
+func(s *Store) Summary24hForService(ctx context.Context,serviceID int64)(Summary,error){
  now:=time.Now().UTC()
  from:=now.Add(-24*time.Hour)
  if c:=time.UnixMilli(s.cutoff(ctx));c.After(from){from=c}
- result:=Summary{From:from,To:now,Categories:[]CategoryCount{},Dropped:s.Dropped()}
- rows,err:=s.db.QueryContext(ctx,`SELECT service_id=0,action,category,COUNT(*) FROM waf_events WHERE at_ms>=? AND at_ms<=? GROUP BY service_id=0,action,category`,from.UnixMilli(),now.UnixMilli())
+ result:=Summary{From:from,To:now,Categories:[]CategoryCount{},Trend:[]TrendBucket{},Dropped:s.Dropped()}
+ const step=4*time.Hour
+ for at:=from;at.Before(now);at=at.Add(step){result.Trend=append(result.Trend,TrendBucket{From:at})}
+ query:=`SELECT service_id=0,action,category,CAST((at_ms-?)/14400000 AS INTEGER),COUNT(*) FROM waf_events WHERE at_ms>=? AND at_ms<=?`
+ args:=[]any{from.UnixMilli(),from.UnixMilli(),now.UnixMilli()}
+ if serviceID>0{query+=" AND service_id=?";args=append(args,serviceID)}
+ rows,err:=s.db.QueryContext(ctx,query+" GROUP BY 1,2,3,4",args...)
  if err!=nil{return result,err};defer rows.Close()
  categories:=map[string]int{}
  for rows.Next(){
-  var preview bool;var action,category string;var n int
-  if err=rows.Scan(&preview,&action,&category,&n);err!=nil{return result,err}
+  var preview bool;var action,category string;var bucket,n int
+  if err=rows.Scan(&preview,&action,&category,&bucket,&n);err!=nil{return result,err}
   if preview{result.Preview+=n;continue}
-  if action=="block"{result.Block+=n}else{result.Detect+=n}
+  if bucket>=len(result.Trend){bucket=len(result.Trend)-1}
+  if action=="block"{result.Block+=n;if bucket>=0{result.Trend[bucket].Block+=n}}else{result.Detect+=n;if bucket>=0{result.Trend[bucket].Detect+=n}}
   categories[category]+=n
  }
  if err=rows.Err();err!=nil{return result,err}

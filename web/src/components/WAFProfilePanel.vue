@@ -2,11 +2,18 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NAlert,NButton,NCheckbox,NInput,NInputNumber,NSelect,NSwitch,NSpin,NTag,useDialog,useMessage } from 'naive-ui'
 import FonuCard from './FonuCard.vue'
+import ProxyEditorFrame from './proxy/ProxyEditorFrame.vue'
+import {ShieldOutline} from '@vicons/ionicons5'
+import type {ProxyRule} from '../api/types'
 import {api} from '../api/client'
 import type { WAFProfile,WAFProfiles,WAFProfileState } from '../api/types'
 const emit=defineEmits<{dirty:[value:boolean];busy:[value:boolean]}>()
 const state=ref<WAFProfileState|null>(null),draft=ref<WAFProfiles|null>(null),activeId=ref(''),loading=ref(false),saving=ref(false),error=ref('')
 const dialog=useDialog(),message=useMessage()
+const showEditor=ref(false),serviceRows=ref<ProxyRule[]|null>(null)
+function linked(id:string){return serviceRows.value?.filter(r=>(r.security?.waf_profile_id||draft.value?.default_id)===id).length}
+function editGroup(id:string){activeId.value=id;showEditor.value=true;ruleQuery.value='';ruleFilter.value='request'}
+function closeEditor(){if(saving.value)return;showEditor.value=false}
 const clone=<T,>(value:T):T=>JSON.parse(JSON.stringify(value)) as T
 const active=computed(()=>draft.value?.profiles.find(p=>p.id===activeId.value))
 const options=computed(()=>draft.value?.profiles.map(p=>({label:p.name||p.id,value:p.id}))||[])
@@ -30,13 +37,13 @@ function apply(value:WAFProfileState){
 async function load(){
  if(loading.value||saving.value)return
  loading.value=true;error.value=''
- try{apply(await api.getWAFProfiles())}catch(e){error.value=e instanceof Error?e.message:'读取规则组失败'}finally{loading.value=false}
+ try{apply(await api.getWAFProfiles());try{serviceRows.value=await api.listProxies()}catch{serviceRows.value=null}}catch(e){error.value=e instanceof Error?e.message:'读取规则组失败'}finally{loading.value=false}
 }
 function add(){
  if(!draft.value||draft.value.profiles.length>=8)return
  const id='group-'+Date.now().toString(36)
  const p:WAFProfile={id,name:'新规则组',disabled_files:[],paranoia:1,inbound_threshold:5,body_limit_kib:128,overflow:'reject',webdav:false,ban_hits:0,ban_window_seconds:120,ban_duration_seconds:3600}
- draft.value.profiles.push(p);activeId.value=id
+ draft.value.profiles.push(p);editGroup(id)
 }
 function remove(){
  if(!draft.value||draft.value.profiles.length<=1||activeId.value===draft.value.default_id)return
@@ -55,7 +62,7 @@ function confirmSave(rollback=false){
  dialog.warning({title:rollback?'恢复上一个规则组版本？':'应用规则组配置？',content:rollback?'如果旧版本缺少当前服务正在使用的组，恢复会被拒绝。':'会影响继承或绑定这些组的服务；关闭规则、提高阈值或部分检测可能降低防护。编译失败会保留原配置。',positiveText:rollback?'确认恢复':'确认应用',negativeText:'取消',onPositiveClick:async()=>{
   if(saving.value)return false
   saving.value=true
-  try{apply(await api.saveWAFProfiles(payload,revision,rollback));message.success('规则组已发布');return true}
+  try{apply(await api.saveWAFProfiles(payload,revision,rollback));message.success('规则组已发布');showEditor.value=false;return true}
   catch(e){message.error(e instanceof Error?e.message:'发布失败');return false}
   finally{saving.value=false}
  }})
@@ -67,9 +74,9 @@ onMounted(()=>void load())
   <n-alert v-if="error" type="error">{{error}} <n-button text @click="load">重试</n-button></n-alert>
   <n-spin :show="loading||saving">
    <fieldset v-if="draft&&active" :disabled="saving" class="profile-fields">
-    <div class="profile-row"><strong>规则组</strong><n-select v-model:value="activeId" :options="options" class="profile-select"/><n-button :disabled="draft.profiles.length>=8" @click="add">添加规则组</n-button><n-button :disabled="draft.profiles.length<=1||activeId===draft.default_id" @click="remove">删除组</n-button></div>
+    <div class="profile-row"><strong>规则组（{{draft.profiles.length}} / 8）</strong><n-button :disabled="draft.profiles.length>=8" @click="add">添加规则组</n-button></div>
     <div class="profile-row"><span>全局默认规则组</span><n-select v-model:value="draft.default_id" :options="options" class="profile-select"/></div>
-    <div class="profile-sections"><section class="profile-section"><h4>基本策略</h4><div class="profile-row"><span>组名称</span><n-input v-model:value="active.name" :maxlength="60" class="profile-select"/></div>
+    <div class="group-list"><div v-for="p in draft.profiles" :key="p.id" class="group-card"><div class="group-title"><strong>{{p.name}}</strong><n-tag v-if="p.id===draft.default_id" size="small" type="success">默认</n-tag></div><small>PL{{p.paranoia}} · 阈值 {{p.inbound_threshold}} · {{p.body_limit_kib}} KiB</small><small>{{p.webdav?'WebDAV 兼容 · ':''}}{{linked(p.id)??'—'}} 条关联规则（含停用）</small><div class="group-actions"><router-link v-if="!dirty" :to="{name:'security',query:{tab:'services',profile:p.id}}">关联服务</router-link><small v-else>保存后查看关联服务</small><n-button size="small" @click="editGroup(p.id)">编辑规则组</n-button></div></div></div><ProxyEditorFrame :show="showEditor" :title="'编辑规则组 · '+active.name" :icon="ShieldOutline" :busy="saving" wide @close="closeEditor"><div class="profile-fields"><div class="profile-sections"><section class="profile-section"><h4>基本策略</h4><div class="profile-row"><span>组名称</span><n-input v-model:value="active.name" :maxlength="60" class="profile-select"/></div>
     <div class="profile-row"><span>防护等级</span><n-select v-model:value="active.paranoia" :options="levelOptions" class="profile-select"/><small>PL1 推荐；级别越高误报可能越多。</small></div>
     <div class="profile-row"><span>入站异常评分阈值</span><n-input-number :value="active.inbound_threshold" @update:value="numberField('inbound_threshold',$event)" :min="1" :max="20" class="profile-select"/></div>
     </section><section class="profile-section"><h4>请求体与上传</h4><div class="profile-row"><span>请求体检测上限（KiB）</span><n-input-number :value="active.body_limit_kib" @update:value="numberField('body_limit_kib',$event)" :min="16" :max="4096" class="profile-select"/></div>
@@ -85,7 +92,7 @@ onMounted(()=>void load())
      <div v-for="file in visibleFiles" :key="file.name" class="profile-rule"><div><strong>{{names[file.group]||'CRS 规则'}}</strong><small>{{file.name}} · {{file.size}} B</small></div><n-tag v-if="!file.active" size="small">出站未启用</n-tag><n-tag v-else-if="file.locked" size="small">必需</n-tag><n-checkbox v-else :checked="!active.disabled_files?.includes(file.name)" :aria-label="file.name" @update:checked="toggle(file.name,$event)">启用</n-checkbox></div>
     </div>
     <p class="profile-hint">系统规则随应用版本升级，暂不接受远程动态规则包。初始化及阻断评估文件不可关闭。</p>
-    <div class="profile-row profile-actions"><span>{{dirty?'有未保存修改':'配置已保存'}}</span><n-button :disabled="!dirty" @click="state&&apply(state)">取消修改</n-button><n-button :disabled="!state?.can_rollback||dirty" @click="confirmSave(true)">恢复上一版本</n-button><n-button type="primary" :disabled="!dirty" :loading="saving" @click="confirmSave()">保存规则组</n-button></div>
+    </div><template #footer><n-button :disabled="draft.profiles.length<=1||activeId===draft.default_id||!!linked(activeId)" @click="remove();closeEditor()">删除组</n-button><n-button @click="closeEditor">返回列表（保留草稿）</n-button><n-button type="primary" :disabled="!dirty" :loading="saving" @click="confirmSave()">保存规则组</n-button></template></ProxyEditorFrame><div class="profile-row profile-actions"><span>{{dirty?'有未保存修改':'配置已保存'}}</span><n-button :disabled="!dirty" @click="state&&apply(state);closeEditor()">取消修改</n-button><n-button :disabled="!state?.can_rollback||dirty" @click="confirmSave(true)">恢复上一版本</n-button><n-button type="primary" :disabled="!dirty" :loading="saving" @click="confirmSave()">保存规则组</n-button></div>
    </fieldset>
   </n-spin>
  </FonuCard>
@@ -93,4 +100,5 @@ onMounted(()=>void load())
 <style scoped>
 .profile-fields{display:grid;gap:12px;min-width:0;border:0;margin:0;padding:0}.profile-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.profile-row>span,.profile-row>strong{min-width:150px}.profile-select{width:190px;max-width:100%}.profile-hint,.profile-row small,.profile-rule small{font-size:12px;color:var(--fonu-text-secondary);margin:0;line-height:1.6}.profile-rule-list{border:1px solid var(--fonu-border);border-radius:8px;padding:0 12px}.profile-rule{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--fonu-border)}.profile-rule:last-child{border-bottom:0}.profile-rule>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}.profile-actions{justify-content:flex-end}.profile-actions>span{margin-right:auto}
 .profile-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.profile-section{display:grid;align-content:start;gap:10px;padding:12px;border:1px solid var(--fonu-border);border-radius:var(--fonu-radius);min-width:0}.profile-section h4{margin:0;font-size:13px;color:var(--fonu-text)}.profile-section .profile-row>span{flex:1;min-width:100px;font-size:13px}.profile-section .profile-select{width:145px;max-width:100%}.profile-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,160px);gap:8px}.profile-rule-list{max-height:390px;overflow:auto;scrollbar-width:thin}.profile-rule{padding:8px 0}.profile-rule strong{font-size:13px}.profile-rule small{font-size:11px}.profile-empty{padding:16px 0;text-align:center}.profile-actions{position:sticky;bottom:0;background:var(--fonu-surface);border-top:1px solid var(--fonu-border);padding:10px 0;z-index:1}.profile-fields{container-type:inline-size}@container(max-width:700px){.profile-sections{grid-template-columns:1fr}}@container(max-width:360px){.profile-filters{grid-template-columns:1fr}}
+.group-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:10px}.group-card{display:grid;gap:9px;border:1px solid var(--fonu-border);border-radius:var(--fonu-radius);padding:12px;min-width:0}.group-title,.group-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}.group-card small{font-size:12px;color:var(--fonu-text-secondary)}.group-actions a{font-size:12px;color:var(--fonu-brand-text)}
 </style>

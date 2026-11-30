@@ -40,10 +40,14 @@ func TestSaveBatchAtomic(t *testing.T){
 	saved,err:=svc.SaveWAFProfiles(ctx,next,initial.Revision,false);if err!=nil{t.Fatal(err)}
 	if !saved.CanRollback||saved.Revision==initial.Revision{t.Fatal("missing profile revision")}
 	if _,err=svc.SaveWAFProfiles(ctx,next,initial.Revision,false);err==nil{t.Fatal("stale revision accepted")}
-	if _,err=svc.Update(ctx,ids[0],proxy.UpdateInput{Security:&proxy.SecurityInput{WAFProfileID:&group.ID}});err!=nil{t.Fatal(err)}
+	if _,err=svc.UpdateWAFPolicies(ctx,ids,nil,&group.ID);err!=nil{t.Fatal(err)}
+	for _,id:=range ids{rule,e:=store.Get(ctx,id);if e!=nil||rule.Security.WAFProfileID!=group.ID||rule.Security.WAFMode!="inherit"{t.Fatalf("batch profile changed mode: %+v %v",rule,e)}}
+	bad:="missing"
+	if _,err=svc.UpdateWAFPolicies(ctx,ids,nil,&bad);err==nil{t.Fatal("unknown profile accepted")}
+	for _,id:=range ids{rule,e:=store.Get(ctx,id);if e!=nil||rule.Security.WAFProfileID!=group.ID{t.Fatalf("invalid batch persisted: %+v %v",rule,e)}}
 	if _,err=svc.SaveWAFProfiles(ctx,proxy.DefaultWAFProfiles(),saved.Revision,true);err==nil{t.Fatal("rollback removed referenced profile")}
 	inherit:=""
-	if _,err=svc.Update(ctx,ids[0],proxy.UpdateInput{Security:&proxy.SecurityInput{WAFProfileID:&inherit}});err!=nil{t.Fatal(err)}
+	if _,err=svc.UpdateWAFPolicies(ctx,ids,nil,&inherit);err!=nil{t.Fatal(err)}
 	if _,err=svc.SaveWAFProfiles(ctx,proxy.DefaultWAFProfiles(),saved.Revision,true);err!=nil{t.Fatal(err)}
 }
 

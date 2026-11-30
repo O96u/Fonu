@@ -45,7 +45,7 @@ const props=defineProps<{rule:ProxyRule;name:string;hosts:string[];tags:string[]
 const emit=defineEmits<{detail:[];edit:[];duplicate:[];delete:[];toggle:[value:boolean];assign:[id:number];'copy-link':[url:string]}>()
 const visibleTags=computed(()=>props.card?props.tags:props.tags.slice(0,2))
 function securityLabel(tag:string){return ({Auth:"认证",CN:"大陆 IP",IP:"IP 控制",Limit:"限流"} as Record<string,string>)[tag]||tag}
-function tagTone(tag:string){return tag==="Auth"?"auth":tag==="CN"||tag==="IP"?"access":tag==="Limit"?"traffic":"protect"}
+function tagTone(tag:string){return tag==="WAF 拦截"?"protect":tag==="WAF 仅检测"?"access":tag==="WAF 关闭"||tag==="WAF 未确认"||tag==="服务停用"?"more":tag==="Auth"?"auth":tag==="CN"||tag==="IP"?"access":tag==="Limit"?"traffic":"protect"}
 const menu=computed<DropdownOption[]>(()=>[{label:'移至未分组',key:'group:0',disabled:props.groupId===0},...props.groups.map(g=>({label:'移至 '+g.name,key:'group:'+g.id,disabled:g.id===props.groupId})),{type:'divider',key:'divider'},{label:()=>h('span',{style:{color:'var(--fonu-error)'}},'删除规则'),key:'delete'}])
 function selectAction(key:string|number){if(key==='delete')emit('delete');else if(String(key).startsWith('group:'))emit('assign',Number(String(key).slice(6)))}
 </script>

@@ -26,6 +26,8 @@ func TestStoreFiltersAndRetention(t *testing.T){
  if err!=nil||more||len(rows)!=1||rows[0].Action!="block"{t.Fatalf("%+v %v %v",rows,more,err)}
  if err=s.prune(ctx);err!=nil{t.Fatal(err)}
  count,err:=s.Count(ctx);if err!=nil||count!=2{t.Fatalf("count=%d error=%v",count,err)}
+ rows,more,err=s.Query(ctx,Filter{ServiceID:2,Limit:20});if err!=nil||more||len(rows)!=0{t.Fatalf("wrong service: %+v %v",rows,err)}
+ rows,more,err=s.Query(ctx,Filter{ServiceID:1,Limit:20});if err!=nil||more||len(rows)!=2{t.Fatalf("service query: %+v %v",rows,err)}
 }
 
 func TestPreviewEventsAreExplicitlyMarked(t *testing.T){
@@ -51,4 +53,7 @@ func TestSummarySeparatesPreview(t *testing.T){
  if err=s.flush(ctx,events);err!=nil{t.Fatal(err)}
  result,err:=s.Summary24h(ctx)
  if err!=nil||result.Detect!=1||result.Block!=1||result.Preview!=1||len(result.Categories)!=1||result.Categories[0].Count!=2{t.Fatalf("%+v %v",result,err)}
+ var detects,blocks int;for _,b:=range result.Trend{detects+=b.Detect;blocks+=b.Block};if len(result.Trend)!=6||detects!=result.Detect||blocks!=result.Block{t.Fatalf("trend mismatch: %+v",result)}
+ result,err=s.Summary24hForService(ctx,1);if err!=nil||result.Detect!=1||result.Block!=1||result.Preview!=0{t.Fatalf("service summary: %+v %v",result,err)}
+ result,err=s.Summary24hForService(ctx,2);if err!=nil||result.Detect+result.Block+result.Preview!=0{t.Fatalf("wrong service summary: %+v %v",result,err)}
 }

@@ -36,7 +36,8 @@
           <span>时间范围</span>
           <n-date-picker v-model:value="current.custom" type="datetimerange" start-placeholder="开始日期和时间" end-placeholder="结束日期和时间" clearable data-testid="log-custom-range"/>
         </div>
-        <p v-if="tab==='access' && current.kind" class="filter-note">拦截及扫描类型由日志字段推断，不代表已确认命中的具体规则。</p>
+        <p v-if="tab==='waf' && current.serviceId" class="filter-note">当前仅查看独立规则 #{{current.serviceId}} 的事件。<n-button text size="small" @click="resetFilters">清除服务筛选</n-button></p>
+         <p v-if="tab==='access' && current.kind" class="filter-note">拦截及扫描类型由日志字段推断，不代表已确认命中的具体规则。</p>
         <p v-if="current.range==='custom'" class="filter-note">自定义时间按当前浏览器时区输入，列表按 Fonu 设置的时区显示。</p>
       </div>
       <p v-if="tab==='waf'" class="filter-note">仅 Go 原生网关执行 WAF。独立测试监听的真实命中标记为「原生网关测试」；自检不写入日志。</p>
@@ -60,7 +61,7 @@
       <template v-if="detail">
         <div class="detail-fields" data-testid="log-detail-fields"><div v-for="field in detail.fields" :key="field.label"><span>{{ field.label }}</span><strong>{{ field.value || '—' }}</strong></div></div>
         <h4>{{ detail.rawLabel }}</h4><pre class="fonu-log-console detail-console">{{ detail.raw }}</pre>
-        <div class="detail-actions"><n-button size="small" @click="copyDetail">复制记录</n-button><n-button v-if="detail.ip" size="small" type="primary" secondary @click="filterDetailIP">筛选此 IP</n-button><n-button v-if="detail.access" size="small" type="warning" secondary :loading="blacklistBusy" :disabled="!detail.access.client_ip" @click="manageBlacklist(detail.access)">{{blacklistLabel(detail.access, true)}}</n-button></div>
+        <div class="detail-actions"><n-button size="small" @click="copyDetail">复制记录</n-button><n-button v-if="detail.ip" size="small" type="primary" secondary @click="filterDetailIP">筛选此 IP</n-button><n-button v-if="detail.access" size="small" type="warning" secondary :loading="blacklistBusy" :disabled="!detail.access.client_ip" @click="manageBlacklist(detail.access)">{{blacklistLabel(detail.access, true)}}</n-button><template v-if="detail.waf&&detail.waf.service_id>0"><n-button size="small" type="warning" secondary :loading="blacklistBusy" @click="manageWAFBlacklist(detail.waf)">当前服务黑名单</n-button><n-button size="small" @click="editWAFEvent(detail.waf)">编辑服务防护 / 规则例外</n-button></template></div>
       </template>
     </n-drawer-content>
   </n-drawer>
@@ -116,8 +117,8 @@ const props=defineProps<{securityOnly?:boolean}>()
 type LogTab = 'system'|'access'|'frp'|'waf'
 type WAFEvent={id:number;time:string;service_id:number;service:string;domain:string;port:number;client_ip:string;method:string;rule_ids:number[];category:string;action:'detect'|'block';score:number;paranoia:number;duration_ms:number;partial?:boolean;geo?:string}
 const wafCategory=(key:string)=>({sql_injection:'SQL 注入',xss:'XSS',path_traversal:'路径穿越',rce:'命令注入',protocol:'协议异常',scanner:'扫描',other:'其他规则'} as Record<string,string>)[key]||key
-type LogFilter = {keyword:string;service:string;ip:string;kind:string|null;status:number|null;level:string|null;range:string;custom:[number,number]|null}
-const makeFilter=():LogFilter=>({keyword:'',service:'',ip:'',kind:null,status:null,level:null,range:'all',custom:null})
+type LogFilter = {serviceId:number|null;keyword:string;service:string;ip:string;kind:string|null;status:number|null;level:string|null;range:string;custom:[number,number]|null}
+const makeFilter=():LogFilter=>({serviceId:null,keyword:'',service:'',ip:'',kind:null,status:null,level:null,range:'all',custom:null})
 const filters=reactive<Record<LogTab,LogFilter>>({system:makeFilter(),access:makeFilter(),frp:makeFilter(),waf:makeFilter()})
 const route=useRoute(),router=useRouter(),message=useMessage(),dialog=useDialog(),logTimeZone=useAppTimezone()
 const blacklistBusy=ref(false)
@@ -188,7 +189,7 @@ function updateBlacklistStatuses(row:AccessLogEntry,result:Awaited<ReturnType<ty
 const activeRows=computed(()=>({access:accessLogs.value,system:systemLogs.value,frp:frpLogs.value,waf:wafLogs.value})[tab.value])
 const proxyBindingIndex=ref(buildProxyBindingIndex([]))
 const showAccessBlockReason=computed(()=>Boolean(current.value.kind)||accessLogs.value.some(row=>Boolean(row.block_reason)))
-const hasFilters=computed(()=>{const c=current.value;return Boolean(c.keyword||c.service||c.ip||c.kind||c.status||c.level||c.range!=='all')})
+const hasFilters=computed(()=>{const c=current.value;return Boolean(c.serviceId||c.keyword||c.service||c.ip||c.kind||c.status||c.level||c.range!=='all')})
 function queryParams(){
  const c=current.value
  let from:string|undefined,to:string|undefined
@@ -197,7 +198,7 @@ function queryParams(){
   const hours=c.range==='24h'?24:c.range==='7d'?168:720
   from=new Date(Date.now()-hours*3600000).toISOString()
  }
- return {source:tab.value,keyword:c.keyword.trim(),service:c.service.trim(),ip:tab.value==='access'||tab.value==='waf'?c.ip.trim():undefined,kind:tab.value==='access'||tab.value==='waf'?c.kind||undefined:undefined,status:tab.value==='access'?c.status??undefined:undefined,level:tab.value!=='access'&&tab.value!=='waf'?c.level||undefined:undefined,from,to}
+ return {source:tab.value,service_id:tab.value==='waf'?c.serviceId??undefined:undefined,keyword:c.keyword.trim(),service:c.service.trim(),ip:tab.value==='access'||tab.value==='waf'?c.ip.trim():undefined,kind:tab.value==='access'||tab.value==='waf'?c.kind||undefined:undefined,status:tab.value==='access'?c.status??undefined:undefined,level:tab.value!=='access'&&tab.value!=='waf'?c.level||undefined:undefined,from,to}
 }
 let disposed=false,generation=0,historyController:AbortController|undefined,summaryController:AbortController|undefined,exportController:AbortController|undefined
 let debounce:ReturnType<typeof setTimeout>|undefined,timer:ReturnType<typeof setInterval>|undefined
@@ -252,6 +253,7 @@ function applyRoute(){
   filters.access.kind=typeof route.query.kind==='string'?route.query.kind:null
   filters.access.keyword=typeof route.query.keyword==='string'?route.query.keyword:''
  }else if(tab.value==='waf'){
+  const id=Number(route.query.service_id);filters.waf.serviceId=Number.isSafeInteger(id)&&id>0?id:null
   filters.waf.ip=typeof route.query.ip==='string'?route.query.ip:''
   filters.waf.kind=typeof route.query.kind==='string'?route.query.kind:null
   filters.waf.keyword=typeof route.query.keyword==='string'?route.query.keyword:''
@@ -480,7 +482,7 @@ const wafColumns:DataTableColumns<WAFEvent>=[
  {title:'评分',key:'score',width:66,render:row=>row.score<0?'—':String(row.score)}
 ]
 const showDetail = ref(false)
-const detail = ref<{ fields: {label:string;value:string}[]; raw:string; rawLabel:string; ip?:string; access?:AccessLogEntry } | null>(null)
+const detail = ref<{ fields: {label:string;value:string}[]; raw:string; rawLabel:string; ip?:string; access?:AccessLogEntry; waf?:WAFEvent } | null>(null)
 function detailRowProps(kind: LogTab, row: unknown) {
   const open = () => openDetail(kind, row)
   return { tabindex:0, style:'cursor:pointer', onClick:open, onKeydown:(event:KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault();open() } } }
@@ -502,7 +504,7 @@ function openDetail(kind: LogTab, row: unknown) {
     const r = row as ParsedFrpLog
     add('时间',r.time ? formatLogTime(r.time,{timeZone:logTimeZone.value}) : '');add('级别',r.level);if ('source' in r) add('来源',r.source);add('消息',r.message);raw=r.raw;rawLabel='原始日志'
   }
-  detail.value={fields,raw,rawLabel,ip,access:kind==='access'?row as AccessLogEntry:undefined};showDetail.value=true
+  detail.value={fields,raw,rawLabel,ip,access:kind==='access'?row as AccessLogEntry:undefined,waf:kind==='waf'?row as WAFEvent:undefined};showDetail.value=true
 }
 async function copyDetail() {
   if (!detail.value) return
@@ -514,9 +516,30 @@ function filterDetailIP() {
   showDetail.value=false
   const source=tab.value==='waf'?'waf':'access'
   filters[source].ip=detail.value.ip
-  void router.replace({name:props.securityOnly?'security':'logs',query:{tab:props.securityOnly?'events':source,ip:detail.value.ip}})
+  void router.replace({name:props.securityOnly?'security':'logs',query:{tab:props.securityOnly?'events':source,ip:detail.value.ip,...(source==='waf'&&filters.waf.serviceId?{service_id:String(filters.waf.serviceId)}:{})}})
 }
 
+function editWAFEvent(row:WAFEvent){
+ showDetail.value=false
+ void router.push({name:'proxies',query:{edit:String(row.service_id),section:'waf'}})
+}
+async function manageWAFBlacklist(row:WAFEvent){
+ if(blacklistBusy.value||row.service_id<1)return
+ const input={host:row.domain,port:row.port,ip:row.client_ip}
+ blacklistBusy.value=true
+ try{
+  const current=await api.accessBlacklist({...input,action:'inspect'})
+  if(disposed)return
+  if(current.rule_id!==row.service_id){message.warning('历史事件对应服务已变化，请手动确认，不会自动封禁');return}
+  if(current.covered&&!current.exact){message.info('已被当前服务网段覆盖，请在服务访问控制中管理 CIDR');return}
+  const remove=current.exact
+  dialog.warning({title:remove?'解除当前服务单地址黑名单？':'加入当前服务黑名单？',content:'规则 #'+row.service_id+' · '+current.rule_name+' · '+current.ip+'。请确认是真实客户端而非代理或共享出口；不会扩大到全局。',positiveText:remove?'确认解除':'确认加入',negativeText:'取消',onPositiveClick:async()=>{
+   if(blacklistBusy.value||disposed)return false
+   blacklistBusy.value=true
+   try{await api.accessBlacklist({...input,rule_id:row.service_id,action:remove?'unblock':'block'});message.success('当前服务黑名单已更新');return true}catch(e){message.error(e instanceof Error?e.message:'操作失败');return false}finally{blacklistBusy.value=false}
+  }})
+ }catch(e){message.warning(e instanceof Error?e.message:'无法确认历史事件对应服务')}finally{blacklistBusy.value=false}
+}
 async function manageBlacklist(row:AccessLogEntry){
   if(blacklistBusy.value||!row.client_ip)return
   const input={host:row.domain||'',port:row.server_port||0,ip:row.client_ip}

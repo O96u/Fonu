@@ -4,6 +4,9 @@ on:
   pull_request:
     branches: [v2, v3]
   workflow_dispatch:
+  push:
+    branches: [v3]
+    paths: ['.github/validation-request.txt']
 permissions:
   contents: read
 jobs:

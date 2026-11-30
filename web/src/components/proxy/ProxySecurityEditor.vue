@@ -1,6 +1,6 @@
 <template>
   <div class="security-section">
-              <div class="security-header">
+              <div class="security-header" v-if="section!=='waf'">
                 <div class="security-header__row">
                   <div class="security-header__status">
                     <span class="security-header__status-label">已启用</span>
@@ -22,31 +22,34 @@
                     一键推荐
                   </n-button>
                 </div>
-                <p class="security-header__note">
+                <p class="security-header__note" v-if="section==='access'">
                   IP 策略依赖正确的客户端 IP；<n-button text type="primary" size="tiny" @click="emit('settings')">信任代理设置（新窗口）</n-button>。白名单 IP 在地域库可用时可豁免地域限制；黑名单优先。
                 </p>
               </div>
 
               <n-collapse :expanded-names="securityExpanded" @update:expanded-names="updateExpanded" class="security-collapse">
-                <n-collapse-item title="Web 应用防火墙（WAF）" name="waf">
+                <n-collapse-item title="Web 应用防火墙（WAF）" name="waf" v-if="section==='waf'">
                   <div class="security-panel">
                     <n-form-item label="防护模式">
                       <n-select :value="form.waf_mode" :options="wafOptions" @update:value="emit('patch',{waf_mode:$event as ProxySecurityDraft['waf_mode']})"/>
                     </n-form-item>
-                    <div class="security-option__hint">仅检测只记录 CRS 命中；关闭或仅检测 WAF 不会关闭 IP 黑白名单、地域限制、认证、限流等独立访问控制。</div>
+                    <div class="security-option__hint">当前配置解析：{{wafModeLabel(resolveWAFMode(form.waf_mode,globalMode))}}。仅检测只记录 CRS 命中；关闭或仅检测 WAF 不会关闭 IP 黑白名单、地域限制、认证、限流等独立访问控制。</div>
                     <n-form-item label="防护规则组"><n-select :value="form.waf_profile_id" :options="profileOptions" :loading="profilesLoading" @update:value="emit('patch',{waf_profile_id:$event as string})"/></n-form-item>
-                    <p v-if="profilesError" class="security-option__hint">{{profilesError}} <n-button text type="primary" @click="loadProfiles">重试</n-button></p>
+                    <div v-if="activeProfile" class="security-header"><div class="security-header__row"><strong>{{activeProfile.name}}</strong><small>PL{{activeProfile.paranoia}} · 入站阈值 {{activeProfile.inbound_threshold}} · {{activeProfile.body_limit_kib}} KiB</small></div><p class="security-header__note">{{activeProfile.webdav?'WebDAV 兼容开启':'WebDAV 兼容关闭'}} · {{activeProfile.overflow==='partial'?'部分检测':'超限拒绝'}}</p></div><p v-if="profilesError" class="security-option__hint">{{profilesError}} <n-button text type="primary" @click="loadProfiles">重试</n-button></p>
                     <n-form-item label="大文件上传路径（每行一个精确路径）">
                       <ProxyDraftInput type="textarea" :rows="2" :value="form.waf_large_body_paths_text" @update:value="emit('patch',{waf_large_body_paths_text:$event})" placeholder="/api/upload"/>
                     </n-form-item>
                     <div class="security-option__hint">请求体上限和默认超限行为由所选规则组决定。仅填写的 POST、PUT、PATCH 路径允许前缀检测后流式转发；后续内容未检测，存在风险。原有请求大小限制继续生效。禁止根路径和通配符。</div>
-                    <n-form-item label="规则例外（每行：精确路径 规则 ID）">
-                      <ProxyDraftInput type="textarea" :rows="3" :value="form.waf_exceptions_text" @update:value="emit('patch',{waf_exceptions_text:$event})" placeholder="/api/example 942100"/>
-                    </n-form-item>
+                    <div class="waf-exception-head"><strong>规则例外（{{form.waf_exceptions.length}} / 16）</strong><n-button size="small" :disabled="form.waf_exceptions.length>=16" @click="addException">添加例外</n-button></div>
+                    <div v-for="(entry,index) in form.waf_exceptions" :key="index" class="waf-exception-row">
+                      <n-form-item label="精确路径"><ProxyDraftInput :value="entry.path" label="例外路径" placeholder="/api/example" @update:value="patchException(index,'path',$event)"/></n-form-item>
+                      <n-form-item label="规则 ID"><ProxyDraftInput :value="entry.rule_id" label="例外规则 ID" placeholder="942100" @update:value="patchException(index,'rule_id',$event)"/></n-form-item>
+                      <n-button size="small" type="error" quaternary @click="removeException(index)">删除</n-button>
+                    </div>
                     <div class="security-option__hint">仅排除当前服务指定路径的单个 CRS 检测规则，最多 16 条。其余规则继续检测；不绕过访问控制和请求体限制。</div>
                   </div>
                 </n-collapse-item>
-                <n-collapse-item title="IP 访问控制" name="ip">
+                <n-collapse-item title="IP 访问控制" name="ip" v-if="section==='access'">
                   <div class="security-panel">
                     <div class="security-option">
                       <div class="security-option__text">
@@ -96,7 +99,7 @@
                   </div>
                 </n-collapse-item>
 
-                <n-collapse-item title="访问认证" name="auth">
+                <n-collapse-item title="访问认证" name="auth" v-if="section==='access'">
                   <div class="security-panel">
                   <div class="security-option">
                     <div class="security-option__text">
@@ -138,7 +141,7 @@
                   </div>
                 </n-collapse-item>
 
-                <n-collapse-item title="流量控制" name="traffic">
+                <n-collapse-item title="流量控制" name="traffic" v-if="section==='access'">
                   <div class="security-panel">
                   <div class="security-option">
                     <div class="security-option__text">
@@ -171,7 +174,7 @@
                   </div>
                 </n-collapse-item>
 
-                <n-collapse-item title="上游代理设置" name="advanced">
+                <n-collapse-item title="上游代理设置" name="advanced" v-if="section==='proxy'">
                   <div class="security-panel">
                   <div class="security-option">
                     <div class="security-option__text">
@@ -190,7 +193,7 @@
                   <div class="security-option"><div class="security-option__text"><div class="security-option__label">仅 TLS 1.3</div><div class="security-option__hint">关闭时兼容 TLS 1.2；旧客户端可能不支持 TLS 1.3。</div></div><n-switch :value="form.tls_min_13_only" :disabled="!form.https_enabled" @update:value="emit('patch',{tls_min_13_only:$event})" size="small"/></div>
                   </div>
                 </n-collapse-item>
-                <n-collapse-item title="请求防护" name="request">
+                <n-collapse-item title="请求防护" name="request" v-if="section==='proxy'">
                   <div class="security-panel">
                     <div class="security-option"><div class="security-option__text"><div class="security-option__label">敏感路径保护</div><div class="security-option__hint">阻止访问 .env、.git、.svn 等敏感路径；不影响 .well-known。</div></div><n-switch :value="form.block_sensitive_paths" @update:value="emit('patch',{block_sensitive_paths:$event})" size="small"/></div>
                     <n-form-item label="允许的 HTTP 请求方法（留空不限制）"><n-select multiple clearable :value="form.allowed_methods" :options="methodOptions" @update:value="emit('patch',{allowed_methods:$event})" placeholder="默认允许所有方法"/></n-form-item>
@@ -198,7 +201,7 @@
                     <n-form-item label="请求体大小上限（MB，0 继承全局配置）"><n-input-number :value="form.max_body_mb" :min="0" :max="1048576" :precision="0" class="w-full" @update:value="emit('patch',{max_body_mb:$event??0})"/></n-form-item>
                   </div>
                 </n-collapse-item>
-                <n-collapse-item title="安全响应头" name="headers">
+                <n-collapse-item title="安全响应头" name="headers" v-if="section==='proxy'">
                   <div class="security-panel">
                     <div class="security-option"><div class="security-option__text"><div class="security-option__label">基础安全响应头</div><div class="security-option__hint">X-Content-Type-Options、Referrer-Policy，不强制 HTTPS。</div></div><n-switch :value="form.safe_headers" @update:value="emit('patch',{safe_headers:$event})" size="small"/></div>
                     <div class="security-option"><div class="security-option__text"><div class="security-option__label">严格 HTTPS 与嵌入保护</div><div class="security-option__hint">兼容旧版安全响应头：HSTS（含子域名）、X-Frame-Options。可能影响 HTTP 子域名或嵌入页面，按需开启。</div></div><n-switch :value="form.security_headers" @update:value="emit('patch',{security_headers:$event})" size="small" :disabled="!form.https_enabled"/></div>
@@ -208,19 +211,21 @@
               </div>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '../../api/client'
 import type { WAFProfileState } from '../../api/types'
 import { NButton,NIcon,NTag,NCollapse,NCollapseItem,NSwitch,NFormItem,NInputNumber,NSelect } from 'naive-ui'
 import ProxyDraftInput from './ProxyDraftInput.vue'
 import { FlashOutline } from '@vicons/ionicons5'
 import { CONFIGURED_SECRET_PLACEHOLDER, CONFIGURED_SECRET_TAG } from '../../constants/secretField'
-import type { ProxySecurityDraft } from '../../composables/proxy/securityDraft'
+import {resolveWAFMode,wafModeLabel,type ProxySecurityDraft} from '../../composables/proxy/securityDraft'
 const props=defineProps<{
   form: ProxySecurityDraft & { https_enabled: boolean }
   activeSecurityFeatures: string[]
   securityExpanded: string[]
   hasPassword: boolean
+  section:'proxy'|'access'|'waf'
+  globalMode?:string
 }>()
 const emit = defineEmits<{
   patch: [value: Partial<ProxySecurityDraft>]
@@ -229,6 +234,10 @@ const emit = defineEmits<{
   settings: []
 }>()
 const profiles=ref<WAFProfileState|null>(null),profilesLoading=ref(false),profilesError=ref('')
+function addException(){if(props.form.waf_exceptions.length<16)emit('patch',{waf_exceptions:[...props.form.waf_exceptions,{path:'',rule_id:''}]})}
+function patchException(index:number,key:'path'|'rule_id',value:string){emit('patch',{waf_exceptions:props.form.waf_exceptions.map((e,i)=>i===index?{...e,[key]:value}:e)})}
+function removeException(index:number){emit('patch',{waf_exceptions:props.form.waf_exceptions.filter((_,i)=>i!==index)})}
+const activeProfile=computed(()=>profiles.value?.config.profiles.find(p=>p.id===(props.form.waf_profile_id||profiles.value?.config.default_id)))
 const profileOptions=computed(()=>{
  const options=[{label:'继承全局规则组',value:''},...(profiles.value?.config.profiles||[]).map(p=>({label:p.name,value:p.id}))]
  if(props.form.waf_profile_id&&!options.some(o=>o.value===props.form.waf_profile_id))options.push({label:props.form.waf_profile_id+'（当前绑定）',value:props.form.waf_profile_id})
@@ -239,7 +248,8 @@ async function loadProfiles(){
  profilesLoading.value=true;profilesError.value=''
  try{const result=await api.getWAFProfiles();if(!result?.config?.profiles)throw Error('规则组数据不可用');profiles.value=result}catch(e){profilesError.value=e instanceof Error?e.message:'读取规则组失败'}finally{profilesLoading.value=false}
 }
-onMounted(()=>void loadProfiles())
+onMounted(()=>{if(props.section==='waf')void loadProfiles()})
+watch(()=>props.section,section=>{if(section==='waf'&&!profiles.value)void loadProfiles()})
 const wafOptions=[{label:'继承全局',value:'inherit'},{label:'关闭',value:'off'},{label:'仅检测',value:'detect'},{label:'检测并拦截',value:'block'}]
 const methodOptions=['GET','HEAD','POST','PUT','PATCH','DELETE','OPTIONS','PROPFIND','PROPPATCH','MKCOL','COPY','MOVE','LOCK','UNLOCK','REPORT','SEARCH'].map(value=>({label:value,value}))
 function updateExpanded(value: string | number | (string | number)[] | null | undefined) {
@@ -418,4 +428,5 @@ function updateExpanded(value: string | number | (string | number)[] | null | un
   gap: 8px;
 }
 .security-section{padding:0!important;min-width:0;text-align:left}.security-header{background:var(--fonu-bg-muted);border:1px solid var(--fonu-border);border-radius:8px;padding:12px}.security-option{flex-wrap:wrap;gap:8px}.security-option__text{min-width:0;flex:1 1 180px}.security-panel__fields{min-width:0}.security-collapse :deep(.n-collapse-item__header){background:var(--fonu-surface)}.security-panel :deep(.n-select){width:100%;min-width:0}@container proxy-editor(max-width:520px){.security-fields-grid{grid-template-columns:1fr}}
+.waf-exception-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.waf-exception-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,145px) auto;align-items:center;gap:8px;border-bottom:1px solid var(--fonu-border);padding:4px 0}.waf-exception-row .n-form-item{min-width:0}@container proxy-editor(max-width:380px){.waf-exception-row{grid-template-columns:minmax(0,1fr) minmax(75px,1fr)}.waf-exception-row>button{grid-column:2;justify-self:end}}
 </style>

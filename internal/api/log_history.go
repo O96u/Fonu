@@ -98,7 +98,9 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
  if source=="waf"{
   if h.waf==nil{writeError(r,w,http.StatusServiceUnavailable,"WAF 日志存储未初始化");return}
   if kind!=""&&kind!="block"&&kind!="detect"{writeError(r,w,http.StatusBadRequest,"无效 WAF 事件类型");return}
-  rows,more,err:=h.waf.Query(ctx,waflog.Filter{From:from,To:to,Snapshot:snapshot,Keyword:kw,Service:svc,IP:ip,Action:kind,Offset:offset,Limit:limit})
+  var serviceID int64
+  if raw:=q.Get("service_id");raw!=""{var e error;serviceID,e=strconv.ParseInt(raw,10,64);if e!=nil||serviceID<1{writeError(r,w,http.StatusBadRequest,"无效服务 ID");return}}
+  rows,more,err:=h.waf.Query(ctx,waflog.Filter{ServiceID:serviceID,From:from,To:to,Snapshot:snapshot,Keyword:kw,Service:svc,IP:ip,Action:kind,Offset:offset,Limit:limit})
   if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取 WAF 日志失败");return}
   result:=historyPage{Rows:make([]any,0,len(rows)),HasMore:more,Offset:offset,Limit:limit}
   cache:=map[string]string{}

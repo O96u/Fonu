@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
  "github.com/fonu/fonu/internal/nativegateway"
+ "strconv"
 
 	"github.com/fonu/fonu/internal/auth"
 )
@@ -48,7 +49,7 @@ func NewRouter(deps Deps) http.Handler {
 	protect("POST /api/auth/username", r.authHandler.ChangeUsername)
 	protect("GET /api/status", r.statusHandler.Get)
  if deps.WAFLogs!=nil{
-  protect("GET /api/waf/summary",func(w http.ResponseWriter,r *http.Request){result,err:=deps.WAFLogs.Summary24h(r.Context());if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取 WAF 统计失败");return};writeJSON(w,http.StatusOK,result)})
+  protect("GET /api/waf/summary",func(w http.ResponseWriter,r *http.Request){var id int64;if raw:=r.URL.Query().Get("service_id");raw!=""{var e error;id,e=strconv.ParseInt(raw,10,64);if e!=nil||id<1{writeError(r,w,http.StatusBadRequest,"无效服务 ID");return}};result,err:=deps.WAFLogs.Summary24hForService(r.Context(),id);if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取 WAF 统计失败");return};writeJSON(w,http.StatusOK,result)})
  }
  if deps.NativeGateway!=nil{
   protect("GET /api/native-gateway/compatibility",func(w http.ResponseWriter,r *http.Request){result,err:=deps.Proxy.NativeCompatibility(r.Context());if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取原生网关迁移配置失败");return};writeJSON(w,http.StatusOK,result)})

@@ -113,18 +113,19 @@ export interface DDNSNetworkConfig {
 
 export interface GeoDatabaseInfo { ready:boolean; size:number; updated_at?:string }
 export interface GeoDatabaseStatus { ipv4:GeoDatabaseInfo; ipv6:GeoDatabaseInfo; updating:boolean }
-export interface WAFSummary {from:string;to:string;detect:number;block:number;preview:number;categories:{category:string;count:number}[];dropped:number}
+export interface WAFSummary {from:string;to:string;detect:number;block:number;preview:number;categories:{category:string;count:number}[];trend?:{from:string;detect:number;block:number}[];dropped:number}
 export interface NativeCompatibility {waf_off?:number;waf_detect?:number;waf_block?:number;rules:number;compatible:number;listeners:number;routes:number;low_ports:number[];issues:{rule_id:number;service:string;code:string;message:string}[];ready:boolean}
 export interface NativeLiveStatus {state:string;listeners:number;revision:number;connections?:number;retired_connections?:number;waf_engines?:number;metrics?:{requests:number;active:number;completed:number;forbidden:number;rate_limited:number;bad_gateway:number;unavailable:number;gateway_timeout:number;upstream_5xx:number;waf_requests:number;waf_blocked:number;waf_partial:number;waf_overload:number;waf_micros:number}}
 export interface NativeGatewayStatus {live?:NativeLiveStatus;live_partial?:number;live_partial_blocked?:number;access_completed?:number;access_failed?:number;production_engine:string;state:'disabled'|'running'|'error';address?:string;mode:'off'|'detect'|'block';coraza_version:string;crs_version:string;error?:string;requests:number;matches:number;blocks:number;partial:number;dropped_events:number;body_limit:number}
 export interface NativeGatewayTest {normal_status:number;detect_status:number;block_status:number;rule_ids:number[];detect_rule_ids:number[];passed:boolean}
 export const api = {
-  getWAFSummary:()=>request<WAFSummary>('/api/waf/summary'),
+  getWAFSummary:(serviceId?:number)=>request<WAFSummary>('/api/waf/summary'+(serviceId?`?service_id=${serviceId}`:'')),
   getWAFProfiles:()=>request<WAFProfileState>('/api/waf/profiles'),
   saveWAFProfiles:(config:WAFProfiles,revision:string,rollback=false)=>request<WAFProfileState>('/api/waf/profiles',{method:'PUT',body:JSON.stringify({config,revision,rollback})},120_000),
   getWAFBans:()=>request<WAFBan[]>('/api/waf/bans'),
   releaseWAFBan:(service_id:number,ip:string)=>request<{released:boolean}>('/api/waf/bans/release',{method:'POST',body:JSON.stringify({service_id,ip})}),
   updateWAFModes:(ids:number[],mode:'inherit'|'off'|'detect'|'block')=>request<ProxyRule[]>('/api/waf/services/mode',{method:'PUT',body:JSON.stringify({ids,mode})}),
+  updateWAFPolicies:(ids:number[],changes:{mode?:'inherit'|'off'|'detect'|'block';profile_id?:string})=>request<ProxyRule[]>('/api/waf/services/mode',{method:'PUT',body:JSON.stringify({ids,...changes})}),
   nativeGatewayCompatibility:()=>request<NativeCompatibility>('/api/native-gateway/compatibility'),
   nativeGatewayStatus:()=>request<NativeGatewayStatus>('/api/native-gateway/status'),
   nativeGatewaySelfTest:()=>request<NativeGatewayTest>('/api/native-gateway/self-test',{method:'POST'},60_000),

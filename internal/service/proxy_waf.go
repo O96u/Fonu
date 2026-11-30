@@ -10,11 +10,21 @@ import (
 // UpdateWAFModes applies all selected services in one transaction and publishes
 // one validated gateway snapshot. Unrelated security settings are preserved.
 func (s *ProxyService) UpdateWAFModes(ctx context.Context, ids []int64, mode string) ([]proxy.Rule, error) {
-	if len(ids) == 0 || len(ids) > 100 || mode == "" {
+	return s.UpdateWAFPolicies(ctx, ids, &mode, nil)
+}
+
+// UpdateWAFPolicies changes only supplied fields, including an empty profile ID
+// for inheritance. All selected rules are validated and published atomically.
+func (s *ProxyService) UpdateWAFPolicies(ctx context.Context, ids []int64, mode, profileID *string) ([]proxy.Rule, error) {
+	if len(ids) == 0 || len(ids) > 100 || (mode == nil && profileID == nil) {
 		return nil, fmt.Errorf("请选择 1–100 个服务及有效防护模式")
 	}
-	if err := proxy.ValidateWAFMode(mode, true); err != nil {
-		return nil, err
+	if mode != nil {
+		if *mode == "" { return nil, fmt.Errorf("防护模式无效") }
+		if err := proxy.ValidateWAFMode(*mode, true); err != nil { return nil, err }
+	}
+	if profileID != nil {
+		if err := proxy.ValidateWAFProfileID(*profileID); err != nil { return nil, err }
 	}
 	seen := make(map[int64]bool, len(ids))
 	for _, id := range ids {
@@ -29,7 +39,7 @@ func (s *ProxyService) UpdateWAFModes(ctx context.Context, ids []int64, mode str
 		rows := make([]proxy.Rule, 0, len(ids))
 		for _, id := range ids {
 			rule, err := store.Update(ctx, id, proxy.UpdateInput{
-				Security: &proxy.SecurityInput{WAFMode: &mode},
+				Security: &proxy.SecurityInput{WAFMode: mode, WAFProfileID: profileID},
 			})
 			if err != nil {
 				return nil, err

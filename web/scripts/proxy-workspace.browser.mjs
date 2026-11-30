@@ -42,6 +42,10 @@ try{
   else if(url.pathname==='/api/certificates')data=[{id:1,domain:'example.com',name:'测试证书',domains:['*.example.com'],cert_path:'/test/cert.pem',key_path:'/test/key.pem',expires_at:new Date(Date.now()+86400000*60).toISOString(),status:'valid'}]
   else if(url.pathname==='/api/proxies/traffic')data=traffic
   else if(url.pathname==='/api/proxies/traffic/snapshot')data={rules:traffic,total:{rule_id:0,connections:2,upload_rate:65536,download_rate:1048576,upload_total:1073741824,download_total:5368709120},sampled_at:new Date().toISOString(),active_window_seconds:65,rate_window_seconds:5}
+  else if(url.pathname==='/api/waf/summary')data={detect:2,block:1,preview:0,categories:[],trend:[],dropped:0}
+  else if(url.pathname==='/api/waf/profiles')data={config:{default_id:'default',profiles:[{id:'default',name:'默认防护',paranoia:1,inbound_threshold:5,body_limit_kib:128,overflow:'reject',webdav:false}]},files:[],revision:'test',can_rollback:false,crs_version:'4.25.0'}
+  else if(url.pathname==='/api/waf/bans')data=[]
+  else if(url.pathname==='/api/logs/history')data={rows:[],has_more:false}
   else if(url.pathname==='/api/native-gateway/status')data={production_engine:'go',live:{state:'running',revision:1,listeners:1,connections:0}}
   else if(/^\/api\/proxies\/\d+\/diagnostics$/.test(url.pathname))data=method==='POST'?{id:1,upstream:'http://192.168.1.10:5666',checked_at:new Date().toISOString(),state:'reachable',duration_ms:10,http_status:200,detail:'上游已响应 HTTP'}:[]
   else if(url.pathname==='/api/discovery/scan')data=[{name:'测试服务',port:8080,host:'127.0.0.1',upstream:'http://127.0.0.1:8080',detected:true,platform:'test'}]
@@ -123,16 +127,22 @@ try{
  assert.equal(await page.locator('.service-row--child').first().getByRole('link',{name:'在新窗口打开'}).getAttribute('href'),'https://speedtest.muxui.com:8009')
  assert.equal(await page.locator('.service-row--child').first().getByRole('link',{name:'在新窗口打开'}).getAttribute('target'),'_blank')
  await page.screenshot({path:'ui-screenshots/desktop-list.png',fullPage:true})
+ await page.locator('.service-row--child').first().getByRole('button',{name:'详情',exact:true}).click()
+ await Promise.all([page.waitForRequest(r=>new URL(r.url()).pathname==='/api/waf/summary'&&new URL(r.url()).searchParams.has('service_id')),page.getByRole('tab',{name:'安全',exact:true}).click()])
+ await page.getByText('24 小时命中请求',{exact:true}).waitFor()
+ await page.screenshot({path:'ui-screenshots/proxy-security-detail.png',fullPage:true})
+ await page.getByRole('tab',{name:'概览',exact:true}).click()
+ await page.locator('.proxy-detail-modal__header').getByRole('button').last().click()
  const authRow=page.locator('.service-row--child').filter({hasText:'s.muxui.com'})
  await authRow.getByRole('button',{name:'编辑规则'}).click()
  const edit=page.locator('.editor-frame').filter({has:page.getByRole('heading',{name:'编辑代理',exact:true})})
  await edit.getByText('证书列表中没有未过期的匹配证书',{exact:true}).waitFor()
- await edit.getByRole('tab',{name:'安全设置'}).click()
+ await edit.getByRole('tab',{name:'访问控制'}).click()
  assert.equal(await edit.getByRole('textbox',{name:'代理认证用户名'}).inputValue(),'test')
  await edit.getByRole('button',{name:'取消',exact:true}).click()
  await edit.waitFor({state:'hidden'})
  await page.locator('.service-row--child').filter({hasText:'fonu.roven.cc'}).getByRole('button',{name:'编辑规则'}).click()
- await edit.getByRole('tab',{name:'安全设置'}).click()
+ await edit.getByRole('tab',{name:'访问控制'}).click()
  await edit.getByText('访问认证',{exact:true}).click()
  assert.equal(await edit.locator('.security-option').filter({hasText:'Basic Auth'}).getByRole('switch').getAttribute('aria-checked'),'false')
  await edit.getByRole('button',{name:'取消',exact:true}).click()
@@ -213,7 +223,14 @@ try{
  await domain.click()
  await domain.pressSequentially('new.example.net')
  assert.equal(await domain.inputValue(),'new.example.net')
- await editor.getByRole('tab',{name:'安全设置'}).click()
+ await editor.getByRole('tab',{name:'WAF 防护'}).click()
+ await editor.getByRole('button',{name:'添加例外',exact:true}).click()
+ await editor.getByRole('textbox',{name:'例外路径'}).fill('/api/test')
+ await editor.getByRole('textbox',{name:'例外规则 ID'}).fill('942100')
+ await editor.getByRole('tab',{name:'访问控制'}).click()
+ await editor.getByRole('tab',{name:'WAF 防护'}).click()
+ assert.equal(await editor.getByRole('textbox',{name:'例外路径'}).inputValue(),'/api/test')
+ await editor.getByRole('button',{name:'删除',exact:true}).click()
  await editor.getByRole('tab',{name:'基础配置'}).focus()
  await editor.getByRole('tab',{name:'基础配置'}).press('Enter')
  assert.equal(await editor.getByRole('tab',{name:'基础配置'}).getAttribute('aria-selected'),'true')
@@ -225,8 +242,9 @@ try{
  await editor.getByRole('button',{name:'创建代理',exact:true}).click()
  await editor.locator('.editor-save-error').getByText('至少需要一个前端域名').waitFor()
  await page.screenshot({path:'ui-screenshots/editor-validation.png',fullPage:true})
- await editor.getByRole('tab',{name:'安全设置'}).click()
+ await editor.getByRole('tab',{name:'访问控制'}).click()
  await editor.getByRole('button',{name:'一键推荐'}).click()
+ await editor.getByRole('tab',{name:'代理设置'}).click()
  await editor.getByText('基础安全响应头',{exact:true}).waitFor()
  await editor.getByText('请求防护',{exact:true}).click()
  await editor.getByText('敏感路径保护',{exact:true}).waitFor()

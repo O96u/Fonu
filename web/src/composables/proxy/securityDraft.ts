@@ -1,8 +1,8 @@
-import type {WAFMode} from '../../api/types'
+import type {WAFMode,ProxyRule,ProxySecurityPayload} from '../../api/types'
 export const defaultSecurityForm = () => ({
   waf_mode: 'inherit' as WAFMode,
   waf_profile_id: '',
-  waf_exceptions_text: '',
+  waf_exceptions: [] as {path:string;rule_id:string}[],
   waf_large_body_paths_text: '',
   ip_blacklist_text: '',
   ip_blacklist_mode: false,
@@ -28,3 +28,75 @@ export const defaultSecurityForm = () => ({
 })
 
 export type ProxySecurityDraft = ReturnType<typeof defaultSecurityForm>
+
+export function loadSecurityDraft(form:ProxySecurityDraft,rule?: ProxyRule | null) {
+  Object.assign(form,defaultSecurityForm())
+  const sec = rule?.security ?? {}
+  form.ip_blacklist_text = (sec.ip_blacklist ?? []).join('\n')
+  form.ip_blacklist_mode = (sec.ip_blacklist?.length ?? 0) > 0
+  form.ip_whitelist_text = (sec.ip_whitelist ?? []).join('\n')
+  form.ip_whitelist_mode = sec.ip_whitelist_mode ?? false
+  form.china_only = sec.china_only ?? false
+  form.basic_auth_enabled = sec.basic_auth?.enabled ?? false
+  form.basic_auth_username = sec.basic_auth?.username ?? ''
+  form.basic_auth_password = ''
+  form.rate_limit_enabled = sec.rate_limit?.enabled ?? false
+  form.rate_limit_rate = sec.rate_limit?.rate ?? 10
+  form.rate_limit_burst = sec.rate_limit?.burst ?? 20
+  form.conn_limit_enabled = sec.conn_limit?.enabled ?? false
+  form.conn_limit_max = sec.conn_limit?.max ?? 20
+  form.proxy_ssl_verify_off = sec.proxy_ssl_verify_off ?? false
+  form.proxy_host_upstream = sec.proxy_host_upstream ?? false
+  form.tls_min_13_only = sec.tls_min_13_only ?? false
+  form.security_headers = sec.security_headers ?? false
+  form.safe_headers = sec.safe_headers ?? false
+  form.block_sensitive_paths = sec.block_sensitive_paths ?? false
+  form.max_body_mb = sec.max_body_mb ?? 0
+  form.allowed_methods = [...(sec.allowed_methods ?? [])]
+  form.waf_mode=sec.waf_mode||'inherit'
+  form.waf_profile_id=sec.waf_profile_id||''
+  form.waf_large_body_paths_text=(sec.waf_large_body_paths||[]).join('\n')
+  form.waf_exceptions=(sec.waf_exceptions||[]).map(e=>({path:e.path,rule_id:String(e.rule_id)}))
+}
+
+export function buildSecurityPayload(form:ProxySecurityDraft) {
+  const payload: ProxySecurityPayload = {
+    ip_blacklist_text: form.ip_blacklist_mode ? form.ip_blacklist_text : '',
+    ip_whitelist_text: form.ip_whitelist_text,
+    ip_whitelist_mode: form.ip_whitelist_mode,
+    china_only: form.china_only,
+    proxy_ssl_verify_off: form.proxy_ssl_verify_off,
+    proxy_host_upstream: form.proxy_host_upstream,
+    tls_min_13_only: form.tls_min_13_only,
+    security_headers: form.security_headers,
+    safe_headers: form.safe_headers,
+    block_sensitive_paths: form.block_sensitive_paths,
+    max_body_mb: form.max_body_mb,
+    allowed_methods: form.allowed_methods,
+    waf_mode:form.waf_mode,
+    waf_profile_id:form.waf_profile_id,
+    waf_large_body_paths:form.waf_large_body_paths_text.split('\n').map(s=>s.trim()).filter(Boolean),
+    waf_exceptions:form.waf_exceptions.map(e=>({path:e.path.trim(),rule_id:/^\d+$/.test(e.rule_id.trim())?Number(e.rule_id):0})),
+    basic_auth: {
+      enabled: form.basic_auth_enabled,
+      username: form.basic_auth_username.trim(),
+    },
+    rate_limit: form.rate_limit_enabled
+      ? { enabled: true, rate: form.rate_limit_rate, burst: form.rate_limit_burst }
+      : { enabled: false },
+    conn_limit: form.conn_limit_enabled
+      ? { enabled: true, max: form.conn_limit_max }
+      : { enabled: false },
+  }
+  if (form.basic_auth_password.trim()) {
+    payload.basic_auth!.password = form.basic_auth_password
+  }
+  return payload
+}
+
+
+export function resolveWAFMode(mode:WAFMode|undefined,globalMode:string|undefined):'off'|'detect'|'block'|'unknown' {
+ const value=mode&&mode!=='inherit'?mode:globalMode
+ return value==='off'||value==='detect'||value==='block'?value:'unknown'
+}
+export function wafModeLabel(mode:string){return ({off:'WAF 关闭',detect:'WAF 仅检测',block:'WAF 拦截',unknown:'WAF 未确认'} as Record<string,string>)[mode]||'WAF 未确认'}

@@ -1,12 +1,12 @@
 <template>
-  <PageHeader :title="securityWorkspace ? 'WAF 防护' : '系统设置'" :description="securityWorkspace ? '统一管理网关防护策略与安全事件' : '管理应用配置与运行环境'">
+  <PageHeader :title="'系统设置'" :description="'管理应用配置与运行环境'">
   </PageHeader>
   <LoadError v-if="pageError" :message="pageError" @retry="load" />
   <n-spin v-else :show="loading">
-    <div class="settings-workspace" :class="{'waf-workspace':securityWorkspace}">
-      <nav class="settings-navigation" :style="{ '--settings-columns': categories.length }" :aria-label="securityWorkspace ? '防护分类' : '设置分类'">
+    <div class="settings-workspace">
+      <nav class="settings-navigation" :style="{ '--settings-columns': categories.length }" :aria-label="'设置分类'">
         <button v-for="item in categories" :key="item.key" type="button" class="settings-nav-item" :class="{'is-active':settingsTab===item.key}" :aria-current="settingsTab===item.key?'page':undefined" :disabled="saving || restoring" :data-testid="'settings-tab-'+item.key" @click="switchTab(item.key)">
-          <n-icon :component="item.icon" /><span class="settings-nav-label">{{ item.label }}</span><span v-if="dirtyGroups[item.key]||(item.key==='rules'&&ruleGroupDirty)" class="dirty-dot" title="未保存修改" />
+          <n-icon :component="item.icon" /><span class="settings-nav-label">{{ item.label }}</span><span v-if="dirtyGroups[item.key]" class="dirty-dot" title="未保存修改" />
         </button>
       </nav>
       <div class="settings-category-head"><div><h2>{{ categoryTitle }}</h2><p>{{ categoryDescription }}</p></div><StatusBadge v-if="currentCanSave" :kind="currentDirty?'warning':'success'" :text="currentDirty?'未保存修改':'配置已保存'"/></div>
@@ -113,108 +113,6 @@
           </n-button>
         </div>
       </FonuCard></div>
-        <div v-else-if="settingsTab==='overview'" class="settings-grid settings-grid--single"><FonuCard title="最近 24 小时安全事件"><WAFSummaryPanel/></FonuCard><FonuCard title="防护引擎" subtitle="Coraza + OWASP CRS"><NativeGatewayPanel security-only/></FonuCard><div class="waf-quick-links"><router-link :to="{name:'security',query:{tab:'services'}}"><strong>服务策略</strong><small>配置检测模式及服务绑定</small></router-link><router-link :to="{name:'security',query:{tab:'rules'}}"><strong>规则管理</strong><small>规则组、防护等级及上传兼容</small></router-link><router-link :to="{name:'security',query:{tab:'access'}}"><strong>访问控制</strong><small>独立 IP、地域及可信代理策略</small></router-link></div></div>
-        <div v-else-if="settingsTab==='services'" class="settings-grid settings-grid--single"><FonuCard title="Web 应用防火墙（WAF）" subtitle="Coraza 与 OWASP CRS"><div class="settings-fields"><div class="settings-field"><div class="settings-field__label">全局默认防护模式</div><div class="waf-mode-grid"><button v-for="option in wafModeOptions" :key="option.value" type="button" :aria-pressed="wafDefaultMode===option.value" :class="{'is-active':wafDefaultMode===option.value}" @click="wafDefaultMode=option.value"><strong>{{option.label}}</strong><small>{{option.value==='off'?'不执行 CRS 检测':option.value==='detect'?'记录规则命中，不因 WAF 拦截':'检测并拒绝命中阻断条件的请求'}}</small></button></div><p class="field-hint">仅影响继承全局模式的服务。IP 黑白名单、地域限制、认证、限流及网关请求大小限制独立生效。</p></div></div></FonuCard><FonuCard title="服务防护策略" subtitle="显示已保存的防护模式及继承结果"><SecurityServicePanel :global-mode="savedSettings.waf_default_mode || 'off'"/></FonuCard></div>
-        <div v-else-if="settingsTab==='access'" class="settings-grid settings-grid--single"><FonuCard title="全局访问控制" subtitle="全局 IP 策略与真实客户端 IP">
-        <div class="security-form proxy-security-form">
-          <p class="field-hint proxy-security-form__intro">
-            IP 黑白名单、仅中国大陆等策略依赖正确识别客户端 IP。若域名经 CDN/多层反代，请在此配置信任代理。
-          </p>
-          <div class="form-switch-row">
-            <div class="form-switch-row__text">
-              <div class="form-switch-row__label">启用信任代理</div>
-              <div class="form-switch-row__hint">仅在 Fonu 前方存在可信 HTTP 代理时开启</div>
-            </div>
-            <n-switch v-model:value="trustedProxyEnabled" />
-          </div>
-          <n-alert type="info" :bordered="false">直接公网访问、DDNS 或 Cloudflare 灰云保持关闭。橙云选择 Cloudflare；自建代理仅填写实际连接 Fonu 的代理 IP。不要信任整个公网或不受控制的内网段。</n-alert>
-          <div v-if="trustedProxyEnabled" class="settings-fields settings-fields--compact">
-            <div class="settings-field">
-              <div class="settings-field__label">预设</div>
-              <n-select v-model:value="trustedProxyPreset" :options="trustedProxyPresets" />
-            </div>
-            <p v-if="trustedProxyPreset==='cloudflare'" class="field-hint">自动使用 Cloudflare 预置 IP 段及 CF-Connecting-IP 请求头。仅信任来自这些代理的请求头。</p>
-            <template v-if="trustedProxyPreset === 'custom'">
-              <div class="settings-field">
-                <div class="settings-field__label">信任 CIDR（每行一个）</div>
-                <n-input v-model:value="trustedProxyCIDRs" type="textarea" :rows="3" placeholder="203.0.113.0/24" />
-              </div>
-              <div class="settings-field">
-                <div class="settings-field__label">IP 头字段</div>
-                <n-select v-model:value="trustedProxyHeader" :options="trustedProxyHeaders" />
-              </div>
-            </template>
-          </div>
-          <div class="ip-policy-grid">
-            <div class="settings-field ip-policy-field">
-              <div class="settings-field__label">全局 IP 黑名单</div>
-              <div class="ip-policy-field__input">
-                <n-input
-                  v-model:value="globalIPBlacklistText"
-                  type="textarea"
-                  :rows="6"
-                  placeholder="1.2.3.4&#10;5.6.7.0/24"
-                />
-              </div>
-              <p class="field-hint">每行一个，优先于所有规则拦截</p>
-            </div>
-            <div class="settings-field ip-policy-field">
-              <div class="settings-field__label">全局 IP 白名单</div>
-              <div class="ip-policy-field__input">
-                <n-input
-                  v-model:value="globalIPWhitelistText"
-                  type="textarea"
-                  :rows="6"
-                  placeholder="203.0.113.10&#10;203.0.113.0/24"
-                />
-              </div>
-              <p class="field-hint">内网段已默认放行（已预填），可在下方追加额外 IP，每行一个</p>
-            </div>
-          </div>
-        </div>
-      </FonuCard><FonuCard title="地域访问控制" subtitle="中国大陆 IP 段 · 独立于日志归属地查询"><div class="settings-fields">          <p class="field-hint">地域限制是可选的服务访问控制，不属于 CRS 规则。启用后，境外公网请求在 WAF 之前被拒绝（403）；仅检测或关闭 WAF 均不改变此行为。已有配置保留，内网和允许的白名单例外仍按原策略处理。</p>
-          <div class="china-cidr-panel">
-            <div class="settings-field__row china-cidr-panel__head">
-              <span class="settings-field__label">中国 IP 段</span>
-              <StatusBadge :kind="chinaCIDRBadgeKind" :text="chinaCIDRBadgeText" />
-              <n-button
-                size="small"
-                :loading="refreshingCIDR || chinaCIDR.updating"
-                :disabled="chinaCIDR.updating && !refreshingCIDR"
-                @click="refreshChinaCIDR"
-              >
-                {{ refreshingCIDR || chinaCIDR.updating ? '更新中…' : '立即更新' }}
-              </n-button>
-            </div>
-            <p class="field-hint">默认数据源：<a href="https://github.com/gaoyifan/china-operator-ip" target="_blank" rel="noopener noreferrer">china-operator-ip</a>（BGP · IPv4 / IPv6，每日生成；保留自定义源）。</p>
-            <p class="field-hint">
-              <template v-if="chinaCIDR.ready">
-                上次更新：{{ formatDate(chinaCIDR.updated_at) }}（{{ formatRelativeTime(chinaCIDR.updated_at) }}） · IPv4
-                {{ chinaCIDR.entry_count_v4 }} 条 · IPv6 {{ chinaCIDR.entry_count_v6 }} 条<span v-if="chinaCIDR.last_error"> · 最近更新失败，仍使用上次有效数据</span>
-              </template>
-              <template v-else-if="chinaCIDR.updated_at">
-                上次更新：{{ formatDate(chinaCIDR.updated_at) }} · IPv4 {{ chinaCIDR.entry_count_v4 }} 条 · IPv6
-                {{ chinaCIDR.entry_count_v6 }} 条（当前不可用，请重新更新）
-              </template>
-              <template v-else-if="refreshingCIDR || chinaCIDR.updating">
-                正在下载 IPv4 / IPv6 段并校验反代配置，通常需要 10–60 秒…
-              </template>
-              <template v-else>尚未下载中国 IP 段，启用「仅中国大陆」前请先更新</template>
-            </p>
-            <p v-if="chinaCIDR.last_error && !refreshingCIDR && !chinaCIDR.updating" class="field-hint field-hint--error">
-              {{ chinaCIDR.last_error }}
-            </p>
-          </div>
-          <div class="settings-field">
-            <div class="settings-field__row">
-              <span class="settings-field__label">更新间隔（小时）</span>
-              <n-input-number v-model:value="chinaCIDRHours" :min="1" :max="168" class="settings-field__input" />
-            </div>
-            <p class="field-hint">默认 24 小时自动更新；下载、格式校验或网关发布失败时保留上次有效数据。</p>
-          </div>
-</div></FonuCard></div>
-        <div v-else-if="settingsTab==='rules'" class="settings-grid settings-grid--single"><WAFProfilePanel @dirty="ruleGroupDirty=$event" @busy="ruleGroupBusy=$event"/><FonuCard title="CRS 规则与例外" subtitle="精确路径、单条规则 ID 与大文件上传路径"><p class="field-hint">规则例外仅作用于指定服务与路径；访问控制和请求体限制仍独立生效。</p><SecurityServicePanel :global-mode="savedSettings.waf_default_mode || 'off'" rules-only/></FonuCard></div>
-        <div v-else-if="settingsTab==='events'" class="settings-grid settings-grid--single"><LogsView security-only/><WAFBanPanel/><FonuCard title="安全事件保留" subtitle="独立于系统和访问日志"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">WAF 日志保留天数</span><n-input-number v-model:value="wafRetention" :min="1" :max="365" class="settings-field__input"/></div><p class="field-hint">独立清理 WAF 事件；默认 30 天，最多保留最近 20 万条。仅记录规则命中，不存储请求体或凭据。</p></div></div></FonuCard></div>
         <div v-else-if="settingsTab==='notify'" class="settings-grid settings-grid--single"><FonuCard title="通知" subtitle="告警通道与事件（仅可启用一种方式）">
         <div class="security-form notify-form"><div class="notify-channel">
           <div class="settings-field">
@@ -696,7 +594,7 @@
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import {
   NAlert,
   NButton,
@@ -722,11 +620,10 @@ import {
   DownloadOutline,
   MoonOutline,
   SunnyOutline,
-  SettingsOutline, ShieldCheckmarkOutline, ShieldOutline, NotificationsOutline, LockClosedOutline, StatsChartOutline, ServerOutline, CodeSlashOutline, InformationCircleOutline,
+  SettingsOutline, ShieldCheckmarkOutline, NotificationsOutline, LockClosedOutline, StatsChartOutline, ServerOutline, InformationCircleOutline,
 } from '@vicons/ionicons5'
 import { api, type GeoDatabaseStatus } from '../api/client'
 import type {
-  ChinaCIDRStatus,
   NotifyEmailConfig,
   NotifyTelegramConfig,
   NotifyTestPayload,
@@ -738,19 +635,12 @@ import AcmeApplyLink from '../components/AcmeApplyLink.vue'
 import ConfiguredSecretField from '../components/ConfiguredSecretField.vue'
 import { ACME_APPLY_LINKS } from '../constants/acmeApplyLinks'
 import FonuCard from '../components/FonuCard.vue'
-import NativeGatewayPanel from '../components/NativeGatewayPanel.vue'
-import WAFSummaryPanel from '../components/WAFSummaryPanel.vue'
-import SecurityServicePanel from '../components/SecurityServicePanel.vue'
-import WAFProfilePanel from '../components/WAFProfilePanel.vue'
-import WAFBanPanel from '../components/WAFBanPanel.vue'
-import LogsView from './LogsView.vue'
 import NotifyHistory from '../components/NotifyHistory.vue'
 import LocalBackups from '../components/LocalBackups.vue'
 import SettingsVersionCard from '../components/SettingsVersionCard.vue'
 import LoadError from '../components/LoadError.vue'
 import PageHeader from '../components/PageHeader.vue'
 import StatusBadge from '../components/StatusBadge.vue'
-import { DEFAULT_PRIVATE_CIDRS, mergeIPList, stripDefaultIPList } from '../constants/ipPolicy'
 import {
   DEFAULT_LOGIN_FAILURE_THRESHOLD,
   DEFAULT_LOGIN_FAILURE_WINDOW_SEC,
@@ -764,23 +654,14 @@ import {
 import { invalidateAppTimezoneCache } from '../composables/useAppTimezone'
 import { useTheme, themePresets } from '../composables/useTheme'
 import { isValidAcmeEmail, validateAcmeEmailMessage } from '../utils/acmeEmail'
-import { formatDate, formatRelativeTime } from '../utils/format'
-import type { StatusKind } from '../utils/status'
+import { formatDate } from '../utils/format'
 
 const message = useMessage()
 const dialog = useDialog()
 const router = useRouter()
 const route = useRoute()
 
-const props=defineProps<{securityWorkspace?:boolean}>()
-const securityWorkspace=props.securityWorkspace===true
-const categories = securityWorkspace ? [
- {key:'overview',label:'防护概览',icon:ShieldOutline,description:'防护引擎状态与真实规则命中'},
- {key:'services',label:'服务策略',icon:ShieldCheckmarkOutline,description:'全局模式与服务级防护策略'},
- {key:'access',label:'访问控制',icon:LockClosedOutline,description:'独立于 WAF 的可信代理、IP 黑白名单与地域限制'},
- {key:'rules',label:'规则管理',icon:CodeSlashOutline,description:'CRS 规则例外与大文件上传路径'},
- {key:'events',label:'安全事件',icon:StatsChartOutline,description:'规则命中、拦截详情及保留策略'},
-] as const : [
+const categories = [
  {key:'general',label:'常规设置',icon:SettingsOutline,description:'界面外观、时区与自动任务'},
  {key:'account',label:'账户安全',icon:ShieldCheckmarkOutline,description:'管理员用户名与密码'},
  {key:'notify',label:'通知管理',icon:NotificationsOutline,description:'通知通道、告警事件与测试'},
@@ -789,8 +670,8 @@ const categories = securityWorkspace ? [
  {key:'backup',label:'备份与恢复',icon:ServerOutline,description:'系统配置导出与恢复'},
  {key:'version',label:'关于 Fonu',icon:InformationCircleOutline,description:'当前版本、发布说明与版本更新'},
 ] as const
-type SettingsGroup='general'|'services'|'access'|'events'|'notify'|'acme'|'logs'
-const saveGroups:SettingsGroup[]=securityWorkspace?['services','access','events']:['general','notify','acme','logs']
+type SettingsGroup='general'|'notify'|'acme'|'logs'
+const saveGroups:SettingsGroup[]=['general','notify','acme','logs']
 const SETTINGS_TAB_NAMES = new Set<string>(categories.map(c=>c.key))
 const activeProvider=ref('')
 const savedSettings=ref<Record<string,string>>({})
@@ -823,21 +704,14 @@ const form = reactive({
 })
 
 const passwordForm = reactive({ old_password: '', new_password: '', confirm_password: '' })
-const settingsTab = ref(securityWorkspace?'overview':'general')
-const ruleGroupDirty=ref(false),ruleGroupBusy=ref(false)
+const settingsTab = ref('general')
 const categoryTitle=computed(()=>categories.find(c=>c.key===settingsTab.value)?.label || '关于 Fonu')
 const categoryDescription=computed(()=>categories.find(c=>c.key===settingsTab.value)?.description || '版本信息与更新日志')
 const currentCanSave=computed(()=>saveGroups.includes(settingsTab.value as SettingsGroup))
 const dirtyGroups=computed<Record<string,boolean>>(()=>Object.fromEntries(saveGroups.map(group=>[group,initialized.value && JSON.stringify(groupPayload(group))!==JSON.stringify(baseline.value[group]) ])))
 const currentDirty=computed(()=>Boolean(dirtyGroups.value[settingsTab.value]))
-const anyDirty=computed(()=>ruleGroupDirty.value||Object.values(dirtyGroups.value).some(Boolean)||usernameChanged.value||!!usernameForm.password||!!passwordForm.old_password||!!passwordForm.new_password||!!passwordForm.confirm_password)
-function switchTab(tab:string){if(saving.value||restoring.value||ruleGroupBusy.value)return;if(settingsTab.value!=='rules')settingsTab.value=tab;void router.replace({name:securityWorkspace?'security':'settings',query:{tab}})}
-onBeforeRouteUpdate(to=>{
- if(settingsTab.value!=='rules'||to.query.tab==='rules')return true
- if(ruleGroupBusy.value)return false
- if(!ruleGroupDirty.value)return true
- return new Promise<boolean>(resolve=>dialog.warning({title:'离开规则组？',content:'未保存的规则组修改将丢失。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>resolve(true),onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))
-})
+const anyDirty=computed(()=>Object.values(dirtyGroups.value).some(Boolean)||usernameChanged.value||!!usernameForm.password||!!passwordForm.old_password||!!passwordForm.new_password||!!passwordForm.confirm_password)
+function switchTab(tab:string){if(saving.value||restoring.value)return;settingsTab.value=tab;void router.replace({name:'settings',query:{tab}})}
 const notifyType = ref<NotifyType>('')
 const selectedNotifyType=ref<NotifyType>('webhook')
 const notifyEnabled=computed({get:()=>Boolean(notifyType.value),set:(on:boolean)=>{notifyType.value=on?selectedNotifyType.value:''}})
@@ -928,9 +802,6 @@ const localBackupEnabled=ref(false)
 const localBackupKeep=ref<number|null>(7)
 const certThreshold = ref(30)
 const logRetention = ref(30)
-const wafRetention = ref(30)
-const wafDefaultMode=ref('off')
-const wafModeOptions=[{label:'关闭',value:'off'},{label:'仅检测',value:'detect'},{label:'检测并拦截',value:'block'}]
 const analyticsRetention = ref(30)
 const analyticsExcludePrivate = ref(true)
 const analyticsSkipBackfill = ref(false)
@@ -1024,44 +895,6 @@ const acmeProviders=computed(()=>[
  {key:'custom',label:'自定义 ACME',hint:'Directory URL / 可选 EAB',ready:!!savedSettings.value.custom_acme_directory_url,draft:!!(customAcmeEabKid.value||customAcmeEabHmac.value)||customAcmeDirectoryUrl.value!==String(savedSettings.value.custom_acme_directory_url??'')},
 ])
 const providerTitle=computed(()=>acmeProviders.value.find(item=>item.key===activeProvider.value)?.label || 'ACME 凭据')
-const trustedProxyEnabled = ref(false)
-const trustedProxyPreset = ref('cloudflare')
-const trustedProxyCIDRs = ref('')
-const trustedProxyHeader = ref('X-Forwarded-For')
-const globalIPBlacklistText = ref('')
-const globalIPWhitelistText = ref('')
-const chinaCIDRHours = ref(24)
-const refreshingCIDR = ref(false)
-const chinaCIDR = ref<ChinaCIDRStatus>({ entry_count_v4: 0, entry_count_v6: 0 })
-let chinaCIDRPollTimer: ReturnType<typeof setInterval> | undefined
-let chinaCIDRLoading=false
-
-const chinaCIDRBadgeKind = computed((): StatusKind => {
-  if (refreshingCIDR.value || chinaCIDR.value.updating) return 'warning'
-  if (chinaCIDR.value.ready && chinaCIDR.value.last_error) return 'warning'
-  if (chinaCIDR.value.ready) return 'success'
-  if (chinaCIDR.value.last_error) return 'error'
-  return 'disabled'
-})
-
-const chinaCIDRBadgeText = computed(() => {
-  if (refreshingCIDR.value || chinaCIDR.value.updating) return '更新中'
-  if (chinaCIDR.value.ready && chinaCIDR.value.last_error) return '使用旧库'
-  if (chinaCIDR.value.ready) return '已就绪'
-  if (chinaCIDR.value.last_error) return '更新失败'
-  return '未下载'
-})
-
-const trustedProxyPresets = [
-  { label: 'Cloudflare', value: 'cloudflare' },
-  { label: '自定义', value: 'custom' },
-]
-const trustedProxyHeaders = [
-  { label: 'X-Forwarded-For', value: 'X-Forwarded-For' },
-  { label: 'X-Real-IP', value: 'X-Real-IP' },
-  { label: 'CF-Connecting-IP', value: 'CF-Connecting-IP' },
-]
-
 const themeOptions = [
   { value: 'system', label: '跟随系统', icon: DesktopOutline },
   { value: 'light', label: '浅色', icon: SunnyOutline },
@@ -1090,8 +923,6 @@ function applySettingsToForm(settings: Record<string, string>, group?:SettingsGr
     localBackupKeep.value=Number(settings.local_backup_keep??7)
   }
   if(applies('notify'))applyNotifySettings(settings)
-  if(applies('access'))chinaCIDRHours.value = Number(settings.china_cidr_update_interval_hours ?? 24)
-  if(applies('events'))wafRetention.value = Number(settings.waf_retention_days ?? 30)
   if(applies('logs')){
   logRetention.value = Number(settings.log_retention_days ?? 30)
   analyticsRetention.value = Number(settings.analytics_retention_days ?? 30)
@@ -1140,120 +971,9 @@ function applySettingsToForm(settings: Record<string, string>, group?:SettingsGr
   customAcmeEabHmacHasKey.value = Boolean(settings.custom_acme_eab_hmac?.trim())
   customAcmeEabHmac.value = ''
   }
-  if(applies('services'))wafDefaultMode.value=settings.waf_default_mode||'off'
-  if(applies('access')){
-  try {
-    const tp = JSON.parse(settings.trusted_proxy_json || '{}') as {
-      enabled?: boolean
-      preset?: string
-      cidrs?: string[]
-      header?: string
-    }
-    trustedProxyEnabled.value = tp.enabled ?? false
-    trustedProxyPreset.value = tp.preset || 'cloudflare'
-    trustedProxyCIDRs.value = (tp.cidrs ?? []).join('\n')
-    trustedProxyHeader.value = tp.header || 'X-Forwarded-For'
-  } catch {
-    trustedProxyEnabled.value = false
-  }
-  try {
-    const bl = JSON.parse(settings.global_ip_blacklist || '[]') as string[]
-    globalIPBlacklistText.value = bl.join('\n')
-  } catch {
-    globalIPBlacklistText.value = ''
-  }
-  try {
-    const wl = JSON.parse(settings.global_ip_whitelist || '[]') as string[]
-    globalIPWhitelistText.value = mergeIPList(DEFAULT_PRIVATE_CIDRS, wl).join('\n')
-  } catch {
-    globalIPWhitelistText.value = DEFAULT_PRIVATE_CIDRS.join('\n')
-  }
-  }
 }
 
-function buildTrustedProxyJSON() {
-  const cidrs = trustedProxyCIDRs.value
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean)
-  return JSON.stringify({
-    enabled: trustedProxyEnabled.value,
-    preset: trustedProxyPreset.value,
-    cidrs,
-    header: trustedProxyPreset.value==='cloudflare'?'CF-Connecting-IP':trustedProxyHeader.value,
-    recursive: trustedProxyPreset.value!=='cloudflare'&&trustedProxyHeader.value==='X-Forwarded-For',
-  })
-}
-
-function buildGlobalIPListJSON(text: string) {
-  const list = text
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean)
-  return JSON.stringify(list)
-}
-
-function buildGlobalWhitelistJSON() {
-  const list = globalIPWhitelistText.value
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean)
-  return JSON.stringify(stripDefaultIPList(DEFAULT_PRIVATE_CIDRS, list))
-}
-
-async function loadChinaCIDRStatus() {
-  if(disposed||chinaCIDRLoading||settingsTab.value!=='access')return
-  chinaCIDRLoading=true
-  try {
-    const status=await api.getChinaCIDRStatus()
-    if(disposed||settingsTab.value!=='access')return
-    chinaCIDR.value = status
-    if (chinaCIDR.value.updating) {
-      startChinaCIDRPoll()
-    } else {
-      stopChinaCIDRPoll()
-    }
-  } catch {
-    // Status remains available for a manual retry.
-  } finally {chinaCIDRLoading=false}
-}
-
-function stopChinaCIDRPoll() {
-  if (chinaCIDRPollTimer) {
-    clearInterval(chinaCIDRPollTimer)
-    chinaCIDRPollTimer = undefined
-  }
-}
-
-function startChinaCIDRPoll() {
-  if (chinaCIDRPollTimer||disposed||settingsTab.value!=='access') return
-  chinaCIDRPollTimer = setInterval(() => {if(!document.hidden)void loadChinaCIDRStatus()}, 2000)
-}
-
-async function refreshChinaCIDR() {
-  refreshingCIDR.value = true
-  stopChinaCIDRPoll()
-  try {
-    chinaCIDR.value = await api.refreshChinaCIDR()
-    if (chinaCIDR.value.ready) {
-      message.success(
-        `中国 IP 段已更新：IPv4 ${chinaCIDR.value.entry_count_v4} 条，IPv6 ${chinaCIDR.value.entry_count_v6} 条`,
-      )
-    } else {
-      message.warning('更新完成，但数据尚未就绪，请查看下方错误信息')
-    }
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '更新失败')
-    await loadChinaCIDRStatus()
-  } finally {
-    refreshingCIDR.value = false
-  }
-}
-
-onBeforeUnmount(() => {
-  disposed=true
-  stopChinaCIDRPoll()
-})
+onBeforeUnmount(()=>{disposed=true})
 
 function applyNotifySettings(settings: Record<string, string>) {
   notifyType.value = (settings.notify_type as NotifyType) || ''
@@ -1473,7 +1193,6 @@ function buildSavePayload() {
     local_backup_keep:String(localBackupKeep.value??7),
     cert_renew_threshold_days: String(certThreshold.value),
     log_retention_days: String(logRetention.value),
-    waf_retention_days: String(wafRetention.value),
     analytics_retention_days: String(analyticsRetention.value),
     analytics_exclude_private_ips: analyticsExcludePrivate.value ? 'true' : 'false',
     analytics_skip_history_backfill: analyticsSkipBackfill.value ? 'true' : 'false',
@@ -1481,11 +1200,6 @@ function buildSavePayload() {
     analytics_geo_remote_url: analyticsGeoRemoteURL.value.trim(),
     analytics_geo_remote_fallback: analyticsGeoFallback.value ? 'true' : 'false',
     acme_email: acmeEmail.value.trim(),
-    trusted_proxy_json: buildTrustedProxyJSON(),
-    waf_default_mode:wafDefaultMode.value,
-    global_ip_blacklist: buildGlobalIPListJSON(globalIPBlacklistText.value),
-    global_ip_whitelist: buildGlobalWhitelistJSON(),
-    china_cidr_update_interval_hours: String(chinaCIDRHours.value),
   }
   if (notifyType.value === 'webhook' && notifyWebhook.provider === 'custom') {
     payload.notify_webhook_url = notifyWebhook.url.trim()
@@ -1555,9 +1269,6 @@ function buildSavePayload() {
 function groupPayload(group:SettingsGroup):Record<string,string>{
   const belongs=(key:string)=>{
     if(group==='general')return ['theme','timezone','ddns_check_interval_minutes','local_backup_enabled','local_backup_keep'].includes(key)
-    if(group==='services')return key==='waf_default_mode'
-    if(group==='access')return ['trusted_proxy_json','global_ip_blacklist','global_ip_whitelist','china_cidr_update_interval_hours'].includes(key)
-    if(group==='events')return key==='waf_retention_days'
     if(group==='notify')return key.startsWith('notify_')
     if(group==='logs')return key==='log_retention_days'||key.startsWith('analytics_')
     return key==='cert_renew_threshold_days'||/^(acme_|zerossl_|google_|sslcom_|freessl_|actalis_|custom_acme_)/.test(key)
@@ -1742,15 +1453,13 @@ async function runRestore(
 function applySettingsTab(tab: unknown) {
   if (typeof tab === 'string' && SETTINGS_TAB_NAMES.has(tab)) {
     settingsTab.value = tab
-  } else settingsTab.value=securityWorkspace?'overview':'general'
+  } else settingsTab.value='general'
 }
 
 let adminLoaded=false,adminLoading=false,disposed=false
 async function loadCategory(tab:string){
  if(disposed||!initialized.value)return
  if(tab==='logs')void loadGeoDB()
- if(tab==='access')void loadChinaCIDRStatus()
- else stopChinaCIDRPoll()
  if(tab==='account'&&!adminLoaded&&!adminLoading){
   adminLoading=true
   try{await loadAdminUsername();adminLoaded=true}
@@ -1760,7 +1469,7 @@ async function loadCategory(tab:string){
 }
 watch(settingsTab,tab=>void loadCategory(tab))
 watch(() => route.query.tab, applySettingsTab)
-onBeforeRouteLeave(()=>{if(saving.value||restoring.value||ruleGroupBusy.value)return false;if(!initialized.value||!anyDirty.value)return true;return new Promise<boolean>(resolve=>dialog.warning({title:securityWorkspace?'离开 WAF 防护？':'离开系统设置？',content:'尚有未保存的设置，离开后将丢失草稿。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>{if(dirtyGroups.value.general)setThemeMode(savedSettings.value.theme||'system');resolve(true)},onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))})
+onBeforeRouteLeave(()=>{if(saving.value||restoring.value)return false;if(!initialized.value||!anyDirty.value)return true;return new Promise<boolean>(resolve=>dialog.warning({title:'离开系统设置？',content:'尚有未保存的设置，离开后将丢失草稿。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>{if(dirtyGroups.value.general)setThemeMode(savedSettings.value.theme||'system');resolve(true)},onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))})
 
 onMounted(() => {
   applySettingsTab(route.query.tab)
@@ -1768,631 +1477,4 @@ onMounted(() => {
 })
 </script>
 
-<style scoped>
-.settings-tabs {
-  margin-bottom: var(--fonu-space-4);
-}
-
-.settings-tabs :deep(.n-tabs-nav) {
-  margin-bottom: var(--fonu-space-4);
-}
-
-.settings-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--fonu-space-5);
-  align-items: stretch;
-}
-
-.settings-grid--single {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.settings-grid :deep(.fonu-card) {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-.settings-grid :deep(.fonu-card__body) {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-
-.settings-block--spaced {
-  margin-top: var(--fonu-space-5);
-}
-
-.settings-block__label,
-.settings-field__label {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--fonu-text);
-}
-
-.settings-block__label,
-.settings-field > .settings-field__label {
-  margin-bottom: 8px;
-}
-
-.theme-cards {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--fonu-space-3);
-}
-
-.theme-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 80px;
-  padding: 12px 8px;
-  border: 1px solid var(--fonu-border);
-  border-radius: 10px;
-  background: var(--fonu-bg);
-  cursor: pointer;
-  transition: border-color 0.15s;
-}
-
-.theme-card:hover {
-  border-color: color-mix(in srgb, var(--fonu-brand) 40%, var(--fonu-border));
-}
-
-.theme-card--active {
-  border-color: var(--fonu-brand-text);
-  background: color-mix(in srgb, var(--fonu-brand) 6%, var(--fonu-bg));
-}
-
-.theme-card__icon {
-  font-size: 20px;
-  color: var(--fonu-text-secondary);
-}
-
-.theme-card--active .theme-card__icon {
-  color: var(--fonu-brand-text);
-}
-
-.theme-card__text {
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.theme-card__check {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  font-size: 16px;
-  color: var(--fonu-brand-text);
-}
-
-.field-hint--error {
-  color: var(--n-error-color, #e11d48);
-}
-
-.field-hint {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--fonu-text-muted);
-  line-height: 1.5;
-}
-
-
-
-
-
-
-
-
-
-.log-panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.log-panel-actions {
-  display: inline-flex;
-  gap: 4px;
-}
-
-.log-panel-actions :deep(.n-button) {
-  min-width: 56px;
-}
-
-
-
-
-
-
-
-.settings-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.settings-field {
-  min-width: 0;
-}
-
-.settings-field__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.settings-field__row .settings-field__label {
-  margin-bottom: 0;
-  flex: 1;
-  min-width: 0;
-}
-
-.settings-field__input {
-  width: 120px;
-  flex-shrink: 0;
-}
-
-.settings-switches--col {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin-top: 2px;
-}
-
-.settings-switch {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 32px;
-  font-size: 13px;
-  color: var(--fonu-text);
-}
-
-.settings-switch > span {
-  flex: 1;
-  min-width: 0;
-  line-height: 1.45;
-  color: var(--fonu-text-secondary);
-}
-
-.security-form {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-}
-
-.proxy-security-form {
-  gap: 14px;
-}
-
-.proxy-security-form__intro {
-  margin: 0;
-}
-
-.settings-fields--compact {
-  gap: 12px;
-}
-
-.ip-policy-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  align-items: start;
-}
-
-.ip-policy-field {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.ip-policy-field__input {
-  width: 100%;
-}
-
-.ip-policy-field__input :deep(.n-input) {
-  width: 100%;
-}
-
-.ip-policy-field__input :deep(.n-input-wrapper) {
-  width: 100%;
-}
-
-.ip-policy-field__input :deep(.n-input__textarea-el) {
-  width: 100%;
-  height: 152px;
-  min-height: 152px;
-  max-height: 152px;
-  resize: none;
-  box-sizing: border-box;
-}
-
-.ip-policy-field .field-hint {
-  margin-top: 6px;
-}
-
-.china-cidr-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-  border: 1px solid var(--fonu-border);
-  border-radius: 10px;
-  background: var(--fonu-bg);
-}
-
-.china-cidr-panel__head {
-  margin-bottom: 0;
-}
-
-.notify-type-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 16px;
-}
-
-.notify-smtp-endpoint {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 120px;
-  gap: 12px;
-  align-items: start;
-}
-
-.notify-smtp-endpoint__col--port :deep(.n-input-number) {
-  width: 100%;
-}
-
-.notify-input-wide {
-  flex: 1;
-  min-width: 180px;
-}
-
-.acme-provider-block {
-  padding: var(--fonu-space-4);
-  border: 1px solid var(--fonu-border);
-  border-radius: var(--fonu-radius);
-  background: var(--fonu-bg);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.acme-provider-block__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-}
-
-.acme-provider-block__title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--fonu-text);
-}
-
-.notify-form {
-  gap: 16px;
-}
-
-.notify-events {
-  margin-top: var(--fonu-space-4);
-}
-
-.notify-events__title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--fonu-text);
-  margin-bottom: 12px;
-}
-
-.notify-event-group {
-  margin-bottom: 16px;
-}
-
-.notify-event-group__title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--fonu-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin-bottom: 8px;
-}
-
-.notify-threshold-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin: -4px 0 8px;
-  padding: 0 14px;
-}
-
-.notify-test-row {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-}
-
-.security-form .settings-fields {
-  width: 100%;
-}
-
-.security-form .settings-field {
-  width: 100%;
-}
-
-.security-form :deep(.n-input) {
-  width: 100%;
-}
-
-.password-btn {
-  margin-top: var(--fonu-space-4);
-  align-self: flex-start;
-  flex-shrink: 0;
-}
-
-.settings-fields--password {
-  margin-top: var(--fonu-space-6);
-  padding-top: var(--fonu-space-6);
-  border-top: 1px solid var(--fonu-border-subtle);
-}
-
-.form-switch-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: var(--fonu-space-4);
-}
-
-.form-switch-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--fonu-space-4);
-  padding: 12px 14px;
-  border: 1px solid var(--fonu-border);
-  border-radius: 10px;
-  background: var(--fonu-bg);
-}
-
-.form-switch-row__label {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--fonu-text);
-}
-
-.form-switch-row__hint {
-  margin-top: 2px;
-  font-size: 12px;
-  color: var(--fonu-text-muted);
-  line-height: 1.5;
-}
-
-.data-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--fonu-space-3);
-  align-items: stretch;
-}
-
-.data-upload {
-  display: flex;
-  min-width: 0;
-}
-
-.data-upload :deep(.n-upload) {
-  width: 100%;
-  display: flex;
-}
-
-.data-upload :deep(.n-upload-trigger) {
-  width: 100%;
-  display: flex;
-}
-
-.data-action-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: 4px;
-  width: 100%;
-  min-height: 96px;
-  height: 100%;
-  padding: 14px;
-  border: 1px solid var(--fonu-border);
-  border-radius: 10px;
-  background: var(--fonu-bg);
-  cursor: pointer;
-  text-align: left;
-  transition: border-color 0.15s;
-  box-sizing: border-box;
-  font: inherit;
-  color: inherit;
-}
-
-.data-action-card:hover:not(:disabled):not(.data-action-card--disabled) {
-  border-color: color-mix(in srgb, var(--fonu-brand) 35%, var(--fonu-border));
-}
-
-.data-action-card:disabled,
-.data-action-card--disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-  pointer-events: none;
-}
-
-.data-action-card__icon {
-  font-size: 18px;
-  color: var(--fonu-brand-text);
-}
-
-.data-action-card__title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--fonu-text);
-}
-
-.data-action-card__hint {
-  font-size: 12px;
-  color: var(--fonu-text-muted);
-  line-height: 1.45;
-}
-
-.restore-progress {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.restore-progress p {
-  margin: 2px 0 0;
-  line-height: 1.6;
-  color: var(--fonu-text-secondary);
-}
-
-.data-note {
-  margin-top: auto;
-  padding-top: var(--fonu-space-3);
-}
-
-.save-bar {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: var(--fonu-space-5);
-  padding-bottom: var(--fonu-space-2);
-}
-
-@media (max-width: 960px) {
-  .settings-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .theme-cards {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .data-actions {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 640px) {
-  .theme-cards {
-    grid-template-columns: 1fr;
-  }
-
-  .ip-policy-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .settings-field__row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .settings-field__input {
-    width: 100%;
-  }
-}
-.accent-options { display: flex; flex-wrap: wrap; gap: 8px; }
-.accent-option { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; min-width: 60px; border: 1px solid transparent; border-radius: var(--fonu-radius-sm); background: transparent; color: var(--fonu-text-secondary); cursor: pointer; font: inherit; font-size: 12px; }
-.accent-option[aria-pressed="true"] { border-color: var(--fonu-brand); background: var(--fonu-brand-soft); color: var(--fonu-text); }
-.accent-option:focus-visible { outline: 2px solid var(--fonu-brand); outline-offset: 2px; }
-.accent-swatch { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; }
-@media (max-width: 760px) {
-  .settings-grid { min-width: 0; }
-}
-.settings-grid { gap:12px; align-items:start; }
-.settings-grid :deep(.fonu-card) { height:auto; }
-.settings-grid :deep(.fonu-card__header) { padding-bottom:12px; border-bottom:1px solid var(--fonu-border); }
-.theme-card { min-height:64px; border-radius:var(--fonu-radius-sm); color:var(--fonu-text); }
-.theme-card:hover { border-color:var(--fonu-brand-hover); }
-.theme-card--active { border-color:var(--fonu-brand); background:var(--fonu-brand-soft); }
-.theme-card--active .theme-card__icon,.theme-card__check { color:var(--fonu-brand); }
-.workspace-settings :deep(.n-tabs-nav) { border-bottom:1px solid var(--fonu-border); }
-@media(max-width:960px) { .settings-grid { grid-template-columns:minmax(0,1fr); } }
-
-.settings-workspace { display:grid; gap:14px; min-width:0; container-type:inline-size; }
-.settings-navigation { display:grid; grid-template-columns:repeat(var(--settings-columns,7),minmax(82px,1fr)); gap:4px; padding:6px; min-width:0; max-width:100%; box-sizing:border-box; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; border:1px solid var(--fonu-border); border-radius:var(--fonu-radius); background:var(--fonu-surface); }
-.settings-nav-item { position:relative; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:4px; min-width:0; min-height:54px; border:1px solid transparent; border-radius:8px; background:transparent; color:var(--fonu-text-secondary); cursor:pointer; font:inherit; font-size:12px; padding:8px 4px; white-space:nowrap; }
-.settings-nav-label { display:block; flex-shrink:0; white-space:nowrap; word-break:keep-all; overflow-wrap:normal; line-height:1.35; text-align:center; }
-.settings-nav-item .n-icon { font-size:19px; flex-shrink:0; }
-.settings-nav-item:hover { background:var(--fonu-bg-muted); }
-.settings-nav-item.is-active { color:var(--fonu-brand-text); background:var(--fonu-brand-soft); border-color:color-mix(in srgb,var(--fonu-brand) 28%,transparent); font-weight:600; }
-.dirty-dot { position:absolute; right:7px; top:7px; height:7px; width:7px; border-radius:50%; background:var(--fonu-warning); }
-.settings-category-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.settings-category-head h2 { font-size:18px; margin:0; color:var(--fonu-text); }
-.settings-category-head p { font-size:12px; color:var(--fonu-text-secondary); margin:4px 0 0; }
-.settings-content { padding:0; margin:0; border:0; min-width:0; }
-.settings-grid { gap:12px; align-items:start; }
-.settings-grid :deep(.fonu-card) { height:auto; }
-.settings-grid :deep(.fonu-card__body) { gap:10px; }
-.settings-block--spaced { margin-top:10px; padding-top:12px; border-top:1px solid var(--fonu-border); }
-.theme-cards { max-width:560px; }
-.theme-card { min-height:58px; flex-direction:row; padding:10px; }
-.theme-card--active { color:var(--fonu-brand-text); background:var(--fonu-brand-soft); border-color:var(--fonu-brand); }
-.theme-card__check { position:static; margin-left:auto; color:var(--fonu-brand); }
-.settings-fields { gap:14px; }
-.save-bar { position:sticky; bottom:0; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:0; padding:12px 16px; border:1px solid var(--fonu-border); border-radius:var(--fonu-radius); background:var(--fonu-surface); box-shadow:0 -3px 12px #00000008; }
-.save-bar strong { font-size:13px; color:var(--fonu-text); }
-.save-bar small { display:block; font-size:11px; margin-top:3px; color:var(--fonu-text-secondary); }
-.save-bar-actions { display:flex; gap:8px; margin-left:auto; }
-.provider-list { display:grid; }
-.provider-row { display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--fonu-border); }
-.provider-row:last-child { border-bottom:0; }
-.provider-row > span:first-child { flex:1; min-width:0; }
-.provider-row strong { font-size:14px; display:block; overflow-wrap:anywhere; }
-.provider-row small { display:block; color:var(--fonu-text-secondary); font-size:12px; margin-top:3px; }
-.provider-editor { display:grid; gap:14px; max-height:calc(100dvh - 160px); overflow:auto; padding:0 2px; }
-.provider-edit-block { border:0; padding:0; margin:0; }
-.provider-modal-actions { display:flex; justify-content:flex-end; }
-.notify-form { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:start; }
-.notify-channel { display:grid; gap:14px; min-width:0; }
-.notify-events { margin-top:0; min-width:0; }
-.notify-test-row { grid-column:1/-1; }
-.backup-warning { margin-top:8px; }
-@container(max-width:820px){.settings-navigation{gap:3px;padding:5px}.settings-nav-item{min-height:48px;gap:3px;padding:5px 2px}.settings-nav-item .n-icon{font-size:17px}}
-@container(max-width:730px){.notify-form{grid-template-columns:minmax(0,1fr)}.notify-test-row{grid-column:auto}}
-@container(max-width:420px){.settings-navigation{gap:3px;padding:5px}.settings-nav-item{font-size:11px;min-height:48px}.settings-nav-item .n-icon{font-size:17px}.provider-row{gap:6px}.save-bar{padding:10px}.theme-cards{grid-template-columns:repeat(3,minmax(0,1fr))}.theme-card{flex-direction:column;min-height:56px}.theme-card__check{display:none}}
-.settings-load-error{display:flex;align-items:center;gap:10px;color:var(--fonu-error);margin-bottom:12px}
-.provider-editor .provider-edit-block {background:transparent;padding:0;gap:16px;display:flex;flex-direction:column;}
-.provider-edit-block .acme-provider-block__head {justify-content:flex-end;padding:4px 0 10px;border-bottom:1px solid var(--fonu-border);margin-bottom:4px;}
-.provider-modal-actions {padding-top:4px;}
-
-.log-panel-actions {display:flex;align-items:center;flex-wrap:wrap;gap:8px;}
-
-.notify-channel-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
-.notify-channel-choice{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:72px;padding:8px 4px;border:1px solid var(--fonu-border);background:var(--fonu-surface);border-radius:8px;color:var(--fonu-text);font:inherit;font-size:12px;cursor:pointer;min-width:0;overflow-wrap:anywhere}
-.notify-channel-choice.is-active{background:var(--fonu-brand-soft);border-color:var(--fonu-brand);color:var(--fonu-brand-text)}
-.notify-channel-icon{font-size:23px;display:flex}
-.notify-config-panel{display:grid;gap:12px;border:1px solid var(--fonu-border);border-radius:8px;padding:12px;min-width:0;background:var(--fonu-surface)}
-.notify-config-panel h3{font-size:15px;margin:0}
-.notify-config-panel .notify-test-row{display:flex;flex-direction:column;align-items:flex-end;gap:4px;margin:0}
-.notify-events-disabled{opacity:.7}
-.geo-db-families { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:10px; }
-.geo-db-family { min-width:0; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.geo-db-family .field-hint { flex-basis:100%; margin-top:0; }
-@container(max-width:540px){.geo-db-families{grid-template-columns:1fr;}}
-.ip-data-separator { border-top:1px solid var(--fonu-border); margin:4px 0; }
-.waf-workspace .settings-navigation{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:4px}
-.waf-workspace .settings-nav-item{min-height:44px;flex-direction:row;gap:7px}
-.waf-workspace .settings-nav-item .n-icon{font-size:17px}
-.waf-workspace .settings-category-head h2{font-size:16px}
-.waf-mode-grid,.waf-quick-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.waf-mode-grid button,.waf-quick-links a{display:grid;align-content:start;text-align:left;gap:6px;padding:12px;border:1px solid var(--fonu-border);border-radius:var(--fonu-radius);background:var(--fonu-surface);color:var(--fonu-text);font:inherit;text-decoration:none;cursor:pointer;min-width:0}
-.waf-mode-grid button:hover,.waf-quick-links a:hover{border-color:var(--fonu-brand)}
-.waf-mode-grid button.is-active{border-color:var(--fonu-brand);background:var(--fonu-brand-soft);color:var(--fonu-brand-text)}
-.waf-mode-grid small,.waf-quick-links small{font-size:12px;line-height:1.5;color:var(--fonu-text-secondary)}
-@container(max-width:560px){.waf-workspace .settings-nav-item{flex-direction:column;font-size:11px;gap:3px;min-height:48px}.waf-mode-grid,.waf-quick-links{grid-template-columns:1fr}.waf-mode-grid button,.waf-quick-links a{padding:9px 12px}}
-</style>
+<style scoped src="./settingsWorkspace.css"/>

@@ -127,9 +127,10 @@
       </div>
 
       <div class="proxy-detail__tabbar">
-        <n-tabs :value="detailTab" role="tablist" aria-label="代理详情" type="line" animated @update:value="value=>switchDetailTab(value as 'overview' | 'diagnostics' | 'logs')">
+        <n-tabs :value="detailTab" role="tablist" aria-label="代理详情" type="line" animated @update:value="value=>switchDetailTab(value as 'overview' | 'diagnostics' | 'security' | 'logs')">
           <n-tab name="overview" role="tab" :aria-selected="detailTab==='overview'" tabindex="0" @keydown.enter.prevent="switchDetailTab('overview')" @keydown.space.prevent="switchDetailTab('overview')">概览</n-tab>
           <n-tab name="diagnostics" role="tab" :aria-selected="detailTab==='diagnostics'" tabindex="0" @keydown.enter.prevent="switchDetailTab('diagnostics')" @keydown.space.prevent="switchDetailTab('diagnostics')">运行诊断</n-tab>
+          <n-tab name="security" role="tab" :aria-selected="detailTab==='security'" tabindex="0" @keydown.enter.prevent="switchDetailTab('security')" @keydown.space.prevent="switchDetailTab('security')">安全</n-tab>
           <n-tab name="logs" role="tab" :aria-selected="detailTab==='logs'" tabindex="0" @keydown.enter.prevent="switchDetailTab('logs')" @keydown.space.prevent="switchDetailTab('logs')">日志</n-tab>
         </n-tabs>
       </div>
@@ -151,6 +152,7 @@
           @refresh-clients="loadClients"
         />
 
+        <ServiceSecurityDetail v-if="showDetailPanel&&detailTab==='security'" :key="selectedRule.id" :rule="selectedRule" :global-mode="globalWAFMode" @edit="openEdit(selectedRule,'waf')"/>
         <ProxyDiagnosticsPanel v-if="showDetailPanel&&detailTab==='diagnostics'" :key="selectedRule.id" :rule="selectedRule"/>
         <div v-if="detailTab === 'logs'" class="proxy-detail__pane proxy-detail__pane--logs">
               <div class="log-panel-head">
@@ -213,7 +215,7 @@
       </n-tabs>
     </template>
     <ProxyBasicEditor v-show="formTab==='basic'" :certificates="editorCertificates" :certificates-loading="editorCertificatesLoading" :certificates-error="editorCertificatesError" :form="form" :business-group="draftBusinessGroup" :business-options="editorBusinessOptions" :copy-source="copySource" :ddns-hosts-loading="ddnsHostsLoading" :host-select-options="hostSelectOptions" :filter-ddns-host-option="filterDdnsHostOption" @patch="patchBasicDraft" @business="draftBusinessGroup=$event" @load-hosts="loadDdnsHostOptions"/>
-    <ProxySecurityEditor v-if="formTab==='security'" :key="editorSession" :form="form" :active-security-features="activeSecurityFeatures" v-model:security-expanded="securityExpanded" :has-password="!!editing?.security?.basic_auth?.has_password" @patch="Object.assign(form,$event)" @preset="applySecurityPreset" @settings="openTrustSettings" />
+    <ProxySecurityEditor v-if="formTab!=='basic'" :section="formTab" :global-mode="globalWAFMode" :key="editorSession" :form="form" :active-security-features="activeSecurityFeatures" v-model:security-expanded="securityExpanded" :has-password="!!editing?.security?.basic_auth?.has_password" @patch="Object.assign(form,$event)" @preset="applySecurityPreset" @settings="openTrustSettings" />
     <n-alert v-if="saveError" type="error" :bordered="false" class="editor-save-error">{{saveError}}</n-alert>
     <template #footer>
       <span class="editor-footer-info">{{ruleDraftDirty?'有未保存的配置':'配置保存后自动发布'}}</span>
@@ -324,7 +326,8 @@ import ProxyOverviewPanel from '../components/proxy/ProxyOverviewPanel.vue'
 import ProxyDiagnosticsPanel from '../components/proxy/ProxyDiagnosticsPanel.vue'
 import ProxyEntryGroupCard from '../components/proxy/ProxyEntryGroup.vue'
 import ProxyRuleTable from '../components/proxy/ProxyRuleTable.vue'
-import { defaultSecurityForm } from '../composables/proxy/securityDraft'
+import ServiceSecurityDetail from '../components/ServiceSecurityDetail.vue'
+import { defaultSecurityForm,loadSecurityDraft,buildSecurityPayload,resolveWAFMode,wafModeLabel } from '../composables/proxy/securityDraft'
 import StatusBadge from '../components/StatusBadge.vue'
 import { copyToClipboard } from '../utils/clipboard'
 import {
@@ -486,6 +489,8 @@ const entryModalTitle = computed(() => {
 const copySource=ref<ProxyRule|null>(null)
 const modalTitle = computed(() => editing.value?'编辑代理':copySource.value?'复制代理规则':'新增代理')
 const rules = ref<ProxyRule[]>([])
+const globalWAFMode=ref<string|undefined>(undefined)
+async function loadWAFDefault(){try{globalWAFMode.value=(await api.getSettings()).waf_default_mode||'off'}catch{globalWAFMode.value=undefined}}
 const entries = ref<ProxyEntry[]>([])
 const loading = ref(false)
 const saving = ref(false)
@@ -496,8 +501,8 @@ const deleteBusy=ref(false)
 const deleteError=ref('')
 const discoveryError=ref('')
 const discoveryScanned=ref(false)
-type EditorTab='basic'|'security'
-const editorTabs:{key:EditorTab;label:string}[]=[{key:'basic',label:'基础配置'},{key:'security',label:'安全设置'}]
+type EditorTab='basic'|'proxy'|'access'|'waf'
+const editorTabs:{key:EditorTab;label:string}[]=[{key:'basic',label:'基础配置'},{key:'proxy',label:'代理设置'},{key:'access',label:'访问控制'},{key:'waf',label:'WAF 防护'}]
 const formTab=ref<EditorTab>('basic')
 const saveError=ref('')
 const draftBaseline=ref('')
@@ -526,7 +531,7 @@ watch(layoutRef, el => {
 }, { flush: 'post' })
 const selectedRuleId = ref<number | null>(null)
 const showDetailPanel = ref(false)
-const detailTab = ref<'overview' | 'diagnostics' | 'logs'>('overview')
+const detailTab = ref<'overview' | 'diagnostics' | 'security' | 'logs'>('overview')
 const { lines: logLines, state: logStreamState, start: startLogStream, stop: stopLogStream, clear: clearStreamLines } = useProxyLogStream()
 const logBox = ref<InstanceType<typeof ProxyAccessLogBox> | null>(null)
 const logBoxFullscreen = ref<InstanceType<typeof ProxyAccessLogBox> | null>(null)
@@ -687,7 +692,7 @@ function entryGroupTraffic(group: ProxyEntryGroup) {
 
 const activeSecurityFeatures = computed(() => {
   const tags: string[] = []
-  if(form.waf_mode==='detect'||form.waf_mode==='block')tags.push('WAF')
+  tags.push(wafModeLabel(resolveWAFMode(form.waf_mode,globalWAFMode.value)))
   if (form.ip_blacklist_mode) tags.push('黑名单')
   if (form.ip_whitelist_mode) tags.push('白名单')
   if (form.china_only) tags.push('大陆 IP')
@@ -709,7 +714,7 @@ function syncSecurityExpanded() {
     expanded.add('ip')
   }
   if (form.basic_auth_enabled) expanded.add('auth')
-  if(form.waf_mode!=='inherit'||form.waf_profile_id||form.waf_exceptions_text||form.waf_large_body_paths_text)expanded.add('waf')
+  if(form.waf_mode!=='inherit'||form.waf_profile_id||form.waf_exceptions.length||form.waf_large_body_paths_text)expanded.add('waf')
   if (form.rate_limit_enabled || form.conn_limit_enabled) expanded.add('traffic')
   if (form.security_headers || form.safe_headers) expanded.add('headers')
   if (form.block_sensitive_paths || form.max_body_mb>0 || form.allowed_methods.length) expanded.add('request')
@@ -724,7 +729,7 @@ const selectedTraffic = computed(() =>
 
 function securityFeatureLabels(rule: ProxyRule): string[] {
   const sec = rule.security ?? {}
-  const tags: string[] = []
+  const tags: string[] = [rule.enabled?wafModeLabel(resolveWAFMode(sec.waf_mode,globalWAFMode.value)):'服务停用']
   if ((sec.ip_blacklist?.length ?? 0) > 0) tags.push('黑名单')
   if (sec.ip_whitelist_mode) tags.push('白名单')
   if (sec.china_only) tags.push('大陆 IP')
@@ -1080,17 +1085,17 @@ watch(filteredRules, (list) => {
   }
 })
 
-function openDetail(rule: ProxyRule, tab: 'overview' | 'diagnostics' | 'logs' = 'overview') {
+function openDetail(rule: ProxyRule, tab: 'overview' | 'diagnostics' | 'security' | 'logs' = 'overview') {
   selectedRuleId.value = rule.id
   detailTab.value = tab
   showDetailPanel.value = true
   clearRateHistory()
 }
-function switchDetailTab(tab: 'overview' | 'diagnostics' | 'logs') {
+function switchDetailTab(tab: 'overview' | 'diagnostics' | 'security' | 'logs') {
   if (tab !== detailTab.value) detailTab.value = tab
 }
 function switchFormTab(tab:EditorTab) {
-  if(!saving.value)formTab.value=tab
+  if(!saving.value){formTab.value=tab;const first=tab==='waf'?'waf':tab==='access'?'ip':tab==='proxy'?'advanced':'';if(first&&!securityExpanded.value.some(x=>tab==='waf'?x==='waf':tab==='access'?['ip','auth','traffic'].includes(x):['advanced','request','headers'].includes(x)))securityExpanded.value=[...securityExpanded.value,first]}
 }
 function closeModal(){
   if(saving.value)return
@@ -1602,6 +1607,7 @@ async function load() {
       api.listProxyEntries().catch(() => [] as ProxyEntry[]),
     ])
     rules.value = asList(ruleRows)
+    await loadWAFDefault()
     entries.value = asList(entryRows)
     await loadBusiness()
   } catch (error) {
@@ -1624,82 +1630,18 @@ function resetForm() {
   Object.assign(form, defaultSecurityForm())
 }
 
-function loadSecurityToForm(rule?: ProxyRule | null) {
-  Object.assign(form,defaultSecurityForm())
-  const sec = rule?.security ?? {}
-  form.ip_blacklist_text = (sec.ip_blacklist ?? []).join('\n')
-  form.ip_blacklist_mode = (sec.ip_blacklist?.length ?? 0) > 0
-  form.ip_whitelist_text = (sec.ip_whitelist ?? []).join('\n')
-  form.ip_whitelist_mode = sec.ip_whitelist_mode ?? false
-  form.china_only = sec.china_only ?? false
-  form.basic_auth_enabled = sec.basic_auth?.enabled ?? false
-  form.basic_auth_username = sec.basic_auth?.username ?? ''
-  form.basic_auth_password = ''
-  form.rate_limit_enabled = sec.rate_limit?.enabled ?? false
-  form.rate_limit_rate = sec.rate_limit?.rate ?? 10
-  form.rate_limit_burst = sec.rate_limit?.burst ?? 20
-  form.conn_limit_enabled = sec.conn_limit?.enabled ?? false
-  form.conn_limit_max = sec.conn_limit?.max ?? 20
-  form.proxy_ssl_verify_off = sec.proxy_ssl_verify_off ?? false
-  form.proxy_host_upstream = sec.proxy_host_upstream ?? false
-  form.tls_min_13_only = sec.tls_min_13_only ?? false
-  form.security_headers = sec.security_headers ?? false
-  form.safe_headers = sec.safe_headers ?? false
-  form.block_sensitive_paths = sec.block_sensitive_paths ?? false
-  form.max_body_mb = sec.max_body_mb ?? 0
-  form.allowed_methods = [...(sec.allowed_methods ?? [])]
-  form.waf_mode=sec.waf_mode||'inherit'
-  form.waf_profile_id=sec.waf_profile_id||''
-  form.waf_large_body_paths_text=(sec.waf_large_body_paths||[]).join('\n')
-  form.waf_exceptions_text=(sec.waf_exceptions||[]).map(e=>e.path+' '+e.rule_id).join('\n')
-}
-
-function buildSecurityPayload() {
-  const payload: ProxySavePayload['security'] = {
-    ip_blacklist_text: form.ip_blacklist_mode ? form.ip_blacklist_text : '',
-    ip_whitelist_text: form.ip_whitelist_text,
-    ip_whitelist_mode: form.ip_whitelist_mode,
-    china_only: form.china_only,
-    proxy_ssl_verify_off: form.proxy_ssl_verify_off,
-    proxy_host_upstream: form.proxy_host_upstream,
-    tls_min_13_only: form.tls_min_13_only,
-    security_headers: form.security_headers,
-    safe_headers: form.safe_headers,
-    block_sensitive_paths: form.block_sensitive_paths,
-    max_body_mb: form.max_body_mb,
-    allowed_methods: form.allowed_methods,
-    waf_mode:form.waf_mode,
-    waf_profile_id:form.waf_profile_id,
-    waf_large_body_paths:form.waf_large_body_paths_text.split('\n').map(s=>s.trim()).filter(Boolean),
-    waf_exceptions:form.waf_exceptions_text.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>{const parts=s.split(/\s+/);return {path:parts[0]||'',rule_id:parts.length===2&&/^\d+$/.test(parts[1]||'')?Number(parts[1]):0}}),
-    basic_auth: {
-      enabled: form.basic_auth_enabled,
-      username: form.basic_auth_username.trim(),
-    },
-    rate_limit: form.rate_limit_enabled
-      ? { enabled: true, rate: form.rate_limit_rate, burst: form.rate_limit_burst }
-      : { enabled: false },
-    conn_limit: form.conn_limit_enabled
-      ? { enabled: true, max: form.conn_limit_max }
-      : { enabled: false },
-  }
-  if (form.basic_auth_password.trim()) {
-    payload.basic_auth!.password = form.basic_auth_password
-  }
-  return payload
-}
-
+function loadSecurityToForm(rule?:ProxyRule|null){loadSecurityDraft(form,rule)}
 function applySecurityPreset() {
   if(!form.rate_limit_enabled){form.rate_limit_enabled=true;form.rate_limit_rate=10;form.rate_limit_burst=20}
   form.safe_headers=true
-  formTab.value='security'
+  formTab.value='access'
   securityExpanded.value=['traffic','headers']
   message.success('已启用请求限流及基础安全响应头；其他配置保持不变')
 }
 
 function securityTags(rule: ProxyRule): string[] {
   const sec = rule.security ?? {}
-  const tags: string[] = []
+  const tags: string[] = [rule.enabled?wafModeLabel(resolveWAFMode(sec.waf_mode,globalWAFMode.value)):'服务停用']
   if (sec.basic_auth?.enabled) tags.push('Auth')
   if ((sec.ip_blacklist?.length ?? 0) > 0 || sec.ip_whitelist_mode) tags.push('IP')
   if (sec.china_only) tags.push('CN')
@@ -1729,7 +1671,7 @@ function buildPayload(): ProxySavePayload {
     hosts,
     enabled: form.enabled,
     name: form.name.trim(),
-    security: buildSecurityPayload(),
+    security: buildSecurityPayload(form),
   }
 }
 
@@ -1796,7 +1738,7 @@ function openDuplicate(rule: ProxyRule) {
   showModal.value = true
 }
 
-function openEdit(rule: ProxyRule, tab: 'basic' | 'security' = 'basic') {
+function openEdit(rule: ProxyRule, tab: EditorTab = 'basic') {
   copySource.value=null
   draftBusinessGroup.value=ruleBusinessGroup(rule.id)
   closeDetail()
@@ -1824,7 +1766,7 @@ function openEdit(rule: ProxyRule, tab: 'basic' | 'security' = 'basic') {
   })
   loadSecurityToForm(rule)
   syncSecurityExpanded()
-  formTab.value = tab
+  switchFormTab(tab)
   initializeEditor()
   void loadDdnsHostOptions()
   showModal.value = true
@@ -2079,7 +2021,7 @@ onMounted(async () => {
   const editId=typeof route.query.edit==='string'?Number(route.query.edit):0
   if(editId>0&&!loadError.value){
     const target=rules.value.find(r=>r.id===editId)
-    if(target){openEdit(target,'security');securityExpanded.value=route.query.section==='waf'?['waf']:['waf','ip']}
+    if(target){const section=route.query.section==='waf'?'waf':'access';openEdit(target,section);securityExpanded.value=section==='waf'?['waf']:['ip']}else message.warning('对应服务已不存在，请刷新服务列表')
     else message.warning('该服务已不存在')
     void router.replace({name:'proxies',query:{}})
   }
