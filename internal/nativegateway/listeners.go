@@ -26,6 +26,7 @@ type ListenerManager struct{
  guard func(http.Handler)http.Handler
  closed bool
  revision uint64
+ publishedAt time.Time
  metrics gatewayMetrics
 }
 type managedListener struct{
@@ -55,6 +56,10 @@ type LiveStatus struct{
  State string `json:"state"`
  Listeners int `json:"listeners"`
  Revision uint64 `json:"revision"`
+ RegionPolicies int `json:"region_policies"`
+ RegionCIDRsV4 int `json:"region_cidrs_v4"`
+ RegionCIDRsV6 int `json:"region_cidrs_v6"`
+ PublishedAt string `json:"published_at,omitempty"`
  Connections int `json:"connections"`
  Metrics MetricsStatus `json:"metrics"`
  RetiredConnections int `json:"retired_connections"`
@@ -66,8 +71,10 @@ func(m *ListenerManager)Status()LiveStatus{
  if m.active.Load()!=nil{state="running"}
  for _,s:=range m.servers{connections+=s.ln.Count();select{case <-s.done:state="error";default:n++}}
  retired:=0;for s:=range m.retired{retired+=s.ln.Count()}
- engines:=0;if active:=m.active.Load();active!=nil{engines=len(active.engines)}
- return LiveStatus{State:state,Listeners:n,Revision:m.revision,Connections:connections,Metrics:m.metrics.status(),RetiredConnections:retired,WAFEngines:engines}
+ engines,n,v4,v6:=0,0,0,0
+ if active:=m.active.Load();active!=nil{engines=len(active.engines);n=active.regionPolicies;v4=active.regionCIDRsV4;v6=active.regionCIDRsV6}
+ published:="";if !m.publishedAt.IsZero(){published=m.publishedAt.UTC().Format(time.RFC3339)}
+ return LiveStatus{State:state,Listeners:n,Revision:m.revision,Connections:connections,Metrics:m.metrics.status(),RetiredConnections:retired,WAFEngines:engines,RegionPolicies:n,RegionCIDRsV4:v4,RegionCIDRsV6:v6,PublishedAt:published}
 }
 // Compile uses immutable policy references from the active snapshot only.
 // No candidate can change existing policy or sockets before Prepare commits.
@@ -113,7 +120,7 @@ func(m *ListenerManager)Prepare(candidate *Snapshot)(commit,abort func(),err err
  var once sync.Once
  abort=func(){once.Do(rollback)}
  commit=func(){once.Do(func(){defer m.mu.Unlock()
- previous:=m.active.Swap(candidate);m.revision++
+ previous:=m.active.Swap(candidate);m.revision++;m.publishedAt=time.Now()
  if previous!=candidate{previous.retire()}
  for k,s:=range staged{
   m.servers[k]=s

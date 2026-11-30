@@ -84,9 +84,9 @@ func TestLegacyCIDRRecoveryAndNativeMigration(t *testing.T){
  data,err:=json.Marshal(journal);if err!=nil{t.Fatal(err)}
  if err=writePublicationJournal(svc.legacyJournalPath(),data);err!=nil{t.Fatal(err)}
  if err=svc.ReloadAll(ctx);err!=nil{t.Fatal(err)}
- native,err:=os.ReadFile(cfg.ChinaCIDRPath());if err!=nil||string(native)!="10.0.0.0/8\n2001:db8::/32\n"{t.Fatalf("native migration: %q %v",native,err)}
+ _,err=os.Stat(cfg.ChinaCIDRPath());if !os.IsNotExist(err){t.Fatal("retired CIDR must not be copied to native storage")}
  preserved,err:=os.ReadFile(cfg.LegacyChinaCIDRPath());if err!=nil||string(preserved)!=string(old){t.Fatalf("legacy recovery: %q %v",preserved,err)}
  if err=svc.ApplyChinaCIDR(ctx,"192.168.0.0/16\n");err!=nil{t.Fatal(err)}
  if err=svc.ReloadAll(ctx);err!=nil{t.Fatal(err)}
- native,err=os.ReadFile(cfg.ChinaCIDRPath());if err!=nil||string(native)!="192.168.0.0/16\n"{t.Fatal("legacy CIDR overwrote native data")}
+ native,err:=os.ReadFile(cfg.ChinaCIDRPath());if err!=nil||string(native)!="192.168.0.0/16\n"{t.Fatal("legacy CIDR overwrote native data")}
 }

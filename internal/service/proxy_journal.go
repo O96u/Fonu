@@ -85,7 +85,7 @@ func(s *ProxyService) recoverPendingLocked(ctx context.Context)error{
  }else if err==nil{
   if err:=s.recoverPendingAt(ctx,data,s.journalPath(),s.cfg.ChinaCIDRPath());err!=nil{return err}
  }
- return s.migrateLegacyCIDRLocked()
+ return nil
 }
 func(s *ProxyService) recoverPendingAt(ctx context.Context,data []byte,journalPath,cidrPath string)error{
  var err error

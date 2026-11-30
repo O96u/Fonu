@@ -406,6 +406,17 @@
             <p v-if="refreshingGeoDB" class="field-hint">正在下载并校验数据库，已有查询服务继续运行…</p>
             <p v-if="geoDBResult" class="field-hint" aria-live="polite">{{ geoDBResult }}</p>
           </div>
+          <div class="china-cidr-panel" data-testid="geo-policy-status">
+            <div class="settings-field__row"><strong>当前生效地域规则</strong><n-button size="small" @click="loadGeoPolicy">刷新状态</n-button></div>
+            <template v-if="geoPolicy?.state==='running'">
+              <p class="field-hint">已发布版本 {{geoPolicy.revision}} · {{geoPolicy.region_policies||0}} 组独立网段规则</p>
+              <p class="field-hint">IPv4 {{geoPolicy.region_cidrs_v4||0}} 个网段 · IPv6 {{geoPolicy.region_cidrs_v6||0}} 个网段</p>
+              <p v-if="geoPolicy.published_at" class="field-hint">最近网关发布：{{formatDate(geoPolicy.published_at)}}</p>
+            </template>
+            <p v-else class="field-hint">尚未读取有效规则状态。</p>
+            <p class="field-hint">开源 XDB 每 24 小时自动更新，自定义库由用户维护。仅成功生成并发布的规则才会计入此处。</p>
+            <router-link :to="{name:'security',query:{tab:'access'}}">配置全局地域策略</router-link>
+          </div>
         </div>
       </FonuCard></div>
         <div v-else-if="settingsTab==='backup'" class="settings-grid settings-grid--single"><FonuCard title="备份与恢复" subtitle="导出系统配置或恢复已有备份">
@@ -604,7 +615,7 @@ import {
   SunnyOutline,
   SettingsOutline, ShieldCheckmarkOutline, NotificationsOutline, LockClosedOutline, StatsChartOutline, ServerOutline, InformationCircleOutline,
 } from '@vicons/ionicons5'
-import { api, type GeoDatabaseStatus } from '../api/client'
+import { api, type GeoDatabaseStatus, type GeoPolicyStatus } from '../api/client'
 import type {
   NotifyEmailConfig,
   NotifyTelegramConfig,
@@ -798,6 +809,8 @@ const analyticsGeoRemote = ref(false)
 const analyticsGeoRemoteURL = ref('')
 const analyticsGeoFallback = ref(true)
 const geoDB = ref<GeoDatabaseStatus | null>(null)
+const geoPolicy=ref<GeoPolicyStatus|null>(null)
+async function loadGeoPolicy(){try{geoPolicy.value=await api.getGeoPolicyStatus()}catch{geoPolicy.value=null}}
 const refreshingGeoDB = ref(false)
 const geoDBError = ref('')
 const geoDBResult = ref('')
@@ -813,14 +826,14 @@ function selectGeoFile(event:Event){const file=(event.target as HTMLInputElement
 async function submitGeoImport(){
  const family=geoImportFamily.value,file=geoImportFile.value;if(!family||!file||!geoImportFormat.value||!geoImportSample.value.trim()||geoImportBusy.value||refreshingGeoDB.value)return
  geoImportBusy.value=family;geoDBResult.value=''
- try{geoDB.value=await api.importGeoDatabase(family,geoImportFormat.value,geoImportSample.value.trim(),file);geoImportFamily.value=null;geoImportFile.value=null;message.success('数据库校验通过，已切换')}
+ try{geoDB.value=await api.importGeoDatabase(family,geoImportFormat.value,geoImportSample.value.trim(),file);geoImportFamily.value=null;geoImportFile.value=null;await loadGeoPolicy();message.success('数据库校验通过，已切换')}
  catch(e){geoDBResult.value=e instanceof Error?e.message:'导入失败';message.error(geoDBResult.value);await loadGeoDB()}
  finally{geoImportBusy.value=null}
 }
-function confirmGeoRestore(family:GeoFamily){dialog.warning({title:'恢复开源数据库',content:'该地址类型将不再提供区县数据。原有区县限制不会自动放宽，未知区县可能导致正常访问被拒绝。请确认已备份自定义库。',positiveText:'确认恢复',negativeText:'取消',onPositiveClick:async()=>{if(geoImportBusy.value||refreshingGeoDB.value)return;geoImportBusy.value=family;try{geoDB.value=await api.restoreGeoDatabase(family);geoImportFamily.value=null;message.success('已恢复开源库')}catch(e){message.error(e instanceof Error?e.message:'恢复失败');await loadGeoDB()}finally{geoImportBusy.value=null}}})}
+function confirmGeoRestore(family:GeoFamily){dialog.warning({title:'恢复开源数据库',content:'该地址类型将不再提供区县数据。原有区县限制不会自动放宽，未知区县可能导致正常访问被拒绝。请确认已备份自定义库。',positiveText:'确认恢复',negativeText:'取消',onPositiveClick:async()=>{if(geoImportBusy.value||refreshingGeoDB.value)return;geoImportBusy.value=family;try{geoDB.value=await api.restoreGeoDatabase(family);geoImportFamily.value=null;await loadGeoPolicy();message.success('已恢复开源库')}catch(e){message.error(e instanceof Error?e.message:'恢复失败');await loadGeoDB()}finally{geoImportBusy.value=null}}})}
 async function loadGeoDB(){
   try{
-    geoDB.value=await api.getGeoDatabase()
+    geoDB.value=await api.getGeoDatabase();await loadGeoPolicy()
     geoDBError.value=''
   }catch(error){geoDBError.value=error instanceof Error?error.message:'读取数据库状态失败'}
 }
@@ -829,7 +842,7 @@ async function refreshGeoDB(){
   refreshingGeoDB.value=true;geoDBResult.value=''
   try{
     const result=await api.refreshGeoDatabase()
-    geoDB.value=result.status
+    geoDB.value=result.status;await loadGeoPolicy()
     const errors=[result.ipv4_error,result.ipv6_error].filter(Boolean)
     geoDBResult.value=errors.length?errors.join('；'):'开源归属地库已更新，自定义库保持不变'
     if(errors.length)message.warning(geoDBResult.value);else message.success(geoDBResult.value)

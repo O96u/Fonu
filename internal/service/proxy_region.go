@@ -15,8 +15,8 @@ import (
 // candidate. Empty or missing address families deny rather than fall back to
 // a broader geography. The request path never queries XDB or an API.
 func(s *ProxyService) regionCompiler(opts gatewayOptions)func(proxy.RegionPolicy)([]netip.Prefix,error){
- if s.geo==nil{return nil}
- sources:=s.geo.PolicySources()
+ var sources [2]iplocate.PolicySource
+ if s.geo!=nil{sources=s.geo.PolicySources()}
  if opts.RegionSources!=nil{sources=*opts.RegionSources}
  ctx:=opts.RegionContext;if ctx==nil{ctx=context.Background()}
  cache:=map[string][]netip.Prefix{}
@@ -55,7 +55,7 @@ func(s *ProxyService) publishGeoSource(ctx context.Context,source iplocate.Polic
  if sources[i].SupportsDistrict()&&!source.SupportsDistrict(){
   if opts.GlobalRegion.NeedsDistrict(){return fmt.Errorf("全局地域策略依赖区县数据，请先修改策略")}
   for _,r:=range rules{
-   if proxy.ResolveRegionPolicy(r.Security.Normalize().RegionPolicy,opts.GlobalRegion).NeedsDistrict(){return fmt.Errorf("当前启用的地域策略依赖区县数据，请先修改策略")}
+   if proxy.EffectiveRegionPolicy(r.Security.RegionPolicy,opts.GlobalRegion,r.Security.ChinaOnly).NeedsDistrict(){return fmt.Errorf("当前启用的地域策略依赖区县数据，请先修改策略")}
   }
  }
  sources[i]=source;opts.RegionSources=&sources

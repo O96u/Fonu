@@ -28,7 +28,7 @@ export interface WAFProfiles {default_id:string;profiles:WAFProfile[]}
 export interface WAFRuleFile {name:string;group:number;size:number;locked:boolean;active:boolean}
 export interface WAFProfileState {config:WAFProfiles;revision:string;can_rollback:boolean;files:WAFRuleFile[];crs_version:string}
 export interface WAFBan {service_id:number;ip:string;until:string}
-export interface RegionPolicy {mode:"inherit"|"off"|"china"|"china_legacy"|"allow"|"deny";regions?:{province:string;city?:string;district?:string;isp?:string}[]}
+export interface RegionPolicy {mode:"inherit"|"off"|"china"|"allow"|"deny";regions?:{province:string;city?:string;district?:string;isp?:string}[]}
 export interface ProxySecurityConfig {
   region_policy?: RegionPolicy
   waf_mode?: WAFMode

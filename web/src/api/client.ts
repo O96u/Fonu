@@ -23,7 +23,6 @@ import type {
   ProxyBusinessState,
   ProxyBusinessChange,
   ProxyClientConn,
-  ChinaCIDRStatus,
   ProxyEntry,
   ProxyEntrySavePayload,
   ProxyRule,
@@ -112,6 +111,7 @@ export interface DDNSNetworkConfig {
 }
 
 export interface GeoDatabaseInfo { ready:boolean; size:number; updated_at?:string; source?:'official'|'custom'; format?:string; district?:boolean; selection_error?:string }
+export interface GeoPolicyStatus { state?:string; revision?:number; region_policies?:number; region_cidrs_v4?:number; region_cidrs_v6?:number; published_at?:string }
 export interface GeoDatabaseStatus { ipv4:GeoDatabaseInfo; ipv6:GeoDatabaseInfo; updating:boolean }
 export interface WAFSummary {from:string;to:string;detect:number;block:number;preview:number;categories:{category:string;count:number}[];trend?:{from:string;detect:number;block:number}[];dropped:number}
 export interface NativeCompatibility {waf_off?:number;waf_detect?:number;waf_block?:number;rules:number;compatible:number;listeners:number;routes:number;low_ports:number[];issues:{rule_id:number;service:string;code:string;message:string}[];ready:boolean}
@@ -416,9 +416,7 @@ export const api = {
   getSettings: () => request<SettingsMap>('/api/settings'),
   saveSettings: (payload: SettingsMap) =>
     request<SettingsMap>('/api/settings', { method: 'PUT', body: JSON.stringify(payload) }),
-  getChinaCIDRStatus: () => request<ChinaCIDRStatus>('/api/settings/china-cidr'),
-  refreshChinaCIDR: () =>
-    request<ChinaCIDRStatus>('/api/settings/china-cidr/refresh', { method: 'POST' }),
+  getGeoPolicyStatus: () => request<GeoPolicyStatus>('/api/settings/geo/policy'),
   testNotify: (payload: NotifyTestPayload) =>
     request<{ message: string }>('/api/settings/notify/test', {
       method: 'POST',

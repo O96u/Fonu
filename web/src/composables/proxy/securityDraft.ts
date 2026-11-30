@@ -37,8 +37,8 @@ export function loadSecurityDraft(form:ProxySecurityDraft,rule?: ProxyRule | nul
   form.ip_blacklist_mode = (sec.ip_blacklist?.length ?? 0) > 0
   form.ip_whitelist_text = (sec.ip_whitelist ?? []).join('\n')
   form.ip_whitelist_mode = sec.ip_whitelist_mode ?? false
-  form.china_only = sec.china_only ?? false
-  form.region_policy={mode:sec.region_policy?.mode||"inherit",regions:(sec.region_policy?.regions||[]).map(r=>({...r}))}
+  form.china_only = false
+  form.region_policy={mode:sec.region_policy?.mode||(sec.china_only?"china":"inherit"),regions:(sec.region_policy?.regions||[]).map(r=>({...r}))}
   form.basic_auth_enabled = sec.basic_auth?.enabled ?? false
   form.basic_auth_username = sec.basic_auth?.username ?? ''
   form.basic_auth_password = ''

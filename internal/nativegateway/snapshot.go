@@ -69,6 +69,7 @@ type Snapshot struct {
  limits map[int64]*requestLimits
  engines map[string]*Engine
  bans map[int64]*wafBanState
+ regionPolicies,regionCIDRsV4,regionCIDRsV6 int
 }
 
 // Only internally created transports belong to a snapshot. Injected transports
@@ -135,6 +136,7 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
  allow,err:=parsePrefixes(sec.IPWhitelist);if err!=nil{return nil,err}
  private,err:=parsePrefixes(proxy.DefaultPrivateCIDRs);if err!=nil{return nil,err}
  accessPolicy:=ipAccessPolicy{globalDeny:globalDeny,deny:deny,globalAllow:globalAllow,allow:allow,private:private,china:china,regionOnly:sec.ChinaOnly,allowlistOnly:sec.IPWhitelistMode,region:proxy.ResolveRegionPolicy(sec.RegionPolicy,opts.GlobalRegion),lookup:opts.RegionLookup}
+ if opts.RegionCIDRs!=nil{accessPolicy.region=proxy.EffectiveRegionPolicy(sec.RegionPolicy,opts.GlobalRegion,sec.ChinaOnly);accessPolicy.regionOnly=false}
  if opts.RegionCIDRs!=nil&&(accessPolicy.region.Mode=="china"||accessPolicy.region.Mode=="allow"||accessPolicy.region.Mode=="deny") {
   key,_:=json.Marshal(accessPolicy.region)
   set,ok:=opts.compiledRegionSets[string(key)]
@@ -272,7 +274,10 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
   if len(report.Issues)==before{report.Compatible++}
  }
  report.Listeners=len(snap.listeners);report.Ready=len(report.Issues)==0
- if !report.Ready{snap.retire();return nil,report};return snap,report
+ if !report.Ready{snap.retire();return nil,report}
+ snap.regionPolicies=len(opts.compiledRegionSets)
+ for _,set:=range opts.compiledRegionSets{for prefix:=range set{if prefix.Addr().Is4(){snap.regionCIDRsV4++}else{snap.regionCIDRsV6++}}}
+ return snap,report
 }
 func(s *Snapshot)Handler(key ListenerKey)http.Handler{
  l:=s.listeners[key]

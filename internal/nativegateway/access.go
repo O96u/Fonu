@@ -2,6 +2,7 @@ package nativegateway
 
 import (
  "bufio"
+ "bytes"
  "fmt"
  "io"
  "net"
@@ -25,18 +26,68 @@ type AccessLog struct{
  closed bool
  failed atomic.Uint64
  completed atomic.Uint64
+ queue chan string
+ done chan struct{}
+ observer atomic.Pointer[func()]
 }
 func NewAccessLog(path string)*AccessLog{
  return &AccessLog{writer:&lumberjack.Logger{Filename:path,MaxSize:20,Compress:true}}
 }
-func(a *AccessLog)Close()error{a.mu.Lock();defer a.mu.Unlock();if a.closed{return nil};a.closed=true;return a.writer.Close()}
+// NewBufferedAccessLog batches production writes while keeping the historical
+// file schema readable until every log consumer has migrated to SQLite.
+func NewBufferedAccessLog(path string)*AccessLog{
+ a:=NewAccessLog(path)
+ a.queue=make(chan string,1024)
+ a.done=make(chan struct{})
+ go a.run()
+ return a
+}
+func(a *AccessLog)SetFlushObserver(observer func()){
+ if observer==nil{a.observer.Store(nil);return}
+ a.observer.Store(&observer)
+}
+func(a *AccessLog)Close()error{
+ a.mu.Lock()
+ if a.closed{a.mu.Unlock();return nil}
+ a.closed=true
+ if a.queue!=nil{close(a.queue)}
+ a.mu.Unlock()
+ if a.done!=nil{<-a.done}
+ return a.writer.Close()
+}
+func(a *AccessLog)run(){
+ defer close(a.done)
+ ticker:=time.NewTicker(200*time.Millisecond);defer ticker.Stop()
+ var buf bytes.Buffer
+ count:=uint64(0)
+ flush:=func(){
+  if count==0{return}
+  n,err:=a.writer.Write(buf.Bytes())
+  if err!=nil||n!=buf.Len(){a.failed.Add(count)}else{
+   a.completed.Add(count)
+   if observer:=a.observer.Load();observer!=nil{(*observer)()}
+  }
+  buf.Reset();count=0
+ }
+ for{
+  select{
+  case line,ok:=<-a.queue:
+   if !ok{flush();return}
+   buf.WriteString(line);count++
+   if count>=100||buf.Len()>=256*1024{flush()}
+  case <-ticker.C:flush()
+  }
+ }
+}
 func(a *AccessLog)Failures()uint64{return a.failed.Load()}
 func(a *AccessLog)Completed()uint64{return a.completed.Load()}
 func(a *AccessLog)Write(e logstore.AccessEntry){
  a.mu.Lock();defer a.mu.Unlock();if a.closed{a.failed.Add(1);return}
  suffix:="";if logstore.ValidPolicyReason(e.PolicyReason){suffix=" policy="+e.PolicyReason}
- if _,err:=fmt.Fprintf(a.writer,"%s %s %d %s %s %d %.6f %s %s %d %d%s \"%s\"\n",
- e.Time,token(e.Domain),e.ServerPort,token(e.Method),token(e.Path),e.Status,e.ResponseTime,token(e.ClientIP),token(e.Upstream),e.RequestLength,e.BytesSent,suffix,agent(e.UserAgent));err!=nil{a.failed.Add(1);return}
+ line:=fmt.Sprintf("%s %s %d %s %s %d %.6f %s %s %d %d%s \"%s\"\n",
+ e.Time,token(e.Domain),e.ServerPort,token(e.Method),token(e.Path),e.Status,e.ResponseTime,token(e.ClientIP),token(e.Upstream),e.RequestLength,e.BytesSent,suffix,agent(e.UserAgent))
+ if a.queue!=nil{a.queue<-line;return}
+ if n,err:=io.WriteString(a.writer,line);err!=nil||n!=len(line){a.failed.Add(1);return}
  a.completed.Add(1)
 }
 func token(s string)string{

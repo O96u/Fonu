@@ -42,6 +42,7 @@ type Service struct {
 	backfillDone chan struct{}
  startOnce sync.Once
  done chan struct{}
+ wake chan struct{}
 }
 
 func NewService(
@@ -67,9 +68,12 @@ func NewService(
 		realtime:     NewRealtimeRing(60 * time.Second),
 		backfillDone: make(chan struct{}),
  done:make(chan struct{}),
+ wake:make(chan struct{},1),
 	}
 }
 
+// WakeAccess is nonblocking; multiple flushed batches coalesce into one read.
+func(s *Service) WakeAccess(){select{case s.wake<-struct{}{}:default:}}
 func (s *Service) Realtime() *RealtimeRing {
 	return s.realtime
 }
@@ -156,7 +160,11 @@ func (s *Service) tailLoop(ctx context.Context) {
 			s.dispatch(batch)
 			offset=next
 		}
-		time.Sleep(500 * time.Millisecond)
+		if next!=offset || len(batch)>=batchSize{continue}
+        // New native writes notify the reader. A slow fallback still picks
+        // up externally copied legacy logs and avoids idle disk polling.
+        timer:=time.NewTimer(5*time.Second)
+        select{case <-ctx.Done():timer.Stop();return;case <-s.wake:timer.Stop();case <-timer.C:}
 	}
 }
 

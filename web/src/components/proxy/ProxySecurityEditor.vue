@@ -51,7 +51,7 @@
                 </n-collapse-item>
                 <n-collapse-item title="IP 访问控制" name="ip" v-if="section==='access'">
                   <div class="security-panel">
-                    <RegionPolicyEditor :value="form.region_policy" :legacy-china-only="form.china_only" allow-inherit @update:value="emit('patch',{region_policy:$event})" @clear-legacy="emit('patch',{china_only:false})"/>
+                    <RegionPolicyEditor :value="form.region_policy" allow-inherit @update:value="emit('patch',{region_policy:$event})"/>
 
                     <div class="security-option">
                       <div class="security-option__text">

@@ -13,7 +13,7 @@ type RegionPolicy struct { Mode string `json:"mode"`; Regions []RegionMatch `jso
 var mainlandProvinces=map[string]bool{"北京":true,"天津":true,"河北":true,"山西":true,"内蒙古":true,"辽宁":true,"吉林":true,"黑龙江":true,"上海":true,"江苏":true,"浙江":true,"安徽":true,"福建":true,"江西":true,"山东":true,"河南":true,"湖北":true,"湖南":true,"广东":true,"广西":true,"海南":true,"重庆":true,"四川":true,"贵州":true,"云南":true,"西藏":true,"陕西":true,"甘肃":true,"青海":true,"宁夏":true,"新疆":true}
 func ValidateRegionPolicy(p RegionPolicy,inherit bool)error{
  switch p.Mode{
- case "", "off","china","china_legacy": if len(p.Regions)!=0{return fmt.Errorf("当前地域模式不应包含地区")};return nil
+ case "", "off","china": if len(p.Regions)!=0{return fmt.Errorf("当前地域模式不应包含地区")};return nil
  case "inherit":if inherit&&len(p.Regions)==0{return nil};return fmt.Errorf("无效的地域继承策略")
  case "allow","deny":
  default:return fmt.Errorf("无效的地域访问模式")
@@ -61,6 +61,13 @@ func ParseGlobalRegionPolicy(raw string)(RegionPolicy,error){
  var p RegionPolicy
  if err:=json.Unmarshal([]byte(raw),&p);err!=nil{return p,fmt.Errorf("地域策略格式无效: %w",err)}
  return p,ValidateRegionPolicy(p,false)
+}
+// EffectiveRegionPolicy converts the historical boolean into an XDB rule.
+// Existing finer restrictions remain in effect; the obsolete CIDR is never consulted.
+func EffectiveRegionPolicy(service *RegionPolicy,global RegionPolicy,oldChinaOnly bool)RegionPolicy{
+ p:=ResolveRegionPolicy(service,global)
+ if oldChinaOnly&&(p.Mode==""||p.Mode=="off"){return RegionPolicy{Mode:"china"}}
+ return p
 }
 func ResolveRegionPolicy(service *RegionPolicy,global RegionPolicy)RegionPolicy{
  if service==nil||service.Mode==""||service.Mode=="inherit"{return global}

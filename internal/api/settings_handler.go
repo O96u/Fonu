@@ -109,16 +109,12 @@ func (h *SettingsHandler) Put(w http.ResponseWriter, r *http.Request) {
 		settings.KeyGlobalIPBlacklist:            true,
 		settings.KeyGlobalIPWhitelist:            true,
  settings.KeyGlobalRegionPolicy: true,
-		settings.KeyChinaCIDRUpdateHours:         true,
-		settings.KeyChinaCIDRSourceV4:            true,
-		settings.KeyChinaCIDRSourceV6:            true,
 		settings.KeyAnalyticsRetentionDays:       true,
 		settings.KeyAnalyticsExcludePrivateIPs:   true,
 		settings.KeyAnalyticsGeoRemoteEnabled:    true,
 		settings.KeyAnalyticsGeoMode:             true,
 		settings.KeyAnalyticsGeoRemoteURL:        true,
 		settings.KeyAnalyticsGeoRemoteFallback:   true,
-		settings.KeyAnalyticsSkipHistoryBackfill: true,
 	}
 	filtered := map[string]string{}
 	for key, value := range req {

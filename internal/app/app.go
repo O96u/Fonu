@@ -22,7 +22,6 @@ import (
 	"github.com/fonu/fonu/internal/backup"
 	"github.com/fonu/fonu/internal/certexport"
 	"github.com/fonu/fonu/internal/certificate"
-	"github.com/fonu/fonu/internal/chinacidr"
 	"github.com/fonu/fonu/internal/config"
 	"github.com/fonu/fonu/internal/db"
 	"github.com/fonu/fonu/internal/ddns"
@@ -118,8 +117,6 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	// Historical storage is accessed only by upgrade recovery.
 
 	proxySvc := service.NewProxyService(cfg, conn, proxyStore, certStore, settingsStore)
-	chinaCIDRSvc := chinacidr.New(cfg, settingsStore, logger.With("module", "CHINA_CIDR"))
-	chinaCIDRSvc.SetApplyCIDR(proxySvc.ApplyChinaCIDR)
 	notifySvc := notify.New(settingsStore, secretBox, logger, conn)
 	proxySvc.SetNotify(notifySvc)
 	ddnsSvc := ddns.NewService(ddnsStore, settingsStore, secretBox, logger, notifySvc)
@@ -156,6 +153,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
  // v2.1 has one production engine.
  if err:=proxySvc.EnableNative(wafLogs,accessLogPath);err!=nil{conn.Close();return nil,err}
  serverGeo.Warm()
+ proxySvc.SetAccessFlushObserver(ingestSvc.WakeAccess)
  trafficCollector.SetNativeLive()
  proxySvc.SetNativeByteObserver(trafficCollector.ObserveNativeBytes)
  handler := api.NewRouter(api.Deps{
@@ -168,7 +166,6 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		CertExport: certExportSvc,
 		Settings:   settingsStore,
 		Notify:     notifySvc,
-		ChinaCIDR:  chinaCIDRSvc,
 		Backup:     backupSvc,
 		Discovery:  discoverySvc,
 		DNSHERenew: dnsheRenewSvc,
@@ -197,11 +194,12 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	if intervalMinutes <= 0 {
 		intervalMinutes = 5
 	}
-	chinaHours, _ := settingsStore.GetInt(ctx, settings.KeyChinaCIDRUpdateHours)
-	if chinaHours <= 0 {
-		chinaHours = 24
-	}
 	sched := scheduler.New(
+        scheduler.Job{Name:"geo_database",Interval:24*time.Hour,Timeout:5*time.Minute,RunErr:func(ctx context.Context)error{
+          result,err:=ipLocateSvc.RefreshDatabase(ctx);if err!=nil{return err}
+          if result.IPv4Error!=""||result.IPv6Error!=""{return fmt.Errorf("%s %s",result.IPv4Error,result.IPv6Error)}
+          return nil
+        }},
  scheduler.Job{Name:"local_backup",Interval:time.Minute,Timeout:10*time.Minute,RunErr:func(ctx context.Context)error{
  enabled,err:=settingsStore.GetBool(ctx,settings.KeyLocalBackupEnabled);if err!=nil||!enabled{return err}
  keep,err:=settingsStore.GetInt(ctx,settings.KeyLocalBackupKeep);if err!=nil{return err}
@@ -235,21 +233,6 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 			RunErr: acmeSvc.TickErr,
 			RetryMin: 2*time.Hour,
 			RetryMax: 12*time.Hour,
-		},
-		scheduler.Job{
-			Name:     "china_cidr",
-			Timeout: 5 * time.Minute,
-			Interval: time.Duration(chinaHours) * time.Hour,
-			IntervalOf: func(ctx context.Context) time.Duration {
-				h, _ := settingsStore.GetInt(ctx, settings.KeyChinaCIDRUpdateHours)
-				if h <= 0 {
-					h = 24
-				}
-				return time.Duration(h) * time.Hour
-			},
-			RunErr: chinaCIDRSvc.TickErr,
-			RetryMin: 5*time.Minute,
-			RetryMax: time.Hour,
 		},
 		scheduler.Job{
 			Name:     "dnshe_renew",

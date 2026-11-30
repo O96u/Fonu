@@ -25,7 +25,6 @@ func NewRouter(deps Deps) http.Handler {
 		ddnsHandler:      NewDDNSHandler(deps.DDNS),
 		certHandler:      NewCertHandler(deps.ACME, deps.CertExport),
 		settingsHandler:  NewSettingsHandler(deps.Settings, deps.Proxy, deps.Notify),
-		chinaCIDRHandler: NewChinaCIDRHandler(deps.ChinaCIDR),
 		logsHandler:      logsHandler,
 		backupHandler:    NewBackupHandler(deps.Backup),
 		discoveryHandler: NewDiscoveryHandler(deps.Discovery),
@@ -145,6 +144,11 @@ func NewRouter(deps Deps) http.Handler {
 	protect("POST /api/settings/geo/test",r.settingsHandler.TestGeoAPI)
 	if deps.IPLocate!=nil{
 		protect("GET /api/settings/geo/database",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Cache-Control","no-store");writeJSON(w,http.StatusOK,deps.IPLocate.DatabaseStatus())})
+        protect("GET /api/settings/geo/policy",func(w http.ResponseWriter,r *http.Request){
+          w.Header().Set("Cache-Control","no-store")
+          if deps.Proxy==nil{writeJSON(w,http.StatusOK,map[string]any{});return}
+          _,live,_,_:=deps.Proxy.EngineStatus();writeJSON(w,http.StatusOK,live)
+        })
 		protect("POST /api/settings/geo/database/import",func(w http.ResponseWriter,r *http.Request){
  family:=r.URL.Query().Get("family");if family!="ipv4"&&family!="ipv6"{writeError(r,w,http.StatusBadRequest,"无效地址类型");return}
  r.Body=http.MaxBytesReader(w,r.Body,iplocate.MaxImportBytes)
@@ -164,10 +168,6 @@ func NewRouter(deps Deps) http.Handler {
 	}
 	protect("POST /api/settings/notify/test", notifyHandler.Test)
  protect("GET /api/settings/notify/history",notifyHandler.History)
-	if deps.ChinaCIDR != nil {
-		protect("GET /api/settings/china-cidr", r.chinaCIDRHandler.Status)
-		protect("POST /api/settings/china-cidr/refresh", r.chinaCIDRHandler.Refresh)
-	}
 	protect("GET /api/logs/summary", r.logsHandler.Summary)
  protect("GET /api/logs/history", r.logsHandler.History)
  protect("GET /api/logs/access", r.logsHandler.Access)
@@ -214,7 +214,6 @@ type Router struct {
 	ddnsHandler      *DDNSHandler
 	certHandler      *CertHandler
 	settingsHandler  *SettingsHandler
-	chinaCIDRHandler *ChinaCIDRHandler
 	logsHandler      *LogsHandler
 	backupHandler    *BackupHandler
 	discoveryHandler *DiscoveryHandler

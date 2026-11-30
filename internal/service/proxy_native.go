@@ -42,8 +42,6 @@ func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []certresolve.C
  if opts.WAFProfilesError!=nil{return nil,nativegateway.Compatibility{},opts.WAFProfilesError}
  profiles,err:=nativegateway.ParseWAFProfiles(opts.WAFProfilesRaw);if err!=nil{return nil,nativegateway.Compatibility{},err}
  trusted,header,err:=opts.TrustedProxy.NativeTrust();if err!=nil{return nil,nativegateway.Compatibility{},err}
- cidr:=s.cfg.ChinaCIDRPath();if opts.ChinaCIDRPathOverride!=""{cidr=opts.ChinaCIDRPathOverride}
- china,err:=readNativeChina(cidr);if err!=nil{return nil,nativegateway.Compatibility{},err}
  globalCustom:=opts.GlobalCustomMode=="custom"
  if opts.GlobalCustomMode!="auto"&&!globalCustom{var e error;globalCustom,e=hasUnconvertedGlobalConfig(s.cfg.LegacyConfigDir());if e!=nil{return nil,nativegateway.Compatibility{},e}}
  resolver:=certresolve.NewResolver(s.cfg.CertsDir(),certs)
@@ -56,7 +54,7 @@ func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []certresolve.C
   OnDecision:nativegateway.RuleEventSink(events),OnAccess:onAccess,OnBytes:func(host string,port int,ip string,up,down int64){if events!=nil&&s.nativeBytes!=nil{s.nativeBytes(host,port,ip,up,down)}},
   WAFDefaultMode:mode,WAFProfiles:profiles,
   GlobalBlacklist:opts.GlobalIPBlacklist,GlobalWhitelist:opts.GlobalIPWhitelist,
-  Trusted:trusted,TrustedHeader:header,China:china,GlobalCustom:globalCustom,
+  Trusted:trusted,TrustedHeader:header,GlobalCustom:globalCustom,
   Certificate:func(host string)(*tls.Certificate,error){
    found:=resolver.Find([]string{host})
    if found==nil{return nil,fmt.Errorf("missing certificate")}
@@ -72,9 +70,10 @@ func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []certresolve.C
 func(s *ProxyService) EnableNative(events *waflog.Store,accessPath string)error{
  if _,err:=os.Stat(s.cfg.LegacyProxyPIDFile);err==nil{return fmt.Errorf("请先停止旧版反代进程并确认历史 PID 文件已清理")}else if !os.IsNotExist(err){return err}
  _,p,err:=net.SplitHostPort(s.cfg.ListenAddr);if err!=nil{return err};port,err:=strconv.Atoi(p);if err!=nil||port<1{return fmt.Errorf("invalid administration port")}
- s.live=nativegateway.NewDevelopmentManager(port);s.nativeEvents=events;s.nativeAccess=nativegateway.NewAccessLog(accessPath)
+ s.live=nativegateway.NewDevelopmentManager(port);s.nativeEvents=events;s.nativeAccess=nativegateway.NewBufferedAccessLog(accessPath)
  return nil
 }
+func(s *ProxyService) SetAccessFlushObserver(observer func()){if s.nativeAccess!=nil{s.nativeAccess.SetFlushObserver(observer)}}
 func(s *ProxyService) SetNativeByteObserver(observer nativegateway.ByteObserver){s.nativeBytes=observer}
 func(s *ProxyService) IsNative()bool{return s.live!=nil}
 func(s *ProxyService) EngineStatus()(string,nativegateway.LiveStatus,uint64,uint64){
