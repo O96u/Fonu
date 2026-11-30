@@ -1,0 +1,51 @@
+<script setup lang="ts">
+import {ref,onMounted} from 'vue'
+import {NAlert,NButton,NTag,NSpin} from 'naive-ui'
+import {api,type NativeGatewayStatus,type NativeGatewayTest} from '../api/client'
+const status=ref<NativeGatewayStatus|null>(null)
+const result=ref<NativeGatewayTest|null>(null)
+const busy=ref(false),loading=ref(false),error=ref('')
+async function refresh(){
+ if(loading.value)return
+ loading.value=true;error.value=''
+ try{status.value=await api.nativeGatewayStatus()}catch(e){error.value=e instanceof Error?e.message:'读取网关状态失败'}finally{loading.value=false}
+}
+async function selfTest(){
+ if(busy.value)return
+ busy.value=true;result.value=null;error.value=''
+ try{result.value=await api.nativeGatewaySelfTest()}catch(e){error.value=e instanceof Error?e.message:'引擎自检失败'}finally{busy.value=false}
+}
+onMounted(()=>void refresh())
+</script>
+<template>
+ <div class="native-panel">
+  <n-alert type="info" :bordered="false">开发阶段：生产反代仍由 Nginx 处理。Go 原生网关只允许独立、受令牌保护的本机测试监听；目前不能为生产服务开启 WAF。</n-alert>
+  <div class="native-head"><strong>原生网关与 WAF</strong><n-button size="small" :loading="loading" @click="refresh">刷新状态</n-button></div>
+  <n-spin :show="loading">
+   <div v-if="status" class="native-grid">
+    <div><small>生产反代</small><strong>{{status.production_engine==='nginx'?'Nginx':status.production_engine}}</strong></div>
+    <div><small>测试监听</small><n-tag size="small" :type="status.state==='running'?'success':status.state==='error'?'error':'default'">{{status.state==='running'?'运行中':status.state==='error'?'启动失败':'未启用'}}</n-tag></div>
+    <div><small>Coraza</small><strong>{{status.coraza_version}}</strong></div>
+    <div><small>OWASP CRS</small><strong>{{status.crs_version}}</strong></div>
+    <div><small>测试防护模式</small><strong>{{status.mode==='block'?'检测并拦截':status.mode==='detect'?'仅检测':'关闭'}}</strong></div>
+    <div><small>请求体检测上限</small><strong>{{status.body_limit/1024}} KiB</strong></div>
+    <template v-if="status.state==='running'">
+     <div><small>规则命中</small><strong>{{status.matches}}</strong></div>
+     <div><small>拦截 / 超限</small><strong>{{status.blocks}} / {{status.partial}}</strong></div>
+    </template>
+   </div>
+  </n-spin>
+  <p v-if="status?.address" class="native-hint">测试地址：{{status.address}}（仅回环地址）</p>
+  <p v-if="status?.error" class="native-hint">{{status.error}}</p>
+  <div class="native-head"><div><strong>引擎自检</strong><p class="native-hint">使用内置测试请求，不访问真实服务、不写入攻击日志。</p></div><n-button type="primary" secondary :loading="busy" @click="selfTest">运行自检</n-button></div>
+  <n-alert v-if="error" type="error" :bordered="false">{{error}}</n-alert>
+  <n-alert v-if="result" :type="result.passed?'success':'error'" :bordered="false" :title="result.passed?'自检通过':'自检未通过'">
+   正常请求 {{result.normal_status}} · 仅检测 {{result.detect_status}} · 拦截 {{result.block_status}}
+   <p>命中规则：{{result.rule_ids?.join(', ')||'—'}}</p>
+  </n-alert>
+  <p class="native-hint">当前仍保留原反代访问控制；原生 TLS、配置迁移和规则例外完成后再开放生产防护。</p>
+ </div>
+</template>
+<style scoped>
+.native-panel{display:grid;gap:12px;min-width:0}.native-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.native-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}.native-grid>div{display:grid;gap:6px;padding:10px;border:1px solid var(--fonu-border);border-radius:8px}.native-grid small,.native-hint{color:var(--fonu-text-secondary);font-size:12px;line-height:1.6;margin:0}
+</style>

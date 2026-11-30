@@ -33,6 +33,7 @@ import (
 	"github.com/fonu/fonu/internal/iplocate"
 	"github.com/fonu/fonu/internal/logstore"
 	"github.com/fonu/fonu/internal/nginx"
+ "github.com/fonu/fonu/internal/nativegateway"
 	"github.com/fonu/fonu/internal/notify"
 	"github.com/fonu/fonu/internal/proxy"
 	"github.com/fonu/fonu/internal/scheduler"
@@ -48,6 +49,7 @@ type App struct {
 	logger     *slog.Logger
 	server     *http.Server
 	nginx      *nginx.Manager
+ native *nativegateway.Preview
 	frp        *frp.Manager
 	scheduler  *scheduler.Scheduler
 	shutdownFn context.CancelFunc
@@ -153,6 +155,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	})
 
 	wafLogs:=waflog.New(conn,settingsStore)
+ native:=nativegateway.NewPreview(wafLogs)
  handler := api.NewRouter(api.Deps{
 		Config:     cfg,
 		Logger:     logger,
@@ -172,6 +175,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		Analytics:  analyticsSvc,
 		Ingest:     ingestSvc,
  WAFLogs: wafLogs,
+ NativeGateway: native,
 		IPLocate:   ipLocateSvc,
 		StaticFS:   staticFS,
 		StartedAt:  startedAt,
@@ -278,6 +282,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		logger:     logger,
 		server:     server,
 		nginx:      nginxMgr,
+ native: native,
 		frp:        frpMgr,
 		scheduler:  sched,
 		shutdownFn: cancel,
@@ -301,6 +306,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		conn.Close()
 		return nil, err
 	}
+	if err:=native.StartFromEnv(ctx);err!=nil{logger.Warn("native preview failed","module","NATIVE_GATEWAY","error",err.Error())}
 	if err := frpMgr.Bootstrap(context.Background()); err != nil {
 		logger.Warn("initial frpc bootstrap skipped", "module", "FRP", "error", err.Error())
 	}
@@ -330,6 +336,7 @@ func (a *App) Shutdown(ctx context.Context) error {
  a.logger.Info("application shutting down","module","SYSTEM")
  if a.shutdownFn!=nil{a.shutdownFn()}
  var result error
+ if a.native!=nil{result=errors.Join(result,a.native.Close())}
  workersStopped:=true
  if err:=a.server.Shutdown(ctx);err!=nil{
   workersStopped=false

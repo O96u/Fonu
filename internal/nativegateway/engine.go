@@ -1,0 +1,167 @@
+// Package nativegateway contains the native Go data plane. During the
+// migration, only an explicitly configured, token-protected loopback preview
+// uses it. It must not replace production listeners before parity is proven.
+package nativegateway
+
+import (
+ "bytes"
+ "context"
+ "fmt"
+ "io"
+ "net"
+ "net/http"
+ "strconv"
+ "strings"
+ "sync"
+ "time"
+
+ coreruleset "github.com/corazawaf/coraza-coreruleset/v4"
+ "github.com/corazawaf/coraza/v3"
+ "github.com/corazawaf/coraza/v3/types"
+)
+
+const CorazaVersion = "3.8.1"
+const CRSVersion = "4.25.0"
+const BodyLimit = 128 * 1024
+
+type Mode string
+const (
+ Off Mode = "off"
+ Detect Mode = "detect"
+ Block Mode = "block"
+)
+func (m Mode) Valid() bool { return m==Off||m==Detect||m==Block }
+
+type Decision struct {
+ Status int `json:"status"`
+ RuleIDs []int `json:"rule_ids"`
+ Category string `json:"category"`
+ Partial bool `json:"partial"`
+ DurationMS float64 `json:"duration_ms"`
+}
+type Engine struct {
+ mode Mode
+ waf coraza.WAF
+ slots chan struct{}
+}
+func NewEngine(mode Mode)(*Engine,error){
+ if !mode.Valid(){return nil,fmt.Errorf("invalid WAF mode")}
+ e:=&Engine{mode:mode,slots:make(chan struct{},16)}
+ if mode==Off{return e,nil}
+ ruleEngine:="DetectionOnly"
+ if mode==Block{ruleEngine="On"}
+ // The pinned upstream bundle includes both recommended config and OWASP CRS.
+ // No raw request audit logs, no response buffering, no temporary body files.
+ directives:=fmt.Sprintf(`Include @coraza.conf-recommended
+SecRuleEngine %s
+SecAuditEngine Off
+SecDebugLogLevel 0
+SecRequestBodyAccess On
+SecRequestBodyLimit %d
+SecRequestBodyNoFilesLimit %d
+SecRequestBodyInMemoryLimit %d
+SecRequestBodyLimitAction ProcessPartial
+SecResponseBodyAccess Off
+Include @crs-setup.conf.example
+Include @owasp_crs/*.conf
+`,ruleEngine,BodyLimit+1,BodyLimit+1,BodyLimit+1)
+ w,err:=coraza.NewWAF(coraza.NewWAFConfig().WithRootFS(coreruleset.FS).WithDirectives(directives).WithErrorCallback(func(types.MatchedRule){}))
+ if err!=nil{return nil,fmt.Errorf("compile embedded CRS: %w",err)}
+ e.waf=w
+ return e,nil
+}
+
+type replayBody struct { io.Reader; original io.Closer }
+func(b *replayBody)Close()error{return b.original.Close()}
+
+func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
+ start:=time.Now()
+ defer func(){d.DurationMS=float64(time.Since(start).Microseconds())/1000}()
+ if e.mode==Off{return d,nil}
+ select{case e.slots<-struct{}{}:defer func(){<-e.slots}();default:return d,fmt.Errorf("WAF capacity exceeded")}
+ tx:=e.waf.NewTransaction()
+ defer func(){tx.ProcessLogging();_ = tx.Close()}()
+ peer,port,_:=net.SplitHostPort(r.RemoteAddr)
+ clientPort,_:=strconv.Atoi(port)
+ local,localPort:="",0
+ if addr,ok:=r.Context().Value(http.LocalAddrContextKey).(net.Addr);ok{
+  var p string
+  local,p,_=net.SplitHostPort(addr.String());localPort,_=strconv.Atoi(p)
+ }
+ tx.ProcessConnection(peer,clientPort,local,localPort)
+ tx.ProcessURI(r.URL.RequestURI(),r.Method,r.Proto)
+ tx.SetServerName(r.Host)
+ tx.AddRequestHeader("Host",r.Host)
+ for k,vs:=range r.Header{for _,v:=range vs{tx.AddRequestHeader(k,v)}}
+ for _,v:=range r.TransferEncoding{tx.AddRequestHeader("Transfer-Encoding",v)}
+ if r.ContentLength>=0&&r.Body!=nil&&r.Body!=http.NoBody&&r.Header.Get("Content-Length")==""{
+  tx.AddRequestHeader("Content-Length",strconv.FormatInt(r.ContentLength,10))
+ }
+ it:=tx.ProcessRequestHeaders()
+ if it==nil{
+  if r.Body!=nil&&r.Body!=http.NoBody&&tx.IsRequestBodyAccessible(){
+   // Explicit bounded inspection. Detection mode forwards the untouched body
+   // with a partial counter; blocking mode rejects an oversized body.
+   if e.mode==Block&&r.ContentLength>BodyLimit{d.Status=http.StatusRequestEntityTooLarge;d.Partial=true;return d,nil}
+   original:=r.Body
+   prefix,readErr:=io.ReadAll(io.LimitReader(original,BodyLimit+1))
+   if readErr!=nil{return d,readErr}
+   r.Body=&replayBody{Reader:io.MultiReader(bytes.NewReader(prefix),original),original:original}
+   d.Partial=len(prefix)>BodyLimit
+   if d.Partial&&e.mode==Block{d.Status=http.StatusRequestEntityTooLarge;return d,nil}
+   if len(prefix)>BodyLimit{prefix=prefix[:BodyLimit]}
+   if len(prefix)>0{
+    var n int
+    it,n,err=tx.WriteRequestBody(prefix)
+    if err!=nil{return d,err}
+    if n!=len(prefix)&&it==nil{return d,fmt.Errorf("incomplete WAF body inspection")}
+   }
+  }
+  if it==nil{it,err=tx.ProcessRequestBody();if err!=nil{return d,err}}
+ }
+ // Only retain rule metadata. Do not retain match data, URI, headers or payload.
+ ids:=map[int]bool{}
+ add:=func(id int){if id>0&&!ids[id]&&len(d.RuleIDs)<32{ids[id]=true;d.RuleIDs=append(d.RuleIDs,id)}}
+ d.Category="other"
+ for _,m:=range tx.MatchedRules(){
+  if m==nil||m.Rule()==nil{continue}
+  // CRS control/setup rules may match unconditionally; only actual logged
+  // matches with a message, or the interrupting rule, are events.
+  if strings.TrimSpace(m.Message())==""{continue}
+  id:=m.Rule().ID()
+  add(id)
+  for _,tag:=range m.Rule().Tags(){
+   switch tag{
+   case "attack-sqli":d.Category="sql_injection"
+   case "attack-xss":if d.Category=="other"{d.Category="xss"}
+   case "attack-lfi","attack-rfi":if d.Category=="other"{d.Category="path_traversal"}
+   case "attack-rce":if d.Category=="other"{d.Category="rce"}
+   case "attack-protocol":if d.Category=="other"{d.Category="protocol"}
+   case "attack-reputation","attack-scanner":if d.Category=="other"{d.Category="scanner"}
+   }
+  }
+ }
+ if it!=nil{
+  add(it.RuleID)
+  if e.mode==Block{
+   d.Status=it.Status
+   if d.Status<400||d.Status>599{d.Status=http.StatusForbidden}
+  }
+ }
+ return d,nil
+}
+
+// The caches compile only on explicit use. No CRS allocation for ordinary v2.1
+// startup with the preview disabled.
+type Engines struct{detectOnce,blockOnce sync.Once;detect,block *Engine;detectErr,blockErr error}
+func(e *Engines)Get(mode Mode)(*Engine,error){
+ switch mode{
+ case Off:return NewEngine(Off)
+ case Detect:e.detectOnce.Do(func(){e.detect,e.detectErr=NewEngine(Detect)});return e.detect,e.detectErr
+ case Block:e.blockOnce.Do(func(){e.block,e.blockErr=NewEngine(Block)});return e.block,e.blockErr
+ default:return nil,fmt.Errorf("invalid WAF mode")
+ }
+}
+
+// Used by the listener to ensure cancellation reaches long-lived requests.
+func withBaseContext(ctx context.Context)func(net.Listener)context.Context{return func(net.Listener)context.Context{return ctx}}

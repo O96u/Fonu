@@ -49,9 +49,15 @@ func bounded(s string,n int)string{
 }
 // Record accepts events only from trusted in-process callers. No public write API.
 // Never include headers, query strings, body data or matched payloads.
-func(s *Store) Record(e Event)bool{
+func(s *Store) Record(e Event)bool{return s.record(e,false)}
+// RecordPreview is reserved for actual requests on the isolated native test listener.
+func(s *Store) RecordPreview(e Event)bool{
+ e.ServiceID=0;e.Service="原生网关测试";e.Domain="";e.Port=0
+ return s.record(e,true)
+}
+func(s *Store) record(e Event,preview bool)bool{
  if e.Action!="detect"&&e.Action!="block"{return false}
- if len(e.RuleIDs)==0||e.ServiceID<=0{return false}
+ if len(e.RuleIDs)==0||(!preview&&e.ServiceID<=0){return false}
  ip,err:=netip.ParseAddr(e.ClientIP);if err!=nil{return false};e.ClientIP=ip.Unmap().String()
  e.Time=time.Now().UTC()
  e.Service=bounded(e.Service,128);e.Domain=bounded(e.Domain,253);e.Method=bounded(e.Method,16)
@@ -61,7 +67,7 @@ func(s *Store) Record(e Event)bool{
  ids:=make([]int,0,len(e.RuleIDs));seen:=map[int]bool{}
  for _,id:=range e.RuleIDs{if id>0&&!seen[id]{ids=append(ids,id);seen[id]=true}}
  if len(ids)==0{return false};e.RuleIDs=ids
- if e.Score<0{e.Score=0};if e.Paranoia<1||e.Paranoia>4{e.Paranoia=1}
+ if e.Score<0&&!preview{e.Score=0};if e.Paranoia<1||e.Paranoia>4{e.Paranoia=1}
  if e.DurationMS<0||e.DurationMS>60000||e.DurationMS!=e.DurationMS{e.DurationMS=0}
  select{case s.queue<-e:return true;default:s.dropped.Add(1);return false}
 }

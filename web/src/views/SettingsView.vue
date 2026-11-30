@@ -113,7 +113,7 @@
           </n-button>
         </div>
       </FonuCard></div>
-        <div v-else-if="settingsTab==='security'" class="settings-grid settings-grid--single"><FonuCard title="Web 应用防火墙（WAF）" subtitle="Coraza 与 OWASP CRS"><div class="settings-fields"><n-alert type="info" :bordered="false">WAF 引擎尚未接入。当前仍由 Nginx 执行下方的 IP 访问控制策略。</n-alert></div></FonuCard><FonuCard title="全局访问控制" subtitle="全局 IP 策略与真实客户端 IP">
+        <div v-else-if="settingsTab==='security'" class="settings-grid settings-grid--single"><FonuCard title="Web 应用防火墙（WAF）" subtitle="Coraza 与 OWASP CRS"><div class="settings-fields"><NativeGatewayPanel/></div></FonuCard><FonuCard title="全局访问控制" subtitle="全局 IP 策略与真实客户端 IP">
         <div class="security-form proxy-security-form">
           <p class="field-hint proxy-security-form__intro">
             IP 黑白名单、仅中国大陆等策略依赖正确识别客户端 IP。若域名经 CDN/多层反代，请在此配置信任代理。
@@ -814,6 +814,7 @@ import AcmeApplyLink from '../components/AcmeApplyLink.vue'
 import ConfiguredSecretField from '../components/ConfiguredSecretField.vue'
 import { ACME_APPLY_LINKS } from '../constants/acmeApplyLinks'
 import FonuCard from '../components/FonuCard.vue'
+import NativeGatewayPanel from '../components/NativeGatewayPanel.vue'
 import NotifyHistory from '../components/NotifyHistory.vue'
 import LocalBackups from '../components/LocalBackups.vue'
 import SettingsVersionCard from '../components/SettingsVersionCard.vue'

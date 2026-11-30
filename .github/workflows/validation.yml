@@ -143,7 +143,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y nginx
           command -v nginx
-      - run: go test -race ./internal/auth ./internal/nginx ./internal/secret ./internal/scheduler ./internal/api ./internal/backup ./internal/acme ./internal/ddns ./internal/frp ./internal/notify ./internal/ingest ./internal/certexport ./internal/logstore ./internal/analytics
+      - run: go test -race ./internal/auth ./internal/nginx ./internal/secret ./internal/scheduler ./internal/api ./internal/backup ./internal/acme ./internal/ddns ./internal/frp ./internal/notify ./internal/ingest ./internal/certexport ./internal/logstore ./internal/analytics ./internal/nativegateway ./internal/waflog
   performance:
     name: Runtime soak and performance benchmarks
     runs-on: ubuntu-24.04

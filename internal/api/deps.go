@@ -22,6 +22,7 @@ import (
 	"github.com/fonu/fonu/internal/settings"
 	"github.com/fonu/fonu/internal/traffic"
  "github.com/fonu/fonu/internal/waflog"
+ "github.com/fonu/fonu/internal/nativegateway"
 )
 
 type Deps struct {
@@ -42,6 +43,7 @@ type Deps struct {
 	Analytics  *analytics.Service
 	Ingest     *ingest.Service
  WAFLogs *waflog.Store
+ NativeGateway *nativegateway.Preview
 	IPLocate   *iplocate.Service
 	Notify     *notify.Service
 	StaticFS   fs.FS

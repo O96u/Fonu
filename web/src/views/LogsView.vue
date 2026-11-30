@@ -39,7 +39,7 @@
         <p v-if="tab==='access' && current.kind" class="filter-note">拦截及扫描类型由日志字段推断，不代表已确认命中的具体规则。</p>
         <p v-if="current.range==='custom'" class="filter-note">自定义时间按当前浏览器时区输入，列表按 Fonu 设置的时区显示。</p>
       </div>
-      <p v-if="tab==='waf'" class="filter-note">Coraza 引擎尚未接入当前版本；此处只展示真实入库事件，不生成模拟攻击记录。</p>
+      <p v-if="tab==='waf'" class="filter-note">当前生产反代仍使用 Nginx。原生网关测试监听的真实规则命中标记为「原生网关测试」；自检不写入此日志。</p>
       <div v-if="error" class="log-error"><span>{{ error }}</span><n-button size="small" @click="loadHistory">重试</n-button></div>
       <div v-if="loading && !activeRows.length" class="log-loading"><n-spin size="small" /> 正在读取日志…</div>
       <template v-if="activeRows.length">
@@ -503,7 +503,7 @@ const wafColumns:DataTableColumns<WAFEvent>=[
  {title:'攻击类型',key:'category',width:104,render:row=>wafCategory(row.category)},
  {title:'规则 ID',key:'rule_ids',width:100,render:row=>row.rule_ids.join(', ')},
  {title:'结果',key:'action',width:96,render:row=>h(NTag,{size:'small',type:row.action==='block'?'error':'warning',bordered:false},()=>row.action==='block'?'已拦截':'仅检测')},
- {title:'评分',key:'score',width:66}
+ {title:'评分',key:'score',width:66,render:row=>row.score<0?'—':String(row.score)}
 ]
 const showDetail = ref(false)
 const detail = ref<{ fields: {label:string;value:string}[]; raw:string; rawLabel:string; ip?:string; access?:AccessLogEntry } | null>(null)
@@ -520,7 +520,7 @@ function openDetail(kind: LogTab, row: unknown) {
     add('访问时间', formatLogTime(r.time,{timeZone:logTimeZone.value}));add('服务',resolveAccessServiceLabel(r,proxyBindingIndex.value));add('域名',r.domain);add('端口',r.server_port);add('请求方法',r.method);add('路径',r.path);add('客户端 IP',r.client_ip);add('归属地',r.geo ? displayGeoLabel(r.geo) : '');add('HTTP 状态',r.status);add('响应耗时',formatMs(r.response_time));add('上游',r.upstream);add('User-Agent',r.user_agent);add('请求字节',r.request_length);add('响应字节',r.bytes_sent);add('拦截原因（推测）',r.block_reason);ip=r.client_ip
   } else if(kind==='waf'){
     const r=row as WAFEvent
-    add('时间',formatLogTime(r.time,{timeZone:logTimeZone.value}));add('服务',r.service);add('域名',r.domain);add('端口',r.port);add('来源 IP',r.client_ip);add('归属地',displayGeoLabel(r.geo||''));add('请求方法',r.method);add('攻击类型',wafCategory(r.category));add('规则 ID',r.rule_ids.join(', '));add('结果',r.action==='block'?'已拦截':'仅检测');add('异常评分',r.score);add('防护等级','PL'+r.paranoia);add('检测耗时',r.duration_ms+' ms');ip=r.client_ip;rawLabel='结构化事件（不含原始请求内容）'
+    add('时间',formatLogTime(r.time,{timeZone:logTimeZone.value}));add('服务',r.service);add('域名',r.domain);add('端口',r.port);add('来源 IP',r.client_ip);add('归属地',displayGeoLabel(r.geo||''));add('请求方法',r.method);add('攻击类型',wafCategory(r.category));add('规则 ID',r.rule_ids.join(', '));add('结果',r.action==='block'?'已拦截':'仅检测');add('异常评分',r.score<0?'—':r.score);add('防护等级','PL'+r.paranoia);add('检测耗时',r.duration_ms+' ms');ip=r.client_ip;rawLabel='结构化事件（不含原始请求内容）'
   } else if (kind === 'system') {
     const r = displaySystemLog(row as SystemLogEntry)
     add('时间',formatLogTime(r.time,{timeZone:logTimeZone.value}));add('级别',r.displayLevel);add('模块',r.displayModule);add('消息',r.message)
