@@ -28,6 +28,15 @@ onMounted(()=>void refresh())
    <div v-if="status" class="native-grid">
     <div><small>生产反代</small><strong>Go Native</strong></div>
     <template v-if="status.production_engine==='go'"><div><small>原生监听</small><strong>{{status.live?.listeners??0}} 个</strong></div><div><small>TCP 连接数</small><strong>{{status.live?.connections??0}}</strong></div><div><small>部分检测 / 拒绝</small><strong>{{status.live_partial??0}} / {{status.live_partial_blocked??0}}</strong></div><div><small>配置版本</small><strong>{{status.live?.revision??0}}</strong></div><div><small>访问日志写入 / 失败</small><strong>{{status.access_completed??0}} / {{status.access_failed??0}}</strong></div></template>
+    <template v-if="status.live?.metrics">
+     <div><small>请求 / 进行中</small><strong>{{status.live.metrics.requests}} / {{status.live.metrics.active}}</strong></div>
+     <div><small>网关拒绝 / 限流</small><strong>{{status.live.metrics.forbidden}} / {{status.live.metrics.rate_limited}}</strong></div>
+     <div><small>502 / 503 / 504</small><strong>{{status.live.metrics.bad_gateway}} / {{status.live.metrics.unavailable}} / {{status.live.metrics.gateway_timeout}}</strong></div>
+     <div><small>上游返回 5xx</small><strong>{{status.live.metrics.upstream_5xx}}</strong></div>
+     <div><small>WAF 检查 / 容量拒绝</small><strong>{{status.live.metrics.waf_requests}} / {{status.live.metrics.waf_overload}}</strong></div>
+     <div><small>WAF 平均检测耗时</small><strong>{{status.live.metrics.waf_requests?(status.live.metrics.waf_micros/status.live.metrics.waf_requests/1000).toFixed(2):'0'}} ms</strong></div>
+     <div><small>WAF 引擎组 / 退役连接</small><strong>{{status.live.waf_engines??0}} / {{status.live.retired_connections??0}}</strong></div>
+    </template>
     <div><small>测试监听</small><n-tag size="small" :type="status.state==='running'?'success':status.state==='error'?'error':'default'">{{status.state==='running'?'运行中':status.state==='error'?'启动失败':'未启用'}}</n-tag></div>
     <div><small>Coraza</small><strong>{{status.coraza_version}}</strong></div>
     <div><small>OWASP CRS</small><strong>{{status.crs_version}}</strong></div>
@@ -43,7 +52,7 @@ onMounted(()=>void refresh())
   <p v-if="status?.error" class="native-hint">{{status.error}}</p>
   <div class="native-head"><div><strong>现有反代配置迁移检查</strong><p class="native-hint">只读取已保存的规则、证书及 IP 策略，不切换监听或修改配置。</p></div><n-button size="small" :loading="scanning" @click="scan">检查兼容性</n-button></div>
   <template v-if="compatibility">
-   <n-alert :type="compatibility.ready?'success':'warning'" :bordered="false">{{compatibility.compatible}} / {{compatibility.rules}} 个服务通过当前阶段检查 · {{compatibility.listeners}} 个监听 · {{compatibility.routes}} 个路由。通过检查不代表已经允许切换生产网关。</n-alert>
+   <n-alert :type="compatibility.ready?'success':'warning'" :bordered="false">{{compatibility.compatible}} / {{compatibility.rules}} 个服务通过当前阶段检查 · {{compatibility.listeners}} 个监听 · {{compatibility.routes}} 个路由。检查不绑定监听，也不修改生产配置。</n-alert>
    <p class="native-hint">候选 WAF：关闭 {{compatibility.waf_off??0}} · 仅检测 {{compatibility.waf_detect??0}} · 拦截 {{compatibility.waf_block??0}}（已保存配置的候选检查）</p>
    <p v-if="compatibility.low_ports.length" class="native-hint">低端口权限需验证：{{compatibility.low_ports.join(', ')}}</p>
    <div v-for="(issue,i) in compatibility.issues" :key="i" class="native-issue"><strong>{{issue.service|| (issue.rule_id?'规则 #'+issue.rule_id:'全局配置')}}</strong><span>{{issue.message}}</span></div>

@@ -11,6 +11,7 @@ import (
  "net/http/httputil"
  "net/url"
  "strings"
+ "sync"
  "time"
 )
 
@@ -24,6 +25,8 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
  if transport==nil{transport=newUpstreamTransport(skipTLSVerify)}
  proxy:=&httputil.ReverseProxy{
   Transport:transport,
+  BufferPool: &proxyBuffers,
+  ModifyResponse:func(resp *http.Response)error{if m:=metricsFor(resp.Request);m!=nil&&resp.StatusCode>=500{m.upstream5xx.Add(1)};return nil},
   Rewrite:func(pr *httputil.ProxyRequest){
    pr.SetURL(target)
    if !upstreamHost{pr.Out.Host=pr.In.Host}
@@ -34,33 +37,44 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
    if addr,ok:=pr.In.Context().Value(http.LocalAddrContextKey).(net.Addr);ok{if _,p,e:=net.SplitHostPort(addr.String());e==nil{port=p}}
    pr.Out.Header.Set("X-Real-Proto",scheme);pr.Out.Header.Set("X-Forwarded-Port",port)
   },
-  ErrorHandler:func(w http.ResponseWriter,_ *http.Request,err error){
+  ErrorHandler:func(w http.ResponseWriter,r *http.Request,err error){
    var tooLarge *http.MaxBytesError
    if errors.As(err,&tooLarge){http.Error(w,"request body too large",http.StatusRequestEntityTooLarge);return}
-   http.Error(w,"upstream unavailable",http.StatusBadGateway)
+   if r.Context().Err()!=nil{return}
+   var timeout net.Error
+   if errors.As(err,&timeout)&&timeout.Timeout(){writeGatewayError(w,r,http.StatusGatewayTimeout,"upstream timed out");return}
+   writeGatewayError(w,r,http.StatusBadGateway,"upstream unavailable")
   },
  }
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   if engine!=nil{
    decision,err:=engine.Inspect(r)
+   if m:=metricsFor(r);m!=nil{m.wafRequests.Add(1);if decision.Partial{m.wafPartial.Add(1)};if errors.Is(err,errWAFCapacity){m.wafOverload.Add(1)};if decision.Status>=400{m.wafBlocked.Add(1)};m.wafMicros.Add(uint64(decision.DurationMS*1000))}
    if err!=nil{
     var tooLarge *http.MaxBytesError
     if errors.As(err,&tooLarge){http.Error(w,"request body too large",http.StatusRequestEntityTooLarge);return}
-    http.Error(w,"request inspection unavailable",http.StatusServiceUnavailable);return
+    writeGatewayError(w,r,http.StatusServiceUnavailable,"request inspection unavailable");return
    }
    if onDecision!=nil{onDecision(r,decision)}
-   if decision.Status!=0{http.Error(w,http.StatusText(decision.Status),decision.Status);return}
+   if decision.Status!=0{writeGatewayError(w,r,decision.Status,http.StatusText(decision.Status));return}
   }
   proxy.ServeHTTP(w,r)
  })
 }
+
+// Reuse fixed-size copy buffers. ReverseProxy still streams response bodies
+// and never buffers an entire upload/download.
+type upstreamBufferPool struct{pool sync.Pool}
+func(p *upstreamBufferPool)Get()[]byte{if b:=p.pool.Get();b!=nil{return b.([]byte)};return make([]byte,32*1024)}
+func(p *upstreamBufferPool)Put(b []byte){if cap(b)==32*1024{p.pool.Put(b[:32*1024])}}
+var proxyBuffers upstreamBufferPool
 
 // A snapshot shares pools only between routes with the same TLS verification
 // policy. The transport still separates connections by upstream authority.
 func newUpstreamTransport(skipTLSVerify bool) *http.Transport {
  return &http.Transport{
   DialContext: (&net.Dialer{Timeout: 10*time.Second, KeepAlive: 30*time.Second}).DialContext,
-  ForceAttemptHTTP2: true, MaxIdleConns: 100, MaxIdleConnsPerHost: 16,
+  ForceAttemptHTTP2: true, MaxIdleConns: 128, MaxIdleConnsPerHost: 32,
   IdleConnTimeout: 90*time.Second, TLSHandshakeTimeout: 10*time.Second,
   ResponseHeaderTimeout: 60*time.Second, ExpectContinueTimeout: time.Second,
   TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: skipTLSVerify},

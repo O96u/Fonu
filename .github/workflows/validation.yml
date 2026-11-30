@@ -156,3 +156,5 @@ jobs:
         run: go test ./internal/analytics -run '^$' -bench '^BenchmarkDashboardOverview30Days$' -benchtime=1x -benchmem
       - name: Benchmark analytics rollups (100k events)
         run: go test ./internal/analytics -run '^$' -bench '^BenchmarkSeriesRawVsRollup$' -benchtime=3x -benchmem
+      - name: Benchmark native gateway and WAF allocations
+        run: go test ./internal/nativegateway -run '^$' -bench '^BenchmarkNativeGateway' -benchtime=1s -benchmem

@@ -23,7 +23,7 @@ import (
 // NativeCompatibility uses the same saved rules, certificate and policy inputs
 // as production publication, without binding or changing the current gateway.
 func(s *ProxyService)NativeCompatibility(ctx context.Context)(nativegateway.Compatibility,error){
- _,report,err:=s.compileNativeCandidate(ctx,nil);return report,err
+ candidate,report,err:=s.compileNativeCandidate(ctx,nil);if candidate!=nil{candidate.Discard()};return report,err
 }
 // compileNativeCandidate is shared with the future production publisher.
 // Passing a real event store associates inspected requests with service IDs.
@@ -46,7 +46,9 @@ func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []certresolve.C
  if opts.GlobalCustomMode!="auto"&&!globalCustom{raw,e:=legacyconfig.ReadGlobalCustom(s.cfg);if e!=nil{return nil,nativegateway.Compatibility{},e};if strings.TrimSpace(raw)!=""&&strings.TrimSpace(raw)!=strings.TrimSpace(legacyconfig.DefaultGlobalHTTPSnippet()){globalCustom=true}}
  resolver:=certresolve.NewResolver(s.cfg.CertsDir(),certs)
  var onAccess func(logstore.AccessEntry);if events!=nil&&s.nativeAccess!=nil{onAccess=s.nativeAccess.Write}
- candidate,report:=nativegateway.Compile(rules,nativegateway.CompileOptions{
+ compile:=nativegateway.Compile
+ if s.live!=nil{compile=s.live.Compile}
+ candidate,report:=compile(rules,nativegateway.CompileOptions{
   OnDecision:nativegateway.RuleEventSink(events),OnAccess:onAccess,OnBytes:func(host string,port int,ip string,up,down int64){if events!=nil&&s.nativeBytes!=nil{s.nativeBytes(host,port,ip,up,down)}},
   WAFDefaultMode:mode,
   GlobalBlacklist:opts.GlobalIPBlacklist,GlobalWhitelist:opts.GlobalIPWhitelist,

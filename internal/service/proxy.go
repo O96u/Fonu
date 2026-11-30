@@ -193,7 +193,8 @@ func (s *ProxyService) ValidateRule(ctx context.Context, candidate proxy.Rule, e
 		return err
 	}
  mode,err:=s.nativeMode(ctx);if err!=nil{return err}
- _,err=s.compileForPublication(rules,certs,s.loadGenerateOptions(ctx),mode)
+ snapshot,err:=s.compileForPublication(rules,certs,s.loadGenerateOptions(ctx),mode)
+ if snapshot!=nil{snapshot.Discard()}
  return err
 }
 

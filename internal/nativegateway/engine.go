@@ -1,11 +1,10 @@
-// Package nativegateway contains the native Go data plane. The live gateway
-// is explicitly selected for development; the default remains Nginx until
-// compatibility and release gates are satisfied.
+// Package nativegateway contains the native Go data plane.
 package nativegateway
 
 import (
  "bytes"
  "context"
+ "errors"
  "fmt"
  "io"
  "net"
@@ -24,6 +23,10 @@ import (
 const CorazaVersion = "3.8.1"
 const CRSVersion = "4.25.0"
 const BodyLimit = 128 * 1024
+// Bound aggregate CRS transactions, even with several configured rule sets.
+const maxWAFTransactions=32
+var wafSlots=make(chan struct{},maxWAFTransactions)
+var errWAFCapacity=errors.New("WAF capacity exceeded")
 
 type Mode string
 const (
@@ -87,7 +90,8 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
  if e.mode==Off{return d,nil}
  partialAllowed:=e.largePaths[r.URL.EscapedPath()]&&(r.Method=="POST"||r.Method=="PUT"||r.Method=="PATCH")
  if e.mode==Block&&!partialAllowed&&r.ContentLength>BodyLimit{d.Status=http.StatusRequestEntityTooLarge;d.Partial=true;return d,nil}
- select{case e.slots<-struct{}{}:defer func(){<-e.slots}();default:return d,fmt.Errorf("WAF capacity exceeded")}
+ select{case e.slots<-struct{}{}:defer func(){<-e.slots}();default:return d,errWAFCapacity}
+ select{case wafSlots<-struct{}{}:defer func(){<-wafSlots}();default:return d,errWAFCapacity}
  tx:=e.waf.NewTransaction()
  defer func(){tx.ProcessLogging();_ = tx.Close()}()
  peer,port,_:=net.SplitHostPort(r.RemoteAddr)

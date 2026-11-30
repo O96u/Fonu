@@ -33,6 +33,7 @@ type CompileOptions struct {
  OnAccess func(logstore.AccessEntry)
  OnBytes ByteObserver
  Transport http.RoundTripper
+ previous *Snapshot
 }
 type Issue struct{
  RuleID int64 `json:"rule_id"`
@@ -59,6 +60,8 @@ type Snapshot struct {
  listeners map[ListenerKey]*listener
  transports map[bool]*http.Transport
  retired atomic.Bool
+ limits map[int64]*requestLimits
+ engines map[string]*Engine
 }
 
 // Only internally created transports belong to a snapshot. Injected transports
@@ -118,31 +121,30 @@ func resolvedIP(r *http.Request,trusted prefixes,header string)netip.Addr{
  return current
 }
 var sensitivePath=regexp.MustCompile("(?i)(^|/)[.](env([./]|$)|git(/|$)|svn(/|$))")
-func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,china prefixes,next http.Handler)(http.Handler,error){
+func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,china prefixes,next http.Handler,limits *requestLimits)(http.Handler,error){
  sec:=rule.Security.Normalize()
  if err:=proxy.ValidateSecurity(sec);err!=nil{return nil,err}
  deny,err:=parsePrefixes(sec.IPBlacklist);if err!=nil{return nil,err}
  allow,err:=parsePrefixes(sec.IPWhitelist);if err!=nil{return nil,err}
  private,err:=parsePrefixes(proxy.DefaultPrivateCIDRs);if err!=nil{return nil,err}
- limits:=newRequestLimits(sec)
  if sec.BasicAuthEnabled(){if _,err:=bcrypt.Cost([]byte(sec.BasicAuth.PasswordHash));err!=nil{return nil,fmt.Errorf("invalid Basic Auth hash")}}
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   ip:=resolvedIP(r,trusted,opts.TrustedHeader)
   if sec.SafeHeaders||(rule.HTTPSEnabled&&sec.SecurityHeaders){w.Header().Set("X-Content-Type-Options","nosniff")}
   if sec.SafeHeaders{w.Header().Set("Referrer-Policy","strict-origin-when-cross-origin")}
   if rule.HTTPSEnabled&&sec.SecurityHeaders{w.Header().Set("Strict-Transport-Security","max-age=31536000; includeSubDomains");w.Header().Set("X-Frame-Options","SAMEORIGIN")}
-  if !ip.IsValid()||globalDeny.contains(ip)||deny.contains(ip){http.Error(w,"forbidden",403);return}
+  if !ip.IsValid()||globalDeny.contains(ip)||deny.contains(ip){writeGatewayError(w,r,403,"forbidden");return}
   if sec.ChinaOnly&&!private.contains(ip){
-   if len(china)==0||(!china.contains(ip)&&!globalAllow.contains(ip)&&!allow.contains(ip)){http.Error(w,"forbidden",403);return}
+   if len(china)==0||(!china.contains(ip)&&!globalAllow.contains(ip)&&!allow.contains(ip)){writeGatewayError(w,r,403,"forbidden");return}
   }
-  if sec.IPWhitelistMode&&!allow.contains(ip){http.Error(w,"forbidden",403);return}
-  if sec.BlockSensitivePaths&&sensitivePath.MatchString(r.URL.Path){http.Error(w,"forbidden",403);return}
+  if sec.IPWhitelistMode&&!allow.contains(ip){writeGatewayError(w,r,403,"forbidden");return}
+  if sec.BlockSensitivePaths&&sensitivePath.MatchString(r.URL.Path){writeGatewayError(w,r,403,"forbidden");return}
   if len(sec.AllowedMethods)>0{
    permitted:=false;for _,m:=range sec.AllowedMethods{if r.Method==m{permitted=true;break}}
    if !permitted{http.Error(w,"method not allowed",405);return}
   }
   release,ok:=limits.acquire(ip)
-  if !ok{http.Error(w,"request limit exceeded",http.StatusTooManyRequests);return}
+  if !ok{writeGatewayError(w,r,http.StatusTooManyRequests,"request limit exceeded");return}
   defer release()
   {
    bodyMB:=sec.MaxBodyMB;if bodyMB==0{bodyMB=50}
@@ -165,14 +167,14 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
 }
 func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
  report:=Compatibility{Issues:[]Issue{},LowPorts:[]int{}}
- snap:=&Snapshot{listeners:map[ListenerKey]*listener{},transports:map[bool]*http.Transport{}}
+ snap:=&Snapshot{listeners:map[ListenerKey]*listener{},transports:map[bool]*http.Transport{},limits:map[int64]*requestLimits{},engines:map[string]*Engine{}}
  issue:=func(r proxy.Rule,code,msg string){report.Issues=append(report.Issues,Issue{r.ID,r.Name,code,msg})}
  if opts.GlobalCustom{issue(proxy.Rule{},"global_custom","全局历史手动配置需要转换")}
  gd,e1:=parsePrefixes(opts.GlobalBlacklist);ga,e2:=parsePrefixes(opts.GlobalWhitelist);tr,e3:=parsePrefixes(opts.Trusted);cn,e4:=parsePrefixes(opts.China)
  if e1!=nil||e2!=nil||e3!=nil||e4!=nil{issue(proxy.Rule{},"global_policy","全局 IP 策略或中国 IP 库格式无效")}
  if len(tr)>0&&opts.TrustedHeader!="X-Forwarded-For"&&opts.TrustedHeader!="X-Real-IP"&&opts.TrustedHeader!="CF-Connecting-IP"{issue(proxy.Rule{},"trusted_header","不支持的可信代理请求头")}
  low:=map[int]bool{}
- engines:=map[string]*Engine{}
+ engines:=snap.engines
  if opts.WAFDefaultMode!=""&&proxy.ValidateWAFMode(opts.WAFDefaultMode,false)!=nil{issue(proxy.Rule{},"waf_mode","全局 WAF 模式无效")}
  for _,r:=range rules{
   if !r.Enabled{continue}
@@ -197,7 +199,8 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
     selected=engines[key]
     if selected==nil{
      if len(engines)>=8{issue(r,"waf_capacity","当前开发版最多支持 8 组不同的启用规则配置");continue}
-     selected,err=newConfiguredEngine(mode,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths)
+     if opts.previous!=nil{selected=opts.previous.engines[key]}
+     if selected==nil{selected,err=newConfiguredEngine(mode,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths)}
      if err!=nil{issue(r,"waf_compile","WAF 规则编译失败");continue}
      engines[key]=selected
     }
@@ -206,7 +209,12 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
   }else{report.WAFOff++}
   skipVerify:=!r.Security.ProxySSLVerifyConfigured||r.Security.ProxySSLVerifyOff
   h:=newProxy(target,selected,func(req *http.Request,d Decision){if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}},snap.transport(opts.Transport,skipVerify),r.Security.ProxyHostUpstream,skipVerify)
-  handler,err:=policy(r,opts,gd,ga,tr,cn,h)
+  limits:=newRequestLimits(r.Security.Normalize())
+  if r.ID>0&&limits!=nil{
+   if opts.previous!=nil{if old:=opts.previous.limits[r.ID];old!=nil&&old.samePolicy(limits){limits=old}}
+   snap.limits[r.ID]=limits
+  }
+  handler,err:=policy(r,opts,gd,ga,tr,cn,h,limits)
   if err!=nil{issue(r,"security","服务安全配置无效");continue}
   endpoints:=r.Endpoints()
   if len(endpoints)==0{issue(r,"host","没有前端域名");continue}
@@ -232,7 +240,7 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
   if len(report.Issues)==before{report.Compatible++}
  }
  report.Listeners=len(snap.listeners);report.Ready=len(report.Issues)==0
- if !report.Ready{return nil,report};return snap,report
+ if !report.Ready{snap.retire();return nil,report};return snap,report
 }
 func(s *Snapshot)Handler(key ListenerKey)http.Handler{
  l:=s.listeners[key]
@@ -272,3 +280,6 @@ func(s *Snapshot)RedirectHandler(key ListenerKey)http.Handler{
   http.Redirect(w,r,target.String(),http.StatusMovedPermanently)
  })
 }
+
+// Discard releases resources of a compiled candidate that will not be published.
+func(s *Snapshot)Discard(){s.retire()}

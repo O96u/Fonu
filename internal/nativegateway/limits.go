@@ -56,3 +56,9 @@ func(l *requestLimits)acquire(ip netip.Addr)(func(),bool){
  var once sync.Once
  return func(){once.Do(func(){l.mu.Lock();defer l.mu.Unlock();state.active--})},true
 }
+
+// Policy fields are immutable. Only identical, enabled policies reuse state;
+// a changed rate/burst/concurrency limit starts a new policy generation.
+func(l *requestLimits)samePolicy(other *requestLimits)bool{
+ return l!=nil&&other!=nil&&l.rate==other.rate&&l.capacity==other.capacity&&l.concurrent==other.concurrent
+}

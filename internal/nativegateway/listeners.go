@@ -11,6 +11,7 @@ import (
  "sync"
  "sync/atomic"
  "time"
+ "github.com/fonu/fonu/internal/proxy"
 )
 
 // ListenerManager owns the selected native data plane. A single snapshot
@@ -25,6 +26,7 @@ type ListenerManager struct{
  guard func(http.Handler)http.Handler
  closed bool
  revision uint64
+ metrics gatewayMetrics
 }
 type managedListener struct{
  server *http.Server
@@ -40,8 +42,7 @@ func NewLoopbackManager(guard func(http.Handler)http.Handler)*ListenerManager{
   return net.Listen(k.Network,net.JoinHostPort(host,strconv.Itoa(k.Port)))
  }}
 }
-// NewDevelopmentManager binds the actual configured addresses. It is only
-// selected by an explicit startup option, not by a web request.
+// NewDevelopmentManager binds the production gateway addresses.
 func NewDevelopmentManager(reservedPort int)*ListenerManager{
  m:=NewLoopbackManager(func(h http.Handler)http.Handler{return h})
  m.bind=func(k ListenerKey)(net.Listener,error){
@@ -55,13 +56,24 @@ type LiveStatus struct{
  Listeners int `json:"listeners"`
  Revision uint64 `json:"revision"`
  Connections int `json:"connections"`
+ Metrics MetricsStatus `json:"metrics"`
+ RetiredConnections int `json:"retired_connections"`
+ WAFEngines int `json:"waf_engines"`
 }
 func(m *ListenerManager)Status()LiveStatus{
  m.mu.Lock();defer m.mu.Unlock()
  state:="stopped";n:=0;connections:=0
  if m.active.Load()!=nil{state="running"}
  for _,s:=range m.servers{connections+=s.ln.Count();select{case <-s.done:state="error";default:n++}}
- return LiveStatus{state,n,m.revision,connections}
+ retired:=0;for s:=range m.retired{retired+=s.ln.Count()}
+ engines:=0;if active:=m.active.Load();active!=nil{engines=len(active.engines)}
+ return LiveStatus{State:state,Listeners:n,Revision:m.revision,Connections:connections,Metrics:m.metrics.status(),RetiredConnections:retired,WAFEngines:engines}
+}
+// Compile uses immutable policy references from the active snapshot only.
+// No candidate can change existing policy or sockets before Prepare commits.
+func(m *ListenerManager)Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
+ opts.previous=m.active.Load()
+ return Compile(rules,opts)
 }
 func(m *ListenerManager)Apply(candidate *Snapshot)error{
  commit,abort,err:=m.Prepare(candidate);if err!=nil{return err};defer abort();commit();return nil
@@ -74,7 +86,7 @@ func(m *ListenerManager)Prepare(candidate *Snapshot)(commit,abort func(),err err
  m.mu.Lock()
  if m.closed{m.mu.Unlock();return nil,nil,fmt.Errorf("listener manager closed")}
  staged:=map[ListenerKey]*managedListener{}
- rollback:=func(){for _,s:=range staged{_ = s.ln.Close()};m.mu.Unlock()}
+ rollback:=func(){for _,s:=range staged{_ = s.ln.Close()};if m.active.Load()!=candidate{candidate.retire()};m.mu.Unlock()}
  for k,l:=range candidate.listeners{
   if existing:=m.servers[k];existing!=nil{
    select{case <-existing.done:rollback();return nil,nil,fmt.Errorf("existing listener stopped: %v",k);default:}
@@ -82,10 +94,10 @@ func(m *ListenerManager)Prepare(candidate *Snapshot)(commit,abort func(),err err
    continue
   }
   ln,err:=m.bind(k);if err!=nil{rollback();return nil,nil,fmt.Errorf("reserve listener %v: %w",k,err)}
-  handler:=m.guard(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-   s:=m.active.Load();if s==nil{http.Error(w,"gateway not ready",503);return}
+  handler:=m.metrics.wrap(m.guard(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+   s:=m.active.Load();if s==nil{writeGatewayError(w,r,503,"gateway not ready");return}
    s.Handler(k).ServeHTTP(w,r)
-  }))
+  })))
   server:=&http.Server{Handler:handler,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:64*1024}
   if l.secure{
    server.TLSConfig=&tls.Config{MinVersion:tls.VersionTLS12,GetConfigForClient:func(hello *tls.ClientHelloInfo)(*tls.Config,error){
@@ -95,7 +107,7 @@ func(m *ListenerManager)Prepare(candidate *Snapshot)(commit,abort func(),err err
    }}
   }
   managed:=&managedListener{server:server,ln:&trackedListener{Listener:ln,conns:map[*trackedConn]struct{}{}},secure:l.secure,done:make(chan struct{})}
-  if l.secure{managed.plain=&http.Server{Handler:m.guard(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){s:=m.active.Load();if s==nil{http.Error(w,"gateway not ready",503);return};s.RedirectHandler(k).ServeHTTP(w,r)})),ReadHeaderTimeout:5*time.Second,IdleTimeout:10*time.Second,MaxHeaderBytes:16*1024}}
+  if l.secure{managed.plain=&http.Server{Handler:m.metrics.wrap(m.guard(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){s:=m.active.Load();if s==nil{writeGatewayError(w,r,503,"gateway not ready");return};s.RedirectHandler(k).ServeHTTP(w,r)}))),ReadHeaderTimeout:5*time.Second,IdleTimeout:10*time.Second,MaxHeaderBytes:16*1024}}
   staged[k]=managed
  }
  var once sync.Once
