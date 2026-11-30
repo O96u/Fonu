@@ -1,5 +1,5 @@
 <template>
-  <PageHeader title="DDNS" description="通过映射公网 IP 到 DNS 解析，支持多个域名及服务商（含 DNSHE）">
+  <PageHeader title="动态域名" description="通过映射公网 IP 到 DNS 解析，支持多个域名及服务商（含 DNSHE）">
     <template #actions>
       <n-button :loading="updatingAll" @click="updateAll">
         <template #icon><n-icon :component="RefreshOutline" /></template>

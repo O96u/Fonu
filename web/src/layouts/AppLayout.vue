@@ -1,18 +1,18 @@
 <template>
-  <n-layout has-sider class="app-layout" :class="{ 'app-layout--compact': collapsed }">
+  <n-layout has-sider class="app-layout" :class="{ 'app-layout--compact': collapsed, 'app-layout--fpk': embedded }">
     <n-layout-sider
       class="app-sider"
       bordered
       collapse-mode="width"
       :collapsed-width="56"
-      :width="208"
+      :width="embedded ? 96 : 208"
       :collapsed="collapsed"
-       show-trigger="bar"
+       :show-trigger="embedded ? false : 'bar'"
       @collapse="setNavigation(true)"
       @expand="setNavigation(false)"
     >
       <router-link
-        v-if="!collapsed"
+        v-if="!collapsed && !embedded"
         class="brand"
         :class="{ 'brand--collapsed': collapsed }"
         :to="{ name: 'dashboard' }"
@@ -24,7 +24,7 @@
         </div>
       </router-link>
 
-      <nav class="side-nav" aria-label="主导航"><button v-for="item in menuDefs" :key="item.key" type="button" :title="item.label" :aria-label="item.label" :aria-current="activeKey === item.key ? 'page' : undefined" @click="handleMenu(item.key)"><n-icon :component="item.icon"/><span v-if="!collapsed">{{ item.label }}</span></button></nav>
+      <nav class="side-nav" aria-label="主导航"><button v-for="item in menuDefs" :key="item.key" type="button" :title="item.label" :aria-label="item.label" :aria-current="activeKey === item.key ? 'page' : undefined" @click="handleMenu(item.key)"><n-icon v-if="!embedded" :component="item.icon"/><span v-if="!collapsed">{{ item.label }}</span></button></nav>
 
       <div v-if="!collapsed" class="sider-footer">
         <div class="sider-footer__row">
@@ -50,7 +50,7 @@
 
     <n-layout class="app-main">
       <header class="topbar">
-        <div class="topbar__context"><span class="topbar__page">{{ route.name === 'dashboard' ? '仪表盘' : route.meta.title }}</span></div>
+        <div v-if="!embedded" class="topbar__context"><span class="topbar__page">{{ route.name === 'dashboard' ? '仪表盘' : route.meta.title }}</span></div>
         <div class="topbar__right">
           <n-button v-if="embedded" tag="a" :href="standaloneUrl" target="_blank" rel="noopener noreferrer" quaternary circle title="独立网页打开" aria-label="独立网页打开"><template #icon><n-icon :component="OpenOutline"/></template></n-button>
           <n-popover trigger="click" placement="bottom-end" :show-arrow="false">
@@ -254,10 +254,10 @@ function isFpkEmbed(): boolean {
 const embedded = isFpkEmbed();
 const standaloneUrl = window.location.href;
 const viewportWidth = ref(window.innerWidth);
-const compactViewport = computed(() => embedded ? viewportWidth.value < 1320 : viewportWidth.value < 1000);
+const compactViewport = computed(() => viewportWidth.value < 1000);
 function readNavigation(): boolean | null { try { const v = localStorage.getItem('fonu-nav-collapsed'); return v === null ? null : v === 'true' } catch { return null } }
 const manualCollapsed = ref<boolean | null>(embedded ? null : readNavigation());
-const collapsed = computed(() => manualCollapsed.value ?? compactViewport.value);
+const collapsed = computed(() => !embedded && (manualCollapsed.value ?? compactViewport.value));
 function setNavigation(value: boolean) { manualCollapsed.value = value; if (!embedded) { try { localStorage.setItem('fonu-nav-collapsed', String(value)) } catch { /* storage unavailable */ } } }
 function updateViewport() { viewportWidth.value = window.innerWidth; }
 
@@ -305,7 +305,7 @@ async function loadVersion() {
 
 const menuDefs = [
   { label: "仪表盘", key: "dashboard", icon: GridOutline },
-  { label: "DDNS", key: "ddns", icon: CloudOutline },
+  { label: "动态域名", key: "ddns", icon: CloudOutline },
   { label: "证书管理", key: "certificates", icon: LockClosedOutline },
   { label: "反向代理", key: "proxies", icon: SwapHorizontalOutline },
   { label: "内网穿透", key: "frp", icon: GitNetworkOutline },
@@ -808,4 +808,14 @@ onUnmounted(() => {
 .appearance-preview > i { background:var(--preview-chrome); border:1px solid var(--preview-border); border-left:3px solid var(--preview-accent); opacity:1; }
 .appearance-preview b { background:var(--preview-accent); }
 .appearance-preview em { background:var(--preview-surface); border-color:var(--preview-border); }
+/* Embedded fnOS window: four-character text rail; leave space for the workspace. */
+.app-layout--fpk .app-sider { position:relative; z-index:auto; box-shadow:none; }
+.app-layout--fpk .app-main { margin-left:0; }
+.app-layout--fpk .side-nav { padding:12px 6px; gap:4px; }
+.app-layout--fpk .side-nav button { justify-content:center; padding:0 4px; min-height:38px; font-size:14px; gap:0; }
+.app-layout--fpk .sider-footer { padding:8px 4px 12px; }
+.app-layout--fpk .sider-footer__row { flex-direction:column; gap:4px; }
+.app-layout--fpk .sider-footer__status { gap:3px; }
+.app-layout--fpk .topbar { justify-content:flex-end; padding-inline:12px; height:36px; }
+.app-layout--fpk .content { padding:12px; }
 </style>
