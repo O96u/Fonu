@@ -392,9 +392,9 @@
                 <strong>{{ family.toUpperCase() }}</strong>
                 <StatusBadge :kind="geoDB[family]?.ready?'success':'warning'" :text="geoDB[family]?.ready?'已就绪':'未就绪'" />
                 <p class="field-hint">{{ geoDB[family]?.updated_at ? '文件更新时间：'+formatDate(geoDB[family].updated_at) : '尚未加载数据库' }}<template v-if="geoDB[family]?.size"> · {{ (geoDB[family].size/1048576).toFixed(1) }} MiB</template></p>
-                <p class="field-hint">{{geoDB[family].source==='custom'?'自定义 XDB':'官方开源库'}} · {{geoDB[family].district?'区县字段可用':'省市级'}}</p>
-                <p v-if="geoDB[family].selection_error" class="field-hint">{{geoDB[family].selection_error}}</p>
-                <div style="display:flex;gap:8px;flex-wrap:wrap"><n-button size="small" :disabled="!!geoImportBusy||refreshingGeoDB||geoDB.updating" @click="openGeoImport(family)">导入 XDB</n-button><n-button v-if="geoDB[family].source==='custom'" size="small" :disabled="!!geoImportBusy||refreshingGeoDB||geoDB.updating" @click="confirmGeoRestore(family)">恢复开源库</n-button></div>
+                <p class="field-hint">{{!geoDB[family]?'状态不可用':geoDB[family]?.source==='custom'?'自定义 XDB':'官方开源库'}} · {{!geoDB[family]?.ready?'未就绪':geoDB[family]?.district?'区县字段可用':'省市级'}}</p>
+                <p v-if="geoDB[family]?.selection_error" class="field-hint">{{geoDB[family]?.selection_error}}</p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap"><n-button size="small" :disabled="!!geoImportBusy||refreshingGeoDB||geoDB.updating" @click="openGeoImport(family)">导入 XDB</n-button><n-button v-if="geoDB[family]?.source==='custom'" size="small" :disabled="!!geoImportBusy||refreshingGeoDB||geoDB.updating" @click="confirmGeoRestore(family)">恢复开源库</n-button></div>
               </div>
             </div>
             <p v-else class="field-hint">{{ geoDBError || '正在读取数据库状态…' }}</p>

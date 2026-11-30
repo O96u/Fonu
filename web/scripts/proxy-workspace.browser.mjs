@@ -25,7 +25,7 @@ try{
   {id:6,name:'相册',domain:'photo.example.com',upstream:'http://192.168.1.10:2283',listen_port:443,entry_id:1,enabled:true,security:{}}
  ].map(r=>({...r,hosts:[{id:r.id,hostname:r.domain}],listen_ipv4:true,listen_ipv6:false,https_enabled:true,http_redirect:true,sort_order:r.id,created_at:'2026-11-26T00:00:00Z',updated_at:'2026-11-26T00:00:00Z'}))
  const entries=[{id:1,name:'默认入口',listen_port:443,rule_count:3},{id:2,name:'影音入口',listen_port:8009,rule_count:3}].map(e=>({...e,listen_ipv4:true,listen_ipv6:false,https_enabled:true,http_redirect:true,sort_order:e.id,created_at:'',updated_at:''}))
- let nextId=7, failBatch=true
+ let nextId=7, failBatch=true, geoStatusReads=0
  let business={groups:[{id:1,name:'影音娱乐'},{id:2,name:'常用服务'}],members:[{rule_id:1,group_id:1},{rule_id:2,group_id:1},{rule_id:3,group_id:1},{rule_id:4,group_id:2},{rule_id:6,group_id:2}]}
  const traffic=rules.map(r=>({rule_id:r.id,connections:r.enabled?2:0,upload_rate:65536,download_rate:1048576,upload_total:1073741824,download_total:5368709120}))
  const mutations=[],batches=[],deletes=[]
@@ -45,6 +45,8 @@ try{
   else if(url.pathname==='/api/waf/summary')data={detect:2,block:1,preview:0,categories:[],trend:[],dropped:0}
   else if(url.pathname==='/api/waf/profiles')data={config:{default_id:'default',profiles:[{id:'default',name:'默认防护',paranoia:1,inbound_threshold:5,body_limit_kib:128,overflow:'reject',webdav:false}]},files:[],revision:'test',can_rollback:false,crs_version:'4.25.0'}
   else if(url.pathname==='/api/waf/bans')data=[]
+  // First response intentionally omits family objects to cover old or incomplete API responses.
+  else if(url.pathname==='/api/settings/geo/database')data=++geoStatusReads===1?{}:{ipv4:{ready:true,size:1000000,source:'official',format:'open',district:false},ipv6:{ready:true,size:2000000,source:'official',format:'open',district:false},updating:false}
   else if(url.pathname==='/api/logs/history')data={rows:[],has_more:false}
   else if(url.pathname==='/api/native-gateway/status')data={production_engine:'go',live:{state:'running',revision:1,listeners:1,connections:0}}
   else if(/^\/api\/proxies\/\d+\/diagnostics$/.test(url.pathname))data=method==='POST'?{id:1,upstream:'http://192.168.1.10:5666',checked_at:new Date().toISOString(),state:'reachable',duration_ms:10,http_status:200,detail:'上游已响应 HTTP'}:[]
