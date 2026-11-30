@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/fonu/fonu/internal/db"
+ "github.com/fonu/fonu/internal/settings"
 )
 
 func TestOverviewCachesFeed(t *testing.T) {
@@ -111,5 +112,23 @@ func BenchmarkDashboardOverview30Days(b *testing.B){
  for _,compact:=range []bool{false,true}{
   name:="full";if compact{name="summary"}
   b.Run(name,func(b *testing.B){b.ReportAllocs();for i:=0;i<b.N;i++{if _,err:=s.computeOverview(ctx,awareness.Range30d,loc,"UTC",false,compact);err!=nil{b.Fatal(err)}}})
+ }
+}
+
+func TestOverviewRetentionCapsRangeAndInvalidatesCache(t *testing.T){
+ ctx:=context.Background()
+ conn,err:=db.Open(filepath.Join(t.TempDir(),"retention.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
+ store:=settings.NewStore(conn)
+ now:=time.Now().UTC()
+ for _,age:=range []int{0,20,40}{
+  ts:=now.AddDate(0,0,-age).Format(time.RFC3339)
+  if _,err=conn.Exec("INSERT INTO access_facts(ts,client_ip,service,status,kind) VALUES(?,'8.8.8.8','test',200,'access')",ts);err!=nil{t.Fatal(err)}
+ }
+ s:=New(conn,store,nil)
+ for _,tc:=range []struct{days,want int; key string;count int}{{30,30,"all",2},{90,90,"all",3},{3,3,"all",1},{3,3,"7d",1},{3,3,"30d",1},{1,1,"all",1}}{
+  if err=store.SetInt(ctx,settings.KeyAnalyticsRetentionDays,tc.days);err!=nil{t.Fatal(err)}
+  ov,err:=s.OverviewFor(ctx,tc.key,true);if err!=nil{t.Fatal(err)}
+  if ov.RetentionDays!=tc.days||ov.RangeDays!=tc.want||len(ov.Series.Labels)!=tc.want||ov.KPI.TotalRequests!=tc.count{t.Fatalf("policy %d, range %s: days=%d buckets=%d requests=%d",tc.days,tc.key,ov.RangeDays,len(ov.Series.Labels),ov.KPI.TotalRequests)}
  }
 }

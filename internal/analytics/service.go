@@ -51,6 +51,8 @@ type Overview struct {
 	UpdatedAt      string                  `json:"updated_at"`
 	Timezone       string                  `json:"timezone"`
 	Range          string                  `json:"range"`
+	RetentionDays int                     `json:"retention_days"`
+	RangeDays     int                     `json:"range_days"`
 	BackfillActive bool                    `json:"backfill_active"`
 	Realtime       ingest.RealtimeSnapshot `json:"realtime"`
 	KPI            KPIBlock                `json:"kpi"`
@@ -161,7 +163,8 @@ func (s *Service) OverviewFor(ctx context.Context,rangeKey string,compact bool)(
 	loc, tz := s.location(ctx)
 	excludePrivate := false
 	if s.settings != nil { excludePrivate, _ = s.settings.GetBool(ctx, settings.KeyAnalyticsExcludePrivateIPs) }
-	cacheKey := rangeKey + "|" + tz + "|" + strconv.FormatBool(excludePrivate)+"|"+strconv.FormatBool(compact)
+	retention := s.retentionDays(ctx)
+	cacheKey := rangeKey + "|" + tz + "|" + strconv.FormatBool(excludePrivate)+"|"+strconv.FormatBool(compact)+"|"+strconv.Itoa(retention)
 	s.overviewMu.Lock()
 	for key, item := range s.overviewCache { if time.Since(item.at) >= rangeCacheTTL(strings.SplitN(key,"|",2)[0]) { delete(s.overviewCache, key) } }
 	if item, ok := s.overviewCache[cacheKey]; ok && time.Since(item.at) < rangeCacheTTL(rangeKey) {
@@ -188,7 +191,7 @@ func (s *Service) OverviewFor(ctx context.Context,rangeKey string,compact bool)(
  var err error
  select{
  case s.overviewGate<-struct{}{}:
-  ov,err=s.computeOverview(ctx,rangeKey,loc,tz,excludePrivate,compact)
+  ov,err=s.computeOverviewWithRetention(ctx,rangeKey,loc,tz,excludePrivate,retention,compact)
   <-s.overviewGate
  case <-ctx.Done():err=ctx.Err()
  }
@@ -208,10 +211,33 @@ func (s *Service) OverviewFor(ctx context.Context,rangeKey string,compact bool)(
 }
 
 func (s *Service) computeOverview(ctx context.Context, rangeKey string, loc *time.Location, tz string, excludePrivate bool, compactOnly ...bool) (Overview, error) {
- compact:=len(compactOnly)>0&&compactOnly[0]
-	rangeKey = awareness.NormalizeRange(rangeKey)
-	now := time.Now().In(loc)
-	period := awareness.PeriodForRange(rangeKey, now, loc)
+ return s.computeOverviewWithRetention(ctx,rangeKey,loc,tz,excludePrivate,s.retentionDays(ctx),len(compactOnly)>0&&compactOnly[0])
+}
+
+func (s *Service) retentionDays(ctx context.Context) int {
+ if s.settings!=nil {
+  if days,err:=s.settings.GetInt(ctx,settings.KeyAnalyticsRetentionDays);err==nil&&days>=1&&days<=365{return days}
+ }
+ return 30
+}
+
+// The overview window uses calendar days in the configured timezone. Its
+// maximum is the statistics retention policy, not the raw log file lifetime.
+func retainedPeriod(rangeKey string,now time.Time,loc *time.Location,retention int)(awareness.Period,int){
+ p:=awareness.PeriodForRange(rangeKey,now,loc)
+ if p.Range==awareness.RangeToday{return p,1}
+ days:=p.MaxBuckets
+ if p.Range==awareness.RangeAll{days=365}
+ if days>retention{days=retention}
+ p.Start=startOfDay(now.AddDate(0,0,1-days),loc)
+ p.MaxBuckets=days
+ return p,days
+}
+
+func (s *Service) computeOverviewWithRetention(ctx context.Context,rangeKey string,loc *time.Location,tz string,excludePrivate bool,retention int,compact bool)(Overview,error){
+ rangeKey=awareness.NormalizeRange(rangeKey)
+ now:=time.Now().In(loc)
+ period,rangeDays:=retainedPeriod(rangeKey,now,loc,retention)
 	start := period.Start.UTC().Format(time.RFC3339)
 	end := period.End.UTC().Format(time.RFC3339)
 
@@ -224,6 +250,8 @@ func (s *Service) computeOverview(ctx context.Context, rangeKey string, loc *tim
 		UpdatedAt:    now.UTC().Format(time.RFC3339),
 		Timezone:     tz,
 		Range:        rangeKey,
+		RetentionDays: retention,
+		RangeDays: rangeDays,
 		RecentEvents: []awareness.Event{},
 		ByService:    []awareness.ServiceRow{},
 	}

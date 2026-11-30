@@ -426,7 +426,7 @@
               <span class="settings-field__label">统计保留天数</span>
               <n-input-number v-model:value="analyticsRetention" :min="1" :max="365" class="settings-field__input" />
             </div>
-            <p class="field-hint">超过保留天数的 access_facts 记录将被自动清理（默认 30 天）</p>
+            <p class="field-hint">超过保留天数的访问统计记录将被自动清理（默认 30 天）。首页可选时间范围随此设置变化，与日志文件保留天数独立；延长保留时间不会恢复已删除的数据。</p>
           </div>
           <div class="form-switch-row">
             <div class="form-switch-row__text">

@@ -16,7 +16,7 @@ try {
  const errors=[]
  page.on('pageerror',e=>errors.push(e.message))
  const now=new Date().toISOString()
- const analytics={updated_at:now,timezone:'Asia/Shanghai',range:'today',backfill_active:false,realtime:{},kpi:{total_requests:1200,unique_ips:520,risk_requests:15,yesterday_total:1000,yesterday_unique_ips:400,yesterday_risk:20,bytes_total:1000},series:{labels:['00:00','02:00','04:00'],requests:[30,120,60],unique_ips:[10,55,30],bytes:[0,0,0],granularity:'two_hour',current_bucket:2},by_province:[],by_country:[{country:'中国',requests:1200,intercept:0}],region_visitors:[],top_ips:[],clients:[],status_codes:[],funnel:{safe:1185,blocked_total:15,blocked_403:15,rate_limited_429:0,auth_failed_401:0,scan_suspected:5,yesterday_scan:10},recent_events:[{at:now,service:'demo-service',domain:'demo.example.com',client_ip:'192.0.2.10',geo:'中国',path:'/',status:200,kind:'normal'}],by_service:[{service:'demo-service',requests:1200,bytes:1000,unique_ips:520}]}
+ const analytics={updated_at:now,timezone:'Asia/Shanghai',range:'today',retention_days:30,range_days:1,backfill_active:false,realtime:{},kpi:{total_requests:1200,unique_ips:520,risk_requests:15,yesterday_total:1000,yesterday_unique_ips:400,yesterday_risk:20,bytes_total:1000},series:{labels:['00:00','02:00','04:00'],requests:[30,120,60],unique_ips:[10,55,30],bytes:[0,0,0],granularity:'two_hour',current_bucket:2},by_province:[],by_country:[{country:'中国',requests:1200,intercept:0}],region_visitors:[],top_ips:[],clients:[],status_codes:[],funnel:{safe:1185,blocked_total:15,blocked_403:15,rate_limited_429:0,auth_failed_401:0,scan_suspected:5,yesterday_scan:10},recent_events:[{at:now,service:'demo-service',domain:'demo.example.com',client_ip:'192.0.2.10',geo:'中国',path:'/',status:200,kind:'normal'}],by_service:[{service:'demo-service',requests:1200,bytes:1000,unique_ips:520}]}
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url())
   if(url.origin!==base)return route.abort()
@@ -41,6 +41,8 @@ try {
  await page.getByRole('link',{name:'GitHub 项目',exact:true}).waitFor()
  assert.equal(await page.locator('.sider-footer a[href*="github.com"]').count(),0)
  await page.getByTestId('dashboard-recent').getByText('demo-service',{exact:true}).waitFor()
+ const ranges=page.getByRole('tablist',{name:'时间范围'})
+ assert.deepEqual(await ranges.locator('button').allTextContents(),['今天','7 天','30 天'])
  await page.locator('.workspace-side').getByText('运行状态',{exact:true}).waitFor()
  for(const width of [1720,1100,760]){
   await page.setViewportSize({width,height:800})

@@ -24,13 +24,25 @@ const emit = defineEmits<{ retry: [] }>()
 
 const range = defineModel<AwarenessRange>('range', { default: 'today' })
 const displayedRange = computed(() => props.data?.range ?? range.value)
-const displayedLabel = computed(() => rangeOptions.find(opt => opt.key === displayedRange.value)?.label ?? '—')
-const rangeOptions: { key: AwarenessRange; label: string }[] = [
-  { key: 'today', label: '今天' },
-  { key: '7d', label: '7 天' },
-  { key: '30d', label: '30 天' },
-  { key: 'all', label: '近一年' },
-]
+const retentionDays = computed(() => props.data?.retention_days ?? 30)
+const rangeOptions = computed<{ key: AwarenessRange; label: string }[]>(() => {
+  const days = retentionDays.value
+  const options: {key:AwarenessRange;label:string}[] = [{key:'today',label:'今天'}]
+  if(days>=7)options.push({key:'7d',label:'7 天'})
+  if(days>=30)options.push({key:'30d',label:'30 天'})
+  if(days>1&&days!==7&&days!==30)options.push({key:'all',label:days===365?'近一年':days+' 天'})
+  return options
+})
+const displayedLabel = computed(() => {
+  if(displayedRange.value==='today')return '今天'
+  const days=props.data?.range_days
+  if(days!=null)return days===365?'近一年':days+' 天'
+  return rangeOptions.value.find(opt=>opt.key===displayedRange.value)?.label??'保留范围'
+})
+watch(() => props.data?.retention_days, days => {
+  if(props.mapOnly||days==null||rangeOptions.value.some(opt=>opt.key===range.value))return
+  range.value=rangeOptions.value[rangeOptions.value.length-1].key
+})
 
 const regionTableWrapRef = ref<HTMLElement | null>(null)
 const visibleRowCount = ref(10)
@@ -104,7 +116,7 @@ watch(regionVisitorsAll, () => {
       </div>
       <div class="insight-section__tools">
         <span v-if="loading && showKpis === false" role="status" class="insight-wait">正在统计…</span>
-        <div class="insight-range" role="tablist" aria-label="时间范围" :aria-busy="loading">
+        <div class="insight-range" role="tablist" aria-label="时间范围" :aria-busy="loading" :title="'统计最多保留 '+retentionDays+' 天，实际数据以已入库记录为准'">
           <button
             v-for="opt in rangeOptions"
             :key="opt.key"

@@ -239,13 +239,15 @@ const awarenessNginxWarning = computed((): string | null => {
 })
 
 const awarenessPeriodLabel = computed(() => {
+  const days=analyticsOverview.value?.range_days
+  if(displayedRange.value!=='today'&&days!=null)return days===365?'近一年':'近 '+days+' 天'
   switch (displayedRange.value) {
     case '7d':
       return '近 7 天'
     case '30d':
       return '近 30 天'
     case 'all':
-      return '近一年'
+      return '保留范围'
     default:
       return '当日'
   }

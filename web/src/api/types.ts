@@ -259,6 +259,8 @@ export interface AnalyticsOverview {
   updated_at: string
   timezone: string
   range: AwarenessRange
+  retention_days?: number
+  range_days?: number
   backfill_active: boolean
   realtime: AnalyticsRealtime
   kpi: AnalyticsKPI
