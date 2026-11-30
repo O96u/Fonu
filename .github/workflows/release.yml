@@ -2,7 +2,7 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      - 'v3.*'
   workflow_dispatch:
     inputs:
       tag:
@@ -42,8 +42,9 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             tag="$INPUT_TAG"
             publish="$INPUT_PUBLISH"
-            [[ "$GITHUB_REF" == refs/heads/v2 ]] || { echo 'Select v2 as the source branch'; exit 1; }
+            [[ "$GITHUB_REF" == refs/heads/v3 ]] || { echo 'Select v3 as the source branch'; exit 1; }
           fi
+          [[ "$tag" == v3.* ]] || { echo "v3 only accepts v3.* tags"; exit 1; }
           if [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
             prerelease=false
           elif [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-(beta|rc)[.][0-9]+$ ]]; then
@@ -303,7 +304,7 @@ jobs:
           fi
           docker buildx imagetools create \
             -t "${IMAGE}:${VERSION}" \
-            -t "${IMAGE}:latest" \
+            -t "${IMAGE}:v3" \
             "${IMAGE}:${VERSION}-amd64" \
             "${IMAGE}:${VERSION}-arm64"
   publish:
@@ -313,7 +314,7 @@ jobs:
     permissions:
       contents: write
     env:
-      GH_TOKEN: ${{ secrets.V2_RELEASE_TOKEN || github.token }}
+      GH_TOKEN: ${{ secrets.V3_RELEASE_TOKEN || github.token }}
       VERSION: ${{ needs.setup.outputs.version }}
       PRERELEASE: ${{ needs.setup.outputs.prerelease }}
       TAG: ${{ needs.setup.outputs.tag }}
@@ -342,7 +343,7 @@ jobs:
           else
             [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || exit 1
             if ! gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$SOURCE_SHA"; then
-              echo "::error::Cannot create release tag. Configure V2_RELEASE_TOKEN with repository release/tag permissions, or create the tag at the verified SOURCE_SHA and retry the publish job."
+              echo "::error::Cannot create release tag. Configure V3_RELEASE_TOKEN with repository release/tag permissions, or create the tag at the verified SOURCE_SHA and retry the publish job."
               exit 1
             fi
           fi
@@ -350,7 +351,7 @@ jobs:
           if [[ "$PRERELEASE" == true ]]; then
             flags+=(--prerelease --latest=false)
           else
-            flags+=(--latest)
+            flags+=(--latest=false)
           fi
           if [[ -s "docs/releases/$tag.md" ]]; then
             flags+=(--notes-file "docs/releases/$tag.md")
