@@ -1,7 +1,7 @@
 name: Coraza WAF integration validation
 on:
   pull_request:
-    branches: [v2]
+    branches: [v3]
     paths:
       - 'internal/wafengine/**'
       - 'internal/wafroute/**'
@@ -29,6 +29,7 @@ jobs:
           touch cmd/fonu/web/dist/index.html
           go mod tidy
           go mod verify
+          git diff --exit-code -- go.mod go.sum
       - name: Export resolved module lockfiles
         uses: actions/upload-artifact@v6
         with:
