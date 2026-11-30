@@ -94,6 +94,7 @@ func (s *ProxyService) SaveRuleNginx(ctx context.Context, id int64, in SaveRuleN
 }
 
 func (s *ProxyService) saveRuleNginxLocked(ctx context.Context, id int64, in SaveRuleNginxInput) (RuleNginxView, error) {
+ if s.live!=nil{return RuleNginxView{},fmt.Errorf("原生网关运行时不能编辑 Nginx 配置")}
 	rule, err := s.Get(ctx,id)
 	if err != nil { return RuleNginxView{}, err }
 	mode := strings.TrimSpace(in.Mode)
@@ -157,6 +158,7 @@ func (s *ProxyService) SaveGlobalNginx(ctx context.Context, in SaveGlobalNginxIn
 }
 
 func (s *ProxyService) saveGlobalNginxLocked(ctx context.Context, in SaveGlobalNginxInput) (GlobalNginxView, error) {
+ if s.live!=nil{return GlobalNginxView{},fmt.Errorf("原生网关运行时不能编辑 Nginx 配置")}
 	mode := strings.TrimSpace(in.Mode)
 	if mode == "" {
 		var err error

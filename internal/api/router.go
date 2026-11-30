@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+ "github.com/fonu/fonu/internal/nativegateway"
 
 	"github.com/fonu/fonu/internal/auth"
 )
@@ -52,7 +53,7 @@ func NewRouter(deps Deps) http.Handler {
  }
  if deps.NativeGateway!=nil{
   protect("GET /api/native-gateway/compatibility",func(w http.ResponseWriter,r *http.Request){result,err:=deps.Proxy.NativeCompatibility(r.Context());if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取原生网关迁移配置失败");return};writeJSON(w,http.StatusOK,result)})
-  protect("GET /api/native-gateway/status",func(w http.ResponseWriter,r *http.Request){writeJSON(w,http.StatusOK,deps.NativeGateway.Status())})
+  protect("GET /api/native-gateway/status",func(w http.ResponseWriter,r *http.Request){st:=deps.NativeGateway.Status();engine,live,completed,failed:=deps.Proxy.EngineStatus();st.ProductionEngine=engine;writeJSON(w,http.StatusOK,struct{nativegateway.Status;Live nativegateway.LiveStatus `json:"live"`;AccessCompleted uint64 `json:"access_completed"`;AccessFailed uint64 `json:"access_failed"`}{st,live,completed,failed})})
   protect("POST /api/native-gateway/self-test",func(w http.ResponseWriter,r *http.Request){result,err:=deps.NativeGateway.SelfTest();if err!=nil{writeError(r,w,http.StatusServiceUnavailable,"Coraza/CRS 初始化失败，请检查开发构建");return};writeJSON(w,http.StatusOK,result)})
  }
  protect("GET /api/public-ip",r.statusHandler.PublicIP)

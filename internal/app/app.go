@@ -50,6 +50,7 @@ type App struct {
 	server     *http.Server
 	nginx      *nginx.Manager
  native *nativegateway.Preview
+ proxySvc *service.ProxyService
 	frp        *frp.Manager
 	scheduler  *scheduler.Scheduler
 	shutdownFn context.CancelFunc
@@ -156,6 +157,11 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 
 	wafLogs:=waflog.New(conn,settingsStore)
  native:=nativegateway.NewPreview(wafLogs)
+ switch os.Getenv("FONU_PROXY_ENGINE"){
+ case "","nginx":
+ case "go":if err:=proxySvc.EnableNative(wafLogs,accessLogPath);err!=nil{conn.Close();return nil,err}
+ default:conn.Close();return nil,fmt.Errorf("invalid FONU_PROXY_ENGINE")
+ }
  handler := api.NewRouter(api.Deps{
 		Config:     cfg,
 		Logger:     logger,
@@ -282,7 +288,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		logger:     logger,
 		server:     server,
 		nginx:      nginxMgr,
- native: native,
+ native: native,proxySvc:proxySvc,
 		frp:        frpMgr,
 		scheduler:  sched,
 		shutdownFn: cancel,
@@ -302,8 +308,8 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	})
 
 	if err := app.bootstrapNginx(context.Background(), proxySvc); err != nil {
-		cancel()
-		conn.Close()
+		cleanup,stop:=context.WithTimeout(context.Background(),15*time.Second)
+  _ = app.Shutdown(cleanup);stop()
 		return nil, err
 	}
 	if err:=native.StartFromEnv(ctx);err!=nil{logger.Warn("native preview failed","module","NATIVE_GATEWAY","error",err.Error())}
@@ -317,6 +323,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 
 func (a *App) bootstrapNginx(ctx context.Context, proxySvc *service.ProxyService) error {
 	if err := proxySvc.ReloadAll(ctx); err != nil {
+  if proxySvc.IsNative(){return fmt.Errorf("原生网关启动失败：%w",err)}
 		a.logger.Warn("initial nginx apply skipped", "module", "NGINX", "error", err.Error())
 	}
 	return nil
@@ -334,8 +341,9 @@ func (a *App) Shutdown(ctx context.Context) error {
  defer a.shutdownMu.Unlock()
  if a.closed{return nil}
  a.logger.Info("application shutting down","module","SYSTEM")
- if a.shutdownFn!=nil{a.shutdownFn()}
  var result error
+ if a.proxySvc!=nil{result=errors.Join(result,a.proxySvc.CloseNative())}
+ if a.shutdownFn!=nil{a.shutdownFn()}
  if a.native!=nil{result=errors.Join(result,a.native.Close())}
  workersStopped:=true
  if err:=a.server.Shutdown(ctx);err!=nil{
@@ -355,7 +363,7 @@ func (a *App) Shutdown(ctx context.Context) error {
  // A timeout in one subsystem must not skip child-process cleanup.
  cleanup,cancel:=context.WithTimeout(context.WithoutCancel(ctx),5*time.Second)
  defer cancel()
- if a.nginx!=nil{result=errors.Join(result,a.nginx.Stop(cleanup))}
+ if a.nginx!=nil&&(a.proxySvc==nil||!a.proxySvc.IsNative()){result=errors.Join(result,a.nginx.Stop(cleanup))}
  if a.frp!=nil{result=errors.Join(result,a.frp.Stop(cleanup))}
  if workersStopped&&a.db!=nil{result=errors.Join(result,a.db.Close());a.closed=true}
  return result

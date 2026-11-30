@@ -23,6 +23,7 @@ type ListenerManager struct{
  bind func(ListenerKey)(net.Listener,error)
  guard func(http.Handler)http.Handler
  closed bool
+ revision uint64
 }
 type managedListener struct{
  server *http.Server
@@ -36,20 +37,47 @@ func NewLoopbackManager(guard func(http.Handler)http.Handler)*ListenerManager{
   return net.Listen(k.Network,net.JoinHostPort(host,strconv.Itoa(k.Port)))
  }}
 }
-func(m *ListenerManager)Apply(candidate *Snapshot)error{
- if candidate==nil{return fmt.Errorf("invalid candidate")}
- if m.guard==nil{return fmt.Errorf("isolated listener requires access guard")}
+// NewDevelopmentManager binds the actual configured addresses. It is only
+// selected by an explicit startup option, not by a web request.
+func NewDevelopmentManager(reservedPort int)*ListenerManager{
+ m:=NewLoopbackManager(func(h http.Handler)http.Handler{return h})
+ m.bind=func(k ListenerKey)(net.Listener,error){
+  if k.Port==reservedPort{return nil,fmt.Errorf("listener conflicts with administration port")}
+  host:="0.0.0.0";if k.Network=="tcp6"{host="::"}
+  return net.Listen(k.Network,net.JoinHostPort(host,strconv.Itoa(k.Port)))
+ };return m
+}
+type LiveStatus struct{
+ State string `json:"state"`
+ Listeners int `json:"listeners"`
+ Revision uint64 `json:"revision"`
+}
+func(m *ListenerManager)Status()LiveStatus{
  m.mu.Lock();defer m.mu.Unlock()
- if m.closed{return fmt.Errorf("listener manager closed")}
+ state:="stopped";n:=0
+ if m.active.Load()!=nil{state="running"}
+ for _,s:=range m.servers{select{case <-s.done:state="error";default:n++}}
+ return LiveStatus{state,n,m.revision}
+}
+func(m *ListenerManager)Apply(candidate *Snapshot)error{
+ commit,abort,err:=m.Prepare(candidate);if err!=nil{return err};defer abort();commit();return nil
+}
+// Prepare reserves sockets without changing the active snapshot. Its returned
+// commit and abort functions are mutually exclusive and must be called once.
+func(m *ListenerManager)Prepare(candidate *Snapshot)(commit,abort func(),err error){
+ if candidate==nil{return nil,nil,fmt.Errorf("invalid candidate")}
+ if m.guard==nil{return nil,nil,fmt.Errorf("listener requires explicit guard")}
+ m.mu.Lock()
+ if m.closed{m.mu.Unlock();return nil,nil,fmt.Errorf("listener manager closed")}
  staged:=map[ListenerKey]*managedListener{}
- rollback:=func(){for _,s:=range staged{_ = s.ln.Close()}}
+ rollback:=func(){for _,s:=range staged{_ = s.ln.Close()};m.mu.Unlock()}
  for k,l:=range candidate.listeners{
   if existing:=m.servers[k];existing!=nil{
-   select{case <-existing.done:rollback();return fmt.Errorf("existing listener stopped: %v",k);default:}
-   if existing.secure!=l.secure{rollback();return fmt.Errorf("protocol change requires controlled restart: %v",k)}
+   select{case <-existing.done:rollback();return nil,nil,fmt.Errorf("existing listener stopped: %v",k);default:}
+   if existing.secure!=l.secure{rollback();return nil,nil,fmt.Errorf("protocol change requires controlled restart: %v",k)}
    continue
   }
-  ln,err:=m.bind(k);if err!=nil{rollback();return fmt.Errorf("reserve listener %v: %w",k,err)}
+  ln,err:=m.bind(k);if err!=nil{rollback();return nil,nil,fmt.Errorf("reserve listener %v: %w",k,err)}
   handler:=m.guard(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
    s:=m.active.Load();if s==nil{http.Error(w,"gateway not ready",503);return}
    s.Handler(k).ServeHTTP(w,r)
@@ -64,7 +92,10 @@ func(m *ListenerManager)Apply(candidate *Snapshot)error{
   }
   staged[k]=&managedListener{server:server,ln:ln,secure:l.secure,done:make(chan struct{})}
  }
- m.active.Store(candidate)
+ var once sync.Once
+ abort=func(){once.Do(rollback)}
+ commit=func(){once.Do(func(){defer m.mu.Unlock()
+ m.active.Store(candidate);m.revision++
  for k,s:=range staged{
   m.servers[k]=s
   go func(s *managedListener){
@@ -81,7 +112,8 @@ func(m *ListenerManager)Apply(candidate *Snapshot)error{
    go drainListener(s)
   }
  }
- return nil
+ })}
+ return commit,abort,nil
 }
 func drainListener(s *managedListener){
  ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second);defer cancel()

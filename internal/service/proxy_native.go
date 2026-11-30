@@ -5,6 +5,10 @@ import (
  "context"
  "crypto/tls"
  "fmt"
+ "net"
+ "strconv"
+ "github.com/fonu/fonu/internal/proxy"
+ "github.com/fonu/fonu/internal/logstore"
  "os"
  "strings"
 
@@ -26,15 +30,24 @@ func(s *ProxyService)compileNativeCandidate(ctx context.Context,events *waflog.S
  rules,err:=s.store.ListEnabled(ctx);if err!=nil{return nil,nativegateway.Compatibility{},err}
  certs,err:=s.loadCertSources(ctx);if err!=nil{return nil,nativegateway.Compatibility{},err}
  opts:=s.loadGenerateOptions(ctx)
+ mode,err:=s.nativeMode(ctx);if err!=nil{return nil,nativegateway.Compatibility{},err}
+ return s.compileNativeWith(rules,certs,opts,mode,events)
+}
+func(s *ProxyService) nativeMode(ctx context.Context)(string,error){
+ if s.settings==nil{return "off",nil};mode,err:=s.settings.Get(ctx,settings.KeyWAFDefaultMode);if mode==""{mode="off"};return mode,err
+}
+func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []nginx.CertSource,opts nginx.GenerateOptions,mode string,events *waflog.Store)(*nativegateway.Snapshot,nativegateway.Compatibility,error){
  trusted,header,err:=opts.TrustedProxy.NativeTrust();if err!=nil{return nil,nativegateway.Compatibility{},err}
- china,err:=readNativeChina(s.cfg.ChinaCIDRPath());if err!=nil{return nil,nativegateway.Compatibility{},err}
- mode:="off"
- if s.settings!=nil{mode,err=s.settings.Get(ctx,settings.KeyWAFDefaultMode);if err!=nil{return nil,nativegateway.Compatibility{},err};if mode==""{mode="off"}}
+ cidr:=s.cfg.ChinaCIDRPath();if opts.ChinaCIDRPathOverride!=""{cidr=opts.ChinaCIDRPathOverride}
+ china,err:=readNativeChina(cidr);if err!=nil{return nil,nativegateway.Compatibility{},err}
+ globalCustom:=opts.GlobalCustomMode=="custom"
+ if opts.GlobalCustomMode!="auto"&&!globalCustom{if raw,e:=nginx.ReadGlobalCustom(s.cfg);e==nil&&strings.TrimSpace(raw)!=""&&strings.TrimSpace(raw)!=strings.TrimSpace(nginx.DefaultGlobalHTTPSnippet()){globalCustom=true}}
+ var onAccess func(logstore.AccessEntry);if events!=nil&&s.nativeAccess!=nil{onAccess=s.nativeAccess.Write}
  candidate,report:=nativegateway.Compile(rules,nativegateway.CompileOptions{
-  OnDecision:nativegateway.RuleEventSink(events),
+  OnDecision:nativegateway.RuleEventSink(events),OnAccess:onAccess,
   WAFDefaultMode:mode,
   GlobalBlacklist:opts.GlobalIPBlacklist,GlobalWhitelist:opts.GlobalIPWhitelist,
-  Trusted:trusted,TrustedHeader:header,China:china,GlobalCustom:opts.GlobalCustomMode=="custom",
+  Trusted:trusted,TrustedHeader:header,China:china,GlobalCustom:globalCustom,
   Certificate:func(host string)(*tls.Certificate,error){
    found:=nginx.FindCertificateForHosts(s.cfg.CertsDir(),[]string{host},certs)
    if found==nil{return nil,fmt.Errorf("missing certificate")}
@@ -42,8 +55,24 @@ func(s *ProxyService)compileNativeCandidate(ctx context.Context,events *waflog.S
    return &pair,nil
   },
  })
+ if !report.Ready&&events!=nil{return nil,report,fmt.Errorf("原生网关配置不兼容：%d 项，请检查兼容性",len(report.Issues))}
  return candidate,report,nil
 }
+// EnableNative is startup-only. Refuse stale or active Nginx PID files to
+// avoid concurrent writers and conflicting listeners. Restart in nginx mode
+// to roll back; never silently downgrade an enabled WAF to Nginx.
+func(s *ProxyService) EnableNative(events *waflog.Store,accessPath string)error{
+ if _,err:=os.Stat(s.cfg.NginxPIDFile);err==nil{return fmt.Errorf("请先停止 Nginx 并确认 PID 文件已清理")}else if !os.IsNotExist(err){return err}
+ _,p,err:=net.SplitHostPort(s.cfg.ListenAddr);if err!=nil{return err};port,err:=strconv.Atoi(p);if err!=nil||port<1{return fmt.Errorf("invalid administration port")}
+ s.live=nativegateway.NewDevelopmentManager(port);s.nativeEvents=events;s.nativeAccess=nativegateway.NewAccessLog(accessPath)
+ return nil
+}
+func(s *ProxyService) IsNative()bool{return s.live!=nil}
+func(s *ProxyService) EngineStatus()(string,nativegateway.LiveStatus,uint64,uint64){
+ if s.live==nil{return "nginx",nativegateway.LiveStatus{},0,0}
+ return "go",s.live.Status(),s.nativeAccess.Completed(),s.nativeAccess.Failures()
+}
+func(s *ProxyService) CloseNative()error{if s.live==nil{return nil};err:=s.live.Close();_ = s.nativeAccess.Close();return err}
 func readNativeChina(path string)([]string,error){
  f,err:=os.Open(path);if os.IsNotExist(err){return nil,nil};if err!=nil{return nil,err};defer f.Close()
  var out []string

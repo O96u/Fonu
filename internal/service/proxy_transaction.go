@@ -10,6 +10,7 @@ import (
 	"github.com/fonu/fonu/internal/proxy"
 	"github.com/fonu/fonu/internal/nginx"
 	"github.com/fonu/fonu/internal/notify"
+ "github.com/fonu/fonu/internal/settings"
 )
 
 // mutateProxy runs while applyMu is held. Load non-transaction stores first:
@@ -45,6 +46,30 @@ func mutateProxyWithFiles[T any](ctx context.Context, s *ProxyService,
 	if err != nil { _ = tx.Rollback(); return zero, s.abortProxyJournal(journal,err) }
 	rules, err := store.ListEnabled(ctx)
 	if err != nil { _ = tx.Rollback(); return zero, s.abortProxyJournal(journal,err) }
+ if s.live!=nil{
+  // Read mode on the transaction connection, including a pending global edit.
+  mode:="off"
+  err=tx.QueryRowContext(ctx,"SELECT value FROM settings WHERE key=?",settings.KeyWAFDefaultMode).Scan(&mode)
+  if errors.Is(err,sql.ErrNoRows){err=nil;mode="off"}
+  var commit,abort func()
+  if err==nil{
+   candidate,_,compileErr:=s.compileNativeWith(rules,certs,opts,mode,s.nativeEvents)
+   err=compileErr
+   if err==nil{commit,abort,err=s.live.Prepare(candidate)}
+  }
+  if err!=nil{_ = tx.Rollback();return zero,s.abortProxyJournal(journal,err)}
+  defer abort()
+  if persist!=nil{err=persist()}
+  if err==nil{_,err=tx.ExecContext(ctx,`INSERT INTO proxy_publication_commit(id,token) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET token=excluded.token`,journal.Token)}
+  if err==nil{err=tx.Commit()}
+  if err!=nil{
+   abort();_ = tx.Rollback()
+   if restore!=nil{err=errors.Join(err,restore())}
+   return zero,s.abortProxyJournal(journal,err)
+  }
+  commit();_ = s.clearProxyJournal()
+  return value,nil
+ }
 	if _, err := s.nginx.ApplyWithOptions(ctx, rules, certs, opts); err != nil {
 		_ = tx.Rollback()
 		if s.notify != nil {

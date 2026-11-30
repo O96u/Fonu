@@ -65,6 +65,7 @@ type statusResponse struct {
 	CertificateCount     int      `json:"certificate_count"`
 	CertificateSummary   string   `json:"certificate_summary,omitempty"`
 	ProxyCount           int      `json:"proxy_count"`
+	ProxyEngine string `json:"proxy_engine"`
 	NginxStatus          string   `json:"nginx_status"`
 	NginxAvailable       bool     `json:"nginx_available"`
 	NginxBin             string   `json:"nginx_bin,omitempty"`
@@ -93,6 +94,7 @@ func (h *StatusHandler) Get(w http.ResponseWriter, r *http.Request) {
 		nginxStatus = "stopped"
 	}
 
+ engine,live,_,_:=h.proxySvc.EngineStatus();if engine=="go"{nginxStatus=live.State}
 	ddnsStatus, ddnsLastUpdated, ddnsCount := h.ddnsSvc.Summary(r.Context())
 	ipv4, ipv6, ipSource := h.resolvePublicIPs(r.Context())
 
@@ -118,6 +120,7 @@ func (h *StatusHandler) Get(w http.ResponseWriter, r *http.Request) {
 		CertificateCount:     certCount,
 		CertificateSummary:   certSummary,
 		ProxyCount:           len(rules),
+		ProxyEngine: engine,
 		NginxStatus:          nginxStatus,
 		NginxAvailable:       nginx.BinAvailable(h.cfg.NginxBin),
 		NginxBin:             h.cfg.NginxBin,

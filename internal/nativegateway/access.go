@@ -42,8 +42,8 @@ func agent(s string)string{
  s=strings.Map(func(r rune)rune{if unicode.IsControl(r)||r=='"'{return '_'};return r},s)
  if len(s)>512{s=s[:512]};return s
 }
-type countedBody struct{io.ReadCloser;n int64}
-func(b *countedBody)Read(p []byte)(int,error){n,e:=b.ReadCloser.Read(p);b.n+=int64(n);return n,e}
+type countedBody struct{io.ReadCloser;n atomic.Int64}
+func(b *countedBody)Read(p []byte)(int,error){n,e:=b.ReadCloser.Read(p);b.n.Add(int64(n));return n,e}
 type accessResponse struct{http.ResponseWriter;status int;n int64}
 func(w *accessResponse)Unwrap()http.ResponseWriter{return w.ResponseWriter}
 func(w *accessResponse)WriteHeader(code int){
@@ -76,7 +76,7 @@ func accessHandler(next http.Handler,host string,port int,upstream string,client
   defer func(){
    // Do not log query strings, auth headers, cookies or bodies.
    status:=rw.status;if status==0{status=499}
-   up:=int64(0);if body!=nil{up=body.n}
+   up:=int64(0);if body!=nil{up=body.n.Load()}
    sink(logstore.AccessEntry{Time:time.Now().Format(time.RFC3339),Domain:host,ServerPort:port,Method:r.Method,Path:r.URL.EscapedPath(),Status:status,ResponseTime:time.Since(start).Seconds(),ClientIP:ip,Upstream:upstream,RequestLength:up,BytesSent:rw.n,UserAgent:r.UserAgent()})
   }()
   next.ServeHTTP(rw,r)

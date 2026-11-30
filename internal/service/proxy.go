@@ -15,6 +15,8 @@ import (
 	"github.com/fonu/fonu/internal/certificate"
 	"github.com/fonu/fonu/internal/config"
 	"github.com/fonu/fonu/internal/nginx"
+ "github.com/fonu/fonu/internal/nativegateway"
+ "github.com/fonu/fonu/internal/waflog"
 	"github.com/fonu/fonu/internal/notify"
 	"github.com/fonu/fonu/internal/proxy"
 	"github.com/fonu/fonu/internal/settings"
@@ -29,6 +31,9 @@ type ProxyService struct {
 	certStore *certificate.Store
 	settings  *settings.Store
 	nginx     *nginx.Manager
+ live *nativegateway.ListenerManager
+ nativeAccess *nativegateway.AccessLog
+ nativeEvents *waflog.Store
 	notify    *notify.Service
 }
 
@@ -177,6 +182,11 @@ func (s *ProxyService) applyNginxLocked(ctx context.Context) error {
 		return err
 	}
 	opts := s.loadGenerateOptions(ctx)
+ if s.live!=nil{
+  mode,err:=s.nativeMode(ctx);if err!=nil{return err}
+  candidate,_,err:=s.compileNativeWith(rules,certs,opts,mode,s.nativeEvents);if err!=nil{return err}
+  return s.live.Apply(candidate)
+ }
 	s.nginx.SetGenerateOptions(opts)
 	_, err = s.nginx.ApplyWithOptions(ctx, rules, certs, opts)
 	if err != nil && s.notify != nil {
@@ -207,6 +217,9 @@ func (s *ProxyService) ValidateRule(ctx context.Context, candidate proxy.Rule, e
 	if err != nil {
 		return err
 	}
+ if s.live!=nil{
+  mode,err:=s.nativeMode(ctx);if err!=nil{return err};candidate,_,err:=s.compileNativeWith(rules,certs,s.loadGenerateOptions(ctx),mode,nil);if err==nil&&candidate==nil{return fmt.Errorf("原生网关配置不兼容")};return err
+ }
 	if err := s.nginx.ValidateOnlyWithOptions(ctx, rules, certs, s.loadGenerateOptions(ctx)); err != nil {
 		return err
 	}
@@ -266,6 +279,7 @@ func (s *ProxyService) loadCertSources(ctx context.Context) ([]nginx.CertSource,
 }
 
 func (s *ProxyService) NginxApplyStatus() nginx.ApplyStatus {
+ if s.live!=nil{live:=s.live.Status();state:="confirmed";if live.State!="running"{state="unknown"};return nginx.ApplyStatus{State:state,Confirmed:fmt.Sprint(live.Revision)}}
 	if s.nginx == nil { return nginx.ApplyStatus{State: "unknown"} }
 	return s.nginx.ApplyStatus()
 }
@@ -290,7 +304,9 @@ func (s *ProxyService) ApplyChinaCIDR(ctx context.Context, body string) error {
 	opts := s.loadGenerateOptions(ctx)
 	opts.ChinaCIDRPathOverride = tmp
 	opts.ChinaCIDRAvailable = true
+ if s.live!=nil{mode,err:=s.nativeMode(ctx);if err!=nil{return err};candidate,_,err:=s.compileNativeWith(rules,certs,opts,mode,nil);if err!=nil{return err};if candidate==nil{return fmt.Errorf("原生网关配置不兼容")}}else{
 	if err := s.nginx.ValidateOnlyWithOptions(ctx, rules, certs, opts); err != nil { return err }
+ }
 
 	journal,err:=s.beginProxyJournalWithCIDR(&cidrSnapshot{Exists:hadOld,Body:old})
 	if err!=nil{return err}

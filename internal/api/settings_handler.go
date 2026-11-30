@@ -167,7 +167,8 @@ func (h *SettingsHandler) Put(w http.ResponseWriter, r *http.Request) {
 	_, blacklistChanged := filtered[settings.KeyGlobalIPBlacklist]
 	_, whitelistChanged := filtered[settings.KeyGlobalIPWhitelist]
 	var saveErr error
-	if h.proxy != nil && (trustedChanged || blacklistChanged || whitelistChanged) {
+	_, wafChanged := filtered[settings.KeyWAFDefaultMode]
+	if h.proxy != nil && (trustedChanged || blacklistChanged || whitelistChanged || wafChanged) {
 		saveErr = h.proxy.SaveSettingsWithPublication(r.Context(), filtered)
 	} else if len(filtered)>0 {
 		saveErr = h.store.SetMany(r.Context(), filtered)

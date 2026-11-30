@@ -119,8 +119,9 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
   release,ok:=limits.acquire(ip)
   if !ok{http.Error(w,"request limit exceeded",http.StatusTooManyRequests);return}
   defer release()
-  if sec.MaxBodyMB>0{
-   maxBytes:=int64(sec.MaxBodyMB)*1024*1024
+  {
+   bodyMB:=sec.MaxBodyMB;if bodyMB==0{bodyMB=50}
+   maxBytes:=int64(bodyMB)*1024*1024
    if r.ContentLength>maxBytes{http.Error(w,"request body too large",http.StatusRequestEntityTooLarge);return}
    if r.Body!=nil{r.Body=http.MaxBytesReader(w,r.Body,maxBytes)}
   }
