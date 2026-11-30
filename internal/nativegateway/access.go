@@ -1,0 +1,84 @@
+package nativegateway
+
+import (
+ "bufio"
+ "fmt"
+ "io"
+ "net"
+ "net/http"
+ "net/netip"
+ "strings"
+ "time"
+ "unicode"
+ "sync/atomic"
+
+ "github.com/fonu/fonu/internal/logstore"
+ "gopkg.in/natefinch/lumberjack.v2"
+)
+
+// AccessLog writes the existing access.log schema. Existing ingest, history,
+// notifications and traffic aggregation consume it without a second producer.
+type AccessLog struct{
+ writer io.WriteCloser
+ failed atomic.Uint64
+ completed atomic.Uint64
+}
+func NewAccessLog(path string)*AccessLog{
+ return &AccessLog{writer:&lumberjack.Logger{Filename:path,MaxSize:20,Compress:true}}
+}
+func(a *AccessLog)Close()error{return a.writer.Close()}
+func(a *AccessLog)Failures()uint64{return a.failed.Load()}
+func(a *AccessLog)Completed()uint64{return a.completed.Load()}
+func(a *AccessLog)Write(e logstore.AccessEntry){
+ if _,err:=fmt.Fprintf(a.writer,"%s %s %d %s %s %d %.6f %s %s %d %d \"%s\"\n",
+ e.Time,token(e.Domain),e.ServerPort,token(e.Method),token(e.Path),e.Status,e.ResponseTime,token(e.ClientIP),token(e.Upstream),e.RequestLength,e.BytesSent,agent(e.UserAgent));err!=nil{a.failed.Add(1);return}
+ a.completed.Add(1)
+}
+func token(s string)string{
+ s=strings.Map(func(r rune)rune{if unicode.IsSpace(r)||unicode.IsControl(r)||r=='"'{return '_'};return r},s)
+ if len(s)>4096{s=s[:4096]};if s==""{return "-"};return s
+}
+func agent(s string)string{
+ s=strings.Map(func(r rune)rune{if unicode.IsControl(r)||r=='"'{return '_'};return r},s)
+ if len(s)>512{s=s[:512]};return s
+}
+type countedBody struct{io.ReadCloser;n int64}
+func(b *countedBody)Read(p []byte)(int,error){n,e:=b.ReadCloser.Read(p);b.n+=int64(n);return n,e}
+type accessResponse struct{http.ResponseWriter;status int;n int64}
+func(w *accessResponse)Unwrap()http.ResponseWriter{return w.ResponseWriter}
+func(w *accessResponse)WriteHeader(code int){
+ if w.status!=0{return}
+ if code>=200||code==101{w.status=code}
+ w.ResponseWriter.WriteHeader(code)
+}
+func(w *accessResponse)Write(p []byte)(int,error){
+ if w.status==0{w.WriteHeader(200)}
+ n,e:=w.ResponseWriter.Write(p);w.n+=int64(n);return n,e
+}
+func(w *accessResponse)FlushError()error{
+ if w.status==0{w.WriteHeader(200)}
+ return http.NewResponseController(w.ResponseWriter).Flush()
+}
+func(w *accessResponse)Flush(){_ = w.FlushError()}
+func(w *accessResponse)Hijack()(net.Conn,*bufio.ReadWriter,error){
+ c,b,e:=http.NewResponseController(w.ResponseWriter).Hijack()
+ if e==nil&&w.status==0{w.status=101}
+ return c,b,e
+}
+func accessHandler(next http.Handler,host string,port int,upstream string,client func(*http.Request)netip.Addr,sink func(logstore.AccessEntry))http.Handler{
+ if sink==nil{return next}
+ return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  start:=time.Now()
+  ip:=client(r).String()
+  rw:=&accessResponse{ResponseWriter:w}
+  var body *countedBody
+  if r.Body!=nil&&r.Body!=http.NoBody{body=&countedBody{ReadCloser:r.Body};r.Body=body}
+  defer func(){
+   // Do not log query strings, auth headers, cookies or bodies.
+   status:=rw.status;if status==0{status=499}
+   up:=int64(0);if body!=nil{up=body.n}
+   sink(logstore.AccessEntry{Time:time.Now().Format(time.RFC3339),Domain:host,ServerPort:port,Method:r.Method,Path:r.URL.EscapedPath(),Status:status,ResponseTime:time.Since(start).Seconds(),ClientIP:ip,Upstream:upstream,RequestLength:up,BytesSent:rw.n,UserAgent:r.UserAgent()})
+  }()
+  next.ServeHTTP(rw,r)
+ })
+}

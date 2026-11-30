@@ -13,6 +13,7 @@ import (
  "strings"
 
  "github.com/fonu/fonu/internal/proxy"
+ "github.com/fonu/fonu/internal/logstore"
  "github.com/fonu/fonu/internal/validate"
  "golang.org/x/crypto/bcrypt"
 )
@@ -27,6 +28,7 @@ type CompileOptions struct {
  Engine *Engine
  WAFDefaultMode string
  OnDecision func(proxy.Rule,*http.Request,Decision)
+ OnAccess func(logstore.AccessEntry)
  Transport http.RoundTripper
 }
 type Issue struct{
@@ -196,7 +198,7 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
     l:=snap.listeners[key];if l==nil{l=&listener{secure:r.HTTPSEnabled,routes:map[string]route{}};snap.listeners[key]=l}
     if l.secure!=r.HTTPSEnabled{issue(r,"protocol_conflict","同一监听不能同时为 HTTP 和 HTTPS");continue}
     if _,ok:=l.routes[host];ok{issue(r,"host_conflict","监听入口域名冲突");continue}
-    l.routes[host]=route{handler,cert,min};report.Routes++
+    l.routes[host]=route{accessHandler(handler,host,ep.Port,target.Host,func(req *http.Request)netip.Addr{return resolvedIP(req,tr,opts.TrustedHeader)},opts.OnAccess),cert,min};report.Routes++
     if ep.Port<1024&&!low[ep.Port]{low[ep.Port]=true;report.LowPorts=append(report.LowPorts,ep.Port)}
    }
   }

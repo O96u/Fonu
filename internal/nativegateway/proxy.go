@@ -36,7 +36,11 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
    pr.SetURL(target)
    if !upstreamHost{pr.Out.Host=pr.In.Host}
    pr.SetXForwarded()
-   for _,h:=range []string{"X-Real-IP","True-Client-IP","CF-Connecting-IP","X-Fonu-Preview-Token"}{pr.Out.Header.Del(h)}
+   for _,h:=range []string{"X-Real-IP","True-Client-IP","CF-Connecting-IP","X-Fonu-Preview-Token","X-Real-Proto","X-Forwarded-Port"}{pr.Out.Header.Del(h)}
+   if ip,_,err:=net.SplitHostPort(pr.In.RemoteAddr);err==nil{pr.Out.Header.Set("X-Real-IP",ip)}
+   scheme:="http";port:="80";if pr.In.TLS!=nil{scheme="https";port="443"}
+   if addr,ok:=pr.In.Context().Value(http.LocalAddrContextKey).(net.Addr);ok{if _,p,e:=net.SplitHostPort(addr.String());e==nil{port=p}}
+   pr.Out.Header.Set("X-Real-Proto",scheme);pr.Out.Header.Set("X-Forwarded-Port",port)
   },
   ErrorHandler:func(w http.ResponseWriter,_ *http.Request,err error){
    var tooLarge *http.MaxBytesError
