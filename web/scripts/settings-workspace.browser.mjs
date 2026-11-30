@@ -43,6 +43,7 @@ try {
    if(payload){assert.equal(payload.revision,'test-revision');assert.equal(payload.config.profiles.length,2)}
    data={config:payload?.config||{default_id:'default',profiles:[profile]},revision:payload?'next-revision':'test-revision',can_rollback:!!payload,files:[{name:'REQUEST-901-INITIALIZATION.conf',group:901,size:100,locked:true,active:true},{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',group:942,size:200,locked:false,active:true}],crs_version:'4.25.0'}
   }
+  else if(url.pathname==='/api/waf/rule-content')data={name:url.searchParams.get('name'),content:'# sample embedded rule'}
   else if(url.pathname==='/api/waf/bans')data=[]
   else if(url.pathname==='/api/waf/summary')data={detect:2,block:1,preview:0,categories:[{category:'other',count:3}],trend:[{from:'2026-11-30T00:00:00Z',detect:2,block:1}],dropped:0}
   else if(url.pathname==='/api/proxies')data=[{id:7,name:'Test service',domain:'example.test',listen_port:18080,enabled:true,security:{waf_mode:'inherit'}}]
@@ -100,6 +101,9 @@ try {
  await page.getByText('规则组管理',{exact:true}).waitFor()
  await page.getByRole('button',{name:'编辑规则组',exact:true}).first().click()
  await page.getByText('REQUEST-942-APPLICATION-ATTACK-SQLI.conf',{exact:false}).waitFor()
+ await page.getByRole('button',{name:'查看 REQUEST-942-APPLICATION-ATTACK-SQLI.conf',exact:true}).click()
+ await page.getByTestId('rule-preview').getByText('# sample embedded rule',{exact:true}).waitFor()
+ await page.getByTestId('rule-preview').getByRole('button',{name:'收起',exact:true}).click()
  const ruleSwitch=page.getByRole('switch',{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',exact:true})
  assert.equal(await ruleSwitch.getAttribute('aria-checked'),'true')
  await ruleSwitch.click()

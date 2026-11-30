@@ -13,8 +13,8 @@ const state=ref<WAFProfileState|null>(null),draft=ref<WAFProfiles|null>(null),ac
 const dialog=useDialog(),message=useMessage()
 const showEditor=ref(false),serviceRows=ref<ProxyRule[]|null>(null)
 function linked(id:string){return serviceRows.value?.filter(r=>(r.security?.waf_profile_id||draft.value?.default_id)===id).length}
-function editGroup(id:string){activeId.value=id;showEditor.value=true;ruleQuery.value='';ruleFilter.value='request'}
-function closeEditor(){if(saving.value)return;showEditor.value=false}
+function editGroup(id:string){activeId.value=id;showEditor.value=true;ruleQuery.value='';ruleFilter.value='all';closeRulePreview()}
+function closeEditor(){if(saving.value)return;showEditor.value=false;closeRulePreview()}
 const clone=<T,>(value:T):T=>JSON.parse(JSON.stringify(value)) as T
 const active=computed(()=>draft.value?.profiles.find(p=>p.id===activeId.value))
 const options=computed(()=>draft.value?.profiles.map(p=>({label:p.name||p.id,value:p.id}))||[])
@@ -22,7 +22,25 @@ const dirty=computed(()=>!!state.value&&!!draft.value&&JSON.stringify(state.valu
 watch(dirty,value=>emit('dirty',value),{flush:'sync'})
 watch(saving,value=>emit('busy',value),{flush:'sync'})
 onBeforeUnmount(()=>{emit('dirty',false);emit('busy',false)})
-const ruleQuery=ref(''),ruleFilter=ref('request')
+const ruleQuery=ref(''),ruleFilter=ref('all')
+const previewName=ref(''),previewContent=ref(''),previewError=ref(''),previewLoading=ref(false)
+let previewGeneration=0
+function closeRulePreview(){previewGeneration++;previewName.value='';previewContent.value='';previewError.value='';previewLoading.value=false}
+async function viewRule(name:string){
+ const generation=++previewGeneration
+ previewName.value=name;previewContent.value='';previewError.value='';previewLoading.value=true
+ try{const result=await api.getWAFRuleContent(name);if(generation===previewGeneration)previewContent.value=result.content}
+ catch(e){if(generation===previewGeneration)previewError.value=e instanceof Error?e.message:'读取规则失败'}
+ finally{if(generation===previewGeneration)previewLoading.value=false}
+}
+async function downloadRule(name:string){
+ try{const result=await api.getWAFRuleContent(name);const url=URL.createObjectURL(new Blob([result.content],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+ catch(e){message.error(e instanceof Error?e.message:'下载规则失败')}
+}
+const totalFiles=computed(()=>state.value?.files.length||0)
+const requiredCount=computed(()=>state.value?.files.filter(f=>f.active&&f.locked).length||0)
+const inactiveCount=computed(()=>state.value?.files.filter(f=>!f.active).length||0)
+function fileSize(size:number){return size>=1024?(size/1024).toFixed(1)+' KiB':size+' B'}
 const filterOptions=[{label:'请求检测',value:'request'},{label:'已关闭',value:'disabled'},{label:'必需规则',value:'locked'},{label:'出站规则',value:'response'},{label:'全部文件',value:'all'}]
 const optionalFiles=computed(()=>state.value?.files.filter(f=>!f.locked)||[])
 const enabledCount=computed(()=>optionalFiles.value.filter(f=>!active.value?.disabled_files?.includes(f.name)).length)
@@ -87,10 +105,10 @@ onMounted(()=>void load())
     
     </section><section class="profile-section"><h4>自动封禁</h4><div class="profile-row"><span>违规自动封禁 <FieldHelp title="违规自动封禁" description="仅统计拦截模式中真实 WAF 403 拒绝。按服务和客户端 IP 临时封禁，自动到期，重启清除。默认关闭。"/></span><n-switch :value="active.ban_hits>0" @update:value="numberField('ban_hits',$event?5:0)"/></div>
     <template v-if="active.ban_hits>0"><div class="profile-row"><span>拦截次数</span><n-input-number :value="active.ban_hits" @update:value="numberField('ban_hits',$event)" :min="2" :max="100" class="profile-select"/></div><div class="profile-row"><span>统计窗口（秒）</span><n-input-number :value="active.ban_window_seconds" @update:value="numberField('ban_window_seconds',$event)" :min="10" :max="3600" class="profile-select"/></div><div class="profile-row"><span>封禁时长（秒）</span><n-input-number :value="active.ban_duration_seconds" @update:value="numberField('ban_duration_seconds',$event)" :min="60" :max="86400" class="profile-select"/></div></template>
-    </section></div><div class="profile-row"><strong>系统规则 · {{enabledCount}} / {{optionalFiles.length}} 已启用 <FieldHelp title="系统规则" description="按文件启停检测规则；关闭整组规则会降低防护。初始化和阻断评估不可关闭，出站检测当前未启用。"/></strong><n-button size="small" @click="active.disabled_files=[]">启用全部可选规则</n-button></div><div class="profile-filters"><n-input v-model:value="ruleQuery" placeholder="搜索规则名称、编号" clearable/><n-select v-model:value="ruleFilter" :options="filterOptions"/></div>
+    </section></div><div class="profile-row"><strong>系统规则 · {{totalFiles}} 个文件 <FieldHelp title="系统规则" description="按文件启停检测规则；关闭整组规则会降低防护。初始化和阻断评估不可关闭，出站检测当前未启用。"/></strong><n-button size="small" @click="active.disabled_files=[]">启用全部可选规则</n-button></div><p class="profile-hint">可选请求规则 {{enabledCount}} / {{optionalFiles.length}} 已启用 · 必需 {{requiredCount}} · 未启用出站 {{inactiveCount}}</p><div class="profile-filters"><n-input v-model:value="ruleQuery" placeholder="搜索规则名称、编号" clearable/><n-select v-model:value="ruleFilter" :options="filterOptions"/></div>
     <div class="profile-rule-list">
      <p v-if="!visibleFiles.length" class="profile-hint profile-empty">没有匹配的规则文件</p>
-     <div v-for="file in visibleFiles" :key="file.name" class="profile-rule"><div><strong>{{names[file.group]||'CRS 规则'}}</strong><small>{{file.name}} · {{file.size}} B</small></div><n-tag v-if="!file.active" size="small">出站未启用</n-tag><n-tag v-else-if="file.locked" size="small">必需</n-tag><n-switch v-else size="small" :value="!active.disabled_files?.includes(file.name)" :aria-label="file.name" @update:value="toggle(file.name,$event)"><template #checked>启用</template><template #unchecked>停用</template></n-switch></div>
+     <div v-for="file in visibleFiles" :key="file.name" class="profile-rule"><div><strong>{{names[file.group]||'CRS 规则'}}</strong><small>{{file.name}} · {{fileSize(file.size)}}</small><div class="rule-file-actions"><n-button text size="small" :aria-label="'查看 '+file.name" @click="viewRule(file.name)">查看</n-button><n-button text size="small" :aria-label="'下载 '+file.name" @click="downloadRule(file.name)">下载</n-button></div><section v-if="previewName===file.name" class="rule-preview" data-testid="rule-preview"><div class="rule-preview-head"><strong>{{file.name}}</strong><n-button text size="small" @click="closeRulePreview">收起</n-button></div><n-alert v-if="previewError" type="error">{{previewError}}</n-alert><n-spin :show="previewLoading"><pre>{{previewContent}}</pre></n-spin></section></div><n-tag v-if="!file.active" size="small">出站未启用</n-tag><n-tag v-else-if="file.locked" size="small">必需</n-tag><n-switch v-else size="small" :value="!active.disabled_files?.includes(file.name)" :aria-label="file.name" @update:value="toggle(file.name,$event)"><template #checked>启用</template><template #unchecked>停用</template></n-switch></div>
     </div>
     <p class="profile-hint">系统规则随应用版本升级，暂不接受远程动态规则包。初始化及阻断评估文件不可关闭；响应体检测未启用。</p>
     </div><template #footer><n-button :disabled="draft.profiles.length<=1||activeId===draft.default_id||!!linked(activeId)" @click="remove();closeEditor()">删除组</n-button><n-button @click="closeEditor">返回列表（保留草稿）</n-button><n-button type="primary" :disabled="!dirty" :loading="saving" @click="confirmSave()">保存规则组</n-button></template></ProxyEditorFrame><div class="profile-row profile-actions"><span>{{dirty?'有未保存修改':'配置已保存'}}</span><n-button :disabled="!dirty" @click="state&&apply(state);closeEditor()">取消修改</n-button><n-button :disabled="!state?.can_rollback||dirty" @click="confirmSave(true)">恢复上一版本</n-button><n-button type="primary" :disabled="!dirty" :loading="saving" @click="confirmSave()">保存规则组</n-button></div>
@@ -104,4 +122,5 @@ onMounted(()=>void load())
 .group-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:10px}.group-card{display:grid;gap:9px;border:1px solid var(--fonu-border);border-radius:var(--fonu-radius);padding:12px;min-width:0}.group-title,.group-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}.group-card small{font-size:12px;color:var(--fonu-text-secondary)}.group-actions a{font-size:12px;color:var(--fonu-brand-text)}
 .profile-toolbar,.profile-default,.profile-toolbar-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.profile-toolbar{justify-content:space-between}.profile-toolbar-actions small{font-size:12px;color:var(--fonu-text-secondary)}.profile-default>span{font-size:13px}.group-card{max-width:480px}.profile-rule{display:grid;grid-template-columns:minmax(0,1fr) auto}.profile-rule :deep(.n-switch){justify-self:end;flex-shrink:0}.profile-actions{box-shadow:none}
 .profile-editor .profile-sections{display:grid;grid-template-columns:minmax(0,1fr);gap:0}.profile-editor .profile-section{border:0;border-radius:0;border-bottom:1px solid var(--fonu-border);padding:14px 0;gap:12px}.profile-editor .profile-section:first-child{padding-top:0}.profile-editor .profile-section .profile-row>span{flex:1;min-width:0}.profile-editor .profile-section .profile-select{width:230px;max-width:100%}.profile-editor .profile-section h4{font-size:14px}.profile-editor .profile-rule-list{border:0;border-radius:0;padding:0;max-height:390px}.level-help{margin:9px 0}.level-help p{margin:2px 0;color:var(--fonu-text-secondary)}@container(max-width:420px){.profile-editor .profile-section .profile-row{flex-wrap:wrap}.profile-editor .profile-section .profile-row>span{min-width:120px}.profile-editor .profile-section .profile-select{width:100%}}
+.rule-file-actions{display:flex;gap:12px;align-items:center}.rule-file-actions :deep(.n-button){color:var(--fonu-brand-text)}.rule-preview{min-width:0;border:1px solid var(--fonu-border);border-radius:8px;padding:10px;background:var(--fonu-bg-muted)}.rule-preview-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.rule-preview-head strong{overflow-wrap:anywhere}.rule-preview pre{margin:8px 0 0;max-height:240px;overflow:auto;white-space:pre;font-size:12px;line-height:1.6;tab-size:2}.profile-rule:has(.rule-preview){align-items:start}
 </style>

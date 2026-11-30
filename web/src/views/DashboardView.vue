@@ -370,7 +370,7 @@ const awarenessServiceColumns: DataTableColumns<AwarenessServiceRow> = [
     align: 'right',
     titleAlign: 'right',
     sorter: (a,b) => a.requests-b.requests,
-    render: (r) => h('div',{class:'service-table-volume'},[h('span',{class:'service-table-bar'},[h('i',{style:{width:rankPercent(r.requests,awarenessServices.value[0]?.requests)}})]),h('span',r.requests.toLocaleString())]),
+    render: (r) => h('div',{class:'service-table-volume'},[h('span',{class:'service-table-bar'},[h('i',{style:{width:rankPercent(r.requests,Math.max(0,...awarenessServices.value.map(row=>row.requests)))}})]),h('span',{class:'service-table-count'},r.requests.toLocaleString())]),
   },
   {
     title: '独立 IP',
@@ -531,7 +531,7 @@ onUnmounted(pauseDashboard)
 .rank-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;container-type:inline-size}.rank-grid :deep(.fonu-card){min-width:0}.rank-row{display:grid;grid-template-columns:minmax(70px,1fr) minmax(45px,2fr) auto;gap:10px;align-items:center;padding:8px 0;font-size:12px}.rank-row>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rank-row strong{font-variant-numeric:tabular-nums;font-weight:600}.rank-track{height:7px;border-radius:5px;background:var(--fonu-bg-muted);overflow:hidden}.rank-track i{display:block;height:100%;background:var(--fonu-brand);border-radius:5px}.service-name{display:flex;align-items:center;gap:6px}.service-icon{display:grid;place-items:center;flex-shrink:0;width:25px;height:25px;background:var(--fonu-brand-soft);color:var(--fonu-brand-text);border-radius:7px}.muted{color:var(--fonu-text-muted);font-size:12px}.text-link{border:0;background:transparent;color:var(--fonu-brand-text);cursor:pointer;font-size:12px;text-decoration:none}
 @container(max-width:820px){.stats-row{grid-template-columns:repeat(2,minmax(0,1fr))}.stats-row :deep(.stat-card:nth-child(2)){border-right:0}}
 @container(max-width:400px){.stats-row{grid-template-columns:1fr}.stats-row :deep(.stat-card){border-right:0}}
-:deep(.service-table-name){display:flex;align-items:center;gap:8px;min-width:0}:deep(.service-table-name>span:last-child){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}:deep(.service-table-volume){display:flex;align-items:center;justify-content:flex-end;gap:10px;font-variant-numeric:tabular-nums}:deep(.service-table-bar){width:70px;height:5px;background:var(--fonu-bg-muted);border-radius:5px;overflow:hidden}:deep(.service-table-bar i){display:block;height:100%;background:var(--fonu-brand);border-radius:5px}.service-name>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:deep(.service-table-name){display:flex;align-items:center;gap:8px;min-width:0}:deep(.service-table-name>span:last-child){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}:deep(.service-table-volume){display:grid;grid-template-columns:minmax(40px,1fr) minmax(5ch,auto);align-items:center;gap:10px;font-variant-numeric:tabular-nums}:deep(.service-table-count){text-align:right}:deep(.service-table-bar){width:100%;height:6px;background:var(--fonu-bg-muted);border-radius:5px;overflow:hidden}:deep(.service-table-bar i){display:block;height:100%;background:var(--fonu-brand);border-radius:5px}.service-name>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* Fixed overview preview slots; the detail tabs keep their original limits. */
 .rank-grid { align-items:stretch; }

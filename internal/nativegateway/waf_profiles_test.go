@@ -11,6 +11,16 @@ import (
 	"github.com/fonu/fonu/internal/proxy"
 )
 
+func TestReadRuleFileCatalogOnly(t *testing.T) {
+ files,err:=RuleCatalog();if err!=nil{t.Fatal(err)}
+ for _,file:=range files{
+  body,err:=ReadRuleFile(file.Name);if err!=nil||int64(len(body))!=file.Size{t.Fatalf("read %s: %v",file.Name,err)}
+ }
+ for _,name:=range []string{"../go.mod","@crs-setup.conf.example","/etc/passwd","unknown.conf",""}{
+  if _,err:=ReadRuleFile(name);err==nil{t.Fatalf("accepted non-catalog path %q",name)}
+ }
+}
+
 func TestRuleCatalogAndProfiles(t *testing.T) {
 	files,err:=RuleCatalog();if err!=nil||len(files)<10{t.Fatalf("catalog %d: %v",len(files),err)}
 	locked,optional:="",""

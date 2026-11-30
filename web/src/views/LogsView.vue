@@ -96,7 +96,7 @@ import {
   resolveAccessServiceLabel,
 } from '../utils/accessService'
 import { useAppTimezone } from '../composables/useAppTimezone'
-import { formatLogTime, formatMs } from '../utils/format'
+import { formatLogTime, formatAccessDuration } from '../utils/format'
 import { displayGeoLabel } from '../utils/geoDisplay'
 import {
   frpLevelTagType,
@@ -158,7 +158,6 @@ function blacklistLabel(row:AccessLogEntry,detail=false){
  if(s.covered)return '网段已覆盖'
  return detail?'加入黑名单':'加入黑名单'
 }
-function blacklistButtonType(row:AccessLogEntry){const s=blacklistStatus(row);return s?.exact||s?.covered?'error':'warning'}
 async function loadBlacklistStatuses(){
  const id=++blacklistStatusGeneration
  blacklistStatusController?.abort()
@@ -375,10 +374,10 @@ const accessColumns = computed<DataTableColumns<AccessLogEntry>>(() => {
 
   cols.push(
   {
-    title: '耗时',
+    title: '总耗时',
     key: 'response_time',
-    width: 80,
-    render: (row) => h('span', { class: latencyClass(row.response_time) }, formatMs(row.response_time)),
+    width: 120,
+    render: (row) => h('span', { class: row.status===101?'':latencyClass(row.response_time), title:row.status===101?'协议升级连接持续时间，不是响应延迟':'请求完成总耗时' }, (row.status===101?'连接 · ':'')+formatAccessDuration(row.response_time)),
   },
   {
     title: '来源 IP',
@@ -396,10 +395,10 @@ const accessColumns = computed<DataTableColumns<AccessLogEntry>>(() => {
     },
   },
   )
-  cols.push({title:'操作',key:'access_actions',width:160,render:row=>{
+  cols.push({title:'黑名单状态',key:'access_actions',width:120,render:row=>{
     const s=blacklistStatus(row)
     return h('div',{class:'log-blacklist-action'},[
-      h(NButton,{size:'tiny',quaternary:!(s?.exact||s?.covered),secondary:Boolean(s?.exact||s?.covered),type:blacklistButtonType(row),disabled:!row.client_ip||row.client_ip==='-'||blacklistBusy.value,title:s?.error||'当前黑名单配置状态，点击管理；不代表历史请求被拦截',onClick:(e:MouseEvent)=>{e.stopPropagation();void manageBlacklist(row)},onKeydown:(e:KeyboardEvent)=>e.stopPropagation()},()=>blacklistLabel(row)),
+      s?.exact||s?.covered?h('span',{class:'log-blacklist-global',title:'当前配置状态，点击记录查看详情及管理'},blacklistLabel(row)):h('span',{class:'log-blacklist-neutral'},s&&!s.error?'未限制':'—'),
       s?.scope==='rule'&&(s.global_exact||s.global_covered)?h('small',{class:'log-blacklist-global',title:'该 IP 同时受全局黑名单限制'},'全局已限制'):null
     ])
   }})
@@ -493,7 +492,7 @@ function openDetail(kind: LogTab, row: unknown) {
   let raw = JSON.stringify(row,null,2) ?? '', rawLabel = '记录字段（JSON）', ip:string|undefined
   if (kind === 'access') {
     const r = row as AccessLogEntry
-    add('访问时间', formatLogTime(r.time,{timeZone:logTimeZone.value}));add('服务',resolveAccessServiceLabel(r,proxyBindingIndex.value));add('域名',r.domain);add('端口',r.server_port);add('请求方法',r.method);add('路径',r.path);add('客户端 IP',r.client_ip);add('归属地',r.geo ? displayGeoLabel(r.geo) : '');add('HTTP 状态',r.status);add('响应耗时',formatMs(r.response_time));add('上游',r.upstream);add('User-Agent',r.user_agent);add('请求字节',r.request_length);add('响应字节',r.bytes_sent);add('拦截原因（推测）',r.block_reason);ip=r.client_ip
+    add('访问时间', formatLogTime(r.time,{timeZone:logTimeZone.value}));add('服务',resolveAccessServiceLabel(r,proxyBindingIndex.value));add('域名',r.domain);add('端口',r.server_port);add('请求方法',r.method);add('路径',r.path);add('客户端 IP',r.client_ip);add('归属地',r.geo ? displayGeoLabel(r.geo) : '');add('HTTP 状态',r.status);add(r.status===101?'连接持续时间':'请求总耗时',formatAccessDuration(r.response_time));add('上游',r.upstream);add('User-Agent',r.user_agent);add('请求字节',r.request_length);add('响应字节',r.bytes_sent);add('拦截原因（推测）',r.block_reason);ip=r.client_ip
   } else if(kind==='waf'){
     const r=row as WAFEvent
     add('时间',formatLogTime(r.time,{timeZone:logTimeZone.value}));add('服务',r.service);add('域名',r.domain);add('端口',r.port);add('来源 IP',r.client_ip);add('归属地',displayGeoLabel(r.geo||''));add('请求方法',r.method);add('攻击类型',wafCategory(r.category));add('规则 ID',r.rule_ids.join(', '));add('结果',r.action==='block'?'已拦截':'仅检测');add('异常评分',r.score<0?'—':r.score);add('防护等级','PL'+r.paranoia);add('检测耗时',r.duration_ms+' ms');add('请求体检测',r.partial?'部分检测':'未标记超限');ip=r.client_ip;rawLabel='结构化事件（不含原始请求内容）'
@@ -583,7 +582,7 @@ async function manageBlacklist(row:AccessLogEntry){
 
 </script>
 <style scoped>
-.log-blacklist-action{display:flex;align-items:flex-start;flex-direction:column;gap:2px}.log-blacklist-global{font-size:11px;color:var(--fonu-error)}
+.log-blacklist-neutral{color:var(--fonu-text-secondary);font-size:12px}.log-blacklist-action{display:flex;align-items:flex-start;flex-direction:column;gap:2px}.log-blacklist-global{font-size:11px;color:var(--fonu-error)}
 .logs-card :deep(.n-tabs-nav) {
   padding: var(--fonu-space-4) var(--fonu-space-5) 0;
 }

@@ -121,6 +121,7 @@ export interface NativeGatewayTest {normal_status:number;detect_status:number;bl
 export const api = {
   getWAFSummary:(serviceId?:number)=>request<WAFSummary>('/api/waf/summary'+(serviceId?`?service_id=${serviceId}`:'')),
   getWAFProfiles:()=>request<WAFProfileState>('/api/waf/profiles'),
+  getWAFRuleContent:(name:string)=>request<{name:string;content:string}>('/api/waf/rule-content?name='+encodeURIComponent(name)),
   saveWAFProfiles:(config:WAFProfiles,revision:string,rollback=false)=>request<WAFProfileState>('/api/waf/profiles',{method:'PUT',body:JSON.stringify({config,revision,rollback})},120_000),
   getWAFBans:()=>request<WAFBan[]>('/api/waf/bans'),
   releaseWAFBan:(service_id:number,ip:string)=>request<{released:boolean}>('/api/waf/bans/release',{method:'POST',body:JSON.stringify({service_id,ip})}),

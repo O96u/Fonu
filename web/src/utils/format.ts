@@ -47,6 +47,16 @@ export function formatMs(seconds: number): string {
   return `${ms} ms`
 }
 
+/** Access log measures total request/connection lifetime, not TTFB. */
+export function formatAccessDuration(seconds:number):string {
+ if(!Number.isFinite(seconds)||seconds<0)return '—'
+ if(seconds<1)return formatMs(seconds)
+ if(seconds<60)return seconds.toFixed(seconds<10?2:1)+' s'
+ const total=Math.round(seconds)
+ const hours=Math.floor(total/3600),minutes=Math.floor(total%3600/60),rest=total%60
+ return (hours?hours+' 小时 ':'')+minutes+' 分 '+rest+' 秒'
+}
+
 export function formatDate(iso?: string): string {
   if (!iso) return '-'
   const date = new Date(iso)

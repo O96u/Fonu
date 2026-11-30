@@ -3,12 +3,20 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/netip"
+	"github.com/fonu/fonu/internal/nativegateway"
 	"github.com/fonu/fonu/internal/proxy"
 )
 func(h *ProxyHandler) WAFProfiles(w http.ResponseWriter,r *http.Request){
 	state,err:=h.svc.WAFProfiles(r.Context())
 	if err!=nil{writeError(r,w,http.StatusInternalServerError,err.Error());return}
 	writeJSON(w,http.StatusOK,state)
+}
+func(h *ProxyHandler) WAFRuleContent(w http.ResponseWriter,r *http.Request){
+ name:=r.URL.Query().Get("name")
+ body,err:=nativegateway.ReadRuleFile(name)
+ if err!=nil{writeError(r,w,http.StatusNotFound,"规则文件不存在");return}
+ w.Header().Set("Cache-Control","no-store")
+ writeJSON(w,http.StatusOK,map[string]string{"name":name,"content":string(body)})
 }
 func(h *ProxyHandler) SaveWAFProfiles(w http.ResponseWriter,r *http.Request){
 	var req struct{

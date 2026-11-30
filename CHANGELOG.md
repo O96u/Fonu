@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- WAF 规则清单默认展示全部内置文件，区分可选、必需和未启用出站；支持原窗口内展开只读源码及下载，接口只读取已列出的内置文件。
+- 访问日志黑名单快捷操作收至详情，列表保留当前限制状态；请求耗时按时长格式显示，101 协议升级标记连接时长。
+- 按服务汇总请求条统一起点与数字列，按最大请求量计算比例。
+
 ## [v3.0.0-beta.7]
 
 - [完整发布说明](docs/releases/v3.0.0-beta.7.md)
