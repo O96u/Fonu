@@ -2,6 +2,7 @@ package api
 
 import (
 	"io/fs"
+ "encoding/json"
 	"log/slog"
 	"net/http"
 	"path/filepath"
@@ -150,17 +151,26 @@ func NewRouter(deps Deps) http.Handler {
           if deps.Proxy==nil{writeJSON(w,http.StatusOK,map[string]any{});return}
           _,live,_,_:=deps.Proxy.EngineStatus();writeJSON(w,http.StatusOK,live)
         })
-		protect("POST /api/settings/geo/database/import",func(w http.ResponseWriter,r *http.Request){
- family:=r.URL.Query().Get("family");if family!="ipv4"&&family!="ipv6"{writeError(r,w,http.StatusBadRequest,"无效地址类型");return}
- r.Body=http.MaxBytesReader(w,r.Body,iplocate.MaxImportBytes)
- if err:=deps.IPLocate.ImportDatabase(r.Context(),family=="ipv6",r.URL.Query().Get("format"),r.URL.Query().Get("sample"),r.Body);err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}
- writeJSON(w,http.StatusOK,deps.IPLocate.DatabaseStatus())
- })
- protect("POST /api/settings/geo/database/restore",func(w http.ResponseWriter,r *http.Request){
- family:=r.URL.Query().Get("family");if family!="ipv4"&&family!="ipv6"{writeError(r,w,http.StatusBadRequest,"无效地址类型");return}
- if err:=deps.IPLocate.RestoreOfficial(r.Context(),family=="ipv6");err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}
- writeJSON(w,http.StatusOK,deps.IPLocate.DatabaseStatus())
- })
+        protect("GET /api/settings/geo/provider",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Cache-Control","no-store");writeJSON(w,http.StatusOK,deps.IPLocate.DatasetStatus())})
+        protect("POST /api/settings/geo/provider/test",func(w http.ResponseWriter,r *http.Request){
+          var c iplocate.DatasetConfig
+          r.Body=http.MaxBytesReader(w,r.Body,16384)
+          if json.NewDecoder(r.Body).Decode(&c)!=nil{writeError(r,w,http.StatusBadRequest,"无效服务配置");return}
+          data,err:=deps.IPLocate.FetchDataset(r.Context(),c);if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}
+          writeJSON(w,http.StatusOK,data.Status())
+        })
+        protect("PUT /api/settings/geo/provider",func(w http.ResponseWriter,r *http.Request){
+          var in struct{Mode string `json:"mode"`;iplocate.DatasetConfig}
+          r.Body=http.MaxBytesReader(w,r.Body,16384)
+          if json.NewDecoder(r.Body).Decode(&in)!=nil||deps.Proxy==nil{writeError(r,w,http.StatusBadRequest,"无效服务配置");return}
+          st,err:=deps.Proxy.ConfigureGeoProvider(r.Context(),in.Mode,in.DatasetConfig);if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}
+          writeJSON(w,http.StatusOK,st)
+        })
+        protect("POST /api/settings/geo/provider/refresh",func(w http.ResponseWriter,r *http.Request){
+          if deps.Proxy==nil{writeError(r,w,http.StatusServiceUnavailable,"网关未初始化");return}
+          if err:=deps.Proxy.RefreshGeoProvider(r.Context(),false);err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}
+          writeJSON(w,http.StatusOK,deps.IPLocate.DatasetStatus())
+        })
 		protect("POST /api/settings/geo/database/refresh",func(w http.ResponseWriter,r *http.Request){
 			result,err:=deps.IPLocate.RefreshDatabase(r.Context())
 			if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}

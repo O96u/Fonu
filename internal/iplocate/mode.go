@@ -23,6 +23,12 @@ func(s *Service) Options()RemoteOptions{
  s.remoteMu.Lock();defer s.remoteMu.Unlock()
  if time.Now().Before(s.optionsUntil){return s.remoteOptions}
  opt:=RemoteOptions{Fallback:true}
+ if s.RemoteDatasetError()!=""{s.remoteOptions=opt;s.optionsUntil=time.Now().Add(2*time.Second);return opt}
+ if data:=s.RemoteDataset();data!=nil{
+  opt.LocalRevision=data.Revision()
+  if opt!=s.remoteOptions{s.remoteCache=nil;s.remotePending=nil}
+  s.remoteOptions=opt;s.optionsUntil=time.Now().Add(2*time.Second);return opt
+ }
  if s.settings!=nil{
   ctx,cancel:=context.WithTimeout(context.Background(),time.Second);defer cancel()
   mode,e1:=s.settings.Get(ctx,settings.KeyAnalyticsGeoMode)

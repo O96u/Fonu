@@ -110,7 +110,9 @@ export interface DDNSNetworkConfig {
   public_dns: 'system' | 'aliyun' | 'cloudflare' | 'google'
 }
 
-export interface GeoDatabaseInfo { ready:boolean; size:number; updated_at?:string; source?:'official'|'custom'; format?:string; district?:boolean; selection_error?:string }
+export interface GeoDatabaseInfo { ready:boolean; size:number; updated_at?:string; source?:'official'|'custom'|'remote'; format?:string; district?:boolean; isp?:boolean; selection_error?:string }
+export interface GeoProviderInput {url:string;token:string;clear_token:boolean;timeout_seconds:number;update_hours:number}
+export interface GeoProviderStatus {mode:'builtin'|'custom';url?:string;has_token:boolean;timeout_seconds:number;update_hours:number;version?:string;updated_at?:string;ipv4:number;ipv6:number;district_v4:boolean;district_v6:boolean;isp_v4:boolean;isp_v6:boolean;error?:string}
 export interface GeoPolicyStatus { state?:string; revision?:number; region_policies?:number; region_cidrs_v4?:number; region_cidrs_v6?:number; published_at?:string }
 export interface GeoDatabaseStatus { ipv4:GeoDatabaseInfo; ipv6:GeoDatabaseInfo; updating:boolean }
 export interface WAFSummary {from:string;to:string;detect:number;block:number;preview:number;categories:{category:string;count:number}[];trend?:{from:string;detect:number;block:number}[];dropped:number}
@@ -129,9 +131,11 @@ export const api = {
   nativeGatewayCompatibility:()=>request<NativeCompatibility>('/api/native-gateway/compatibility'),
   nativeGatewayStatus:()=>request<NativeGatewayStatus>('/api/native-gateway/status'),
   nativeGatewaySelfTest:()=>request<NativeGatewayTest>('/api/native-gateway/self-test',{method:'POST'},60_000),
+  getGeoProvider: () => request<GeoProviderStatus>('/api/settings/geo/provider'),
+  testGeoProvider: (input:GeoProviderInput) => request<GeoProviderStatus>('/api/settings/geo/provider/test',{method:'POST',body:JSON.stringify(input)},150_000),
+  saveGeoProvider: (input:GeoProviderInput&{mode:'builtin'|'custom'}) => request<GeoProviderStatus>('/api/settings/geo/provider',{method:'PUT',body:JSON.stringify(input)},300_000),
+  refreshGeoProvider: () => request<GeoProviderStatus>('/api/settings/geo/provider/refresh',{method:'POST'},300_000),
   getGeoDatabase: () => request<GeoDatabaseStatus>('/api/settings/geo/database'),
-  importGeoDatabase: (family:'ipv4'|'ipv6',format:string,sample:string,file:File) => request<GeoDatabaseStatus>('/api/settings/geo/database/import?'+new URLSearchParams({family,format,sample}),{method:'POST',body:file,headers:{'Content-Type':'application/octet-stream'}},600_000),
-  restoreGeoDatabase: (family:'ipv4'|'ipv6') => request<GeoDatabaseStatus>('/api/settings/geo/database/restore?'+new URLSearchParams({family}),{method:'POST'},360_000),
   refreshGeoDatabase: () => request<{ipv4_error?:string;ipv6_error?:string;status:GeoDatabaseStatus}>('/api/settings/geo/database/refresh',{method:'POST'},100_000),
   testGeoAPI: (url: string) => request<{ipv4:string;ipv6:string}>('/api/settings/geo/test',{method:'POST',body:JSON.stringify({url})}),
   getDDNSNetwork: () => request<{config: DDNSNetworkConfig; defaults: DDNSNetworkConfig}>('/api/ddns/network'),

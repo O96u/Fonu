@@ -34,6 +34,8 @@ type Service struct {
  v4Format,v6Format string
  v4Path,v6Path string
  policyPublisher PolicyPublisher
+ provider atomic.Pointer[RemoteDataset]
+ providerError string
 	dbUpdating atomic.Bool
 	ensureMu sync.Mutex
 	ensureTry sync.Once
@@ -49,7 +51,9 @@ type Service struct {
 }
 
 func New(cfg config.Config) *Service {
-	return &Service{cfg:cfg, client:&http.Client{Timeout:5*time.Minute}}
+	s:=&Service{cfg:cfg, client:&http.Client{Timeout:5*time.Minute}}
+ s.loadRemoteDataset()
+ return s
 }
 
 func (s *Service) SetSettings(store *settings.Store) { s.settings = store }
@@ -110,6 +114,8 @@ func (s *Service) download(ctx context.Context,url,dest string,v6 bool) error {
 }
 
 func (s *Service) Ready() bool {
+ if s.RemoteDataset()!=nil{return true}
+ if s.RemoteDatasetError()!=""{return false}
 	s.mu.RLock();defer s.mu.RUnlock()
 	return s.v4!=nil||s.v6!=nil
 }

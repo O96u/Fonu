@@ -15,6 +15,7 @@ type DatabaseInfo struct {
  Source string `json:"source"`
  Format string `json:"format"`
  District bool `json:"district"`
+ ISP bool `json:"isp"`
  SelectionError string `json:"selection_error,omitempty"`
  Size int64 `json:"size"`
  UpdatedAt string `json:"updated_at,omitempty"`
@@ -39,6 +40,8 @@ func databaseInfo(path string,ready bool) DatabaseInfo{
  return info
 }
 func(s *Service) DatabaseStatus()DatabaseStatus{
+ if data:=s.RemoteDataset();data!=nil{return data.DatabaseStatus(s.dbUpdating.Load())}
+ if err:=s.RemoteDatasetError();err!=""{return DatabaseStatus{IPv4:DatabaseInfo{Source:"remote",SelectionError:err},IPv6:DatabaseInfo{Source:"remote",SelectionError:err}}}
  s.mu.RLock();defer s.mu.RUnlock()
  return DatabaseStatus{IPv4:s.familyInfo(false,s.v4!=nil),IPv6:s.familyInfo(true,s.v6!=nil),Updating:s.dbUpdating.Load()}
 }

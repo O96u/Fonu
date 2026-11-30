@@ -18,6 +18,10 @@ func(s *ProxyService) regionCompiler(opts gatewayOptions)func(proxy.RegionPolicy
  var sources [2]iplocate.PolicySource
  if s.geo!=nil{sources=s.geo.PolicySources()}
  if opts.RegionSources!=nil{sources=*opts.RegionSources}
+ var dataset *iplocate.RemoteDataset
+ var datasetError string
+ if s.geo!=nil{dataset=s.geo.RemoteDataset();datasetError=s.geo.RemoteDatasetError()}
+ if opts.RemoteDatasetOverride{dataset=opts.RemoteDataset;datasetError=""}
  ctx:=opts.RegionContext;if ctx==nil{ctx=context.Background()}
  cache:=map[string][]netip.Prefix{}
  total:=0
@@ -25,7 +29,13 @@ func(s *ProxyService) regionCompiler(opts gatewayOptions)func(proxy.RegionPolicy
   raw,_:=json.Marshal(p);key:=string(raw)
   if rows,ok:=cache[key];ok{return rows,nil}
   deadline,cancel:=context.WithTimeout(ctx,2*time.Minute);defer cancel()
+  if datasetError!=""{return nil,fmt.Errorf("自定义 IP 数据快照不可用: %s",datasetError)}
   var rows []netip.Prefix
+  if dataset!=nil{
+   next,err:=dataset.Generate(deadline,p);if err!=nil{return nil,err}
+   if total+len(next)>2000000{return nil,fmt.Errorf("地域规则网段数量超出限制")}
+   total+=len(next);cache[key]=next;return next,nil
+  }
   for _,source:=range sources{
    if source.Path==""||(p.NeedsDistrict()&&!source.SupportsDistrict()){continue}
    next,err:=iplocate.GenerateXDBCIDRs(deadline,source.Path,source.V6,source.Format,func(r iplocate.Region)bool{
@@ -52,7 +62,7 @@ func(s *ProxyService) publishGeoSource(ctx context.Context,source iplocate.Polic
  opts:=s.loadGatewayOptions(ctx)
  sources:=s.geo.PolicySources()
  i:=0;if source.V6{i=1}
- if sources[i].SupportsDistrict()&&!source.SupportsDistrict(){
+ if s.geo.RemoteDataset()==nil&&sources[i].SupportsDistrict()&&!source.SupportsDistrict(){
   if opts.GlobalRegion.NeedsDistrict(){return fmt.Errorf("全局地域策略依赖区县数据，请先修改策略")}
   for _,r:=range rules{
    if proxy.EffectiveRegionPolicy(r.Security.RegionPolicy,opts.GlobalRegion,r.Security.ChinaOnly).NeedsDistrict(){return fmt.Errorf("当前启用的地域策略依赖区县数据，请先修改策略")}

@@ -24,6 +24,8 @@ type gatewayOptions struct{
  GlobalRegionError error
  RegionContext context.Context
  RegionSources *[2]iplocate.PolicySource
+ RemoteDataset *iplocate.RemoteDataset
+ RemoteDatasetOverride bool
 }
 
 func (s *ProxyService) loadGatewayOptions(ctx context.Context) gatewayOptions {

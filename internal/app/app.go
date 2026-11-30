@@ -196,10 +196,12 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	}
  firstGeoRefresh:=true
  	sched := scheduler.New(
+        scheduler.Job{Name:"geo_provider",Interval:5*time.Minute,Timeout:5*time.Minute,RunErr:func(ctx context.Context)error{return proxySvc.RefreshGeoProvider(ctx,true)}},
         scheduler.Job{Name:"geo_database",Interval:24*time.Hour,Timeout:5*time.Minute,RunErr:func(ctx context.Context)error{
           // Ensure loads the installed databases at startup; do not race it
           // with an unnecessary download on the scheduler's first invocation.
           if firstGeoRefresh{firstGeoRefresh=false;return nil}
+          if ipLocateSvc.RemoteDataset()!=nil{return nil}
           result,err:=ipLocateSvc.RefreshDatabase(ctx);if err!=nil{return err}
           if result.IPv4Error!=""||result.IPv6Error!=""{return fmt.Errorf("%s %s",result.IPv4Error,result.IPv6Error)}
           return nil

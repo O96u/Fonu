@@ -38,7 +38,7 @@ func(s *Service) familyInfo(v6,ready bool)DatabaseInfo{
  format,source:=FormatOpen,"official"
  if err!=nil{return DatabaseInfo{Source:"custom",SelectionError:err.Error()}}
  if selection!=nil{path=filepath.Join(filepath.Dir(path),selection.File);format,source=selection.Format,"custom"}
- info:=databaseInfo(path,ready);info.Source=source;info.Format=format;info.District=ready&&districtFormat(format);return info
+ info:=databaseInfo(path,ready);info.Source=source;info.Format=format;info.District=ready&&districtFormat(format);info.ISP=ready;return info
 }
 func safeSearch(db *ipservice.Ip2Region,ip string)(raw string,err error){
  defer func(){if recover()!=nil{raw="";err=fmt.Errorf("XDB 查询失败")}}()

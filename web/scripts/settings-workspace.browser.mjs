@@ -19,7 +19,8 @@ try {
  const writes=[]
  let fail=false
  let geoData={ipv4:{ready:true,size:1000000,source:'official',format:'open',district:false},ipv6:{ready:true,size:2000000,source:'official',format:'open',district:false},updating:false}
- let geoImportFailure=true
+ let geoProviderFailure=true
+ let provider={mode:'builtin',has_token:false,timeout_seconds:30,update_hours:24,ipv4:0,ipv6:0,district_v4:false,district_v6:false,isp_v4:true,isp_v6:true}
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url())
   if(url.origin!==base)return route.abort()
@@ -53,12 +54,16 @@ try {
   else if(url.pathname==='/api/logs/history')data={rows:[],has_more:false}
   else if(url.pathname==='/api/settings/china-cidr')data={entry_count_v4:0,entry_count_v6:0}
   else if(url.pathname==='/api/settings/geo/database')data=geoData
-  else if(url.pathname==='/api/settings/geo/database/import'){
-   assert.equal(url.searchParams.get('family'),'ipv4');assert.equal(url.searchParams.get('format'),'standard');assert.equal(url.searchParams.get('sample'),'223.5.5.5')
-   if(geoImportFailure)return route.fulfill({status:400,json:{error:'模拟 XDB 校验失败'}})
-   geoData={...geoData,ipv4:{...geoData.ipv4,source:'custom',format:'standard',district:true}};data=geoData
+  else if(url.pathname==='/api/settings/geo/provider/test')data={...provider,mode:'custom',ipv4:12,district_v4:true}
+  else if(url.pathname==='/api/settings/geo/provider'){
+   if(route.request().method()==='PUT'){
+    const input=route.request().postDataJSON()
+    if(geoProviderFailure)return route.fulfill({status:400,json:{error:'模拟数据校验失败'}})
+    provider={...provider,mode:input.mode,url:input.mode==='custom'?input.url:'',ipv4:input.mode==='custom'?12:0,district_v4:input.mode==='custom'}
+    geoData={...geoData,ipv4:{...geoData.ipv4,source:input.mode==='custom'?'remote':'official',district:input.mode==='custom'}}
+   }
+   data=provider
   }
-  else if(url.pathname==='/api/settings/geo/database/restore'){geoData={...geoData,ipv4:{...geoData.ipv4,source:'official',format:'open',district:false}};data=geoData}
   return route.fulfill({json:data})
  })
  await page.addInitScript(()=>{localStorage.setItem('fonu-theme','system');localStorage.setItem('fonu-nav-collapsed','true')})
@@ -235,7 +240,7 @@ try {
  assert.equal(await page.getByText('WAF 日志保留天数',{exact:true}).count(),0)
  await page.getByText('IP 数据',{exact:true}).waitFor()
  assert.equal(await page.getByText('中国 IP 段',{exact:true}).count(),0)
- await page.getByText('本地 IP 归属地库（ip2region）',{exact:true}).waitFor()
+ await page.getByTestId('geo-provider').waitFor()
  const retention=page.locator('.settings-field').filter({hasText:'统计保留天数'}).locator('input')
  await retention.fill('45');await retention.blur();fail=true
  await saveAndWait(400)
@@ -243,24 +248,21 @@ try {
  assert.equal(await retention.inputValue(),'45')
  fail=false;await saveAndWait()
  assert.deepEqual(writes.at(-1),{analytics_retention_days:'45'})
- await page.getByRole('button',{name:'导入 XDB',exact:true}).first().click()
- const importer=page.getByTestId('geo-import-form')
- await importer.locator('.n-select').click()
- await page.locator('.n-base-select-option').filter({hasText:'商业标准版（区县）'}).click()
- await importer.getByPlaceholder('填写本地数据库测试 IP').fill('223.5.5.5')
- await importer.locator('input[type=file]').setInputFiles({name:'sample.xdb',mimeType:'application/octet-stream',buffer:Buffer.from('test')})
- await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/settings/geo/database/import'&&r.status()===400),importer.getByRole('button',{name:'校验并导入',exact:true}).click()])
- await importer.waitFor()
- await page.locator('.geo-db-families').getByText('官方开源库 · 省市级',{exact:true}).first().waitFor()
- await page.getByRole('button',{name:'校验并导入',exact:true}).waitFor()
- await page.waitForFunction(()=>{const b=document.querySelector('[data-testid=geo-import-form] button.n-button--primary-type');return b&&!b.disabled})
- geoImportFailure=false
- await importer.getByRole('button',{name:'校验并导入',exact:true}).click()
- await page.locator('.geo-db-families').getByText('自定义 XDB · 区县字段可用',{exact:true}).waitFor()
- await page.getByRole('button',{name:'恢复开源库',exact:true}).click()
- await page.getByRole('button',{name:'确认恢复',exact:true}).click()
- await page.locator('.geo-db-families').getByText('官方开源库 · 省市级',{exact:true}).first().waitFor()
- await page.waitForFunction(()=>document.querySelectorAll('.geo-db-families button').length===2&&[...document.querySelectorAll('.geo-db-families button')].every(b=>!b.disabled))
+ assert.equal(await page.getByRole('button',{name:'导入 XDB',exact:true}).count(),0)
+ const providerPanel=page.getByTestId('geo-provider')
+ await providerPanel.getByText('自定义 IP 数据服务',{exact:true}).click()
+ await providerPanel.getByRole('textbox',{name:'IP 数据服务地址'}).fill('http://192.168.1.100:8080/regions')
+ await providerPanel.getByRole('button',{name:'测试连接',exact:true}).click()
+ await providerPanel.getByText(/校验成功/).waitFor()
+ await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/settings/geo/provider'&&r.request().method()==='PUT'&&r.status()===400),providerPanel.getByRole('button',{name:'保存并应用数据源'}).click()])
+ await providerPanel.getByText('模拟数据校验失败',{exact:true}).waitFor()
+ await providerPanel.getByText('当前生效：内置 ip2region',{exact:true}).waitFor()
+ geoProviderFailure=false
+ await providerPanel.getByRole('button',{name:'保存并应用数据源'}).click()
+ await page.locator('.geo-db-families').getByText('自定义服务 · 区县字段可用',{exact:true}).waitFor()
+ await providerPanel.getByText('内置 ip2region（默认）',{exact:true}).click()
+ await providerPanel.getByRole('button',{name:'保存并应用数据源'}).click()
+ await providerPanel.getByText('当前生效：内置 ip2region',{exact:true}).waitFor()
  await page.getByTestId('settings-tab-backup').click()
  assert.equal(await page.getByTestId('settings-save-bar').count(),0)
  await page.getByTestId('settings-tab-notify').click()
