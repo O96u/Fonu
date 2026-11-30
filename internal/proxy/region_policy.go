@@ -4,8 +4,7 @@ import (
  "encoding/json"
  "fmt"
  "strings"
- "unicode"
- "unicode/utf8"
+ _ "embed"
 )
 
 type RegionMatch struct { Province string `json:"province"`; City string `json:"city,omitempty"` }
@@ -22,16 +21,18 @@ func ValidateRegionPolicy(p RegionPolicy,inherit bool)error{
  if len(p.Regions)==0||len(p.Regions)>64{return fmt.Errorf("请选择 1–64 个省市地区")}
  seen:=map[RegionMatch]bool{}
  for _,r:=range p.Regions{
-  if !mainlandProvinces[r.Province]||!validRegionCity(r.City)||seen[r]{return fmt.Errorf("省市配置无效或重复")}
+  if !mainlandProvinces[r.Province]||!validRegionCity(r.Province,r.City)||seen[r]{return fmt.Errorf("省市配置无效或重复")}
   seen[r]=true
  }
  return nil
 }
-func validRegionCity(city string)bool{
+//go:embed mainland_cities.json
+var mainlandCityJSON []byte
+var mainlandCities=func()map[string][]string{var result map[string][]string;if err:=json.Unmarshal(mainlandCityJSON,&result);err!=nil{panic(err)};return result}()
+func validRegionCity(province,city string)bool{
  if city==""{return true}
- if utf8.RuneCountInString(city)>40{return false}
- for _,r:=range city{if !unicode.Is(unicode.Han,r){return false}}
- return true
+ for _,known:=range mainlandCities[province]{if normalizedCity(known)==normalizedCity(city){return true}}
+ return false
 }
 func ParseGlobalRegionPolicy(raw string)(RegionPolicy,error){
  if strings.TrimSpace(raw)==""{return RegionPolicy{Mode:"off"},nil}
@@ -51,7 +52,7 @@ func(p RegionPolicy) Permits(province,city string)bool{
   if r.Province!=province{continue}
   if r.City==""{matched=true;continue}
   // Unknown city must not bypass city-level exclusion.
-  if city==""{if p.Mode=="deny"{return false};continue}
+  if city==""||!validRegionCity(province,city){if p.Mode=="deny"{return false};continue}
   if normalizedCity(r.City)==normalizedCity(city){matched=true}
  }
  if p.Mode=="allow"{return matched}

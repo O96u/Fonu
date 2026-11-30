@@ -58,3 +58,8 @@ func TestAccessHostFilter(t *testing.T) {
 		t.Fatal("host filter mismatch")
 	}
 }
+
+func TestParseExplicitPolicyReason(t *testing.T){
+ line:=`2026-09-12T19:55:18+08:00 example.com 443 GET /api 403 0.001 192.0.2.1 192.168.1.1:8080 0 30 policy=region_policy "test agent"`
+ entry,ok:=parseAccess(line);if !ok||entry.PolicyReason!="region_policy"||entry.UserAgent!="test agent"{t.Fatalf("%+v %v",entry,ok)}
+}

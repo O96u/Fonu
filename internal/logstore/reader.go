@@ -24,6 +24,7 @@ type AccessEntry struct {
 	RequestLength int64   `json:"request_length,omitempty"`
 	BytesSent     int64   `json:"bytes_sent,omitempty"`
 	UserAgent     string  `json:"user_agent,omitempty"`
+ PolicyReason string `json:"policy_reason,omitempty"`
 }
 
 type SystemEntry struct {
@@ -112,13 +113,17 @@ func AccessEndpointFilter(endpoints []AccessEndpoint) LineFilter {
 	}
 }
 
+func ValidPolicyReason(reason string)bool{switch reason{case "invalid_ip","ip_blacklist","china_only","region_unknown","region_policy","ip_whitelist":return true};return false}
 func parseAccess(line string) (AccessEntry, bool) {
 	line, ua := peelTrailingQuotedUserAgent(strings.TrimSpace(line))
+ reason:=""
+ if i:=strings.LastIndex(line," policy=");i>=0&&ValidPolicyReason(line[i+8:]){reason=line[i+8:];line=line[:i]}
 	entry, ok := parseAccessCore(line)
 	if !ok {
 		return AccessEntry{}, false
 	}
 	entry.UserAgent = ua
+ if entry.Status==403{entry.PolicyReason=reason}
 	return entry, true
 }
 

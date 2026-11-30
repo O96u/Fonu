@@ -139,7 +139,7 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
   if sec.SafeHeaders||(rule.HTTPSEnabled&&sec.SecurityHeaders){w.Header().Set("X-Content-Type-Options","nosniff")}
   if sec.SafeHeaders{w.Header().Set("Referrer-Policy","strict-origin-when-cross-origin")}
   if rule.HTTPSEnabled&&sec.SecurityHeaders{w.Header().Set("Strict-Transport-Security","max-age=31536000; includeSubDomains");w.Header().Set("X-Frame-Options","SAMEORIGIN")}
-  if !accessPolicy.permits(ip){writeGatewayError(w,r,403,"forbidden");return}
+  if reason:=accessPolicy.rejection(ip);reason!=""{if rw,ok:=w.(*accessResponse);ok{rw.policyReason=reason};writeGatewayError(w,r,403,"forbidden");return}
   if sec.BlockSensitivePaths&&sensitivePath.MatchString(r.URL.Path){writeGatewayError(w,r,403,"forbidden");return}
   if len(sec.AllowedMethods)>0{
    permitted:=false;for _,m:=range sec.AllowedMethods{if r.Method==m{permitted=true;break}}

@@ -8,6 +8,8 @@ import (
 
 // ClassifyAccess labels a single access row (no multi-request burst context).
 func ClassifyAccess(entry logstore.AccessEntry) (EventKind, string) {
+ if entry.Status==403{switch entry.PolicyReason{case "invalid_ip":return KindBlocked,"无效客户端 IP";case "ip_blacklist":return KindBlocked,"IP 黑名单";case "china_only":return KindBlocked,"仅中国大陆访问";case "region_unknown":return KindBlocked,"地域归属未知或数据库不可用";case "region_policy":return KindBlocked,"省市地域策略拒绝";case "ip_whitelist":return KindBlocked,"不在服务 IP 白名单"}}
+
 	ipWin := &ipWindowState{}
 	kind, _ := classifyEntry(entry.Status, entry.Path, entry.UserAgent, ipWin)
 	return kind, eventSummary(kind, entry.Status, entry.Path)

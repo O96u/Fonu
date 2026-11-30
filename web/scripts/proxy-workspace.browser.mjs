@@ -232,6 +232,7 @@ try{
  await domain.pressSequentially('new.example.net')
  assert.equal(await domain.inputValue(),'new.example.net')
  await editor.getByRole('tab',{name:'WAF 防护'}).click()
+ await editor.locator('summary').filter({hasText:'高级兼容与误拦截处理'}).click()
  await editor.getByRole('button',{name:'添加例外',exact:true}).click()
  await editor.getByRole('textbox',{name:'例外路径'}).fill('/api/test')
  await editor.getByRole('textbox',{name:'例外规则 ID'}).fill('942100')

@@ -499,6 +499,7 @@ export interface AccessLogEntry {
   service?: string
   awareness_kind?: AwarenessEventKind | string
   block_reason?: string
+  policy_reason?: string
   geo?: string
   user_agent?: string
   request_length?: number

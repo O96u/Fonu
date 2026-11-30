@@ -12,21 +12,24 @@ type ipAccessPolicy struct {
  region proxy.RegionPolicy
  lookup func(string)(string,string,string)
 }
-func (p ipAccessPolicy) permits(ip netip.Addr) bool {
- if !ip.IsValid() || p.globalDeny.contains(ip) || p.deny.contains(ip) { return false }
+func (p ipAccessPolicy) permits(ip netip.Addr) bool { return p.rejection(ip)=="" }
+func (p ipAccessPolicy) rejection(ip netip.Addr) string {
+ if !ip.IsValid() {return "invalid_ip"}
+ if p.globalDeny.contains(ip)||p.deny.contains(ip){return "ip_blacklist"}
  // Exemptions bypass geography only, never a service's explicit allowlist mode.
  exempt:=p.private.contains(ip)||p.globalAllow.contains(ip)||p.allow.contains(ip)
  if !exempt {
   fine:=p.region.Mode=="allow"||p.region.Mode=="deny"
   if p.regionOnly||p.region.Mode=="china"||fine {
-   if !p.china.contains(ip){return false}
+   if !p.china.contains(ip){return "china_only"}
   }
   if fine {
-   if p.lookup==nil{return false}
+   if p.lookup==nil{return "region_unknown"}
    country,province,city:=p.lookup(ip.String())
-   if country!="中国"||province==""{return false}
-   if !p.region.Permits(province,city){return false}
+   if country!="中国"||province==""{return "region_unknown"}
+   if !p.region.Permits(province,city){return "region_policy"}
   }
  }
- return !p.allowlistOnly || p.allow.contains(ip)
+ if p.allowlistOnly&&!p.allow.contains(ip){return "ip_whitelist"}
+ return ""
 }

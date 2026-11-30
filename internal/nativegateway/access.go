@@ -34,8 +34,9 @@ func(a *AccessLog)Failures()uint64{return a.failed.Load()}
 func(a *AccessLog)Completed()uint64{return a.completed.Load()}
 func(a *AccessLog)Write(e logstore.AccessEntry){
  a.mu.Lock();defer a.mu.Unlock();if a.closed{a.failed.Add(1);return}
- if _,err:=fmt.Fprintf(a.writer,"%s %s %d %s %s %d %.6f %s %s %d %d \"%s\"\n",
- e.Time,token(e.Domain),e.ServerPort,token(e.Method),token(e.Path),e.Status,e.ResponseTime,token(e.ClientIP),token(e.Upstream),e.RequestLength,e.BytesSent,agent(e.UserAgent));err!=nil{a.failed.Add(1);return}
+ suffix:="";if logstore.ValidPolicyReason(e.PolicyReason){suffix=" policy="+e.PolicyReason}
+ if _,err:=fmt.Fprintf(a.writer,"%s %s %d %s %s %d %.6f %s %s %d %d%s \"%s\"\n",
+ e.Time,token(e.Domain),e.ServerPort,token(e.Method),token(e.Path),e.Status,e.ResponseTime,token(e.ClientIP),token(e.Upstream),e.RequestLength,e.BytesSent,suffix,agent(e.UserAgent));err!=nil{a.failed.Add(1);return}
  a.completed.Add(1)
 }
 func token(s string)string{
@@ -50,7 +51,7 @@ func agent(s string)string{
 type ByteObserver func(host string,port int,ip string,up,down int64)
 type countedBody struct{io.ReadCloser;n atomic.Int64;observe func(int64,int64)}
 func(b *countedBody)Read(p []byte)(int,error){n,e:=b.ReadCloser.Read(p);b.n.Add(int64(n));if n>0&&b.observe!=nil{b.observe(int64(n),0)};return n,e}
-type accessResponse struct{http.ResponseWriter;status int;n atomic.Int64;wsUp atomic.Int64;observe func(int64,int64)}
+type accessResponse struct{http.ResponseWriter;status int;policyReason string;n atomic.Int64;wsUp atomic.Int64;observe func(int64,int64)}
 type countedSocket struct{net.Conn;response *accessResponse}
 func(c *countedSocket)Read(p []byte)(int,error){n,e:=c.Conn.Read(p);if n>0{c.response.wsUp.Add(int64(n));if c.response.observe!=nil{c.response.observe(int64(n),0)}};return n,e}
 func(c *countedSocket)Write(p []byte)(int,error){n,e:=c.Conn.Write(p);if n>0{c.response.n.Add(int64(n));if c.response.observe!=nil{c.response.observe(0,int64(n))}};return n,e}
@@ -90,7 +91,7 @@ func accessHandler(next http.Handler,host string,port int,upstream string,client
    status:=rw.status;if status==0{status=499}
    if sink==nil{return}
    up:=rw.wsUp.Load();if body!=nil{up+=body.n.Load()}
-   sink(logstore.AccessEntry{Time:time.Now().Format(time.RFC3339),Domain:host,ServerPort:port,Method:r.Method,Path:r.URL.EscapedPath(),Status:status,ResponseTime:time.Since(start).Seconds(),ClientIP:ip,Upstream:upstream,RequestLength:up,BytesSent:rw.n.Load(),UserAgent:r.UserAgent()})
+   sink(logstore.AccessEntry{Time:time.Now().Format(time.RFC3339),Domain:host,ServerPort:port,Method:r.Method,Path:r.URL.EscapedPath(),Status:status,ResponseTime:time.Since(start).Seconds(),ClientIP:ip,Upstream:upstream,RequestLength:up,BytesSent:rw.n.Load(),UserAgent:r.UserAgent(),PolicyReason:rw.policyReason})
   }()
   next.ServeHTTP(rw,r)
  })

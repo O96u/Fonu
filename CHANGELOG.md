@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- 地域及 IP 名单拒绝原因写入访问日志，兼容旧日志解析；省市配置校验行政区名称。
+
 - 反代 WAF 编辑将上传兼容和误拦截例外收进高级折叠区，保留原有例外及校验；全局及服务地域策略支持省市选择。
 
 - 新增可选全局及单服务中国大陆省市访问策略，沿用原大陆 CIDR 限制，复用本地 XDB 及版本感知有界缓存；默认关闭，旧配置继续生效。
