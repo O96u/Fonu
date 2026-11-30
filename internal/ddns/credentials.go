@@ -27,6 +27,8 @@ func CredentialsFromSave(in SaveInput) Credentials {
 		return Credentials{Provider: "tencentcloud", Token: strings.TrimSpace(in.APIToken), Secret: strings.TrimSpace(in.APISecret)}
 	case "volcengine":
 		return Credentials{Provider: "volcengine", Token: strings.TrimSpace(in.APIToken), Secret: strings.TrimSpace(in.APISecret)}
+	case "baiducloud":
+		return Credentials{Provider:"baiducloud",Token:strings.TrimSpace(in.APIToken),Secret:strings.TrimSpace(in.APISecret)}
 	case "huaweicloud":
 		return Credentials{Provider: "huaweicloud", Token: strings.TrimSpace(in.APIToken), Secret: strings.TrimSpace(in.APISecret)}
 	case "dnshe":
@@ -40,7 +42,7 @@ func (c Credentials) HasValues() bool {
 	switch c.Provider {
 	case "dnspod":
 		return c.TokenID != "" && c.Token != ""
-	case "alidns", "tencentcloud", "volcengine", "huaweicloud":
+	case "alidns", "tencentcloud", "volcengine", "huaweicloud", "baiducloud":
 		return c.Token != "" && c.Secret != ""
 	case "dnshe":
 		return c.Token != "" && c.Secret != ""
@@ -67,6 +69,8 @@ func (c Credentials) Validate(provider string) error {
 		if c.Token == "" || c.Secret == "" {
 			return fmt.Errorf("请填写火山引擎 AccessKey ID 和 Secret Access Key")
 		}
+	case "baiducloud":
+		if c.Token==""||c.Secret==""{return fmt.Errorf("请填写百度云 Access Key 和 Secret Key")}
 	case "huaweicloud":
 		if c.Token == "" || c.Secret == "" {
 			return fmt.Errorf("请填写华为云 Access Key ID 和 Secret Access Key")

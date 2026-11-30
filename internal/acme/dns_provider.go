@@ -24,6 +24,8 @@ func newDNS01Provider(provider string, cred ddns.Credentials) (challenge.Provide
 		return newVolcengineDNSProvider(cred)
 	case "huaweicloud":
 		return newHuaweiCloudDNSProvider(cred)
+	case "baiducloud":
+		return newBaiduCloudDNSProvider(cred)
 	case "dnshe":
 		return newDNSHEDNSProvider(cred)
 	default:
@@ -33,7 +35,7 @@ func newDNS01Provider(provider string, cred ddns.Credentials) (challenge.Provide
 
 func dnsProviderName(provider string) string {
 	switch provider {
-	case "dnspod", "alidns", "tencentcloud", "volcengine", "huaweicloud", "dnshe":
+	case "dnspod", "alidns", "tencentcloud", "volcengine", "huaweicloud", "baiducloud", "dnshe":
 		return provider
 	default:
 		return "cloudflare"
@@ -118,7 +120,7 @@ func validateDNSCredentials(provider string, cred ddns.Credentials) error {
 	if provider == "dnshe" && cred.Secret == "" {
 		return fmt.Errorf("请先在 DDNS 页面配置 DNSHE API Secret")
 	}
-	if provider != "dnspod" && provider != "alidns" && provider != "tencentcloud" && provider != "volcengine" && provider != "huaweicloud" && provider != "dnshe" && cred.Token == "" {
+	if provider != "dnspod" && provider != "alidns" && provider != "tencentcloud" && provider != "volcengine" && provider != "huaweicloud" && provider != "baiducloud" && provider != "dnshe" && cred.Token == "" {
 		return fmt.Errorf("请先在 DDNS 页面配置 Cloudflare API Token")
 	}
 	return nil

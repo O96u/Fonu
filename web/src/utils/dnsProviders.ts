@@ -5,6 +5,7 @@ const DDNS_PROVIDER_LABELS: Record<string, string> = {
   tencentcloud: '腾讯云 DNS',
   volcengine: '火山引擎 DNS',
   huaweicloud: '华为云 DNS',
+  baiducloud: '百度云 DNS',
   dnshe: 'DNSHE',
 }
 

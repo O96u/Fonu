@@ -399,6 +399,7 @@ import dnspodIcon from '../assets/brand/dns/dnspod.png'
 import tencentcloudIcon from '../assets/brand/dns/tencentcloud.png'
 import volcengineIcon from '../assets/brand/dns/volcengine.png'
 import huaweicloudIcon from '../assets/brand/dns/huaweicloud.png'
+import baiducloudIcon from '../assets/brand/dns/baiducloud.svg'
 import dnsheIcon from '../assets/brand/dns/dnshe.png'
 import { api, asList } from '../api/client'
 import type { DDNSConfig, DDNSDomainRecord, DNSHEAccount } from '../api/types'
@@ -457,6 +458,7 @@ const providerMap: Record<string, { label: string; icon: string }> = {
   tencentcloud: { label: '腾讯云 DNS', icon: tencentcloudIcon },
   volcengine: { label: '火山引擎 DNS', icon: volcengineIcon },
   huaweicloud: { label: '华为云 DNS', icon: huaweicloudIcon },
+  baiducloud: { label: '百度云 DNS', icon: baiducloudIcon },
   dnshe: { label: 'DNSHE', icon: dnsheIcon },
 }
 

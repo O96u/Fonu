@@ -37,6 +37,7 @@ func NewService(store *Store, settings *settings.Store, secretBox *secret.Box, l
 			"tencentcloud": NewTencentCloud(),
 			"volcengine":   NewVolcengine(),
 			"huaweicloud":  NewHuaweiCloud(),
+            "baiducloud": NewBaiduCloud(),
 			"dnshe":        NewDNSHE(),
 		},
 		logger: logger.With("module", "DDNS"),
@@ -829,7 +830,7 @@ func validateSaveInput(in SaveInput) error {
 		return err
 	}
 	switch strings.TrimSpace(in.Provider) {
-	case "dnspod", "cloudflare", "alidns", "tencentcloud", "volcengine", "huaweicloud", "dnshe", "":
+	case "dnspod", "cloudflare", "alidns", "tencentcloud", "volcengine", "huaweicloud", "baiducloud", "dnshe", "":
 	default:
 		return fmt.Errorf("不支持的 DNS Provider")
 	}
