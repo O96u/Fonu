@@ -1,0 +1,29 @@
+package waflog
+
+import(
+ "context"
+ "path/filepath"
+ "testing"
+ "time"
+ "github.com/fonu/fonu/internal/db"
+ "github.com/fonu/fonu/internal/settings"
+)
+func TestStoreFiltersAndRetention(t *testing.T){
+ ctx:=context.Background()
+ conn,err:=db.Open(filepath.Join(t.TempDir(),"waf.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
+ s:=New(conn,settings.NewStore(conn))
+ for _,action:=range []string{"detect","block"}{
+  if !s.Record(Event{ServiceID:1,Service:"Media",ClientIP:"192.0.2.10",Method:"GET",RuleIDs:[]int{942100,942100},Action:action,Category:"sql_injection"}){t.Fatal("valid event rejected")}
+ }
+ if s.Record(Event{ServiceID:1,ClientIP:"not-an-ip",RuleIDs:[]int{1},Action:"block"}){t.Fatal("invalid event accepted")}
+ events:=[]Event{<-s.queue,<-s.queue}
+ old:=events[0];old.Time=time.Now().AddDate(0,0,-40);events=append(events,old)
+ if err=s.flush(ctx,events);err!=nil{t.Fatal(err)}
+ rows,more,err:=s.Query(ctx,Filter{Keyword:"942100",IP:"192.0.2.10",Limit:1})
+ if err!=nil||!more||len(rows)!=1||len(rows[0].RuleIDs)!=1{t.Fatalf("rows=%+v more=%v error=%v",rows,more,err)}
+ rows,more,err=s.Query(ctx,Filter{Action:"block",Limit:20})
+ if err!=nil||more||len(rows)!=1||rows[0].Action!="block"{t.Fatalf("%+v %v %v",rows,more,err)}
+ if err=s.prune(ctx);err!=nil{t.Fatal(err)}
+ count,err:=s.Count(ctx);if err!=nil||count!=2{t.Fatalf("count=%d error=%v",count,err)}
+}

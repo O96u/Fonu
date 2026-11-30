@@ -1,0 +1,139 @@
+// Package waflog stores request-level WAF events, not raw request payloads.
+package waflog
+
+import (
+ "context"
+ "database/sql"
+ "encoding/json"
+ "fmt"
+ "net/netip"
+ "strings"
+ "sync/atomic"
+ "time"
+ "unicode/utf8"
+ "github.com/fonu/fonu/internal/settings"
+)
+
+const maxRows=200000
+const queueSize=1024
+
+type Event struct {
+ ID int64 `json:"id"`
+ Time time.Time `json:"time"`
+ ServiceID int64 `json:"service_id"`
+ Service string `json:"service"`
+ Domain string `json:"domain"`
+ Port int `json:"port"`
+ ClientIP string `json:"client_ip"`
+ Method string `json:"method"`
+ RuleIDs []int `json:"rule_ids"`
+ Category string `json:"category"`
+ Action string `json:"action"`
+ Score int `json:"score"`
+ Paranoia int `json:"paranoia"`
+ DurationMS float64 `json:"duration_ms"`
+ Geo string `json:"geo,omitempty"`
+}
+type Store struct{
+ db *sql.DB
+ settings *settings.Store
+ queue chan Event
+ dropped atomic.Uint64
+}
+func New(db *sql.DB,settings *settings.Store)*Store{return &Store{db:db,settings:settings,queue:make(chan Event,queueSize)}}
+func(s *Store) Dropped()uint64{return s.dropped.Load()}
+func bounded(s string,n int)string{
+ s=strings.Map(func(r rune)rune{if r<32||r==127{return -1};return r},s)
+ if len(s)>n{s=s[:n];for !utf8.ValidString(s){s=s[:len(s)-1]}}
+ return s
+}
+// Record accepts events only from trusted in-process callers. No public write API.
+// Never include headers, query strings, body data or matched payloads.
+func(s *Store) Record(e Event)bool{
+ if e.Action!="detect"&&e.Action!="block"{return false}
+ if len(e.RuleIDs)==0||e.ServiceID<=0{return false}
+ ip,err:=netip.ParseAddr(e.ClientIP);if err!=nil{return false};e.ClientIP=ip.Unmap().String()
+ e.Time=time.Now().UTC()
+ e.Service=bounded(e.Service,128);e.Domain=bounded(e.Domain,253);e.Method=bounded(e.Method,16)
+ if e.Port<1||e.Port>65535{e.Port=0}
+ switch e.Category{case "sql_injection","xss","path_traversal","rce","protocol","scanner","other":default:e.Category="other"}
+ if len(e.RuleIDs)>32{e.RuleIDs=e.RuleIDs[:32]}
+ ids:=make([]int,0,len(e.RuleIDs));seen:=map[int]bool{}
+ for _,id:=range e.RuleIDs{if id>0&&!seen[id]{ids=append(ids,id);seen[id]=true}}
+ if len(ids)==0{return false};e.RuleIDs=ids
+ if e.Score<0{e.Score=0};if e.Paranoia<1||e.Paranoia>4{e.Paranoia=1}
+ if e.DurationMS<0||e.DurationMS>60000||e.DurationMS!=e.DurationMS{e.DurationMS=0}
+ select{case s.queue<-e:return true;default:s.dropped.Add(1);return false}
+}
+func(s *Store) retention(ctx context.Context)int{
+ if s.settings!=nil{if n,err:=s.settings.GetInt(ctx,settings.KeyWAFRetentionDays);err==nil&&n>=1&&n<=365{return n}}
+ return 30
+}
+func(s *Store) cutoff(ctx context.Context)int64{return time.Now().UTC().AddDate(0,0,-s.retention(ctx)).UnixMilli()}
+func(s *Store) prune(ctx context.Context)error{
+ if _,err:=s.db.ExecContext(ctx,"DELETE FROM waf_events WHERE at_ms < ?",s.cutoff(ctx));err!=nil{return err}
+ _,err:=s.db.ExecContext(ctx,"DELETE FROM waf_events WHERE id IN (SELECT id FROM waf_events ORDER BY id DESC LIMIT -1 OFFSET ?)",maxRows)
+ return err
+}
+func(s *Store) flush(ctx context.Context,events []Event)error{
+ if len(events)==0{return nil}
+ tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
+ for _,e:=range events{
+  ids,_:=json.Marshal(e.RuleIDs)
+  if _,err=tx.ExecContext(ctx,"INSERT INTO waf_events(at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,action,score,paranoia,duration_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",e.Time.UnixMilli(),e.ServiceID,e.Service,e.Domain,e.Port,e.ClientIP,e.Method,string(ids),e.Category,e.Action,e.Score,e.Paranoia,e.DurationMS);err!=nil{return err}
+ }
+ if _,err=tx.ExecContext(ctx,"DELETE FROM waf_events WHERE id <= (SELECT id FROM waf_events ORDER BY id DESC LIMIT 1 OFFSET ?)",maxRows);err!=nil{return err}
+ return tx.Commit()
+}
+func(s *Store) Run(ctx context.Context){
+ tick:=time.NewTicker(time.Second);defer tick.Stop()
+ prune:=time.NewTicker(time.Hour);defer prune.Stop()
+ _=s.prune(ctx)
+ batch:=make([]Event,0,128)
+ flush:=func(ctx context.Context){if err:=s.flush(ctx,batch);err!=nil{s.dropped.Add(uint64(len(batch)))};batch=batch[:0]}
+ for{
+  select{
+  case <-ctx.Done():
+   final,cancel:=context.WithTimeout(context.Background(),2*time.Second)
+   for i:=0;i<queueSize;i++{select{case e:=<-s.queue:batch=append(batch,e);default:i=queueSize}}
+   flush(final);cancel();return
+  case e:=<-s.queue:batch=append(batch,e);if len(batch)>=128{flush(ctx)}
+  case <-tick.C:flush(ctx)
+  case <-prune.C:_=s.prune(ctx)
+  }
+ }
+}
+type Filter struct{
+ From,To,Snapshot time.Time
+ Keyword,Service,IP,Action string
+ Offset,Limit int
+}
+func(s *Store) Count(ctx context.Context)(int,error){
+ var count int
+ err:=s.db.QueryRowContext(ctx,"SELECT COUNT(*) FROM waf_events WHERE at_ms>=?",s.cutoff(ctx)).Scan(&count)
+ return count,err
+}
+func(s *Store) Query(ctx context.Context,f Filter)([]Event,bool,error){
+ if f.Offset<0||f.Limit<1||f.Limit>10000{return nil,false,fmt.Errorf("invalid pagination")}
+ if f.Action!=""&&f.Action!="detect"&&f.Action!="block"{return nil,false,fmt.Errorf("invalid action")}
+ clauses:=[]string{"at_ms>=?"};args:=[]any{s.cutoff(ctx)}
+ add:=func(clause string,value any){clauses=append(clauses,clause);args=append(args,value)}
+ if !f.From.IsZero(){add("at_ms>=?",f.From.UnixMilli())}
+ if !f.To.IsZero(){add("at_ms<=?",f.To.UnixMilli())}
+ if !f.Snapshot.IsZero(){add("at_ms<=?",f.Snapshot.UnixMilli())}
+ if f.IP!=""{add("client_ip=?",f.IP)}
+ if f.Action!=""{add("action=?",f.Action)}
+ if f.Service!=""{add("instr(lower(service || ' ' || domain),lower(?))>0",f.Service)}
+ if f.Keyword!=""{add("instr(lower(service || ' ' || domain || ' ' || client_ip || ' ' || rule_ids || ' ' || category || ' ' || method),lower(?))>0",f.Keyword)}
+ args=append(args,f.Limit+1,f.Offset)
+ rows,err:=s.db.QueryContext(ctx,"SELECT id,at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,action,score,paranoia,duration_ms FROM waf_events WHERE "+strings.Join(clauses," AND ")+" ORDER BY at_ms DESC,id DESC LIMIT ? OFFSET ?",args...)
+ if err!=nil{return nil,false,err};defer rows.Close()
+ out:=make([]Event,0,f.Limit)
+ for rows.Next(){
+  var e Event;var ms int64;var ids string
+  if err=rows.Scan(&e.ID,&ms,&e.ServiceID,&e.Service,&e.Domain,&e.Port,&e.ClientIP,&e.Method,&ids,&e.Category,&e.Action,&e.Score,&e.Paranoia,&e.DurationMS);err!=nil{return nil,false,err}
+  e.Time=time.UnixMilli(ms).UTC();if err=json.Unmarshal([]byte(ids),&e.RuleIDs);err!=nil{return nil,false,err}
+  if len(out)==f.Limit{return out,true,nil};out=append(out,e)
+ }
+ return out,false,rows.Err()
+}

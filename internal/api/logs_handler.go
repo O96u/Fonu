@@ -15,12 +15,14 @@ import (
 	"github.com/fonu/fonu/internal/logstore"
 	"github.com/fonu/fonu/internal/proxy"
 	"github.com/fonu/fonu/internal/service"
+ "github.com/fonu/fonu/internal/waflog"
 )
 
 type LogsHandler struct {
 	cfg      config.Config
 	proxySvc *service.ProxyService
 	geo      *iplocate.Service
+ waf *waflog.Store
  historyGate chan struct{}
  streamGate chan struct{}
  historyMu sync.Mutex

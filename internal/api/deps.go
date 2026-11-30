@@ -21,6 +21,7 @@ import (
 	"github.com/fonu/fonu/internal/service"
 	"github.com/fonu/fonu/internal/settings"
 	"github.com/fonu/fonu/internal/traffic"
+ "github.com/fonu/fonu/internal/waflog"
 )
 
 type Deps struct {
@@ -40,6 +41,7 @@ type Deps struct {
 	Traffic    *traffic.Collector
 	Analytics  *analytics.Service
 	Ingest     *ingest.Service
+ WAFLogs *waflog.Store
 	IPLocate   *iplocate.Service
 	Notify     *notify.Service
 	StaticFS   fs.FS
