@@ -302,9 +302,9 @@ func (s *Service) runApplyJob(job *Job, dnsZone string, domains []string, ca, em
 	if updated, err := s.store.GetByDomain(ctx, primary); err == nil { rec = updated }
 	s.syncCertExport(ctx, rec)
 	if err := s.proxySvc.ReloadAll(ctx); err != nil {
-		job.Warn("Nginx 重载失败: " + err.Error())
+		job.Warn("原生网关发布失败: " + err.Error())
 	} else {
-		job.Info("Nginx 已重载")
+		job.Info("原生网关配置已发布")
 	}
 	job.Info("证书申请完成")
 	job.Finish(jobDoneFromRecord(rec, nil))
@@ -327,7 +327,7 @@ func (s *Service) Apply(ctx context.Context, dnsZone string, domains []string, c
 	}
 	s.syncCertExport(ctx, rec)
 	if err := s.proxySvc.ReloadAll(ctx); err != nil {
-		s.logger.Error("nginx reload after cert apply failed", "error", err.Error())
+		s.logger.Error("gateway publication after cert apply failed", "error", err.Error())
 	}
 	_ = rec
 	return s.store.List(ctx)
@@ -378,7 +378,7 @@ func (s *Service) Import(ctx context.Context, certPEM, keyPEM, certFile, keyFile
 	}
 	s.syncCertExport(ctx, rec)
 	if err := s.proxySvc.ReloadAll(ctx); err != nil {
-		s.logger.Warn("nginx reload after cert import failed", "error", err.Error())
+		s.logger.Warn("gateway publication after cert import failed", "error", err.Error())
 	}
 	s.logger.Info("certificate imported", "domain", info.Primary, "domains", info.Domains, "expires_at", info.ExpiresAt.Format(time.RFC3339))
 	return rec, nil
@@ -405,7 +405,7 @@ func (s *Service) Delete(ctx context.Context, domain string) error {
 	unlockPublication()
 	s.removeCertExport(ctx, existing)
 	if err := s.proxySvc.ReloadAll(ctx); err != nil {
-		s.logger.Warn("nginx reload after cert delete failed", "error", err.Error())
+		s.logger.Warn("gateway publication after cert delete failed", "error", err.Error())
 	}
 	s.logger.Info("certificate deleted", "domain", domain)
 	return nil
@@ -462,7 +462,7 @@ func (s *Service) Renew(ctx context.Context, domain string, ca string) (_ certst
 	}
 	s.syncCertExport(ctx, rec)
 	if err := s.proxySvc.ReloadAll(ctx); err != nil {
-		s.logger.Error("nginx reload after cert renew failed", "error", err.Error())
+		s.logger.Error("gateway publication after cert renew failed", "error", err.Error())
 	}
 	out, err := s.store.GetByDomain(ctx, rootDomain)
 	if err != nil {
@@ -580,7 +580,7 @@ func (s *Service) Update(ctx context.Context, domain, name string, export certst
 		return certstore.Record{}, err
 	}
 	if err := s.proxySvc.ReloadAll(ctx); err != nil {
-		s.logger.Warn("nginx reload after cert update failed", "error", err.Error())
+		s.logger.Warn("gateway publication after cert update failed", "error", err.Error())
 	}
 	s.logger.Info("imported certificate updated", "domain", existing.Domain)
 	return rec, nil

@@ -39,7 +39,7 @@ type StatusHandler struct {
  runtimeVersionAt time.Time
 }
 
-func NewStatusHandler(cfg config.Config, proxySvc *service.ProxyService, ddnsSvc *ddns.Service, acmeSvc *acme.Service, analyticsSvc *analytics.Service, startedAt, _ string) *StatusHandler {
+func NewStatusHandler(cfg config.Config, proxySvc *service.ProxyService, ddnsSvc *ddns.Service, acmeSvc *acme.Service, analyticsSvc *analytics.Service, startedAt string) *StatusHandler {
 	return &StatusHandler{
 		cfg:          cfg,
 		proxySvc:     proxySvc,
@@ -64,9 +64,7 @@ type statusResponse struct {
 	CertificateSummary   string   `json:"certificate_summary,omitempty"`
 	ProxyCount           int      `json:"proxy_count"`
 	ProxyEngine string `json:"proxy_engine"`
-	NginxStatus          string   `json:"nginx_status"`
-	NginxAvailable       bool     `json:"nginx_available"`
-	NginxBin             string   `json:"nginx_bin,omitempty"`
+	GatewayStatus          string   `json:"gateway_status"`
 	RequestToday         int      `json:"request_today"`
 	RequestYesterday     int      `json:"request_yesterday"`
 	RequestTrend         *int     `json:"request_trend,omitempty"`
@@ -86,8 +84,7 @@ func (h *StatusHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
  engine,live,_,_:=h.proxySvc.EngineStatus()
- // nginx_status remains a wire compatibility alias until API migration.
- nginxStatus:=live.State
+ gatewayStatus:=live.State
 
 	ddnsStatus, ddnsLastUpdated, ddnsCount := h.ddnsSvc.Summary(r.Context())
 	ipv4, ipv6, ipSource := h.resolvePublicIPs(r.Context())
@@ -115,8 +112,7 @@ func (h *StatusHandler) Get(w http.ResponseWriter, r *http.Request) {
 		CertificateSummary:   certSummary,
 		ProxyCount:           len(rules),
 		ProxyEngine: engine,
-		NginxStatus:          nginxStatus,
-		NginxAvailable:       true,
+		GatewayStatus:          gatewayStatus,
 		
 		RequestsHourly:       hourly,
 		RequestsHourlyLabels: hourlyLabels,

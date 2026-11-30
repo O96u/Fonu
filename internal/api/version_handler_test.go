@@ -27,10 +27,10 @@ func TestVersionEndpoint(t *testing.T) {
 	if body["version"] != "0.1.6" {
 		t.Fatalf("version %q", body["version"])
 	}
-	if body["nginx_http_port"] != float64(18080) {
-		t.Fatalf("nginx_http_port %v", body["nginx_http_port"])
+	if body["gateway_http_port"] != float64(18080) {
+		t.Fatalf("gateway_http_port %v", body["gateway_http_port"])
 	}
-	if body["nginx_https_port"] != float64(9443) {
-		t.Fatalf("nginx_https_port %v", body["nginx_https_port"])
+	if body["gateway_https_port"] != float64(9443) {
+		t.Fatalf("gateway_https_port %v", body["gateway_https_port"])
 	}
 }

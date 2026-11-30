@@ -76,7 +76,7 @@ func probeProxy(ctx context.Context, upstream string) ProxyDiagnostic {
   var dns *net.DNSError
   var netErr net.Error
   switch{
-  case errors.As(err,&unknown)||errors.As(err,&invalid)||errors.As(err,&hostname):return finish("tls_error","上游证书无法通过系统信任校验（不代表 Nginx 配置失败）")
+  case errors.As(err,&unknown)||errors.As(err,&invalid)||errors.As(err,&hostname):return finish("tls_error","上游证书无法通过系统信任校验（不代表 网关配置失败）")
   case errors.Is(err,context.DeadlineExceeded)||(errors.As(err,&netErr)&&netErr.Timeout()):return finish("timeout","连接或响应超时")
   case errors.As(err,&dns):return finish("dns_error","目标域名解析失败")
   default:

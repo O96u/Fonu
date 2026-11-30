@@ -166,7 +166,7 @@ func (s *ProxyService) applyGatewayLocked(ctx context.Context) error {
  mode,err:=s.nativeMode(ctx);if err!=nil{return err}
  candidate,err:=s.compileForPublication(rules,certs,opts,mode);if err!=nil{return err}
  err=s.live.Apply(candidate)
- if err!=nil&&s.notify!=nil{s.notify.Alert(ctx,notify.EventNginxReloadFailure,"原生网关配置发布失败",err.Error())}
+ if err!=nil&&s.notify!=nil{s.notify.Alert(ctx,notify.EventGatewayPublicationFailure,"原生网关配置发布失败",err.Error())}
  return err
 }
 

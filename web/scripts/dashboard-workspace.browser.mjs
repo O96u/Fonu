@@ -26,7 +26,7 @@ try {
    case '/api/auth/status':data={initialized:true,authenticated:true,username:'admin'};break
    case '/api/version':data={version:'2.0.0'};break
    case '/api/settings':data={theme:'light',timezone:'Asia/Shanghai'};break
-   case '/api/status':data={public_ipv4:'192.0.2.1',public_ipv6:'2001:db8::1',public_ip_source:'detect',ddns_status:'ok',ddns_count:0,certificate_status:'ok',certificate_count:1,certificate_days:15,proxy_count:1,nginx_status:'running',nginx_available:true,requests_hourly:[],request_today:1200,error_today:0,avg_response_ms:20,started_at:now,uptime_seconds:1000};break
+   case '/api/status':data={public_ipv4:'192.0.2.1',public_ipv6:'2001:db8::1',public_ip_source:'detect',ddns_status:'ok',ddns_count:0,certificate_status:'ok',certificate_count:1,certificate_days:15,proxy_count:1,gateway_status:'running',requests_hourly:[],request_today:1200,error_today:0,avg_response_ms:20,started_at:now,uptime_seconds:1000};break
    case '/api/analytics/overview':data=analytics;break
    case '/api/runtime':data={uptime_seconds:1000,rss_bytes:40000000,heap_bytes:4000000,goroutines:25,versions:{fonu:'2.0.0',go:'go1.27.4',nginx:'1.30.8',frpc:'0.72.0'},processes:{},nginx_errors:[]};break
    case '/api/certificates':data=[{id:1,domain:'demo.example.com',days_left:15,status:'ok'}];break

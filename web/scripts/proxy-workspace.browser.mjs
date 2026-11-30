@@ -36,7 +36,7 @@ try{
   let data=[]
   const method=route.request().method()
   if(url.pathname==='/api/auth/status')data={initialized:true,authenticated:true,username:'admin'}
-  else if(url.pathname==='/api/version')data={version:'2.0.0-beta.23',nginx_http_port:80,nginx_https_port:443}
+  else if(url.pathname==='/api/version')data={version:'2.0.0-beta.23',gateway_http_port:80,gateway_https_port:443}
   else if(url.pathname==='/api/proxies'&&method==='GET')data=rules
   else if(url.pathname==='/api/proxy-entries')data=entries
   else if(url.pathname==='/api/certificates')data=[{id:1,domain:'example.com',name:'测试证书',domains:['*.example.com'],cert_path:'/test/cert.pem',key_path:'/test/key.pem',expires_at:new Date(Date.now()+86400000*60).toISOString(),status:'valid'}]

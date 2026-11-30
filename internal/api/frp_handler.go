@@ -22,8 +22,8 @@ type frpResponse struct {
 	frp.Config
 	Status         frp.Status `json:"status"`
 	FRPSConfig     string     `json:"frps_config"`
-	NginxHTTPPort  int        `json:"nginx_http_port"`
-	NginxHTTPSPort int        `json:"nginx_https_port"`
+	GatewayHTTPPort  int        `json:"gateway_http_port"`
+	GatewayHTTPSPort int        `json:"gateway_https_port"`
 }
 
 type frpSaveRequest struct {
@@ -45,13 +45,13 @@ func (h *FRPHandler) buildResponse(ctx context.Context, cfg frp.Config) frpRespo
 			seen[tunnel.RemotePort] = true
 		}
 	}
-	frpsConfig := frp.BuildFRPSConfig(cfg.ServerPort, h.mgr.NginxHTTPPort(), h.mgr.NginxHTTPSPort(), "********", ports)
+	frpsConfig := frp.BuildFRPSConfig(cfg.ServerPort, h.mgr.GatewayHTTPPort(), h.mgr.GatewayHTTPSPort(), "********", ports)
 	return frpResponse{
 		Config:         cfg,
 		Status:         h.mgr.Status(ctx),
 		FRPSConfig:     frpsConfig,
-		NginxHTTPPort:  h.mgr.NginxHTTPPort(),
-		NginxHTTPSPort: h.mgr.NginxHTTPSPort(),
+		GatewayHTTPPort:  h.mgr.GatewayHTTPPort(),
+		GatewayHTTPSPort: h.mgr.GatewayHTTPSPort(),
 	}
 }
 
@@ -94,8 +94,8 @@ func (h *FRPHandler) Put(w http.ResponseWriter, r *http.Request) {
 		"config":           resp.Config,
 		"status":           resp.Status,
 		"frps_config":      resp.FRPSConfig,
-		"nginx_http_port":  resp.NginxHTTPPort,
-		"nginx_https_port": resp.NginxHTTPSPort,
+		"gateway_http_port":  resp.GatewayHTTPPort,
+		"gateway_https_port": resp.GatewayHTTPSPort,
 	})
 }
 
@@ -165,8 +165,8 @@ func (h *FRPHandler) SyncDomains(w http.ResponseWriter, r *http.Request) {
 		"config":           resp.Config,
 		"status":           resp.Status,
 		"frps_config":      resp.FRPSConfig,
-		"nginx_http_port":  resp.NginxHTTPPort,
-		"nginx_https_port": resp.NginxHTTPSPort,
+		"gateway_http_port":  resp.GatewayHTTPPort,
+		"gateway_https_port": resp.GatewayHTTPSPort,
 	})
 }
 

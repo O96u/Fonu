@@ -287,11 +287,11 @@ func (m *Manager) Diagnostics(ctx context.Context) ([]DiagnosticCheck, error) {
 	return checks, nil
 }
 
-func (m *Manager) NginxHTTPPort() int {
+func (m *Manager) GatewayHTTPPort() int {
 	return m.cfg.NginxDefaultHTTPPort
 }
 
-func (m *Manager) NginxHTTPSPort() int {
+func (m *Manager) GatewayHTTPSPort() int {
 	return m.cfg.NginxDefaultHTTPSPort
 }
 

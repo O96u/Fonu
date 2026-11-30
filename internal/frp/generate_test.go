@@ -7,7 +7,7 @@ import (
 	"github.com/fonu/fonu/internal/config"
 )
 
-func TestGenerateNginxGateway(t *testing.T) {
+func TestGenerateNativeGateway(t *testing.T) {
 	cfg := config.Config{
 		DataDir:               "/data",
 		NginxDefaultHTTPPort:  18080,
@@ -70,7 +70,7 @@ func TestGenerateTCPOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out, `fonu-nginx-http`) {
+	if strings.Contains(out, `fonu-gateway-http`) {
 		t.Fatalf("expected no http gateway: %s", out)
 	}
 	for _, want := range []string{
@@ -100,7 +100,7 @@ func TestGenerateMixedWebAndTCP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, `fonu-nginx-http`) {
+	if !strings.Contains(out, `fonu-gateway-http`) {
 		t.Fatalf("missing http gateway: %s", out)
 	}
 	if !strings.Contains(out, `name = "fonu-tcp-mysql"`) {

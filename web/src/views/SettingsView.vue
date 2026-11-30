@@ -850,7 +850,7 @@ const notifyEventFlags = reactive<Record<string, boolean>>({
   on_scan:false,
   on_cc:false,
   on_login_failure: false,
-  on_nginx_reload_failure: true,
+  on_gateway_publication_failure: true,
 })
 const notifyIPFrequentThreshold = ref(100)
 const notifyIPFrequentWindowSec = ref(60)
@@ -1306,7 +1306,7 @@ function applyNotifySettings(settings: Record<string, string>) {
     settings.notify_on_cert_renew_failure != null ||
     settings.notify_on_ip_frequent_access != null ||
     settings.notify_on_login_failure != null ||
-    settings.notify_on_nginx_reload_failure != null
+    settings.notify_on_gateway_publication_failure != null
 
   if (hasNewNotifyEvents) {
     notifyEventFlags.on_ddns_ip_change = flagOn('notify_on_ddns_ip_change')
@@ -1316,7 +1316,7 @@ function applyNotifySettings(settings: Record<string, string>) {
     notifyEventFlags.on_cert_renew_failure = flagOn('notify_on_cert_renew_failure')
     notifyEventFlags.on_ip_frequent_access = flagOptIn('notify_on_ip_frequent_access')
     notifyEventFlags.on_login_failure = flagOptIn('notify_on_login_failure')
-    notifyEventFlags.on_nginx_reload_failure = flagOn('notify_on_nginx_reload_failure')
+    notifyEventFlags.on_gateway_publication_failure = flagOn('notify_on_gateway_publication_failure')
   } else {
     const legacyDDNS = flagOn('notify_on_ddns_error')
     const legacyCert = flagOn('notify_on_cert_error')
@@ -1325,7 +1325,7 @@ function applyNotifySettings(settings: Record<string, string>) {
     notifyEventFlags.on_cert_renew_failure = legacyCert
     notifyEventFlags.on_ddns_ip_change = true
     notifyEventFlags.on_cert_renew_success = true
-    notifyEventFlags.on_nginx_reload_failure = true
+    notifyEventFlags.on_gateway_publication_failure = true
     notifyEventFlags.on_ip_frequent_access = false
     notifyEventFlags.on_login_failure = false
   }
@@ -1395,7 +1395,7 @@ function buildNotifyTestPayload(): NotifyTestPayload {
     on_scan:notifyEventFlags.on_scan,
     on_cc:notifyEventFlags.on_cc,
     on_login_failure: notifyEventFlags.on_login_failure,
-    on_nginx_reload_failure: notifyEventFlags.on_nginx_reload_failure,
+    on_gateway_publication_failure: notifyEventFlags.on_gateway_publication_failure,
     ip_frequent_threshold: notifyIPFrequentThreshold.value,
     ip_frequent_window_sec: notifyIPFrequentWindowSec.value,
     login_failure_threshold: notifyLoginFailureThreshold.value,
@@ -1443,7 +1443,7 @@ function buildSavePayload() {
     notify_on_scan:notifyEventFlags.on_scan?'1':'0',
     notify_on_cc:notifyEventFlags.on_cc?'1':'0',
     notify_on_login_failure: notifyEventFlags.on_login_failure ? '1' : '0',
-    notify_on_nginx_reload_failure: notifyEventFlags.on_nginx_reload_failure ? '1' : '0',
+    notify_on_gateway_publication_failure: notifyEventFlags.on_gateway_publication_failure ? '1' : '0',
     notify_ip_frequent_threshold: String(notifyIPFrequentThreshold.value || 100),
     notify_ip_frequent_window_sec: String(notifyIPFrequentWindowSec.value || 60),
     notify_login_failure_threshold: String(notifyLoginFailureThreshold.value || DEFAULT_LOGIN_FAILURE_THRESHOLD),
@@ -1857,22 +1857,13 @@ onMounted(() => {
   line-height: 1.5;
 }
 
-.nginx-framework {
-  margin: 12px 0;
-}
 
-.nginx-framework__editor {
-  margin-top: 8px;
-}
 
-.global-nginx-head {
-  margin-top: 12px;
-}
 
-.nginx-mode-toggle {
-  display: inline-flex;
-  gap: 4px;
-}
+
+
+
+
 
 .log-panel-head {
   display: flex;
@@ -1891,19 +1882,11 @@ onMounted(() => {
   min-width: 56px;
 }
 
-.global-nginx-editor,
-.nginx-editor {
-  flex: 1;
-  min-height: 0;
-}
 
-.global-nginx-upload-hint {
-  margin: 10px 0 0;
-}
 
-.global-nginx-warn {
-  margin-top: 12px;
-}
+
+
+
 
 .settings-fields {
   display: flex;
@@ -2363,9 +2346,9 @@ onMounted(() => {
 .provider-editor .provider-edit-block {background:transparent;padding:0;gap:16px;display:flex;flex-direction:column;}
 .provider-edit-block .acme-provider-block__head {justify-content:flex-end;padding:4px 0 10px;border-bottom:1px solid var(--fonu-border);margin-bottom:4px;}
 .provider-modal-actions {padding-top:4px;}
-.global-nginx-head {padding:10px;border:1px solid var(--fonu-border);border-radius:8px;background:var(--fonu-bg);margin:12px 0 10px;}
+
 .log-panel-actions {display:flex;align-items:center;flex-wrap:wrap;gap:8px;}
-.nginx-mode-toggle {gap:6px;}
+
 .notify-channel-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
 .notify-channel-choice{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:72px;padding:8px 4px;border:1px solid var(--fonu-border);background:var(--fonu-surface);border-radius:8px;color:var(--fonu-text);font:inherit;font-size:12px;cursor:pointer;min-width:0;overflow-wrap:anywhere}
 .notify-channel-choice.is-active{background:var(--fonu-brand-soft);border-color:var(--fonu-brand);color:var(--fonu-brand-text)}

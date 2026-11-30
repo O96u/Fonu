@@ -43,7 +43,7 @@ func(s *ProxyService) ProxyBusiness(ctx context.Context)(ProxyBusinessState,erro
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return ProxyBusinessState{},err};defer tx.Rollback()
  out,err:=readProxyBusiness(ctx,tx);if err!=nil{return out,err};return out,tx.Commit()
 }
-// Display metadata is deliberately independent of Nginx publication and rule configuration.
+// Display metadata is deliberately independent of gateway publication and rule configuration.
 func(s *ProxyService) ChangeProxyBusiness(ctx context.Context,in ProxyBusinessChange)(ProxyBusinessState,error){
  var empty ProxyBusinessState
  s.applyMu.Lock();defer s.applyMu.Unlock()

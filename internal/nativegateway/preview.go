@@ -40,7 +40,7 @@ type Preview struct{
  requests,matches,blocks,partial atomic.Uint64
 }
 func NewPreview(logs *waflog.Store)*Preview{
- return &Preview{logs:logs,state:Status{ProductionEngine:"nginx",State:"disabled",Mode:Off,Coraza:CorazaVersion,CRS:CRSVersion,BodyLimit:BodyLimit}}
+ return &Preview{logs:logs,state:Status{ProductionEngine:"go",State:"disabled",Mode:Off,Coraza:CorazaVersion,CRS:CRSVersion,BodyLimit:BodyLimit}}
 }
 func(p *Preview)Status()Status{
  p.mu.Lock();s:=p.state;p.mu.Unlock()

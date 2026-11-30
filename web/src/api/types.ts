@@ -159,8 +159,8 @@ export interface AuthStatus {
 
 export interface AppVersion {
   version: string
-  nginx_http_port: number
-  nginx_https_port: number
+  gateway_http_port: number
+  gateway_https_port: number
 }
 
 export interface ApiError {
@@ -327,7 +327,7 @@ export interface AwarenessLiveSnapshot {
 }
 
 export interface DashboardStatus {
-  proxy_engine?: 'nginx'|'go'
+  proxy_engine?: 'go'
   public_ipv4: string
   public_ipv6: string
   public_ip_source?: 'ddns' | 'detect' | 'mixed' | 'none'
@@ -339,9 +339,7 @@ export interface DashboardStatus {
   certificate_count: number
   certificate_summary?: string
   proxy_count: number
-  nginx_status: string
-  nginx_available?: boolean
-  nginx_bin?: string
+  gateway_status: string
   request_today: number
   request_yesterday?: number
   request_trend?: number | null
@@ -554,7 +552,7 @@ export interface NotifyTestPayload {
   on_scan: boolean
   on_cc: boolean
   on_login_failure: boolean
-  on_nginx_reload_failure: boolean
+  on_gateway_publication_failure: boolean
   ip_frequent_threshold: number
   ip_frequent_window_sec: number
   login_failure_threshold: number
@@ -703,8 +701,8 @@ export interface FRPResponse {
   tcp_proxies: FRPTCPProxy[]
   status: FRPStatus
   frps_config: string
-  nginx_http_port: number
-  nginx_https_port: number
+  gateway_http_port: number
+  gateway_https_port: number
 }
 
 export interface FRPSaveResponse {
@@ -712,8 +710,8 @@ export interface FRPSaveResponse {
   config: FRPConfig
   status: FRPStatus
   frps_config: string
-  nginx_http_port: number
-  nginx_https_port: number
+  gateway_http_port: number
+  gateway_https_port: number
 }
 
 export interface FRPSavePayload {

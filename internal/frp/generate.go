@@ -21,7 +21,7 @@ func Generate(cfg config.Config, frpCfg Config, authToken string, httpPort, http
 		return "", fmt.Errorf("请至少填写一个穿透域名或启用一条 TCP/UDP 隧道")
 	}
 	if len(domains) > 0 && (httpPort <= 0 || httpsPort <= 0) {
-		return "", fmt.Errorf("Nginx 端口未配置")
+		return "", fmt.Errorf("原生网关端口未配置")
 	}
 
 	var b strings.Builder
@@ -42,14 +42,14 @@ func Generate(cfg config.Config, frpCfg Config, authToken string, httpPort, http
 
 	if len(domains) > 0 {
 		b.WriteString("[[proxies]]\n")
-		b.WriteString("name = \"fonu-nginx-http\"\n")
+		b.WriteString("name = \"fonu-gateway-http\"\n")
 		b.WriteString("type = \"http\"\n")
 		b.WriteString("localIP = \"127.0.0.1\"\n")
 		b.WriteString(fmt.Sprintf("localPort = %d\n", httpPort))
 		b.WriteString(fmt.Sprintf("customDomains = %s\n\n", formatTOMLStringArray(domains)))
 
 		b.WriteString("[[proxies]]\n")
-		b.WriteString("name = \"fonu-nginx-https\"\n")
+		b.WriteString("name = \"fonu-gateway-https\"\n")
 		b.WriteString("type = \"https\"\n")
 		b.WriteString(fmt.Sprintf("customDomains = %s\n", formatTOMLStringArray(domains)))
 		b.WriteString("[proxies.plugin]\n")

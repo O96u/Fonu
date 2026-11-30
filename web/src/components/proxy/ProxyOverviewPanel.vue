@@ -381,14 +381,7 @@ const emit=defineEmits<{refreshClients:[]}>()
 }
 
 .proxy-detail__pane--logs,
-.proxy-detail__pane--nginx {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding-top: var(--fonu-space-3);
-}
+
 
 .live-badge {
   display: inline-flex;

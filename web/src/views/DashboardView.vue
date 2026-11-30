@@ -2,7 +2,7 @@
 <div class="dashboard-v6">
   <nav class="dashboard-tabs" aria-label="首页分区"><button v-for="tab in tabs" :key="tab.key" type="button" :aria-pressed="activeTab === tab.key" @click="selectTab(tab.key)">{{ tab.label }}</button></nav>
   <LoadError v-if="loadError" :message="loadError" @retry="load" />
-  <n-alert v-if="awarenessNginxWarning && activeTab !== 'security'" type="warning" :bordered="false">{{ awarenessNginxWarning }}</n-alert>
+  <n-alert v-if="awarenessGatewayWarning && activeTab !== 'security'" type="warning" :bordered="false">{{ awarenessGatewayWarning }}</n-alert>
   <template v-if="activeTab === 'overview'">
     <FonuCard class="status-strip">    <n-spin v-if="activeTab === 'overview'" :show="loading && !status">
       <div class="stats-row">
@@ -32,10 +32,10 @@
           <p v-else class="stat-desc">还没有 HTTPS 证书</p>
         </StatCard>
 
-        <StatCard :label="status?.proxy_engine==='go'?'Go 网关':'Nginx'" tone="teal">
+        <StatCard label="Go 原生网关" tone="teal">
           <template #icon><n-icon :component="GitNetworkOutline" /></template>
-          <template #extra><StatusBadge :value="status?.nginx_status" /></template>
-          <template #value>{{ nginxRunningLabel }}</template>
+          <template #extra><StatusBadge :value="status?.gateway_status" /></template>
+          <template #value>{{ gatewayRunningLabel }}</template>
           <p class="stat-desc">{{status?.proxy_engine==='go'?'内置反代引擎':'反代进程'}}</p>
         </StatCard>
       </div>
@@ -154,7 +154,7 @@ const awarenessTableScrollHeight = 520
 const notices = computed(() => {
   const rows: {title:string;detail:string;route:string}[] = []
   for (const cert of certificates.value.filter(c => c.days_left <= 30)) rows.push({title:cert.domain,detail:cert.days_left < 0 ? '证书已过期' : '证书剩余 '+cert.days_left+' 天',route:'certificates'})
-  if (status.value?.nginx_status === 'stopped') rows.push({title:'Go 网关已停止',detail:'检查反向代理配置与运行状态',route:'proxies'})
+  if (status.value?.gateway_status === 'stopped') rows.push({title:'Go 网关已停止',detail:'检查反向代理配置与运行状态',route:'proxies'})
   return rows
 })
 
@@ -183,8 +183,8 @@ const publicIPSourceLabel = computed(() => {
   }
 })
 
-const nginxRunningLabel = computed(() => {
-  switch (status.value?.nginx_status) {
+const gatewayRunningLabel = computed(() => {
+  switch (status.value?.gateway_status) {
     case 'running':
       return '运行中'
     case 'stopped':
@@ -227,12 +227,12 @@ const awarenessUpdatedLabel = computed(() => {
   return formatRelativeTime(raw) || formatLogTime(raw, { timeZone: logTimeZone.value })
 })
 
-const nginxNotRunningForAwareness = computed(
-  () => status.value?.nginx_status != null && status.value.nginx_status !== 'running',
+const gatewayNotRunningForAwareness = computed(
+  () => status.value?.gateway_status != null && status.value.gateway_status !== 'running',
 )
 
-const awarenessNginxWarning = computed((): string | null => {
-  if (!nginxNotRunningForAwareness.value) return null
+const awarenessGatewayWarning = computed((): string | null => {
+  if (!gatewayNotRunningForAwareness.value) return null
   return 'Go 原生网关未正常运行，请检查系统设置中的网关状态。'
 })
 

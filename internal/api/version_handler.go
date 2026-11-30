@@ -9,16 +9,16 @@ import (
 
 type versionResponse struct {
 	Version           string `json:"version"`
-	NginxHTTPPort     int    `json:"nginx_http_port"`
-	NginxHTTPSPort    int    `json:"nginx_https_port"`
+	GatewayHTTPPort     int    `json:"gateway_http_port"`
+	GatewayHTTPSPort    int    `json:"gateway_https_port"`
 }
 
 func Version(cfg config.Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, versionResponse{
 			Version:        version.Version,
-			NginxHTTPPort:  cfg.NginxDefaultHTTPPort,
-			NginxHTTPSPort: cfg.NginxDefaultHTTPSPort,
+			GatewayHTTPPort:  cfg.NginxDefaultHTTPPort,
+			GatewayHTTPSPort: cfg.NginxDefaultHTTPSPort,
 		})
 	}
 }

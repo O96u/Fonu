@@ -19,7 +19,7 @@ func NewRouter(deps Deps) http.Handler {
 	r := &Router{
 		authHandler:      NewAuthHandler(deps.Auth, deps.Notify),
 		proxyHandler:     NewProxyHandler(deps.Config, deps.Proxy, logsHandler, deps.Traffic),
-		statusHandler:    NewStatusHandler(deps.Config, deps.Proxy, deps.DDNS, deps.ACME, deps.Analytics, deps.StartedAt, deps.Config.NginxPIDFile),
+		statusHandler:    NewStatusHandler(deps.Config, deps.Proxy, deps.DDNS, deps.ACME, deps.Analytics, deps.StartedAt),
 		ddnsHandler:      NewDDNSHandler(deps.DDNS),
 		certHandler:      NewCertHandler(deps.ACME, deps.CertExport),
 		settingsHandler:  NewSettingsHandler(deps.Settings, deps.Proxy, deps.Notify),

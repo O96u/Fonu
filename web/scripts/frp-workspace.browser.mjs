@@ -30,7 +30,7 @@ try {
     ]
   }
   const status = { enabled: true, connected: true, process_running: true, message: '已连接', http_gateway_enabled: true, https_gateway_enabled: true, http_gateway_state: 'registered', https_gateway_state: 'registered', tunnel_states: { ssh1: 'registered', dns1: 'failed' }, server_endpoint: 'frp.example.com:7000' }
-  const meta = { status, frps_config: 'token = "********"', nginx_http_port: 80, nginx_https_port: 443 }
+  const meta = { status, frps_config: 'token = "********"', gateway_http_port: 80, gateway_https_port: 443 }
   let restartCount = 0, failSave = false
   await page.route('**/*', async route => {
     const url = new URL(route.request().url())
@@ -39,7 +39,7 @@ try {
     const method = route.request().method()
     let data = []
     if (url.pathname === '/api/auth/status') data = { initialized: true, authenticated: true, username: 'admin' }
-    else if (url.pathname === '/api/version') data = { version: '2.0.0-beta.25', nginx_http_port: 80, nginx_https_port: 443 }
+    else if (url.pathname === '/api/version') data = { version: '2.0.0-beta.25', gateway_http_port: 80, gateway_https_port: 443 }
     else if (url.pathname === '/api/settings') data = {}
     else if (url.pathname === '/api/frp' && method === 'GET') data = { ...cfg, ...meta }
     else if (url.pathname === '/api/frp' && method === 'PUT') {

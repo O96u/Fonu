@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// BuildFRPSConfig generates frps.toml for the user's VPS, aligned with Fonu Nginx ports and auth.
+// BuildFRPSConfig generates frps.toml for the user's VPS, aligned with Fonu gateway ports and auth.
 func BuildFRPSConfig(bindPort, httpPort, httpsPort int, token string, tcpRemotePorts []int) string {
 	if bindPort <= 0 {
 		bindPort = 7000

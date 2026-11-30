@@ -16,7 +16,7 @@ watch(pageCount,n=>{page.value=Math.min(page.value,n)})
 let controller:AbortController|undefined
 let timer:ReturnType<typeof setTimeout>|undefined
 let active=true
-const labels:Record<string,string>={ddns_ip_change:'DDNS · 公网 IP 已同步',ddns_failure:'DDNS · 更新失败',cert_expiry:'证书 · 到期提醒',cert_renew_success:'证书 · 续签成功',cert_renew_failure:'证书 · 续签失败',ip_frequent_access:'安全 · IP 频繁访问',suspected_scan:'安全 · 疑似恶意扫描',suspected_cc:'安全 · 疑似 CC / 高频访问',login_failure:'安全 · 登录异常',nginx_reload_failure:'系统 · Nginx 重载失败',test:'系统 · 测试通知'}
+const labels:Record<string,string>={ddns_ip_change:'DDNS · 公网 IP 已同步',ddns_failure:'DDNS · 更新失败',cert_expiry:'证书 · 到期提醒',cert_renew_success:'证书 · 续签成功',cert_renew_failure:'证书 · 续签失败',ip_frequent_access:'安全 · IP 频繁访问',suspected_scan:'安全 · 疑似恶意扫描',suspected_cc:'安全 · 疑似 CC / 高频访问',login_failure:'安全 · 登录异常',gateway_publication_failure:'系统 · 原生网关发布失败',test:'系统 · 测试通知'}
 const channels:Record<string,string>={email:'邮件（SMTP）',telegram:'Telegram',bark:'Bark',ntfy:'ntfy',gotify:'Gotify',wecom:'企业微信群机器人',wecom_app:'企业微信应用',dingtalk:'钉钉',feishu:'飞书群机器人',feishu_app:'飞书应用',custom:'自定义 Webhook',webhook:'Webhook'}
 async function refresh(){
  if(!active||busy.value)return

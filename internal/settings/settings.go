@@ -50,7 +50,6 @@ const (
 	KeyNotifyTelegramToken          = "notify_telegram_token"
 	KeyNotifyOnDDNSError            = "notify_on_ddns_error"  // legacy, migrated to KeyNotifyOnDDNSFailure
 	KeyNotifyOnCertError            = "notify_on_cert_error"  // legacy, migrated to KeyNotifyOnCertExpiry
-	KeyNotifyOnNginxError           = "notify_on_nginx_error" // legacy, ignored
 	KeyNotifyOnDDNSIPChange         = "notify_on_ddns_ip_change"
 	KeyNotifyOnDDNSFailure          = "notify_on_ddns_failure"
 	KeyNotifyOnCertExpiry           = "notify_on_cert_expiry"
@@ -60,7 +59,7 @@ const (
  KeyNotifyOnCC = "notify_on_cc"
 	KeyNotifyOnCertRenewFailure     = "notify_on_cert_renew_failure"
 	KeyNotifyOnLoginFailure         = "notify_on_login_failure"
-	KeyNotifyOnNginxReloadFailure   = "notify_on_nginx_reload_failure"
+	KeyNotifyOnGatewayPublicationFailure   = "notify_on_gateway_publication_failure"
 	KeyNotifyIPFrequentThreshold    = "notify_ip_frequent_threshold"
 	KeyNotifyIPFrequentWindowSec    = "notify_ip_frequent_window_sec"
 	KeyNotifyLoginFailureThreshold  = "notify_login_failure_threshold"

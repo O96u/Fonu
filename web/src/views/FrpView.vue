@@ -69,7 +69,7 @@
                 <div class="dash-counts"><div><strong>{{ domainCount }}</strong><small>已配置域名</small></div><div><strong :class="{ 'good-text': httpGatewayOn || httpsGatewayOn }">{{ Number(httpGatewayOn) + Number(httpsGatewayOn) }}</strong><small>网关已注册</small></div><div><strong>{{ 2 - Number(httpGatewayOn) - Number(httpsGatewayOn) }}</strong><small>网关未注册</small></div></div>
                 <div class="dash-preview-list"><div v-if="!domainList.length" class="dash-empty">暂无穿透域名，可同步反代或手动添加。</div>
                 <div v-for="domain in domainList.slice(0, 3)" :key="domain" class="dash-service-row">
-                  <div class="dash-service-icon"><n-icon :component="GlobeOutline" /></div><div class="dash-service-name"><strong :title="domain">{{ domain }}</strong><small>Web · Fonu Nginx</small></div>
+                  <div class="dash-service-icon"><n-icon :component="GlobeOutline" /></div><div class="dash-service-name"><strong :title="domain">{{ domain }}</strong><small>Web · Fonu 原生网关</small></div>
                   <StatusBadge :kind="!frpStatus.enabled ? 'disabled' : httpGatewayOn && httpsGatewayOn ? 'success' : 'unknown'" :text="!frpStatus.enabled ? '未启用' : httpGatewayOn && httpsGatewayOn ? '网关已注册' : '待确认'" />
                   <n-button v-if="!domain.startsWith('*.')" text tag="a" :href="'https://' + domain" target="_blank" rel="noopener noreferrer" aria-label="打开域名"><n-icon :component="OpenOutline" /></n-button>
                   <n-button text :disabled="busy" aria-label="编辑域名" @click="openDomainEditor(domain)"><n-icon :component="CreateOutline" /></n-button>
@@ -175,9 +175,9 @@
                     <div><n-icon :component="PersonOutline" /><span>外网用户</span></div>
                     <div><n-icon :component="CloudOutline" /><span>VPS · frps</span></div>
                     <div><n-icon :component="DesktopOutline" /><span>本机 · frpc</span></div>
-                    <div><n-icon :component="ServerOutline" /><span>Fonu Nginx / 本地服务</span></div>
+                    <div><n-icon :component="ServerOutline" /><span>Fonu 原生网关 / 本地服务</span></div>
                   </div>
-                  <p>Web 域名由 Nginx 分流，TCP/UDP 隧道直接转发至指定服务。</p>
+                  <p>Web 域名由 Go 原生网关分流，TCP/UDP 隧道直接转发至指定服务。</p>
                 </div>
                 <div class="aside-section aside-links">
                   <h3>快捷操作</h3>
@@ -199,7 +199,7 @@
               <div class="routes-panel__head">
                 <p class="section-desc">
                   将当前已启用的反向代理域名同步到 FRP Web 网关，所有域名将通过
-                  Fonu Nginx 进行分流。
+                  Fonu 原生网关 进行分流。
                 </p>
                 <div class="routes-panel__actions">
                   <n-button
@@ -238,7 +238,7 @@
                       {{ httpGatewayOn ? "已注册" : frpStatus.http_gateway_state === "failed" ? "注册失败" : frpStatus.http_gateway_enabled ? "待确认" : "未配置" }}
                     </div>
                     <div class="gateway-item__hint">
-                      转发到 Fonu Nginx (HTTP)
+                      转发到 Fonu 原生网关 (HTTP)
                     </div>
                   </div>
                 </div>
@@ -253,7 +253,7 @@
                       {{ httpsGatewayOn ? "已注册" : frpStatus.https_gateway_state === "failed" ? "注册失败" : frpStatus.https_gateway_enabled ? "待确认" : "未配置" }}
                     </div>
                     <div class="gateway-item__hint">
-                      转发到 Fonu Nginx (HTTPS)
+                      转发到 Fonu 原生网关 (HTTPS)
                     </div>
                   </div>
                 </div>
@@ -335,10 +335,10 @@
                   class="frps-config-input"
                 />
                 <p class="field-hint field-hint--inline">
-                  网关端口与 Fonu Nginx 一致（HTTP {{ nginxHttpPort }} / HTTPS
-                  {{ nginxHttpsPort }}）。VPS 防火墙需放行
-                  {{ savedConfig?.server_port || 7000 }}、{{ nginxHttpPort }}、{{
-                    nginxHttpsPort
+                  网关端口与 Fonu 原生网关 一致（HTTP {{ gatewayHttpPort }} / HTTPS
+                  {{ gatewayHttpsPort }}）。VPS 防火墙需放行
+                  {{ savedConfig?.server_port || 7000 }}、{{ gatewayHttpPort }}、{{
+                    gatewayHttpsPort
                   }}<template v-if="tcpRemotePorts.length">
                     ，以及隧道远程端口
                     {{ tcpRemotePorts.join("、") }}（TCP/UDP
@@ -462,7 +462,7 @@
         <router-link :to="{ name: 'ddns' }">DDNS</router-link> 将域名解析到 VPS
         公网 IP（Web 穿透）。
       </p>
-      <p>6. HTTPS 证书推荐继续使用 DNS-01，由 Fonu Nginx 终结 TLS。</p>
+      <p>6. HTTPS 证书推荐继续使用 DNS-01，由 Fonu 原生网关 终结 TLS。</p>
     </div>
   </n-modal>
 
@@ -635,8 +635,8 @@ const tcpForm = reactive({
   remote_port: 0,
   enabled: true,
 });
-const nginxHttpPort = ref(80);
-const nginxHttpsPort = ref(443);
+const gatewayHttpPort = ref(80);
+const gatewayHttpsPort = ref(443);
 const frpStatus = ref<FRPStatus>({
   enabled: false,
   connected: false,
@@ -706,8 +706,8 @@ const frpServerHost = computed(() => {
 const frpsConfigPreview = computed(() =>
   buildFrpsConfig({
     bindPort: savedConfig.value?.server_port || 7000,
-    httpPort: nginxHttpPort.value,
-    httpsPort: nginxHttpsPort.value,
+    httpPort: gatewayHttpPort.value,
+    httpsPort: gatewayHttpsPort.value,
     token: resolveFrpsTokenPreview(),
     tcpRemotePorts: tcpRemotePorts.value,
   }),
@@ -911,13 +911,13 @@ function resolveFrpsTokenPreview() {
 
 function applyFrpsMeta(data: {
   frps_config?: string;
-  nginx_http_port?: number;
-  nginx_https_port?: number;
+  gateway_http_port?: number;
+  gateway_https_port?: number;
 }) {
-  if (data.nginx_http_port && data.nginx_http_port > 0)
-    nginxHttpPort.value = data.nginx_http_port;
-  if (data.nginx_https_port && data.nginx_https_port > 0)
-    nginxHttpsPort.value = data.nginx_https_port;
+  if (data.gateway_http_port && data.gateway_http_port > 0)
+    gatewayHttpPort.value = data.gateway_http_port;
+  if (data.gateway_https_port && data.gateway_https_port > 0)
+    gatewayHttpsPort.value = data.gateway_https_port;
 }
 
 function tokenForSave() {

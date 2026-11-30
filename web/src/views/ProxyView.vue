@@ -549,11 +549,11 @@ const RATE_HISTORY_MS = 5 * 60 * 1000
 const trafficPoll = createProxyPoll(refreshTraffic, 2000)
 const clientsPoll = createProxyPoll(loadClients, 5000)
 
-const nginxHttpPort = ref(80)
-const nginxHttpsPort = ref(443)
+const gatewayHttpPort = ref(80)
+const gatewayHttpsPort = ref(443)
 
 function defaultListenPort(httpsEnabled: boolean) {
-  return httpsEnabled ? nginxHttpsPort.value : nginxHttpPort.value
+  return httpsEnabled ? gatewayHttpsPort.value : gatewayHttpPort.value
 }
 
 const statusOptions = [
@@ -584,7 +584,7 @@ const formEntryId = ref<number | null>(null)
 const editorBusinessOptions=computed(()=>[{label:'未分组',value:0},...business.value.groups.map(g=>({label:g.name,value:g.id}))])
 function patchBasicDraft(patch:Partial<typeof form>){
   const changeProtocol=patch.https_enabled!==undefined&&patch.https_enabled!==form.https_enabled
-  const standardPort=form.listen_port===nginxHttpPort.value||form.listen_port===nginxHttpsPort.value
+  const standardPort=form.listen_port===gatewayHttpPort.value||form.listen_port===gatewayHttpsPort.value
   Object.assign(form,patch)
   if(changeProtocol&&standardPort)form.listen_port=defaultListenPort(form.https_enabled)
   if(patch.https_enabled===false)form.http_redirect=false
@@ -658,7 +658,7 @@ function toggleAllEntries() {
 }
 function clearFilters() { search.value='';statusFilter.value=null;httpsFilter.value=null }
 function openQuickCreate() {
-  openCreateWithEntry({listen_port:nginxHttpsPort.value,https_enabled:true,http_redirect:true,listen_ipv4:true,listen_ipv6:false})
+  openCreateWithEntry({listen_port:gatewayHttpsPort.value,https_enabled:true,http_redirect:true,listen_ipv4:true,listen_ipv6:false})
 }
 
 function entryGroupTraffic(group: ProxyEntryGroup) {
@@ -941,7 +941,7 @@ function buildDiscoveryRows(items: DiscoveredService[]): DiscoveryRow[] {
 function openDiscoveryModal(group?: ProxyEntryGroup) {
   discoveryBusinessGroup.value=presentation.value==='service'?Math.max(0,activeBusinessGroup.value):0
   discoveryHttpsEnabled.value = group?.listen.https_enabled ?? true
-  discoveryListenPort.value = group?.listen.listen_port ?? nginxHttpsPort.value
+  discoveryListenPort.value = group?.listen.listen_port ?? gatewayHttpsPort.value
   discoveryHost.value = '127.0.0.1'
   discoveryRows.value = []
   discoveryError.value=''
@@ -1579,9 +1579,9 @@ watch([showDetailPanel,selectedRuleId,detailTab],([visible,id,tab],[,previousId]
 
 async function loadDefaults() {
   try {
-    const { nginx_http_port, nginx_https_port } = await api.getVersion()
-    if (nginx_http_port > 0) nginxHttpPort.value = nginx_http_port
-    if (nginx_https_port > 0) nginxHttpsPort.value = nginx_https_port
+    const { gateway_http_port, gateway_https_port } = await api.getVersion()
+    if (gateway_http_port > 0) gatewayHttpPort.value = gateway_http_port
+    if (gateway_https_port > 0) gatewayHttpsPort.value = gateway_https_port
   } catch {
     // keep local fallbacks
   }
@@ -2821,43 +2821,17 @@ onUnmounted(() => {
 
 
 .proxy-detail__pane--logs,
-.proxy-detail__pane--nginx {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding-top: var(--fonu-space-3);
-}
 
-.nginx-pane-alert {
-  margin-bottom: var(--fonu-space-2);
-  flex-shrink: 0;
-}
 
-.nginx-mode-toggle {
-  display: inline-flex;
-  gap: 4px;
-}
 
-.nginx-editor-spin--modal {
-  min-height: min(420px, 50vh);
-}
 
-.nginx-editor-spin {
-  flex: 1 1 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
 
-.nginx-editor-spin :deep(.n-spin-container),
-.nginx-editor-spin :deep(.n-spin-content) {
-  flex: 1 1 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
+
+
+
+
+
+
 
 
 
@@ -3009,16 +2983,9 @@ onUnmounted(() => {
   padding: var(--fonu-space-4) var(--fonu-space-5) 0;
 }
 
-.proxy-modal__pane--nginx {
-  display: flex;
-  flex-direction: column;
-  min-height: min(480px, 55vh);
-}
 
-.proxy-modal__pane--nginx .nginx-editor-spin {
-  flex: 1;
-  min-height: 0;
-}
+
+
 
 .proxy-modal__pane :deep(.n-form) {
   width: 100%;
@@ -3336,6 +3303,6 @@ onUnmounted(() => {
 .editor-tabs{display:flex;flex-wrap:wrap;gap:5px}.editor-tabs button{font:inherit;font-size:13px;border:0;background:transparent;border-radius:6px;padding:7px 12px;color:var(--fonu-text-secondary);cursor:pointer;display:flex;align-items:center;gap:5px}.editor-tabs button[aria-selected=true]{background:var(--fonu-surface);color:var(--fonu-brand-text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.08)}.editor-tabs button:focus-visible{outline:2px solid var(--fonu-brand)}.editor-count{font-size:11px}.editor-dirty-dot{width:6px;height:6px;background:var(--fonu-brand);border-radius:50%}.editor-footer-info{font-size:12px;color:var(--fonu-text-secondary);margin-right:auto;flex:1 1 150px}.editor-save-error{margin-top:12px}
 @media(max-width:600px){.editor-tabs button{font-size:12px;padding:6px 8px}}
 
-.proxy-detail-modal{width:100%;max-height:none;height:100%;border-radius:0;box-shadow:none;container:proxy-detail / inline-size}.proxy-detail-modal__header{padding:16px;flex-wrap:wrap;gap:10px}.proxy-detail-modal__intro{flex:1 1 200px;flex-wrap:wrap;gap:8px}.detail-title{min-width:0;flex:1 1 130px}.detail-title small{display:block;font-size:11px;color:var(--fonu-text-secondary);overflow-wrap:anywhere}.proxy-detail-modal__title{overflow-wrap:anywhere}.proxy-detail__scroll{min-height:0;overflow-y:auto;overscroll-behavior:contain}.proxy-detail__tabbar{padding-inline:16px}.proxy-detail__pane--logs,.proxy-detail__pane--nginx{min-height:350px;flex-shrink:0}.delete-review{display:grid;gap:12px}.delete-identity{display:flex;align-items:center;gap:10px}.delete-identity strong,.delete-identity small{display:block}.delete-identity small{font-size:12px;color:var(--fonu-text-secondary)}.delete-review dl{margin:0;display:grid;grid-template-columns:105px minmax(0,1fr);gap:8px;border:1px solid var(--fonu-border);border-radius:8px;padding:12px;font-size:13px}.delete-review dt{color:var(--fonu-text-secondary)}.delete-review dd{grid-column:2;margin:0;overflow-wrap:anywhere}
+.proxy-detail-modal{width:100%;max-height:none;height:100%;border-radius:0;box-shadow:none;container:proxy-detail / inline-size}.proxy-detail-modal__header{padding:16px;flex-wrap:wrap;gap:10px}.proxy-detail-modal__intro{flex:1 1 200px;flex-wrap:wrap;gap:8px}.detail-title{min-width:0;flex:1 1 130px}.detail-title small{display:block;font-size:11px;color:var(--fonu-text-secondary);overflow-wrap:anywhere}.proxy-detail-modal__title{overflow-wrap:anywhere}.proxy-detail__scroll{min-height:0;overflow-y:auto;overscroll-behavior:contain}.proxy-detail__tabbar{padding-inline:16px}.proxy-detail__pane--logs{min-height:350px;flex-shrink:0}.delete-review{display:grid;gap:12px}.delete-identity{display:flex;align-items:center;gap:10px}.delete-identity strong,.delete-identity small{display:block}.delete-identity small{font-size:12px;color:var(--fonu-text-secondary)}.delete-review dl{margin:0;display:grid;grid-template-columns:105px minmax(0,1fr);gap:8px;border:1px solid var(--fonu-border);border-radius:8px;padding:12px;font-size:13px}.delete-review dt{color:var(--fonu-text-secondary)}.delete-review dd{grid-column:2;margin:0;overflow-wrap:anywhere}
 .log-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}.log-filters :deep(.n-input){flex:1 1 140px;min-width:0}.log-filters :deep(.n-select){width:110px}.log-filters small{font-size:11px;color:var(--fonu-text-secondary)}.proxy-detail__tabbar{display:block;padding-top:0;border-bottom:0;min-width:0}.proxy-detail__tabbar :deep(.n-tabs){width:100%}
 </style>
