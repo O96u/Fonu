@@ -347,16 +347,10 @@
             </div>
             <n-switch v-model:value="analyticsExcludePrivate" />
           </div>
-          <div class="form-switch-row">
-            <div class="form-switch-row__text">
-              <div class="form-switch-row__label">跳过历史 access.log 导入</div>
-              <div class="form-switch-row__hint">仅影响首次历史导入；不会删除已经入库的记录</div>
-            </div>
-            <n-switch v-model:value="analyticsSkipBackfill" />
-          </div>
+          <p class="field-hint">旧版本访问日志由升级迁移流程处理，无需手动配置。</p>
         </div>
       </FonuCard>
-      <FonuCard title="IP 数据" subtitle="管理日志与统计使用的 IP 归属地查询">
+      <FonuCard title="IP 数据" subtitle="管理访问统计与地域访问控制使用的 IP 数据">
         <div class="settings-fields">
           <div class="settings-field">
             <div class="settings-field__label">IP 归属地 · 查询模式</div>
@@ -800,7 +794,6 @@ const certThreshold = ref(30)
 const logRetention = ref(30)
 const analyticsRetention = ref(30)
 const analyticsExcludePrivate = ref(true)
-const analyticsSkipBackfill = ref(false)
 const analyticsGeoRemote = ref(false)
 const analyticsGeoRemoteURL = ref('')
 const analyticsGeoFallback = ref(true)
@@ -940,7 +933,6 @@ function applySettingsToForm(settings: Record<string, string>, group?:SettingsGr
   logRetention.value = Number(settings.log_retention_days ?? 30)
   analyticsRetention.value = Number(settings.analytics_retention_days ?? 30)
   analyticsExcludePrivate.value = settings.analytics_exclude_private_ips !== 'false'
-  analyticsSkipBackfill.value = settings.analytics_skip_history_backfill === 'true'
   analyticsGeoRemote.value = settings.analytics_geo_mode === 'api'
   analyticsGeoFallback.value = settings.analytics_geo_remote_fallback !== 'false'
   analyticsGeoRemoteURL.value =
@@ -1208,7 +1200,6 @@ function buildSavePayload() {
     log_retention_days: String(logRetention.value),
     analytics_retention_days: String(analyticsRetention.value),
     analytics_exclude_private_ips: analyticsExcludePrivate.value ? 'true' : 'false',
-    analytics_skip_history_backfill: analyticsSkipBackfill.value ? 'true' : 'false',
     analytics_geo_mode: analyticsGeoRemote.value ? 'api' : 'local',
     analytics_geo_remote_url: analyticsGeoRemoteURL.value.trim(),
     analytics_geo_remote_fallback: analyticsGeoFallback.value ? 'true' : 'false',

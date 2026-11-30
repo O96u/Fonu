@@ -8,6 +8,7 @@ type Region struct {
 	Province string
 	City     string
 	District string
+	ISP      string
 	Label    string
 }
 
@@ -27,7 +28,7 @@ func regionFromRaw(raw string) Region {
 		label=formatChinaLabel(province,city,isp)
 		province=normalizeProvinceKey(province)
 	}
-	return Region{Country:country,Province:province,City:city,Label:label}
+	return Region{Country:country,Province:province,City:city,ISP:isp,Label:label}
 }
 
 // normalizeProvinceKey strips suffix for map matching (广东省 -> 广东).

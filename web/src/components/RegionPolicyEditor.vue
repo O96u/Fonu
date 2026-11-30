@@ -9,7 +9,7 @@ import {api,type GeoDatabaseStatus} from '../api/client'
 const props=defineProps<{value:RegionPolicy;allowInherit?:boolean}>()
 const emit=defineEmits<{'update:value':[value:RegionPolicy]}>()
 const provinces=Object.keys(mainlandCities).map(value=>({label:value,value}))
-const modes=computed(()=>[...(props.allowInherit?[{label:'继承全局',value:'inherit'}]:[]),{label:props.allowInherit?'不继承地域策略':'关闭',value:'off'},{label:'仅中国大陆访问',value:'china'},{label:districtReady.value?'仅允许指定省市区县':'仅允许指定省市',value:'allow'},{label:districtReady.value?'仅大陆 · 排除指定省市区县':'仅大陆 · 排除指定省市',value:'deny'}])
+const modes=computed(()=>[...(props.allowInherit?[{label:'继承全局',value:'inherit'}]:[]),{label:props.allowInherit?'不继承地域策略':'关闭',value:'off'},{label:'仅中国大陆访问',value:'china'},{label:'仅允许指定地区',value:'allow'},{label:'仅大陆 · 排除指定地区',value:'deny'}])
 const province=ref(''),city=ref(''),district=ref('')
 const db=ref<GeoDatabaseStatus|null>(null)
 const ipv4District=computed(()=>!!db.value?.ipv4?.ready&&db.value?.ipv4?.district===true)
@@ -33,8 +33,8 @@ function remove(i:number){emit('update:value',{mode:props.value.mode,regions:row
   <p v-if="allowInherit" class="region-hint">此设置覆盖全局地域策略；上方原有仅中国大陆 IP 开关仍独立生效。</p>
   <template v-if="fine">
    <p class="region-hint">选择全省、指定城市或数据库支持的区县。请先确认本地数据库可用及真实 IP 识别正确。</p>
-   <div v-if="!districtReady" class="region-hint">当前数据库仅开放省市级选择。<router-link :to="{name:'settings',query:{tab:'logs'}}">前往 IP 数据导入区县库</router-link></div><p v-else-if="!bothDistrict" class="region-hint">仅 {{ipv4District?'IPv4':'IPv6'}} 库具备区县字段；另一地址类型的未知区县请求可能被拒绝。</p>
-   <div class="region-add" :class="{'region-add--district':districtReady}"><n-select data-testid="region-province" :virtual-scroll="false" :value="province||null" filterable :options="provinces" placeholder="选择省份" @update:value="changeProvince"/><n-select data-testid="region-city" :virtual-scroll="false" :value="city" filterable :options="cities" :disabled="!province" placeholder="选择城市" @update:value="changeCity"/><n-select v-if="districtReady" data-testid="region-district" :virtual-scroll="false" v-model:value="district" filterable :options="districts" :disabled="districts.length<=1" placeholder="选择区县"/><n-button size="small" :disabled="!province||rows.length>=64" @click="add">添加地区</n-button></div>
+   <div v-if="!districtReady" class="region-hint">当前数据库未提供可用区县字段，区县选择已禁用。<router-link :to="{name:'settings',query:{tab:'logs'}}">前往 IP 数据导入区县库</router-link></div><p v-else-if="!bothDistrict" class="region-hint">仅 {{ipv4District?'IPv4':'IPv6'}} 库具备区县字段；另一地址类型的未知区县请求可能被拒绝。</p>
+   <div class="region-add region-add--district"><n-select data-testid="region-province" :virtual-scroll="false" :value="province||null" filterable :options="provinces" placeholder="选择省份" @update:value="changeProvince"/><n-select data-testid="region-city" :virtual-scroll="false" :value="city" filterable :options="cities" :disabled="!province" placeholder="选择城市" @update:value="changeCity"/><n-select data-testid="region-district" :virtual-scroll="false" v-model:value="district" filterable :options="districts" :disabled="!districtReady||districts.length<=1" :placeholder="districtReady?'选择区县':'区县库未就绪'"/><n-button size="small" :disabled="!province||rows.length>=64" @click="add">添加地区</n-button></div>
    <div v-for="(r,i) in rows" :key="i" class="region-item"><span>{{r.province}} · {{r.city||(r.district?'直辖市':'全省 / 直辖市')}}{{r.district?' · '+r.district:''}}</span><n-button text type="error" size="small" @click="remove(i)">移除</n-button></div>
    <p v-if="!districtReady&&rows.some(r=>r.district)" class="region-hint">已有区县策略仍会生效；当前数据库无法确认区县，请重新导入区县数据库或手动调整策略。</p>
    <p v-if="!rows.length" class="region-hint">请至少添加一个地区后保存。</p>

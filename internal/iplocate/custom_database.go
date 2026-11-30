@@ -57,7 +57,7 @@ func regionFromFormat(raw,format string)Region{
  if districtFormat(format){district=trimField(parts[offset+3]);ispIndex++;if isCountryCode(trimField(parts[ispIndex])){return Region{}}}
  isp:=trimField(parts[ispIndex]);label:=formatForeignLabel(country,province,city,isp)
  if country=="中国"{label=chinaLabel(province,city,district);province=normalizeProvinceKey(province)}
- return Region{Country:country,Province:province,City:city,District:district,Label:label}
+ return Region{Country:country,Province:province,City:city,District:district,ISP:isp,Label:label}
 }
 func verifyImport(path string,v6 bool)error{
  if err:=xdb.VerifyFromFile(path);err!=nil{return err}
