@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [v3.0.0-beta.8]
+
+- [完整发布说明](docs/releases/v3.0.0-beta.8.md)
+
 - 重构 WAF 防护概览：全宽关键指标、独立趋势和命中分布、服务防护模式覆盖、最近 5 条事件及运行引擎状态；统一统计时区、区分配置覆盖与运行状态，支持窄窗口自适应。
 
 - 修复中国 IP 数据源下拉宽度及窄窗口布局；规则组说明明确系统默认组及继承关系。
