@@ -77,6 +77,7 @@ func(m *ListenerManager)Apply(candidate *Snapshot)error{
    delete(m.servers,k)
    // No new requests can route via the removed key after publication.
    // Gracefully finish ordinary active requests; bound shutdown duration.
+   _ = s.ln.Close()
    go drainListener(s)
   }
  }
@@ -91,9 +92,9 @@ func(m *ListenerManager)Close()error{
  m.closed=true;m.active.Store(nil)
  var err error
  for k,s:=range m.servers{
-  err=errors.Join(err,s.server.Close(),s.ln.Close())
+  if e:=s.server.Close();e!=nil&&!errors.Is(e,net.ErrClosed){err=errors.Join(err,e)}
+  if e:=s.ln.Close();e!=nil&&!errors.Is(e,net.ErrClosed){err=errors.Join(err,e)}
   delete(m.servers,k)
  }
- if errors.Is(err,net.ErrClosed){return nil}
  return err
 }

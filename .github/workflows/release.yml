@@ -10,9 +10,6 @@ on:
         required: true
         type: string
       publish:
-    concurrency:
-      group: publish-v2.1
-      cancel-in-progress: false
         description: 'Publish Release (unchecked = test and build FPK artifacts only)'
         type: boolean
         default: false
@@ -312,6 +309,9 @@ jobs:
             "${IMAGE}:${VERSION}-amd64" \
             "${IMAGE}:${VERSION}-arm64"
   publish:
+    concurrency:
+      group: publish-v2.1
+      cancel-in-progress: false
     needs: [setup, test, security, fpk, docker-manifest]
     if: ${{ always() && needs.setup.result == 'success' && needs.setup.outputs.publish == 'true' && needs.test.result == 'success' && needs.security.result == 'success' && needs.fpk.result == 'success' && (needs.setup.outputs.prerelease == 'true' || needs.docker-manifest.result == 'success') }}
     runs-on: ubuntu-24.04

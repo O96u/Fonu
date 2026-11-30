@@ -1,6 +1,8 @@
 name: Validation
 on:
   workflow_call:
+  push:
+    branches: [v2.1]
   pull_request:
     branches: [v2, v2.1]
   workflow_dispatch:
@@ -27,6 +29,8 @@ jobs:
         run: |
           bash -n packaging/fonu-fpk/scripts/build-fpk.sh
           for f in packaging/fonu-fpk/cmd/*; do bash -n "$f"; done
+      - name: Test prerelease retention policy
+        run: python3 -m unittest discover -s .github/scripts -p 'test_prune_prereleases.py'
       - name: Test FPK lifecycle callbacks
         run: bash packaging/fonu-fpk/scripts/test-lifecycle.sh
       - name: Audit pnpm dependency vulnerabilities

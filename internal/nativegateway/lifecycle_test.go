@@ -2,6 +2,7 @@ package nativegateway
 
 import (
  "net"
+ "io"
  "net/http"
  "net/http/httptest"
  "net/netip"
@@ -64,5 +65,22 @@ func TestListenerRollback(t *testing.T){
  for _,tc:=range []struct{host string;status int}{{"example.test",404},{"new.test",200}}{
   req,_:=http.NewRequest("GET",addr,nil);req.Host=tc.host;req.Header.Set("X-Test","test")
   resp,err:=client.Do(req);if err!=nil{t.Fatal(err)};resp.Body.Close();if resp.StatusCode!=tc.status{t.Fatalf("%s: %d",tc.host,resp.StatusCode)}
+ }
+}
+
+type consumeBodyTransport struct{}
+func(consumeBodyTransport)RoundTrip(r *http.Request)(*http.Response,error){
+ if _,err:=io.Copy(io.Discard,r.Body);err!=nil{return nil,err}
+ return memoryTransport{}.RoundTrip(r)
+}
+func TestUnknownLengthStreamingBodyLimit(t *testing.T){
+ r:=routeRule();r.Security.MaxBodyMB=1
+ s,report:=Compile([]proxy.Rule{r},CompileOptions{Transport:consumeBodyTransport{}})
+ if !report.Ready{t.Fatalf("%+v",report)}
+ for _,tc:=range []struct{n,status int}{{1024*1024,200},{1024*1024+1,413}}{
+  req:=httptest.NewRequest("POST","http://example.test/",strings.NewReader(strings.Repeat("a",tc.n)))
+  req.ContentLength=-1;req.TransferEncoding=[]string{"chunked"};req.RemoteAddr="192.0.2.1:1000"
+  w:=httptest.NewRecorder();s.Handler(ListenerKey{"tcp4",18080}).ServeHTTP(w,req)
+  if w.Code!=tc.status{t.Fatalf("%d: got %d expected %d",tc.n,w.Code,tc.status)}
  }
 }
