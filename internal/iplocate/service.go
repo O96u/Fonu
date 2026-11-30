@@ -32,6 +32,8 @@ type Service struct {
 	v4, v6 *ipservice.Ip2Region
 	v4Revision,v6Revision string
  v4Format,v6Format string
+ v4Path,v6Path string
+ policyPublisher PolicyPublisher
 	dbUpdating atomic.Bool
 	ensureMu sync.Mutex
 	ensureTry sync.Once
@@ -66,11 +68,7 @@ func (s *Service) Ensure(ctx context.Context) error {
 	s.dbUpdating.Store(true)
 	defer s.dbUpdating.Store(false)
 	if err := os.MkdirAll(filepath.Dir(s.DBPath()),0755); err != nil { return err }
-	errs := make(chan error,2)
-	for _, v6 := range []bool{false,true} {
-		go func(v6 bool) { errs <- s.ensureFamily(ctx,v6) }(v6)
-	}
-	return errors.Join(<-errs,<-errs)
+	return errors.Join(s.ensureFamily(ctx,false),s.ensureFamily(ctx,true))
 }
 
 func (s *Service) ensureFamily(ctx context.Context,v6 bool) error {
@@ -82,20 +80,10 @@ func (s *Service) ensureFamily(ctx context.Context,v6 bool) error {
 	path := s.dbPath(v6)
  selection,err:=s.readSelection(v6)
  if err!=nil{return err}
- if selection!=nil{path=filepath.Join(filepath.Dir(path),selection.File);db,err:=openDatabase(path,v6);if err!=nil{return fmt.Errorf("自定义 XDB 无法加载: %w",err)};s.installDatabaseFormat(db,path,v6,selection.Format);return nil}
+ if selection!=nil{path=filepath.Join(filepath.Dir(path),selection.File);db,err:=openDatabase(path,v6);if err!=nil{return fmt.Errorf("自定义 XDB 无法加载: %w",err)};return s.publishDatabase(ctx,db,PolicySource{Path:path,Format:selection.Format,V6:v6},path,nil)}
  db,err := openDatabase(path,v6)
-	if err != nil {
-		url := xdbBaseURL+filepath.Base(path)
-		for _, source := range []string{url,"https://ghfast.top/"+url} {
-			if ctx.Err()!=nil { return ctx.Err() }
-			if err = s.download(ctx,source,path,v6); err != nil { continue }
-			db,err = openDatabase(path,v6)
-			if err == nil { break }
-		}
-	}
-	if err != nil { return fmt.Errorf("%s: %w",filepath.Base(path),err) }
-	s.installDatabase(db,path,v6)
-	return nil
+	if err != nil { return s.refreshFamily(ctx,v6) }
+	return s.publishDatabase(ctx,db,PolicySource{Path:path,Format:FormatOpen,V6:v6},path,nil)
 }
 
 func (s *Service) download(ctx context.Context,url,dest string,v6 bool) error {

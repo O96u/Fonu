@@ -399,10 +399,10 @@
               <label class="field-hint">已知归属的中国大陆公网测试 IP（同一地址类型）</label>
               <n-input v-model:value="geoImportSample" :disabled="!!geoImportBusy" placeholder="填写本地数据库测试 IP"/>
               <input type="file" accept=".xdb" :disabled="!!geoImportBusy" aria-label="XDB 数据库文件" @change="selectGeoFile"/>
-              <p class="field-hint">单文件最大 512 MiB。导入通过结构、地址类型及样本查询校验后立即生效，失败保留当前库。区县策略在归属未知时拒绝请求。</p>
+              <p class="field-hint">单文件最大 512 MiB。导入通过结构、地址类型、样本查询及地域规则生成校验后生效，失败保留当前库和规则。区县策略在归属未知时拒绝请求。</p>
               <div style="display:flex;gap:8px;flex-wrap:wrap"><n-button size="small" :disabled="!!geoImportBusy" @click="geoImportFamily=null">取消</n-button><n-button size="small" type="primary" :loading="!!geoImportBusy" :disabled="!geoImportFile||!geoImportSample.trim()||!geoImportFormat||!!geoImportBusy" @click="submitGeoImport">校验并导入</n-button></div>
             </div>
-            <p class="field-hint">自定义库由用户维护，开源库更新不会覆盖它，系统配置备份不包含 XDB 文件，请另行保留原文件。恢复开源库会失去该地址类型的区县数据，已配置的区县限制继续严格执行。</p>
+            <p class="field-hint">自定义库由用户维护，开源库更新不会覆盖它，系统配置备份不包含 XDB 文件，请另行保留原文件。存在依赖该地址类型区县数据的启用策略时，不允许直接恢复开源库，请先调整策略。</p>
             <p v-if="refreshingGeoDB" class="field-hint">正在下载并校验数据库，已有查询服务继续运行…</p>
             <p v-if="geoDBResult" class="field-hint" aria-live="polite">{{ geoDBResult }}</p>
           </div>

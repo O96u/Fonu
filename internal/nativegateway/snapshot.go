@@ -27,6 +27,8 @@ type CompileOptions struct {
  GlobalBlacklist,GlobalWhitelist,Trusted,China []string
  GlobalRegion proxy.RegionPolicy
  RegionLookup func(string)(string,string,string,string)
+ RegionCIDRs func(proxy.RegionPolicy)([]netip.Prefix,error)
+ compiledRegionSets map[string]prefixes
  TrustedHeader string
  GlobalCustom bool
  Certificate func(string)(*tls.Certificate,error)
@@ -133,6 +135,16 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
  allow,err:=parsePrefixes(sec.IPWhitelist);if err!=nil{return nil,err}
  private,err:=parsePrefixes(proxy.DefaultPrivateCIDRs);if err!=nil{return nil,err}
  accessPolicy:=ipAccessPolicy{globalDeny:globalDeny,deny:deny,globalAllow:globalAllow,allow:allow,private:private,china:china,regionOnly:sec.ChinaOnly,allowlistOnly:sec.IPWhitelistMode,region:proxy.ResolveRegionPolicy(sec.RegionPolicy,opts.GlobalRegion),lookup:opts.RegionLookup}
+ if opts.RegionCIDRs!=nil&&(accessPolicy.region.Mode=="china"||accessPolicy.region.Mode=="allow"||accessPolicy.region.Mode=="deny") {
+  key,_:=json.Marshal(accessPolicy.region)
+  set,ok:=opts.compiledRegionSets[string(key)]
+  if !ok{
+   rows,err:=opts.RegionCIDRs(accessPolicy.region);if err!=nil{return nil,err}
+   set=make(prefixes,len(rows));for _,p:=range rows{set[p.Masked()]=struct{}{}}
+   if opts.compiledRegionSets!=nil{opts.compiledRegionSets[string(key)]=set}
+  }
+  accessPolicy.compiled=set;accessPolicy.compiledRegion=true;accessPolicy.lookup=nil
+ }
  if sec.BasicAuthEnabled(){if _,err:=bcrypt.Cost([]byte(sec.BasicAuth.PasswordHash));err!=nil{return nil,fmt.Errorf("invalid Basic Auth hash")}}
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   ip:=resolvedIP(r,trusted,opts.TrustedHeader)
@@ -168,10 +180,13 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
  }),nil
 }
 func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
+ opts.compiledRegionSets=map[string]prefixes{}
  report:=Compatibility{Issues:[]Issue{},LowPorts:[]int{}}
  snap:=&Snapshot{listeners:map[ListenerKey]*listener{},transports:map[bool]*http.Transport{},limits:map[int64]*requestLimits{},engines:map[string]*Engine{},bans:map[int64]*wafBanState{}}
  issue:=func(r proxy.Rule,code,msg string){report.Issues=append(report.Issues,Issue{r.ID,r.Name,code,msg})}
- if err:=proxy.ValidateRegionPolicy(opts.GlobalRegion,false);err!=nil{issue(proxy.Rule{},"global_region",err.Error())}
+ if err:=proxy.ValidateRegionPolicy(opts.GlobalRegion,false);err!=nil{issue(proxy.Rule{},"global_region",err.Error())}else if opts.RegionCIDRs!=nil&&(opts.GlobalRegion.Mode=="china"||opts.GlobalRegion.Mode=="allow"||opts.GlobalRegion.Mode=="deny"){
+  if _,err:=opts.RegionCIDRs(opts.GlobalRegion);err!=nil{issue(proxy.Rule{},"global_region",err.Error())}
+ }
  if opts.GlobalCustom{issue(proxy.Rule{},"global_custom","全局历史手动配置需要转换")}
  gd,e1:=parsePrefixes(opts.GlobalBlacklist);ga,e2:=parsePrefixes(opts.GlobalWhitelist);tr,e3:=parsePrefixes(opts.Trusted);cn,e4:=parsePrefixes(opts.China)
  if e1!=nil||e2!=nil||e3!=nil||e4!=nil{issue(proxy.Rule{},"global_policy","全局 IP 策略或中国 IP 库格式无效")}

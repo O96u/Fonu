@@ -51,16 +51,7 @@
                 </n-collapse-item>
                 <n-collapse-item title="IP 访问控制" name="ip" v-if="section==='access'">
                   <div class="security-panel">
-                    <div class="security-option">
-                      <div class="security-option__text">
-                        <div class="security-option__label">仅中国大陆 IP</div>
-                        <div class="security-option__hint">
-                          独立于 WAF 模式，境外公网 IP 在 WAF 前直接返回 403。内网豁免地域限制，黑名单仍优先；启用前请在访问控制更新中国 IP 段。
-                        </div>
-                      </div>
-                      <n-switch :value="form.china_only" @update:value="emit('patch', { china_only: Boolean($event) })" size="small" />
-                    </div>
-                    <RegionPolicyEditor :value="form.region_policy" allow-inherit @update:value="emit('patch',{region_policy:$event})"/>
+                    <RegionPolicyEditor :value="form.region_policy" :legacy-china-only="form.china_only" allow-inherit @update:value="emit('patch',{region_policy:$event})" @clear-legacy="emit('patch',{china_only:false})"/>
 
                     <div class="security-option">
                       <div class="security-option__text">

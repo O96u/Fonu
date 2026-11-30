@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 
 	"github.com/fonu/fonu/internal/proxy"
+ "github.com/fonu/fonu/internal/iplocate"
 
 	"github.com/fonu/fonu/internal/chinacidr"
  "github.com/fonu/fonu/internal/proxytrust"
@@ -21,10 +22,12 @@ type gatewayOptions struct{
  WAFProfilesError error
  GlobalRegion proxy.RegionPolicy
  GlobalRegionError error
+ RegionContext context.Context
+ RegionSources *[2]iplocate.PolicySource
 }
 
 func (s *ProxyService) loadGatewayOptions(ctx context.Context) gatewayOptions {
-	opts := gatewayOptions{}
+	opts := gatewayOptions{RegionContext:ctx}
 	opts.WAFProfilesRaw,opts.WAFProfilesError=readWAFProfilesRaw(ctx,s.db,proxy.WAFProfileKey)
 	if s.settings == nil {
 		return opts

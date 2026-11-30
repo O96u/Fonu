@@ -62,7 +62,7 @@
           </div>
         </div>
       </FonuCard>
-<FonuCard title="地域访问控制" class="waf-region-card" subtitle="中国大陆 IP 段"><div class="settings-fields">          <p class="field-hint">服务开启仅大陆访问后，境外公网请求在 WAF 前返回 403；仅检测或关闭 WAF 不影响地域限制。内网及白名单例外维持原策略。</p>
+<FonuCard title="地域访问控制" class="waf-region-card" subtitle="默认关闭 · 适用于继承全局的服务"><div class="settings-fields"><RegionPolicyEditor v-model:value="globalRegionPolicy"/><p class="field-hint">地域访问控制在 WAF 之前执行，黑名单优先；内网与 IP 白名单仅豁免地域判断。</p><details><summary>旧中国 CIDR 数据（兼容）</summary>
           <div class="china-cidr-panel">
             <div class="settings-field__row china-cidr-panel__head">
               <span class="settings-field__label">中国 IP 段</span>
@@ -107,8 +107,7 @@
             </div>
             <p class="field-hint">默认 24 小时自动更新；下载、格式校验或网关发布失败时保留上次有效数据。</p>
           </div>
-</div></FonuCard>
-      <FonuCard title="全局地域策略" class="waf-ip-card" subtitle="默认关闭 · 启用后适用于继承全局的服务"><RegionPolicyEditor v-model:value="globalRegionPolicy"/><p class="field-hint">现有服务的仅中国大陆 IP 开关仍然独立生效。省市细分使用系统设置中的本地 IP 归属地数据库，不调用远程 API。</p></FonuCard>
+</details></div></FonuCard>
       <FonuCard title="全局 IP 名单" class="waf-ip-card"><div class="ip-policy-grid">
             <div class="settings-field ip-policy-field">
               <div class="settings-field__label">全局 IP 黑名单</div>

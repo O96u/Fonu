@@ -11,6 +11,8 @@ type ipAccessPolicy struct {
  regionOnly, allowlistOnly bool
  region proxy.RegionPolicy
  lookup func(string)(string,string,string,string)
+ compiled prefixes
+ compiledRegion bool
 }
 func (p ipAccessPolicy) permits(ip netip.Addr) bool { return p.rejection(ip)=="" }
 func (p ipAccessPolicy) rejection(ip netip.Addr) string {
@@ -20,10 +22,12 @@ func (p ipAccessPolicy) rejection(ip netip.Addr) string {
  exempt:=p.private.contains(ip)||p.globalAllow.contains(ip)||p.allow.contains(ip)
  if !exempt {
   fine:=p.region.Mode=="allow"||p.region.Mode=="deny"
-  if p.regionOnly||p.region.Mode=="china"||fine {
+  if p.regionOnly||p.region.Mode=="china_legacy"||(!p.compiledRegion&&(p.region.Mode=="china"||fine)) {
    if !p.china.contains(ip){return "china_only"}
   }
-  if fine {
+  if p.compiledRegion&&(p.region.Mode=="china"||fine) {
+   if !p.compiled.contains(ip){return "region_policy"}
+  }else if fine {
    if p.lookup==nil{return "region_unknown"}
    country,province,city,district:=p.lookup(ip.String())
    if country!="中国"||province==""{return "region_unknown"}

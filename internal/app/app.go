@@ -146,7 +146,6 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	analyticsSvc := analytics.New(conn, settingsStore, ingestSvc)
  analyticsSvc.SetServiceRules(proxySvc.List)
 	serverGeo := analytics.NewServerGeo(ddnsSvc, ipLocateSvc)
-	serverGeo.Warm()
 	analyticsSvc.SetServerGeo(serverGeo.Resolve)
 	analyticsSvc.SetEventGeo(func(events []awareness.Event) {
 		awareness.EnrichEventsGeo(events, ipLocateSvc)
@@ -156,6 +155,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
  native:=nativegateway.NewPreview(wafLogs)
  // v2.1 has one production engine.
  if err:=proxySvc.EnableNative(wafLogs,accessLogPath);err!=nil{conn.Close();return nil,err}
+ serverGeo.Warm()
  trafficCollector.SetNativeLive()
  proxySvc.SetNativeByteObserver(trafficCollector.ObserveNativeBytes)
  handler := api.NewRouter(api.Deps{

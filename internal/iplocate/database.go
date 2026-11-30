@@ -48,7 +48,7 @@ func(s *Service) installDatabaseFormat(next *ipservice.Ip2Region,path string,v6 
  if info,err:=os.Stat(path);err==nil{revision=fmt.Sprintf("%s-%s-%d-%d",filepath.Base(path),format,info.ModTime().UnixNano(),info.Size())}
  s.mu.Lock()
  old:=s.v4
- if v6{old=s.v6;s.v6=next;s.v6Revision=revision;s.v6Format=format}else{s.v4=next;s.v4Revision=revision;s.v4Format=format}
+ if v6{old=s.v6;s.v6=next;s.v6Revision=revision;s.v6Format=format;s.v6Path=path}else{s.v4=next;s.v4Revision=revision;s.v4Format=format;s.v4Path=path}
  s.mu.Unlock()
  if old!=nil{old.Close()}
 }
@@ -66,12 +66,9 @@ func(s *Service) RefreshDatabase(ctx context.Context)(RefreshResult,error){
  defer s.dbUpdating.Store(false)
  if err:=os.MkdirAll(filepath.Dir(s.DBPath()),0755);err!=nil{return RefreshResult{},err}
  ctx,cancel:=context.WithTimeout(ctx,90*time.Second);defer cancel()
- v4,v6:=make(chan error,1),make(chan error,1)
- go func(){v4<-s.refreshOpenIfSelected(ctx,false)}()
- go func(){v6<-s.refreshOpenIfSelected(ctx,true)}()
  result:=RefreshResult{}
- if err:=<-v4;err!=nil{result.IPv4Error="IPv4 数据库更新失败，保留已有数据库"}
- if err:=<-v6;err!=nil{result.IPv6Error="IPv6 数据库更新失败，保留已有数据库"}
+ if err:=s.refreshOpenIfSelected(ctx,false);err!=nil{result.IPv4Error="IPv4 数据库更新失败，保留已有数据库及地域规则: "+err.Error()}
+ if err:=s.refreshOpenIfSelected(ctx,true);err!=nil{result.IPv6Error="IPv6 数据库更新失败，保留已有数据库及地域规则: "+err.Error()}
  result.Status=s.DatabaseStatus()
  result.Status.Updating=false
  return result,nil
@@ -93,9 +90,7 @@ func(s *Service) refreshFamily(ctx context.Context,v6 bool)error{
   var next *ipservice.Ip2Region
   next,err=openDatabase(staged,v6)
   if err!=nil{continue}
-  if err=os.Rename(staged,dest);err!=nil{next.Close();return err}
-  s.installDatabase(next,dest,v6)
-  return nil
+  return s.publishDatabase(ctx,next,PolicySource{Path:staged,Format:FormatOpen,V6:v6},dest,func()error{return os.Rename(staged,dest)})
  }
  return err
 }

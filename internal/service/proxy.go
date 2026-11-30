@@ -38,7 +38,7 @@ type ProxyService struct {
 	notify    *notify.Service
 }
 
-func(s *ProxyService) SetRegionLookup(geo *iplocate.Service){s.geo=geo}
+func(s *ProxyService) SetRegionLookup(geo *iplocate.Service){s.geo=geo;if geo!=nil{geo.SetPolicyPublisher(s.publishGeoSource)}}
 
 func NewProxyService(cfg config.Config, db *sql.DB, store *proxy.Store, certStore *certificate.Store, settingsStore *settings.Store) *ProxyService {
 	return &ProxyService{db: db, cfg: cfg, store: store, certStore: certStore, settings: settingsStore}

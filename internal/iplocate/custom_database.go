@@ -81,7 +81,7 @@ func(s *Service) ImportDatabase(ctx context.Context,v6 bool,format,sample string
  if err=ctx.Err();err!=nil{return err}
  if err=verifyImport(path,v6);err!=nil{return fmt.Errorf("XDB 校验失败: %w",err)}
  next,err:=openDatabase(path,v6);if err!=nil{return err}
- installed:=false;defer func(){if !installed{next.Close()}}()
+ handedOff:=false;defer func(){if !handedOff{next.Close()}}()
  raw,err:=safeSearch(next,ip.String());if err!=nil{return err}
  sampleRegion:=regionFromFormat(raw,format)
  if sampleRegion.Country!="中国"||sampleRegion.Province==""{return fmt.Errorf("测试 IP 未返回有效中国大陆省份，请检查数据库格式和测试 IP")}
@@ -92,8 +92,9 @@ func(s *Service) ImportDatabase(ctx context.Context,v6 bool,format,sample string
  manifest,err:=os.CreateTemp(dir,".xdb-selection-*");if err!=nil{return err}
  tmp:=manifest.Name();defer os.Remove(tmp)
  _,err=manifest.Write(b);if err==nil{err=manifest.Sync()};cerr:=manifest.Close();if err!=nil{return err};if cerr!=nil{return cerr}
- if err=os.Rename(tmp,s.selectionPath(v6));err!=nil{return err}
- keep=true;s.installDatabaseFormat(next,path,v6,format);installed=true
+ handedOff=true
+ if err=s.publishDatabase(ctx,next,PolicySource{Path:path,Format:format,V6:v6},path,func()error{return os.Rename(tmp,s.selectionPath(v6))});err!=nil{return err}
+ keep=true
  if old!=nil&&old.File!=selection.File{_ = os.Remove(filepath.Join(dir,old.File))}
  return nil
 }
@@ -109,6 +110,6 @@ func(s *Service) RestoreOfficial(ctx context.Context,v6 bool)error{
   next,err=openDatabase(path,v6);if err!=nil{return err}
  }
  if err=ctx.Err();err!=nil{next.Close();return err}
- if err=os.Remove(s.selectionPath(v6));err!=nil{next.Close();return err}
- s.installDatabase(next,path,v6);_ = os.Remove(filepath.Join(filepath.Dir(path),old.File));return nil
+ if err=s.publishDatabase(ctx,next,PolicySource{Path:path,Format:FormatOpen,V6:v6},path,func()error{return os.Remove(s.selectionPath(v6))});err!=nil{return err}
+ _ = os.Remove(filepath.Join(filepath.Dir(path),old.File));return nil
 }

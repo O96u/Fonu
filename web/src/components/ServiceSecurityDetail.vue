@@ -35,7 +35,7 @@ onMounted(()=>void load())
    <div class="security-metrics"><div><small>24 小时命中请求</small><strong>{{summary?summary.detect+summary.block:'—'}}</strong></div><div><small>24 小时已拦截</small><strong>{{summary?.block??'—'}}</strong></div><div><small>有效临时封禁</small><strong>{{bans?.length??'—'}}</strong></div></div>
    <div class="policy-line"><span>防护模式</span><strong>{{mode}} · {{!rule.security?.waf_mode||rule.security.waf_mode==='inherit'?'继承全局':'独立配置'}}</strong></div>
    <div class="policy-line"><span>规则组</span><strong>{{profile?profile.name+' · PL'+profile.paranoia:'未确认'}} · {{rule.security?.waf_profile_id?'独立绑定':'继承默认'}}</strong></div>
-   <div class="policy-line"><span>访问控制</span><strong>{{rule.security?.region_policy?.mode==='allow'||rule.security?.region_policy?.mode==='deny'?'独立省市限制':rule.security?.china_only||rule.security?.region_policy?.mode==='china'?'仅大陆 · 独立拦截':rule.security?.region_policy?.mode==='off'?'不继承全局地域':'继承全局地域策略'}}</strong></div>
+   <div class="policy-line"><span>访问控制</span><strong>{{rule.security?.region_policy?.mode==='allow'||rule.security?.region_policy?.mode==='deny'?'独立地域限制':rule.security?.china_only||rule.security?.region_policy?.mode==='china_legacy'?'仅大陆 · 旧 CIDR':rule.security?.region_policy?.mode==='china'?'仅大陆 · XDB':rule.security?.region_policy?.mode==='off'?'不继承全局地域':'继承全局地域策略'}}</strong></div>
    <div class="policy-line"><span>规则例外 / 上传路径</span><strong>{{rule.security?.waf_exceptions?.length||0}} / {{rule.security?.waf_large_body_paths?.length||0}}</strong></div>
    <div class="policy-line"><strong>最近 WAF 事件</strong><router-link :to="{name:'security',query:{tab:'events',service_id:String(rule.id)}}">查看全部</router-link></div>
    <p v-if="events&&!events.length">暂无此服务的 WAF 事件。</p>

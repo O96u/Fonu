@@ -50,10 +50,9 @@ func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []certresolve.C
  var onAccess func(logstore.AccessEntry);if events!=nil&&s.nativeAccess!=nil{onAccess=s.nativeAccess.Write}
  compile:=nativegateway.Compile
  if s.live!=nil{compile=s.live.Compile}
- var regionLookup func(string)(string,string,string,string)
- if s.geo!=nil{regionLookup=s.geo.PolicyRegion}
+ regionCIDRs:=s.regionCompiler(opts)
  candidate,report:=compile(rules,nativegateway.CompileOptions{
-  GlobalRegion:opts.GlobalRegion,RegionLookup:regionLookup,
+  GlobalRegion:opts.GlobalRegion,RegionCIDRs:regionCIDRs,
   OnDecision:nativegateway.RuleEventSink(events),OnAccess:onAccess,OnBytes:func(host string,port int,ip string,up,down int64){if events!=nil&&s.nativeBytes!=nil{s.nativeBytes(host,port,ip,up,down)}},
   WAFDefaultMode:mode,WAFProfiles:profiles,
   GlobalBlacklist:opts.GlobalIPBlacklist,GlobalWhitelist:opts.GlobalIPWhitelist,

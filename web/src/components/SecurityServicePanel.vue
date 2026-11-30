@@ -24,7 +24,7 @@ const effective=(rule:ProxyRule)=>resolveWAFMode(rule.security?.waf_mode,props.g
 const affectedCount=computed(()=>rows.value.filter(r=>r.enabled&&inherited(r)).length)
 const protectedCount=computed(()=>rows.value.filter(r=>r.enabled&&['detect','block'].includes(effective(r))).length)
 function regionMode(r:ProxyRule){const mode=r.security?.region_policy?.mode;return !mode||mode==='inherit'?props.globalRegion?.mode||'off':mode}
-function hasRegion(r:ProxyRule){return !!r.security?.china_only||['china','allow','deny'].includes(regionMode(r))}
+function hasRegion(r:ProxyRule){return !!r.security?.china_only||['china','china_legacy','allow','deny'].includes(regionMode(r))}
 function regionLabel(r:ProxyRule){const mode=regionMode(r);return mode==='allow'||mode==='deny'?'省市限制':'仅大陆'}
 const visibleRows=computed(()=>{const q=query.value.trim().toLowerCase();return rows.value.filter(r=>(filter.value==='all'||(filter.value.startsWith('profile:')&&(r.security?.waf_profile_id||profiles.value?.config?.default_id)===filter.value.slice(8))||(filter.value==='region'&&hasRegion(r))||(filter.value==='disabled'&&!r.enabled)||(r.enabled&&effective(r)===filter.value))&&(!q||((r.name||'')+' '+r.domain+' '+r.listen_port).toLowerCase().includes(q)))})
 const baseFilterOptions=[{label:'全部服务',value:'all'},{label:'仅检测',value:'detect'},{label:'检测并拦截',value:'block'},{label:'WAF 关闭',value:'off'},{label:'地域受限',value:'region'},{label:'服务停用',value:'disabled'}]
