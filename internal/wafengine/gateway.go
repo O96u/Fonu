@@ -64,7 +64,7 @@ func Start(dir,key string,record func(waflog.Event)bool,logger *slog.Logger)(*Ga
 	if err=os.Chmod(path,0660);err!=nil{l.Close();return nil,err}
 	g:=&Gateway{key:key,engine:e,listener:l,verified:transport(true),insecure:transport(false),record:record,logger:logger,slots:make(chan struct{},32)}
 	g.server=&http.Server{Handler:g,ReadHeaderTimeout:10*time.Second,IdleTimeout:60*time.Second,MaxHeaderBytes:1<<20}
-	go func(){if err:=g.server.Serve(l);err!=nil&&!errors.Is(err,http.ErrServerClosed){logger.Error("WAF gateway stopped","error",err.Error())}}()
+	go func(){if err:=g.server.Serve(l);err!=nil&&!errors.Is(err,http.ErrServerClosed){if logger!=nil{logger.Error("WAF gateway stopped","error",err.Error())}}}()
 	return g,nil
 }
 
@@ -92,7 +92,7 @@ func(g *Gateway) ServeHTTP(w http.ResponseWriter,r *http.Request){
 	defer tx.Close()
 	start:=time.Now()
 	it,err:=func()(*types.Interruption,error){defer func(){<-g.slots}();return inspect(tx,r,ip.Unmap().String(),port)}()
-	if err!=nil{http.Error(w,"WAF inspection unavailable",http.StatusServiceUnavailable);return}
+	if err!=nil{if g.logger!=nil{g.logger.Warn("WAF request inspection failed","service_id",route.ID)};http.Error(w,"WAF inspection unavailable",http.StatusServiceUnavailable);return}
 	e:=eventFrom(tx,it,time.Since(start))
 	e.ServiceID=route.ID;e.Service=route.Name;e.Domain=publicHost(r.Host);e.ClientIP=ip.Unmap().String();e.Port=port;e.Method=r.Method
 	if g.record!=nil && len(e.RuleIDs)>0{g.record(e)}

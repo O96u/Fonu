@@ -2,7 +2,6 @@ package wafengine
 
 import (
 	"io"
-	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -30,10 +29,10 @@ func TestCRSRequestInspection(t *testing.T){
 			if (it!=nil)!=tc.block{t.Fatalf("unexpected interruption: %v",it)}
 			event:=eventFrom(tx,it,time.Millisecond)
 			if tc.match&&len(event.RuleIDs)==0{t.Fatal("missing rule IDs")}
+			if !tc.match&&len(event.RuleIDs)!=0{t.Fatalf("unexpected rule IDs: %v",event.RuleIDs)}
 			if !tc.block&&tc.body!=""{
 				body,err:=io.ReadAll(r.Body);if err!=nil||string(body)!=tc.body{t.Fatalf("request body not preserved: %q %v",body,err)}
 			}
 		})
 	}
-	_ = http.MethodGet
 }

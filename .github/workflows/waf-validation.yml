@@ -1,0 +1,66 @@
+name: Coraza WAF integration validation
+on:
+  pull_request:
+    branches: [v2]
+    paths:
+      - 'internal/wafengine/**'
+      - 'internal/wafroute/**'
+      - 'internal/nginx/**'
+      - 'internal/proxy/security.go'
+      - 'internal/api/proxy_security.go'
+      - 'internal/app/app.go'
+      - 'go.mod'
+      - 'go.sum'
+      - 'web/**'
+      - '.github/workflows/waf-validation.yml'
+permissions:
+  contents: read
+jobs:
+  waf:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Resolve and verify module graph
+        run: |
+          mkdir -p cmd/fonu/web/dist
+          touch cmd/fonu/web/dist/index.html
+          go mod tidy
+          go mod verify
+      - name: Export resolved module lockfiles
+        uses: actions/upload-artifact@v6
+        with:
+          name: waf-module-lockfiles
+          path: |
+            go.mod
+            go.sum
+          if-no-files-found: error
+      - name: Install Nginx
+        run: sudo apt-get update && sudo apt-get install -y nginx
+      - name: WAF and actual Nginx integration
+        run: go test -v ./internal/wafroute ./internal/wafengine ./internal/nginx -count=1
+      - name: Backend regression
+        run: go test ./internal/proxy ./internal/api ./internal/waflog ./internal/service ./internal/app
+      - name: Race detection
+        run: go test -race ./internal/wafengine ./internal/wafroute ./internal/waflog
+      - name: Go vet
+        run: go vet ./internal/wafengine ./internal/wafroute ./internal/nginx ./internal/app
+  frontend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+        with:
+          version: 10.28.2
+          run_install: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: bash scripts/install-deps.sh
+        working-directory: web
+      - run: pnpm run build
+        working-directory: web
