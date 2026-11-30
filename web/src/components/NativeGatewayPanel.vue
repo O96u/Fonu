@@ -23,8 +23,8 @@ onMounted(()=>void refresh())
 </script>
 <template>
  <div class="native-panel">
-  <n-alert v-if="status?.live?.state!=='running'" type="info" :bordered="false">{{status?.live?.state==='running'?'Go 原生网关运行中，已保存的服务配置由原生网关发布。':status?.live?.state==='stopped'?'Go 原生网关未运行，请检查反代配置与监听状态。':'当前状态尚未确认，请刷新并检查服务。'}}</n-alert>
-  <div class="native-head"><template><n-tag size="small" :type="status?.live?.state==='running'?'success':status?.live?.state==='stopped'?'warning':'default'">{{status?.live?.state==='running'?'网关运行中':status?.live?.state==='stopped'?'网关未运行':'状态未确认'}}</n-tag></template><n-button size="small" :loading="loading" @click="refresh">刷新状态</n-button></div>
+  <n-alert v-if="!loading&&status?.live?.state!=='running'&&!error" :type="status?.live?.state==='stopped'?'warning':'info'" :bordered="false">{{status?.live?.state==='stopped'?'Go 原生网关未运行，请检查反代配置与监听状态。':'当前状态尚未确认，请刷新并检查服务。'}}</n-alert>
+  <div class="native-head"><n-tag size="small" :type="status?.live?.state==='running'?'success':status?.live?.state==='stopped'?'warning':'default'">{{status?.live?.state==='running'?'网关运行中':status?.live?.state==='stopped'?'网关未运行':'状态未确认'}}</n-tag><n-button size="small" :loading="loading" @click="refresh">刷新状态</n-button></div>
   <n-spin :show="loading">
    <div v-if="status" class="native-grid" :class="{'native-grid--compact':props.securityOnly}">
     <div v-if="!props.securityOnly"><small>生产反代</small><strong>Go Native</strong></div>
@@ -42,7 +42,7 @@ onMounted(()=>void refresh())
     <div><small>Coraza</small><strong>{{status.coraza_version}}</strong></div>
     <div><small>OWASP CRS</small><strong>{{status.crs_version}}</strong></div>
     <div v-if="!props.securityOnly&&status.state==='running'"><small>测试防护模式</small><strong>{{status.mode==='block'?'检测并拦截':status.mode==='detect'?'仅检测':'关闭'}}</strong></div>
-    <div v-if="!props.securityOnly&&status.state==='running'"><small>内置自检请求体上限</small><strong>{{status.body_limit/1024}} KiB</strong></div><div v-if="props.securityOnly"><small>运行中的引擎配置</small><strong>{{status.live?.waf_engines??'—'}} 组</strong></div>
+    <div v-if="!props.securityOnly&&status.state==='running'"><small>内置自检请求体上限</small><strong>{{status.body_limit/1024}} KiB</strong></div><div v-if="props.securityOnly"><small>运行中的引擎配置</small><strong>{{status.live?.waf_engines??'—'}} 组</strong></div><template v-if="props.securityOnly&&status.live?.metrics"><div><small>WAF 平均检测耗时</small><strong>{{status.live.metrics.waf_requests?(status.live.metrics.waf_micros/status.live.metrics.waf_requests/1000).toFixed(2)+' ms':'—'}}</strong></div><div><small>检测容量拒绝（本进程）</small><strong>{{status.live.metrics.waf_overload}}</strong></div></template>
     <template v-if="!props.securityOnly && status.state==='running'">
      <div><small>规则命中</small><strong>{{status.matches}}</strong></div>
      <div><small>拦截 / 超限</small><strong>{{status.blocks}} / {{status.partial}}</strong></div>

@@ -44,7 +44,7 @@ try {
    data={config:payload?.config||{default_id:'default',profiles:[profile]},revision:payload?'next-revision':'test-revision',can_rollback:!!payload,files:[{name:'REQUEST-901-INITIALIZATION.conf',group:901,size:100,locked:true,active:true},{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',group:942,size:200,locked:false,active:true}],crs_version:'4.25.0'}
   }
   else if(url.pathname==='/api/waf/bans')data=[]
-  else if(url.pathname==='/api/waf/summary')data={detect:2,block:1,preview:0,categories:[{category:'other',count:3}],trend:[{from:'2026-11-30T00:00:00Z',detect:2,block:1}],dropped:0}
+  else if(url.pathname==='/api/waf/summary')data={from:'2026-11-30T00:00:00Z',to:'2026-12-01T00:00:00Z',detect:2,block:1,preview:0,categories:[{category:'other',count:3}],trend:[{from:'2026-11-30T00:00:00Z',detect:2,block:1}],dropped:0}
   else if(url.pathname==='/api/proxies')data=[{id:7,name:'Test service',domain:'example.test',listen_port:18080,enabled:true,security:{waf_mode:'inherit'}}]
   else if(url.pathname==='/api/waf/services/mode'){const body=route.request().postDataJSON();assert.deepEqual(body,{ids:[7],mode:'inherit'});data=[{id:7,name:'Test service',domain:'example.test',listen_port:18080,enabled:true,security:{waf_mode:'inherit'}}]}
   else if(url.pathname==='/api/logs/summary')data={sources:{waf:{count:0}},updated_at:''}
@@ -160,6 +160,14 @@ try {
  await page.getByText('3.8.1',{exact:true}).waitFor()
  await page.getByTestId('waf-trend-chart').locator('canvas').first().waitFor()
  await page.getByTestId('waf-category-chart').locator('canvas').first().waitFor()
+ const overview=page.getByTestId('waf-overview')
+ await overview.getByTestId('waf-metric-matches').getByText('3',{exact:true}).waitFor()
+ await overview.getByTestId('waf-metric-coverage').getByText('0 / 1',{exact:true}).waitFor()
+ await overview.getByTestId('waf-coverage').waitFor()
+ await overview.getByTestId('waf-recent-events').getByText('最近 5 条 · 规则命中记录',{exact:true}).waitFor()
+ assert.equal(await overview.getByRole('link',{name:'管理服务策略 →'}).count(),1)
+ assert.ok(await overview.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'overview must not overflow')
+ await page.screenshot({path:'ui-screenshots/waf-overview-desktop.png',fullPage:true})
  assert.equal(await page.getByRole('button',{name:'运行自检',exact:true}).count(),0)
  await page.getByTestId('settings-tab-services').click()
  await page.getByText('Test service',{exact:true}).waitFor()

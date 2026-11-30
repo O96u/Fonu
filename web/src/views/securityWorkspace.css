@@ -5,7 +5,7 @@
 .waf-workspace .settings-nav-item .n-icon{font-size:17px}
 .waf-category-head{min-height:22px}
 .waf-category-head>p{margin:0;line-height:1.5}
-.waf-overview{display:grid;grid-template-columns:minmax(0,2fr) minmax(290px,1fr);gap:12px;align-items:start}
+.waf-overview{min-width:0}
 .waf-overview :deep(.fonu-card__header){align-items:center}
 .waf-text-link{font-size:12px;color:var(--fonu-brand-text);text-decoration:none}
 .waf-default-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,230px);align-items:center;gap:12px}
@@ -18,7 +18,6 @@
 .waf-access-grid .ip-policy-grid{margin-top:0}
 .waf-access-grid .proxy-security-form{gap:10px}
 .waf-access-grid .china-cidr-panel{padding:12px}
-@container(max-width:960px){.waf-overview{grid-template-columns:minmax(0,1fr)}}
 @container(max-width:780px){.waf-access-grid{grid-template-columns:minmax(0,1fr)}.waf-ip-card,.waf-region-card{grid-column:auto;grid-row:auto}}
 @container(max-width:560px){.waf-workspace .settings-navigation{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:4px}.waf-workspace .settings-nav-item{flex-direction:column;min-width:0;padding:5px 2px;font-size:11px;gap:3px;min-height:48px}.waf-default-row{grid-template-columns:minmax(0,1fr)}}
 

@@ -12,11 +12,13 @@
       <div class="settings-category-head waf-category-head"><p>{{ categoryDescription }}</p><StatusBadge v-if="currentCanSave" :kind="currentDirty?'warning':'success'" :text="currentDirty?'未保存修改':'配置已保存'"/></div>
       <fieldset class="settings-content" :disabled="saving">
         <div v-if="settingsTab==='overview'" class="waf-overview">
-          <FonuCard title="最近 24 小时安全事件"><WAFSummaryPanel/></FonuCard>
-          <FonuCard title="防护引擎" subtitle="Coraza + OWASP CRS">
-            <template #header><router-link class="waf-text-link" :to="{name:'proxies',query:{diagnostics:'1'}}">运行诊断</router-link></template>
-            <NativeGatewayPanel security-only/>
-          </FonuCard>
+          <WAFSummaryPanel>
+            <template #recent><WAFRecentEvents :limit="5" compact/></template>
+            <template #engine><FonuCard title="防护引擎" subtitle="Coraza + OWASP CRS">
+              <template #header><router-link class="waf-text-link" :to="{name:'proxies',query:{diagnostics:'1'}}">运行诊断 →</router-link></template>
+              <NativeGatewayPanel security-only/>
+            </FonuCard></template>
+          </WAFSummaryPanel>
         </div>
         <div v-else-if="settingsTab==='services'" class="settings-grid settings-grid--single">
           <FonuCard title="全局默认策略">

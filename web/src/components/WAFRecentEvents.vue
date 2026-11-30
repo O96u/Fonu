@@ -6,13 +6,14 @@ import FonuCard from './FonuCard.vue'
 import {formatLogTime} from '../utils/format'
 import {useAppTimezone} from '../composables/useAppTimezone'
 type RecentEvent={id:number;time:string;service_id:number;service:string;domain:string;client_ip:string;rule_ids:number[];action:'detect'|'block'}
+const props=withDefaults(defineProps<{limit?:number;compact?:boolean}>(),{limit:10,compact:false})
 const rows=ref<RecentEvent[]>([]),loading=ref(false),error=ref('')
 const logTimeZone=useAppTimezone()
 let controller:AbortController|undefined
 async function refresh(){
  if(loading.value)return
  const ctl=new AbortController();controller=ctl;loading.value=true;error.value=''
- try{const result=await api.getLogHistory({source:'waf',offset:0,limit:10},ctl.signal);if(!ctl.signal.aborted)rows.value=(result.rows||[]) as RecentEvent[]}
+ try{const result=await api.getLogHistory({source:'waf',offset:0,limit:props.limit},ctl.signal);if(!ctl.signal.aborted)rows.value=(result.rows||[]) as RecentEvent[]}
  catch(e){if(!ctl.signal.aborted)error.value=e instanceof Error?e.message:'读取安全事件失败'}
  finally{if(!ctl.signal.aborted)loading.value=false}
 }
@@ -20,14 +21,14 @@ onMounted(()=>void refresh())
 onBeforeUnmount(()=>controller?.abort())
 </script>
 <template>
- <FonuCard title="最近安全事件" subtitle="最近 10 条 · 仅展示实际规则命中" data-testid="waf-recent-events">
+ <FonuCard title="最近安全事件" :subtitle="'最近 '+props.limit+' 条 · 规则命中记录'" data-testid="waf-recent-events">
   <template #header><div class="recent-actions"><n-button text size="small" :loading="loading" @click="refresh">刷新</n-button><router-link :to="{name:'logs',query:{tab:'waf'}}">查看完整 WAF 日志 →</router-link></div></template>
   <n-alert v-if="error" type="error" :bordered="false">{{error}}</n-alert>
   <n-spin :show="loading">
    <div v-for="row in rows" :key="row.id" class="event-row"><div><router-link :to="{name:'logs',query:{tab:'waf',service_id:row.service_id>0?String(row.service_id):undefined,ip:row.client_ip||undefined}}">{{row.service||row.domain||'未识别服务'}}</router-link><small>{{row.client_ip||'—'}} · 规则 {{row.rule_ids?.join(', ')||'—'}}</small></div><small>{{formatLogTime(row.time,{timeZone:logTimeZone})}}</small><n-tag size="small" :type="row.action==='block'?'error':'warning'" :bordered="false">{{row.action==='block'?'已拦截':'仅检测'}}</n-tag></div>
    <p v-if="!loading&&!error&&!rows.length" class="empty-note">暂无安全事件。</p>
   </n-spin>
-  <p class="empty-note">完整筛选、事件详情、导出及服务黑名单操作统一在日志中心处理。</p>
+  <p v-if="!props.compact" class="empty-note">完整筛选、事件详情、导出及服务黑名单操作统一在日志中心处理。</p>
  </FonuCard>
 </template>
 <style scoped>

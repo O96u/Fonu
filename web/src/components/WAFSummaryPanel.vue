@@ -1,38 +1,123 @@
 <script setup lang="ts">
-import {ref,onMounted,computed} from 'vue'
-import WAFCharts from './WAFCharts.vue'
-import {NButton,NAlert,NSpin} from 'naive-ui'
+import {computed,onMounted,ref} from 'vue'
+import {NAlert,NButton,NIcon,NSpin} from 'naive-ui'
+import {ShieldCheckmarkOutline,EyeOutline,ShieldOutline,LockClosedOutline,GitNetworkOutline} from '@vicons/ionicons5'
 import {api,asList,type WAFSummary} from '../api/client'
-const summary=ref<WAFSummary|null>(null),loading=ref(false),error=ref(''),coverage=ref<string>('—'),banCount=ref<number|null>(null)
+import FonuCard from './FonuCard.vue'
+import FieldHelp from './FieldHelp.vue'
+import WAFCharts from './WAFCharts.vue'
+import {formatLogTime} from '../utils/format'
+
+type Mode='off'|'detect'|'block'
+type Coverage={off:number;detect:number;block:number;total:number;global:Mode}
+const summary=ref<WAFSummary|null>(null),loading=ref(false)
+const eventError=ref(''),coverageError=ref(''),banError=ref('')
+const coverage=ref<Coverage|null>(null),banCount=ref<number|null>(null),timeZone=ref('Asia/Shanghai')
 const names:Record<string,string>={sql_injection:'SQL 注入',xss:'XSS',path_traversal:'路径穿越',rce:'命令注入',protocol:'协议异常',scanner:'扫描',other:'其他'}
-const categories=computed(()=> (summary.value?.categories||[]).map(c=>({label:names[c.category]||c.category,count:c.count})))
+const categories=computed(()=>(summary.value?.categories||[]).filter(c=>c.count>0).map(c=>({label:names[c.category]||c.category,count:c.count})).sort((a,b)=>b.count-a.count))
+const covered=computed(()=>coverage.value?coverage.value.detect+coverage.value.block:0)
+const coveragePercent=computed(()=>coverage.value?.total?Math.round(covered.value/coverage.value.total*100):0)
+const modeNames:Record<Mode,string>={off:'关闭',detect:'仅检测',block:'检测并拦截'}
+const modes:Mode[]=['block','detect','off']
+const metrics=computed(()=>[
+ {key:'matches',label:'命中请求',value:summary.value?summary.value.detect+summary.value.block:null,icon:ShieldOutline,tone:'neutral',hint:'最近 24 小时 · 按请求计数'},
+ {key:'detect',label:'仅检测',value:summary.value?.detect??null,icon:EyeOutline,tone:'warning',hint:'未因 WAF 拦截的命中请求'},
+ {key:'block',label:'已拦截',value:summary.value?.block??null,icon:ShieldCheckmarkOutline,tone:'danger',hint:'WAF 实际拒绝的命中请求'},
+ {key:'coverage',label:'配置防护的服务',value:coverage.value?covered.value+' / '+coverage.value.total:null,icon:GitNetworkOutline,tone:'brand',hint:'仅统计已启用的反代服务'},
+ {key:'bans',label:'有效临时封禁',value:banCount.value,icon:LockClosedOutline,tone:'neutral',hint:'当前有效 · 非历史累计'}
+])
+function display(value:number|string|null){return typeof value==='number'?value.toLocaleString('zh-CN'):value??'—'}
+function modeOf(value:unknown):Mode{return value==='block'||value==='detect'?value:'off'}
 async function refresh(){
  if(loading.value)return
- loading.value=true;error.value=''
- try{summary.value=await api.getWAFSummary();const [rules,settings,bans]=await Promise.allSettled([api.listProxies(),api.getSettings(),api.getWAFBans()]);if(rules.status==='fulfilled'&&settings.status==='fulfilled'){const enabled=asList(rules.value).filter(r=>r.enabled);coverage.value=enabled.filter(r=>{const mode=r.security?.waf_mode;const resolved=!mode||mode==='inherit'?settings.value.waf_default_mode||'off':mode;return resolved==='detect'||resolved==='block'}).length+' / '+enabled.length}else coverage.value='—';banCount.value=bans.status==='fulfilled'&&Array.isArray(bans.value)?bans.value.length:null}catch(e){error.value=e instanceof Error?e.message:'读取 WAF 统计失败'}finally{loading.value=false}
+ loading.value=true;eventError.value='';coverageError.value='';banError.value=''
+ try{
+  const [events,rules,settings,bans]=await Promise.allSettled([api.getWAFSummary(),api.listProxies(),api.getSettings(),api.getWAFBans()])
+  if(events.status==='fulfilled'){summary.value=events.value}else{summary.value=null;eventError.value=events.reason instanceof Error?events.reason.message:'读取 WAF 统计失败'}
+  if(settings.status==='fulfilled')timeZone.value=settings.value.timezone||'Asia/Shanghai'
+  if(rules.status==='fulfilled'&&settings.status==='fulfilled'){
+   const global=modeOf(settings.value.waf_default_mode)
+   const enabled=asList(rules.value).filter(r=>r.enabled)
+   const next:Coverage={off:0,detect:0,block:0,total:enabled.length,global}
+   for(const rule of enabled){const mode=rule.security?.waf_mode;next[!mode||mode==='inherit'?global:modeOf(mode)]++}
+   coverage.value=next
+  }else{coverage.value=null;coverageError.value='服务防护配置暂不可用'}
+  if(bans.status==='fulfilled'&&Array.isArray(bans.value))banCount.value=bans.value.length
+  else{banCount.value=null;banError.value='临时封禁状态暂不可用'}
+ }finally{loading.value=false}
 }
+function periodTime(value?:string){try{return formatLogTime(value,{timeZone:timeZone.value})}catch{return formatLogTime(value,{timeZone:'UTC'})+' UTC'}}
 onMounted(()=>void refresh())
 </script>
 <template>
- <div class="waf-summary">
-  <div class="waf-summary-head"><span>最近 24 小时 · 按请求去重计数</span><div><n-button text size="small" :loading="loading" @click="refresh">刷新</n-button><router-link :to="{name:'security',query:{tab:'events'}}">查看安全事件 →</router-link></div></div>
-  <n-alert v-if="error" type="error" :bordered="false">{{error}}</n-alert>
-  <n-spin :show="loading">
-   <div v-if="summary" class="waf-metrics">
-    <div><small>规则命中</small><strong>{{summary.detect+summary.block}}</strong></div>
-    <div><small>仅检测</small><strong>{{summary.detect}}</strong></div>
-    <div><small>已拦截</small><strong>{{summary.block}}</strong></div>
-    <div><small>配置防护的启用规则</small><strong>{{coverage}}</strong></div><div><small>有效临时封禁</small><strong>{{banCount??'—'}}</strong></div>
+ <div class="waf-summary" data-testid="waf-overview">
+  <FonuCard title="防护总览" subtitle="安全事件与当前服务防护配置">
+   <template #header><n-button size="small" :loading="loading" @click="refresh">刷新统计</n-button></template>
+   <n-alert v-if="eventError" type="error" :bordered="false">{{eventError}}</n-alert>
+   <div class="waf-metrics" data-testid="waf-overview-metrics" :aria-busy="loading">
+    <div v-for="metric in metrics" :key="metric.key" class="waf-metric" :data-tone="metric.tone" :data-testid="'waf-metric-'+metric.key">
+     <div class="metric-label"><n-icon :component="metric.icon"/><span>{{metric.label}}</span></div>
+     <strong>{{display(metric.value)}}</strong>
+     <small>{{metric.hint}}</small>
+    </div>
    </div>
-   <WAFCharts v-if="summary" :trend="summary.trend||[]" :categories="categories"/>
-   <p v-if="summary && !summary.categories.length" class="waf-note">暂无实际服务 WAF 事件。仅原生网关执行 WAF；独立测试监听事件不计入服务统计。</p>
-   <p v-if="summary?.preview" class="waf-note">独立自检监听事件：{{summary.preview}} 条，不计入生产统计。</p><p v-if="summary?.dropped" class="waf-note">本进程累计丢弃事件 {{summary.dropped}} 条（包含测试），统计可能不完整。</p>
-  </n-spin>
+   <div v-if="summary?.preview||summary?.dropped||banError" class="waf-summary-notes">
+    <p v-if="summary?.preview">独立测试监听事件 {{summary.preview}} 条，不计入生产统计。</p>
+    <p v-if="summary?.dropped" class="waf-warning">本进程累计丢弃事件 {{summary.dropped}} 条（含测试），统计可能不完整。</p>
+    <p v-if="banError">{{banError}}</p>
+   </div>
+  </FonuCard>
+  <FonuCard title="安全事件分析" subtitle="最近 24 小时 · 每 4 小时分段 · 按请求去重">
+   <template #header><router-link class="waf-link" :to="{name:'logs',query:{tab:'waf'}}">查看 WAF 日志 →</router-link></template>
+   <n-spin :show="loading">
+    <div v-if="summary" class="analysis-content">
+     <p class="period">{{periodTime(summary.from)}} — {{periodTime(summary.to)}}</p>
+     <WAFCharts :trend="summary.trend||[]" :categories="categories" :time-zone="timeZone"/>
+    </div>
+    <p v-else class="empty-analysis">{{loading?'正在读取统计…':'暂无法读取事件统计'}}</p>
+   </n-spin>
+  </FonuCard>
+  <div class="waf-bottom">
+   <div class="waf-bottom-main">
+    <FonuCard title="服务防护覆盖" subtitle="按已保存配置计算 · 不含停用的服务">
+     <template #header><router-link class="waf-link" :to="{name:'security',query:{tab:'services'}}">管理服务策略 →</router-link></template>
+     <n-alert v-if="coverageError" type="warning" :bordered="false">{{coverageError}}</n-alert>
+     <div v-if="coverage" class="coverage-panel" data-testid="waf-coverage">
+      <div class="coverage-top"><div><strong>{{covered}} / {{coverage.total}}</strong><span> 个启用服务配置了 WAF</span></div><span>{{coverage.total?coveragePercent+'%':'—'}}</span></div>
+      <div class="coverage-bar" role="img" :aria-label="'检测并拦截 '+coverage.block+'，仅检测 '+coverage.detect+'，关闭 '+coverage.off">
+       <span v-for="mode in modes" :key="mode" :class="'mode-'+mode" :style="{width:(coverage.total?coverage[mode]/coverage.total*100:0)+'%'}"/>
+      </div>
+      <div class="coverage-modes"><div v-for="mode in modes" :key="mode"><span><i :class="'mode-'+mode"/>{{modeNames[mode]}}</span><strong>{{coverage[mode]}}</strong></div></div>
+      <div class="coverage-footer"><span>全局默认：<strong>{{modeNames[coverage.global]}}</strong> <FieldHelp title="服务防护覆盖" description="按启用服务的已保存模式统计，继承全局的服务使用当前默认模式。配置防护不等同于运行健康或全部请求都被拦截；运行状态请查看防护引擎。"/></span><router-link class="waf-link" :to="{name:'security',query:{tab:'rules'}}">规则组管理 →</router-link></div>
+      <p v-if="!coverage.total" class="coverage-hint">暂无启用的反向代理服务。</p>
+     </div>
+     <p v-else-if="!coverageError" class="coverage-hint">正在读取服务配置…</p>
+    </FonuCard>
+    <slot name="recent"/>
+   </div>
+   <slot name="engine"/>
+  </div>
  </div>
 </template>
 <style scoped>
-.waf-summary{container-type:inline-size}
-
-.waf-summary{display:grid;gap:12px;min-width:0}.waf-summary-head,.waf-summary-head>div{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;font-size:12px;color:var(--fonu-text-secondary)}.waf-summary-head a{color:var(--fonu-primary);text-decoration:none}.waf-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:8px}.waf-metrics>div{padding:10px;background:var(--fonu-bg-muted);border-radius:8px;display:grid;gap:5px}.waf-metrics small,.waf-note{font-size:12px;color:var(--fonu-text-secondary)}.waf-metrics strong{font-size:24px;font-variant-numeric:tabular-nums}.waf-metrics>div:nth-child(3) strong{color:var(--fonu-error)}.waf-note{margin:10px 0 0}
-
+.waf-summary{container-type:inline-size;display:grid;gap:12px;min-width:0}
+.waf-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0}
+.waf-metric{display:grid;gap:8px;padding:4px 14px;min-width:0;border-right:1px solid var(--fonu-border)}
+.waf-metric:first-child{padding-left:0}.waf-metric:last-child{border-right:0}
+.metric-label{display:flex;align-items:center;gap:7px;color:var(--fonu-text-secondary);font-size:13px;min-width:0}
+.metric-label .n-icon{display:grid;place-items:center;font-size:17px;flex-shrink:0;color:var(--fonu-brand-text)}
+.waf-metric strong{font-size:28px;line-height:1.2;font-variant-numeric:tabular-nums;font-weight:650;overflow-wrap:anywhere}
+.waf-metric small,.period,.coverage-hint,.waf-summary-notes{font-size:12px;line-height:1.6;color:var(--fonu-text-secondary)}
+.waf-metric[data-tone=warning] .n-icon{color:var(--fonu-warning)}.waf-metric[data-tone=danger] .n-icon,.waf-metric[data-tone=danger] strong,.waf-warning{color:var(--fonu-error)}
+.waf-metric[data-tone=brand] strong{color:var(--fonu-brand-text)}
+.waf-summary-notes{border-top:1px solid var(--fonu-border);margin-top:12px;padding-top:8px}.waf-summary-notes p{margin:2px 0}
+.waf-link{font-size:12px;color:var(--fonu-brand-text);text-decoration:none}
+.period{margin:0 0 10px}.empty-analysis{min-height:200px;display:grid;place-items:center;color:var(--fonu-text-secondary);font-size:13px}
+.waf-bottom{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);gap:12px;align-items:start}.waf-bottom-main{display:grid;gap:12px;min-width:0}
+.coverage-panel{display:grid;gap:12px}.coverage-top,.coverage-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--fonu-text-secondary)}
+.coverage-top strong{font-size:24px;color:var(--fonu-text);font-variant-numeric:tabular-nums}.coverage-bar{display:flex;height:9px;border-radius:6px;overflow:hidden;background:var(--fonu-bg-muted)}.coverage-bar>span{height:100%;flex-shrink:0}
+.mode-block{background:var(--fonu-brand)}.mode-detect{background:#d97706}.mode-off{background:#94a3b8}
+.coverage-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.coverage-modes>div{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 0;border-bottom:1px solid var(--fonu-border);font-size:12px}.coverage-modes span{display:flex;align-items:center;gap:6px}.coverage-modes i{width:8px;height:8px;border-radius:50%;flex-shrink:0}.coverage-modes strong{font-variant-numeric:tabular-nums}.coverage-hint{margin:0}
+@container(max-width:900px){.waf-metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 0}.waf-metric:nth-child(3){border:0}.waf-metric:nth-child(4){padding-left:0}.waf-bottom{grid-template-columns:minmax(0,1fr)}}
+@container(max-width:540px){.waf-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 0}.waf-metric{padding:4px 10px}.waf-metric:nth-child(odd){padding-left:0;border-right:1px solid var(--fonu-border)}.waf-metric:nth-child(even){padding-left:10px;border:0}.waf-metric:last-child{border:0}.waf-metric strong{font-size:23px}.coverage-modes{grid-template-columns:1fr;gap:0}}
 </style>
