@@ -12,6 +12,7 @@ import (
  "regexp"
  "strconv"
  "strings"
+ "sync/atomic"
 
  "github.com/fonu/fonu/internal/proxy"
  "github.com/fonu/fonu/internal/logstore"
@@ -54,7 +55,29 @@ type Compatibility struct{
 type ListenerKey struct{Network string;Port int}
 type route struct{handler http.Handler;cert *tls.Certificate;minTLS uint16;redirect bool}
 type listener struct{secure bool;routes map[string]route}
-type Snapshot struct{listeners map[ListenerKey]*listener}
+type Snapshot struct {
+ listeners map[ListenerKey]*listener
+ transports map[bool]*http.Transport
+ retired atomic.Bool
+}
+
+// Only internally created transports belong to a snapshot. Injected transports
+// remain owned by the caller. Active requests are not interrupted by retirement.
+func (s *Snapshot) retire() {
+ if s==nil{return}
+ s.retired.Store(true)
+ s.closeIdle()
+}
+func (s *Snapshot) closeIdle() {
+ for _,tr:=range s.transports{tr.CloseIdleConnections()}
+}
+func (s *Snapshot) transport(external http.RoundTripper,skipVerify bool) http.RoundTripper {
+ if external!=nil{return external}
+ if tr:=s.transports[skipVerify];tr!=nil{return tr}
+ tr:=newUpstreamTransport(skipVerify)
+ s.transports[skipVerify]=tr
+ return tr
+}
 type prefixes map[netip.Prefix]struct{}
 func parsePrefixes(values []string)(prefixes,error){
  p:=prefixes{}
@@ -142,7 +165,7 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
 }
 func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
  report:=Compatibility{Issues:[]Issue{},LowPorts:[]int{}}
- snap:=&Snapshot{listeners:map[ListenerKey]*listener{}}
+ snap:=&Snapshot{listeners:map[ListenerKey]*listener{},transports:map[bool]*http.Transport{}}
  issue:=func(r proxy.Rule,code,msg string){report.Issues=append(report.Issues,Issue{r.ID,r.Name,code,msg})}
  if opts.GlobalCustom{issue(proxy.Rule{},"global_custom","全局手动 Nginx 配置需要转换")}
  gd,e1:=parsePrefixes(opts.GlobalBlacklist);ga,e2:=parsePrefixes(opts.GlobalWhitelist);tr,e3:=parsePrefixes(opts.Trusted);cn,e4:=parsePrefixes(opts.China)
@@ -181,7 +204,8 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
     if mode==Detect{report.WAFDetect++}else{report.WAFBlock++}
    }
   }else{report.WAFOff++}
-  h:=newProxy(target,selected,func(req *http.Request,d Decision){if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}},opts.Transport,r.Security.ProxyHostUpstream,!r.Security.ProxySSLVerifyConfigured||r.Security.ProxySSLVerifyOff)
+  skipVerify:=!r.Security.ProxySSLVerifyConfigured||r.Security.ProxySSLVerifyOff
+  h:=newProxy(target,selected,func(req *http.Request,d Decision){if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}},snap.transport(opts.Transport,skipVerify),r.Security.ProxyHostUpstream,skipVerify)
   handler,err:=policy(r,opts,gd,ga,tr,cn,h)
   if err!=nil{issue(r,"security","服务安全配置无效");continue}
   endpoints:=r.Endpoints()
@@ -218,6 +242,9 @@ func(s *Snapshot)Handler(key ListenerKey)http.Handler{
   host=strings.ToLower(strings.TrimSuffix(host,"."))
   rt,ok:=l.routes[host];if !ok{http.NotFound(w,r);return}
   if l.secure&&(r.TLS==nil||!strings.EqualFold(r.TLS.ServerName,host)||r.TLS.Version<rt.minTLS){http.Error(w,"misdirected request",421);return}
+  // A request may have captured this snapshot just before publication of
+  // its replacement. Close any connections it returns to the retired pool.
+  defer func(){if s.retired.Load(){s.closeIdle()}}()
   rt.handler.ServeHTTP(w,r)
  })
 }

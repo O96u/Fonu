@@ -101,7 +101,8 @@ func(m *ListenerManager)Prepare(candidate *Snapshot)(commit,abort func(),err err
  var once sync.Once
  abort=func(){once.Do(rollback)}
  commit=func(){once.Do(func(){defer m.mu.Unlock()
- m.active.Store(candidate);m.revision++
+ previous:=m.active.Swap(candidate);m.revision++
+ if previous!=candidate{previous.retire()}
  for k,s:=range staged{
   m.servers[k]=s
   go func(s *managedListener){
@@ -136,7 +137,7 @@ func drainListener(s *managedListener){
 }
 func(m *ListenerManager)Close()error{
  m.mu.Lock();defer m.mu.Unlock()
- m.closed=true;m.active.Store(nil)
+ m.closed=true;m.active.Swap(nil).retire()
  var err error
  for s:=range m.retired{s.ln.CloseAll();_ = s.server.Close();if s.plain!=nil{_ = s.plain.Close()}}
  for k,s:=range m.servers{

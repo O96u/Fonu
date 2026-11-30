@@ -21,15 +21,7 @@ func NewProxy(target *url.URL, engine *Engine, onDecision func(*http.Request,Dec
 }
 
 func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decision),transport http.RoundTripper,upstreamHost,skipTLSVerify bool) http.Handler {
- if transport==nil{
-  transport=&http.Transport{
-   DialContext:(&net.Dialer{Timeout:10*time.Second,KeepAlive:30*time.Second}).DialContext,
-   ForceAttemptHTTP2:true,MaxIdleConns:100,MaxIdleConnsPerHost:16,
-   IdleConnTimeout:90*time.Second,TLSHandshakeTimeout:10*time.Second,
-   ResponseHeaderTimeout:60*time.Second,ExpectContinueTimeout:time.Second,
-   TLSClientConfig:&tls.Config{MinVersion:tls.VersionTLS12,InsecureSkipVerify:skipTLSVerify},
-  }
- }
+ if transport==nil{transport=newUpstreamTransport(skipTLSVerify)}
  proxy:=&httputil.ReverseProxy{
   Transport:transport,
   Rewrite:func(pr *httputil.ProxyRequest){
@@ -61,6 +53,18 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
   }
   proxy.ServeHTTP(w,r)
  })
+}
+
+// A snapshot shares pools only between routes with the same TLS verification
+// policy. The transport still separates connections by upstream authority.
+func newUpstreamTransport(skipTLSVerify bool) *http.Transport {
+ return &http.Transport{
+  DialContext: (&net.Dialer{Timeout: 10*time.Second, KeepAlive: 30*time.Second}).DialContext,
+  ForceAttemptHTTP2: true, MaxIdleConns: 100, MaxIdleConnsPerHost: 16,
+  IdleConnTimeout: 90*time.Second, TLSHandshakeTimeout: 10*time.Second,
+  ResponseHeaderTimeout: 60*time.Second, ExpectContinueTimeout: time.Second,
+  TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: skipTLSVerify},
+ }
 }
 
 func loopbackHost(host string)bool{ip:=net.ParseIP(host);return ip!=nil&&ip.IsLoopback()}

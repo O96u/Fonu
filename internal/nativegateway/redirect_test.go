@@ -26,9 +26,9 @@ func TestSamePortRedirectAndTLS(t *testing.T){
   if resp.StatusCode!=tc.status{t.Fatalf("%s: %d",tc.host,resp.StatusCode)}
   if tc.status==301&&resp.Header.Get("Location")!="https://example.test:"+strconv.Itoa(port)+"/a?q=1"{t.Fatal(resp.Header)}
  }
- transport:=&http.Transport{TLSClientConfig:&tls.Config{InsecureSkipVerify:true,ServerName:"example.test"}}
+ transport:=&http.Transport{ForceAttemptHTTP2:true,TLSClientConfig:&tls.Config{InsecureSkipVerify:true,ServerName:"example.test"}}
  defer transport.CloseIdleConnections()
  client.Transport=transport
  req,_:=http.NewRequest("GET","https://"+addr+"/",nil);req.Host="example.test"
- resp,err:=client.Do(req);if err!=nil{t.Fatal(err)};resp.Body.Close();if resp.StatusCode!=200{t.Fatal(resp.StatusCode)}
+ resp,err:=client.Do(req);if err!=nil{t.Fatal(err)};resp.Body.Close();if resp.StatusCode!=200||resp.ProtoMajor!=2{t.Fatalf("status=%d protocol=%s",resp.StatusCode,resp.Proto)}
 }

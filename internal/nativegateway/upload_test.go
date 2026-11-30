@@ -15,9 +15,21 @@ func TestExplicitLargeBodyPath(t *testing.T){
 
 func TestExplicitDAVMethodException(t *testing.T){
  e,err:=newConfiguredEngine(Block,[]proxy.WAFException{{Path:"/dav",RuleID:911100}},[]string{"/dav"});if err!=nil{t.Fatal(err)}
- body:=strings.Repeat("a",BodyLimit+20)
- for _,tc:=range []struct{path string;status int}{{"/dav",0},{"/other",413}}{
-  r:=httptest.NewRequest("PUT","http://example.test"+tc.path,strings.NewReader(body));r.Header.Set("Content-Type","application/octet-stream");r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*")
+ body:="field="+strings.Repeat("a",BodyLimit+20)
+ for _,tc:=range []struct{path,contentType string;status int}{{"/dav","application/x-www-form-urlencoded",0},{"/dav","application/octet-stream",403},{"/other","application/x-www-form-urlencoded",413}}{
+  r:=httptest.NewRequest("PUT","http://example.test"+tc.path,strings.NewReader(body));r.Header.Set("Content-Type",tc.contentType);r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*")
   d,err:=e.Inspect(r);if err!=nil||d.Status!=tc.status||!d.Partial{t.Fatalf("%+v %+v %v",tc,d,err)}
+  if tc.contentType=="application/octet-stream"{found:=false;for _,id:=range d.RuleIDs{if id==920420{found=true}};if !found{t.Fatalf("content type policy not recorded: %+v",d)}}
+ }
+}
+
+// A binary DAV upload requires its own explicitly scoped media-type exception.
+func TestExplicitDAVBinaryUpload(t *testing.T) {
+ e,err:=newConfiguredEngine(Block,[]proxy.WAFException{{Path:"/dav",RuleID:911100},{Path:"/dav",RuleID:920420}},[]string{"/dav"})
+ if err!=nil{t.Fatal(err)}
+ for _,tc:=range []struct{path string;status int}{{"/dav",0},{"/other",403}}{
+  r:=httptest.NewRequest("PUT","http://example.test"+tc.path,strings.NewReader("binary body"))
+  r.Header.Set("Content-Type","application/octet-stream");r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*")
+  d,err:=e.Inspect(r);if err!=nil||d.Status!=tc.status{t.Fatalf("%+v %+v %v",tc,d,err)}
  }
 }
