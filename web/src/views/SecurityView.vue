@@ -108,6 +108,7 @@
             <p class="field-hint">默认 24 小时自动更新；下载、格式校验或网关发布失败时保留上次有效数据。</p>
           </div>
 </div></FonuCard>
+      <FonuCard title="全局地域策略" class="waf-ip-card" subtitle="默认关闭 · 启用后适用于继承全局的服务"><RegionPolicyEditor v-model:value="globalRegionPolicy"/><p class="field-hint">现有服务的仅中国大陆 IP 开关仍然独立生效。省市细分使用系统设置中的本地 IP 归属地数据库，不调用远程 API。</p></FonuCard>
       <FonuCard title="全局 IP 名单" class="waf-ip-card"><div class="ip-policy-grid">
             <div class="settings-field ip-policy-field">
               <div class="settings-field__label">全局 IP 黑名单</div>
@@ -151,7 +152,7 @@ import {onBeforeRouteLeave,onBeforeRouteUpdate,useRoute,useRouter} from 'vue-rou
 import {NAlert,NButton,NIcon,NInput,NInputNumber,NSelect,NSpin,NSwitch,useDialog,useMessage} from 'naive-ui'
 import {ShieldOutline,ShieldCheckmarkOutline,LockClosedOutline,CodeSlashOutline,StatsChartOutline} from '@vicons/ionicons5'
 import {api} from '../api/client'
-import type {ChinaCIDRStatus} from '../api/types'
+import type {ChinaCIDRStatus,RegionPolicy} from '../api/types'
 import {DEFAULT_PRIVATE_CIDRS,mergeIPList,stripDefaultIPList} from '../constants/ipPolicy'
 import {formatDate,formatRelativeTime} from '../utils/format'
 import type {StatusKind} from '../utils/status'
@@ -166,6 +167,7 @@ import LoadError from '../components/LoadError.vue'
 import PageHeader from '../components/PageHeader.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import FieldHelp from '../components/FieldHelp.vue'
+import RegionPolicyEditor from '../components/RegionPolicyEditor.vue'
 const route=useRoute(),router=useRouter(),message=useMessage(),dialog=useDialog()
 const categories = [
  {key:'overview',label:'防护概览',icon:ShieldOutline,description:'防护引擎状态与真实规则命中'},
@@ -195,6 +197,7 @@ const trustedProxyHeader = ref('X-Forwarded-For')
 const globalIPBlacklistText = ref('')
 const globalIPWhitelistText = ref('')
 const chinaCIDRHours = ref(24)
+const globalRegionPolicy=ref<RegionPolicy>({mode:'off',regions:[]})
 const cidrSources=[
  {label:'自动选择（推荐）',value:'auto',v4:'',v6:''},
  {label:'EdgeOne 境内镜像',value:'mainland',v4:'https://china-operator-ip.yfgao.com/china.txt',v6:'https://china-operator-ip.yfgao.com/china6.txt'},
@@ -243,6 +246,7 @@ function applySettingsToForm(settings:Record<string,string>,group?:SettingsGroup
  if(!group||group==='events')wafRetention.value=Number(settings.waf_retention_days??30)
  if(!group||group==='access'){
   chinaCIDRHours.value=Number(settings.china_cidr_update_interval_hours??24)
+  try{globalRegionPolicy.value=JSON.parse(settings.global_region_policy_json||'{"mode":"off","regions":[]}')}catch{globalRegionPolicy.value={mode:'off',regions:[]}}
   cidrV4.value=settings.china_cidr_source_url_v4||'';cidrV6.value=settings.china_cidr_source_url_v6||''
   cidrSourcePreset.value=cidrSources.find(s=>s.value!=='custom'&&s.v4===cidrV4.value&&s.v6===cidrV6.value)?.value||'custom'
   try {
@@ -358,7 +362,7 @@ async function refreshChinaCIDR() {
 function groupPayload(group:SettingsGroup):Record<string,string>{
  if(group==='services')return {waf_default_mode:wafDefaultMode.value}
  if(group==='events')return {waf_retention_days:String(wafRetention.value)}
- return {trusted_proxy_json:buildTrustedProxyJSON(),global_ip_blacklist:buildGlobalIPListJSON(globalIPBlacklistText.value),global_ip_whitelist:buildGlobalWhitelistJSON(),china_cidr_update_interval_hours:String(chinaCIDRHours.value),china_cidr_source_url_v4:cidrV4.value.trim(),china_cidr_source_url_v6:cidrV6.value.trim()}
+ return {global_region_policy_json:JSON.stringify(globalRegionPolicy.value),trusted_proxy_json:buildTrustedProxyJSON(),global_ip_blacklist:buildGlobalIPListJSON(globalIPBlacklistText.value),global_ip_whitelist:buildGlobalWhitelistJSON(),china_cidr_update_interval_hours:String(chinaCIDRHours.value),china_cidr_source_url_v4:cidrV4.value.trim(),china_cidr_source_url_v6:cidrV6.value.trim()}
 }
 function captureBaseline(group:SettingsGroup){baseline.value={...baseline.value,[group]:groupPayload(group)}}
 function discardCurrent(){if(!currentCanSave.value||saving.value)return;const group=settingsTab.value as SettingsGroup;applySettingsToForm(savedSettings.value,group);captureBaseline(group)}

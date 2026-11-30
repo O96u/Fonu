@@ -36,17 +36,17 @@
                     <div class="security-option__hint">当前配置解析：{{wafModeLabel(resolveWAFMode(form.waf_mode,globalMode))}}。仅检测只记录 CRS 命中；关闭或仅检测 WAF 不会关闭 IP 黑白名单、地域限制、认证、限流等独立访问控制。</div>
                     <n-form-item><template #label>防护规则组 <FieldHelp title="防护规则组" description="规则组定义检测等级、异常阈值、请求体检测和系统规则。可为上传等特殊服务绑定独立组。"/></template><n-select :value="form.waf_profile_id" :options="profileOptions" :loading="profilesLoading" @update:value="emit('patch',{waf_profile_id:$event as string})"/></n-form-item>
                     <div v-if="activeProfile" class="security-header"><div class="security-header__row"><strong>{{activeProfile.name}}</strong><small>PL{{activeProfile.paranoia}} · 入站阈值 {{activeProfile.inbound_threshold}} · {{activeProfile.body_limit_kib}} KiB</small></div><p class="security-header__note">{{activeProfile.webdav?'WebDAV 兼容开启':'WebDAV 兼容关闭'}} · {{activeProfile.overflow==='partial'?'部分检测':'超限拒绝'}}</p></div><p v-if="profilesError" class="security-option__hint">{{profilesError}} <n-button text type="primary" @click="loadProfiles">重试</n-button></p>
-                    <n-form-item label="大文件上传路径（每行一个精确路径）">
+                    <details class="waf-advanced" :open="advancedOpen" @toggle="onAdvancedToggle"><summary>高级兼容与误拦截处理 <small>{{form.waf_exceptions.length}} 条例外</small></summary><p class="security-option__hint">正常情况下无需配置。只有确认正常业务被误拦截，或上传受限时才调整。</p><n-form-item label="大文件上传路径（每行一个精确路径）">
                       <ProxyDraftInput type="textarea" :rows="2" :value="form.waf_large_body_paths_text" @update:value="emit('patch',{waf_large_body_paths_text:$event})" placeholder="/api/upload"/>
                     </n-form-item>
                     <div class="security-option__hint">请求体上限和默认超限行为由所选规则组决定。仅填写的 POST、PUT、PATCH 路径允许前缀检测后流式转发；后续内容未检测，存在风险。原有请求大小限制继续生效。禁止根路径和通配符。</div>
-                    <div class="waf-exception-head"><strong>规则例外（{{form.waf_exceptions.length}} / 16）</strong><n-button size="small" :disabled="form.waf_exceptions.length>=16" @click="addException">添加例外</n-button></div>
+                    <div class="waf-exception-head"><strong>误拦截处理（{{form.waf_exceptions.length}} / 16） <FieldHelp title="误拦截处理" description="先在 WAF 日志中确认误拦截的规则编号，再填写受影响的请求路径。只跳过这一条检测规则，其余防护继续生效。不要为未经确认的攻击设置例外。"/></strong><n-button size="small" :disabled="form.waf_exceptions.length>=16" @click="addException">添加例外</n-button></div><p v-if="!form.waf_exceptions.length" class="security-option__hint">暂无例外，正常情况下保持为空。</p>
                     <div v-for="(entry,index) in form.waf_exceptions" :key="index" class="waf-exception-row">
                       <n-form-item label="精确路径"><ProxyDraftInput :value="entry.path" label="例外路径" placeholder="/api/example" @update:value="patchException(index,'path',$event)"/></n-form-item>
                       <n-form-item label="规则 ID"><ProxyDraftInput :value="entry.rule_id" label="例外规则 ID" placeholder="942100" @update:value="patchException(index,'rule_id',$event)"/></n-form-item>
                       <n-button size="small" type="error" quaternary @click="removeException(index)">删除</n-button>
                     </div>
-                    <div class="security-option__hint">仅排除当前服务指定路径的单个 CRS 检测规则，最多 16 条。其余规则继续检测；不绕过访问控制和请求体限制。</div>
+                    <div class="security-option__hint">仅跳过当前服务指定路径的一条检测规则。其余规则继续检测；不绕过访问控制和请求体限制。</div></details>
                   </div>
                 </n-collapse-item>
                 <n-collapse-item title="IP 访问控制" name="ip" v-if="section==='access'">
@@ -60,6 +60,7 @@
                       </div>
                       <n-switch :value="form.china_only" @update:value="emit('patch', { china_only: Boolean($event) })" size="small" />
                     </div>
+                    <RegionPolicyEditor :value="form.region_policy" allow-inherit @update:value="emit('patch',{region_policy:$event})"/>
 
                     <div class="security-option">
                       <div class="security-option__text">
@@ -217,6 +218,7 @@ import type { WAFProfileState } from '../../api/types'
 import { NButton,NIcon,NTag,NCollapse,NCollapseItem,NSwitch,NFormItem,NInputNumber,NSelect } from 'naive-ui'
 import ProxyDraftInput from './ProxyDraftInput.vue'
 import FieldHelp from '../FieldHelp.vue'
+import RegionPolicyEditor from '../RegionPolicyEditor.vue'
 import { FlashOutline } from '@vicons/ionicons5'
 import { CONFIGURED_SECRET_PLACEHOLDER, CONFIGURED_SECRET_TAG } from '../../constants/secretField'
 import {resolveWAFMode,wafModeLabel,type ProxySecurityDraft} from '../../composables/proxy/securityDraft'
@@ -234,6 +236,8 @@ const emit = defineEmits<{
   preset: []
   settings: []
 }>()
+const advancedOpen=ref(props.form.waf_exceptions.length>0||!!props.form.waf_large_body_paths_text.trim())
+function onAdvancedToggle(event:Event){advancedOpen.value=(event.target as HTMLDetailsElement).open}
 const profiles=ref<WAFProfileState|null>(null),profilesLoading=ref(false),profilesError=ref('')
 function addException(){if(props.form.waf_exceptions.length<16)emit('patch',{waf_exceptions:[...props.form.waf_exceptions,{path:'',rule_id:''}]})}
 function patchException(index:number,key:'path'|'rule_id',value:string){emit('patch',{waf_exceptions:props.form.waf_exceptions.map((e,i)=>i===index?{...e,[key]:value}:e)})}
@@ -430,4 +434,5 @@ function updateExpanded(value: string | number | (string | number)[] | null | un
 }
 .security-section{padding:0!important;min-width:0;text-align:left}.security-header{background:var(--fonu-bg-muted);border:1px solid var(--fonu-border);border-radius:8px;padding:12px}.security-option{flex-wrap:wrap;gap:8px}.security-option__text{min-width:0;flex:1 1 180px}.security-panel__fields{min-width:0}.security-collapse :deep(.n-collapse-item__header){background:var(--fonu-surface)}.security-panel :deep(.n-select){width:100%;min-width:0}@container proxy-editor(max-width:520px){.security-fields-grid{grid-template-columns:1fr}}
 .waf-exception-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.waf-exception-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,145px) auto;align-items:center;gap:8px;border-bottom:1px solid var(--fonu-border);padding:4px 0}.waf-exception-row .n-form-item{min-width:0}@container proxy-editor(max-width:380px){.waf-exception-row{grid-template-columns:minmax(0,1fr) minmax(75px,1fr)}.waf-exception-row>button{grid-column:2;justify-self:end}}
+.waf-advanced{border-top:1px solid var(--fonu-border);padding-top:10px}.waf-advanced summary{cursor:pointer;font-weight:600;line-height:1.8}.waf-advanced summary small{margin-left:8px;color:var(--fonu-text-secondary);font-weight:400}.waf-advanced[open] summary{margin-bottom:8px}
 </style>

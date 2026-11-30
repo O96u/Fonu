@@ -150,6 +150,7 @@ try {
  await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent?.trim()==='批量应用'&&b.disabled))
  await page.getByRole('button',{name:'编辑 WAF',exact:true}).click()
  await page.getByRole('dialog',{name:'编辑 WAF 策略'}).getByText('防护规则组',{exact:true}).waitFor()
+ await page.getByRole('dialog',{name:'编辑 WAF 策略'}).locator('summary').filter({hasText:'高级兼容与误拦截处理'}).click()
  await page.getByRole('dialog',{name:'编辑 WAF 策略'}).getByRole('button',{name:'添加例外',exact:true}).click()
  await page.getByRole('textbox',{name:'例外路径'}).fill('/api/example')
  await page.getByRole('textbox',{name:'例外规则 ID'}).fill('942100')
