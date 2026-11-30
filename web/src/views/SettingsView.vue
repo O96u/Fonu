@@ -354,13 +354,13 @@
         <div class="settings-fields">
           <div class="settings-field" data-testid="geo-provider">
             <div class="settings-field__label">IP 数据来源</div>
-            <n-radio-group v-model:value="providerMode" :disabled="geoProviderBusy">
+            <n-radio-group v-model:value="providerMode" :disabled="geoProviderBusy||!providerStatus">
               <n-radio value="builtin">内置 ip2region（默认）</n-radio>
               <n-radio value="custom">自定义 IP 数据服务</n-radio>
             </n-radio-group>
             <p class="field-hint">访问日志、地图统计和地域访问控制共用有效数据快照。网关请求不访问远程服务。</p>
             <template v-if="providerMode==='custom'">
-              <n-input v-model:value="providerURL" :disabled="geoProviderBusy" placeholder="http://192.168.1.100:8080/regions" aria-label="IP 数据服务地址"/>
+              <n-input v-model:value="providerURL" :disabled="geoProviderBusy" placeholder="http://192.168.1.100:8080/regions" :input-props="{'aria-label':'IP 数据服务地址'}"/>
               <n-input v-model:value="providerToken" type="password" show-password-on="click" :disabled="geoProviderBusy||providerClearToken" :placeholder="providerStatus?.has_token?'已配置，留空保留原 Token':'认证 Token（可选）'"/>
               <n-switch v-if="providerStatus?.has_token" v-model:value="providerClearToken" :disabled="geoProviderBusy"/> <span v-if="providerStatus?.has_token" class="field-hint">清除现有 Token</span>
               <div class="settings-field__row"><span>请求超时（秒）</span><n-input-number v-model:value="providerTimeout" :min="5" :max="120" :disabled="geoProviderBusy"/></div>
@@ -369,12 +369,13 @@
             </template>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <n-button v-if="providerMode==='custom'" size="small" :loading="providerTesting" :disabled="geoProviderBusy||!providerURL.trim()" @click="testProvider">测试连接</n-button>
-              <n-button size="small" type="primary" :loading="providerSaving" :disabled="geoProviderBusy||(providerMode==='custom'&&!providerURL.trim())" @click="saveProvider">保存并应用数据源</n-button>
+              <n-button size="small" type="primary" :loading="providerSaving" :disabled="geoProviderBusy||!providerStatus||(providerMode==='custom'&&!providerURL.trim())" @click="saveProvider">保存并应用数据源</n-button>
               <n-button size="small" :loading="refreshingGeoDB" :disabled="geoProviderBusy||geoDB?.updating" @click="refreshGeoDB">立即更新当前数据</n-button>
             </div>
             <p v-if="providerTest" class="field-hint" aria-live="polite">{{ providerTest }}</p>
             <p v-if="providerStatus?.error" class="field-hint">{{providerStatus.error}}</p>
-            <p class="field-hint">当前生效：{{providerStatus?.mode==='custom'?'自定义服务':'内置 ip2region'}}<template v-if="providerStatus?.version"> · 数据版本 {{providerStatus.version}}</template></p>
+            <p v-if="providerStatus" class="field-hint">当前生效：{{providerStatus.mode==='custom'?'自定义服务':'内置 ip2region'}}<template v-if="providerStatus.version"> · 数据版本 {{providerStatus.version}}</template></p>
+            <p v-else class="field-hint">{{geoDBError||'正在读取当前生效的数据源…'}}</p>
           </div>
           <div class="china-cidr-panel">
             <div class="settings-field__row china-cidr-panel__head"><span class="settings-field__label">数据能力</span></div>
