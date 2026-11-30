@@ -18,6 +18,8 @@ try {
  const saved={theme:'system',timezone:'Asia/Shanghai',ddns_check_interval_minutes:'5',log_retention_days:'30',analytics_retention_days:'30',notify_type:'telegram',notify_telegram_json:JSON.stringify({chat_id:'123',proxy_url:'',has_bot_token:true}),acme_email:'',zerossl_eab_kid:'********',zerossl_eab_hmac_key:'********'}
  const writes=[]
  let fail=false
+ let geoData={ipv4:{ready:true,size:1000000,source:'official',format:'open',district:false},ipv6:{ready:true,size:2000000,source:'official',format:'open',district:false},updating:false}
+ let geoImportFailure=true
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url())
   if(url.origin!==base)return route.abort()
@@ -50,7 +52,13 @@ try {
   else if(url.pathname==='/api/logs/summary')data={sources:{waf:{count:0}},updated_at:''}
   else if(url.pathname==='/api/logs/history')data={rows:[],has_more:false}
   else if(url.pathname==='/api/settings/china-cidr')data={entry_count_v4:0,entry_count_v6:0}
-  else if(url.pathname==='/api/settings/geo/database')data={ipv4:{ready:true,size:1000000},ipv6:{ready:true,size:2000000},updating:false}
+  else if(url.pathname==='/api/settings/geo/database')data=geoData
+  else if(url.pathname==='/api/settings/geo/database/import'){
+   assert.equal(url.searchParams.get('family'),'ipv4');assert.equal(url.searchParams.get('format'),'standard');assert.equal(url.searchParams.get('sample'),'223.5.5.5')
+   if(geoImportFailure)return route.fulfill({status:400,json:{error:'模拟 XDB 校验失败'}})
+   geoData={...geoData,ipv4:{...geoData.ipv4,source:'custom',format:'standard',district:true}};data=geoData
+  }
+  else if(url.pathname==='/api/settings/geo/database/restore'){geoData={...geoData,ipv4:{...geoData.ipv4,source:'official',format:'open',district:false}};data=geoData}
   return route.fulfill({json:data})
  })
  await page.addInitScript(()=>{localStorage.setItem('fonu-theme','system');localStorage.setItem('fonu-nav-collapsed','true')})
@@ -244,6 +252,20 @@ try {
  assert.equal(await retention.inputValue(),'45')
  fail=false;await saveAndWait()
  assert.deepEqual(writes.at(-1),{analytics_retention_days:'45'})
+ await page.getByRole('button',{name:'导入 XDB',exact:true}).first().click()
+ const importer=page.getByTestId('geo-import-form')
+ await importer.locator('.n-select').click()
+ await page.locator('.n-base-select-option').filter({hasText:'商业标准版（区县）'}).click()
+ await importer.getByPlaceholder('填写本地数据库测试 IP').fill('223.5.5.5')
+ await importer.locator('input[type=file]').setInputFiles({name:'sample.xdb',mimeType:'application/octet-stream',buffer:Buffer.from('test')})
+ await importer.getByRole('button',{name:'校验并导入',exact:true}).click()
+ await importer.waitFor()
+ await page.locator('.geo-db-families').getByText('官方开源库 · 省市级',{exact:true}).first().waitFor()
+ await page.getByRole('button',{name:'校验并导入',exact:true}).waitFor()
+ await page.waitForFunction(()=>{const b=document.querySelector('[data-testid=geo-import-form] button.n-button--primary-type');return b&&!b.disabled})
+ geoImportFailure=false
+ await importer.getByRole('button',{name:'校验并导入',exact:true}).click()
+ await page.locator('.geo-db-families').getByText('自定义 XDB · 区县字段可用',{exact:true}).waitFor()
  await page.getByTestId('settings-tab-backup').click()
  assert.equal(await page.getByTestId('settings-save-bar').count(),0)
  await page.getByTestId('settings-tab-notify').click()

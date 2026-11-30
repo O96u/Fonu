@@ -20,3 +20,10 @@ func TestDistrictPolicy(t *testing.T){
  if err:=ValidateRegionPolicy(p,false);err!=nil||!p.Permits("北京","北京市","海淀"){t.Fatalf("municipality district: %v",err)}
  if ValidateRegionPolicy(RegionPolicy{Mode:"allow",Regions:[]RegionMatch{{Province:"四川",City:"成都市",District:"不存在区"}}},false)==nil{t.Fatal("invalid district accepted")}
 }
+
+func TestDistrictUnknownFamilyDoesNotBroadenPolicy(t *testing.T){
+ p:=RegionPolicy{Mode:"allow",Regions:[]RegionMatch{{Province:"浙江",City:"杭州市",District:"西湖区"}}}
+ if p.Permits("浙江","杭州市",""){t.Fatal("unknown district allowed")}
+ p.Mode="deny";if p.Permits("浙江","杭州市",""){t.Fatal("unknown district bypassed exclusion")}
+ if !p.Permits("浙江","宁波市",""){t.Fatal("unrelated city denied")}
+}

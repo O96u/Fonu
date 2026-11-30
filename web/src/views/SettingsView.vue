@@ -5,7 +5,7 @@
   <n-spin v-else :show="loading">
     <div class="settings-workspace">
       <nav class="settings-navigation" :style="{ '--settings-columns': categories.length }" :aria-label="'设置分类'">
-        <button v-for="item in categories" :key="item.key" type="button" class="settings-nav-item" :class="{'is-active':settingsTab===item.key}" :aria-current="settingsTab===item.key?'page':undefined" :disabled="saving || restoring || changingUsername || changingPassword" :data-testid="'settings-tab-'+item.key" @click="switchTab(item.key)">
+        <button v-for="item in categories" :key="item.key" type="button" class="settings-nav-item" :class="{'is-active':settingsTab===item.key}" :aria-current="settingsTab===item.key?'page':undefined" :disabled="saving || restoring || changingUsername || changingPassword || !!geoImportBusy" :data-testid="'settings-tab-'+item.key" @click="switchTab(item.key)">
           <n-icon :component="item.icon" /><span class="settings-nav-label">{{ item.label }}</span><span v-if="dirtyGroups[item.key]" class="dirty-dot" title="未保存修改" />
         </button>
       </nav>
@@ -398,7 +398,7 @@
               </div>
             </div>
             <p v-else class="field-hint">{{ geoDBError || '正在读取数据库状态…' }}</p>
-            <div v-if="geoImportFamily" class="geo-db-family" data-testid="geo-import-form">
+            <div v-if="geoImportFamily" :key="geoImportFamily" class="geo-db-family" data-testid="geo-import-form">
               <strong>导入 {{geoImportFamily.toUpperCase()}} 自定义数据库</strong>
               <p class="field-hint">请使用您合法取得的离线 XDB 文件。商业标准版或满载版具有区县字段，但并非每个 IP 都有区县数据。</p>
               <n-select v-model:value="geoImportFormat" :options="geoFormatOptions" :disabled="!!geoImportBusy" placeholder="选择数据库字段格式"/>
@@ -408,7 +408,7 @@
               <p class="field-hint">单文件最大 512 MiB。导入通过结构、地址类型及样本查询校验后立即生效，失败保留当前库。区县策略在归属未知时拒绝请求。</p>
               <div style="display:flex;gap:8px;flex-wrap:wrap"><n-button size="small" :disabled="!!geoImportBusy" @click="geoImportFamily=null">取消</n-button><n-button size="small" type="primary" :loading="!!geoImportBusy" :disabled="!geoImportFile||!geoImportSample.trim()||!geoImportFormat||!!geoImportBusy" @click="submitGeoImport">校验并导入</n-button></div>
             </div>
-            <p class="field-hint">自定义库由用户维护，开源库更新不会覆盖它。恢复开源库会失去该地址类型的区县数据，已配置的区县限制继续严格执行。</p>
+            <p class="field-hint">自定义库由用户维护，开源库更新不会覆盖它，系统配置备份不包含 XDB 文件，请另行保留原文件。恢复开源库会失去该地址类型的区县数据，已配置的区县限制继续严格执行。</p>
             <p v-if="refreshingGeoDB" class="field-hint">正在下载并校验数据库，已有查询服务继续运行…</p>
             <p v-if="geoDBResult" class="field-hint" aria-live="polite">{{ geoDBResult }}</p>
           </div>
@@ -707,7 +707,7 @@ const currentCanSave=computed(()=>saveGroups.includes(settingsTab.value as Setti
 const dirtyGroups=computed<Record<string,boolean>>(()=>Object.fromEntries(saveGroups.map(group=>[group,initialized.value && JSON.stringify(groupPayload(group))!==JSON.stringify(baseline.value[group]) ])))
 const currentDirty=computed(()=>Boolean(dirtyGroups.value[settingsTab.value]))
 const anyDirty=computed(()=>Object.values(dirtyGroups.value).some(Boolean)||usernameChanged.value||!!usernameForm.password||!!passwordForm.old_password||!!passwordForm.new_password||!!passwordForm.confirm_password)
-function switchTab(tab:string){if(saving.value||restoring.value||changingUsername.value||changingPassword.value)return;settingsTab.value=tab;void router.replace({name:'settings',query:{tab}})}
+function switchTab(tab:string){if(saving.value||restoring.value||changingUsername.value||changingPassword.value||geoImportBusy.value)return;settingsTab.value=tab;void router.replace({name:'settings',query:{tab}})}
 const notifyType = ref<NotifyType>('')
 const selectedNotifyType=ref<NotifyType>('webhook')
 const notifyEnabled=computed({get:()=>Boolean(notifyType.value),set:(on:boolean)=>{notifyType.value=on?selectedNotifyType.value:''}})
@@ -1483,7 +1483,7 @@ async function loadCategory(tab:string){
 }
 watch(settingsTab,tab=>{if(tab!=='account'){closeUsernameEditor();resetPasswordForm()}void loadCategory(tab)})
 watch(() => route.query.tab, applySettingsTab)
-onBeforeRouteLeave(()=>{if(saving.value||restoring.value)return false;if(!initialized.value||!anyDirty.value)return true;return new Promise<boolean>(resolve=>dialog.warning({title:'离开系统设置？',content:'尚有未保存的设置，离开后将丢失草稿。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>{if(dirtyGroups.value.general)setThemeMode(savedSettings.value.theme||'system');resolve(true)},onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))})
+onBeforeRouteLeave(()=>{if(saving.value||restoring.value||geoImportBusy.value)return false;if(!initialized.value||!anyDirty.value)return true;return new Promise<boolean>(resolve=>dialog.warning({title:'离开系统设置？',content:'尚有未保存的设置，离开后将丢失草稿。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>{if(dirtyGroups.value.general)setThemeMode(savedSettings.value.theme||'system');resolve(true)},onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))})
 
 onMounted(() => {
   applySettingsTab(route.query.tab)
