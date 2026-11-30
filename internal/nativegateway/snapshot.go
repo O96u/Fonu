@@ -26,7 +26,7 @@ import (
 type CompileOptions struct {
  GlobalBlacklist,GlobalWhitelist,Trusted,China []string
  GlobalRegion proxy.RegionPolicy
- RegionLookup func(string)(string,string,string)
+ RegionLookup func(string)(string,string,string,string)
  TrustedHeader string
  GlobalCustom bool
  Certificate func(string)(*tls.Certificate,error)

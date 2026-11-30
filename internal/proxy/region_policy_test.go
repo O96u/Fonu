@@ -9,3 +9,14 @@ func TestRegionPolicy(t *testing.T){
  if ResolveRegionPolicy(nil,global).Mode!="allow"||ResolveRegionPolicy(&RegionPolicy{Mode:"off"},global).Mode!="off"{t.Fatal("inheritance")}
  if ValidateRegionPolicy(RegionPolicy{Mode:"allow"},false)==nil||ValidateRegionPolicy(RegionPolicy{Mode:"allow",Regions:[]RegionMatch{{Province:"香港"}}},false)==nil{t.Fatal("invalid policy accepted")}
 }
+
+func TestDistrictPolicy(t *testing.T){
+ p:=RegionPolicy{Mode:"allow",Regions:[]RegionMatch{{Province:"四川",City:"成都市",District:"武侯区"}}}
+ if err:=ValidateRegionPolicy(p,false);err!=nil{t.Fatal(err)}
+ if !p.Permits("四川","成都","武侯")||!p.Permits("四川","成都市","武侯区")||p.Permits("四川","成都市","")||p.Permits("四川","成都市","锦江区"){t.Fatal("district allow")}
+ p.Mode="deny"
+ if p.Permits("四川","成都","武侯")||p.Permits("四川","成都","")||!p.Permits("四川","成都","锦江区"){t.Fatal("district deny")}
+ p=RegionPolicy{Mode:"allow",Regions:[]RegionMatch{{Province:"北京",District:"海淀区"}}}
+ if err:=ValidateRegionPolicy(p,false);err!=nil||!p.Permits("北京","北京市","海淀"){t.Fatalf("municipality district: %v",err)}
+ if ValidateRegionPolicy(RegionPolicy{Mode:"allow",Regions:[]RegionMatch{{Province:"四川",City:"成都市",District:"不存在区"}}},false)==nil{t.Fatal("invalid district accepted")}
+}

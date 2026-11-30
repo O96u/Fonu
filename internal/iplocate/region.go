@@ -46,11 +46,11 @@ func normalizeProvinceKey(province string) string {
 
 // PolicyRegion is local-only; cache known results with the current XDB
 // revision. Unknown data is never cached and never grants access.
-func (s *Service) PolicyRegion(ip string)(string,string,string){
+func (s *Service) PolicyRegion(ip string)(string,string,string,string){
  revision:=s.localRevision()
  s.policyMu.Lock()
  if s.policyRevision!=revision{s.policyRevision=revision;s.policyCache=nil}
- if cached,ok:=s.policyCache[ip];ok{s.policyMu.Unlock();return cached.Country,cached.Province,cached.City}
+ if cached,ok:=s.policyCache[ip];ok{s.policyMu.Unlock();return cached.Country,cached.Province,cached.City,cached.District}
  s.policyMu.Unlock()
  r:=s.LocalRegion(ip)
  if r.Country!=""&&r.Province!=""&&revision==s.localRevision(){
@@ -62,5 +62,5 @@ func (s *Service) PolicyRegion(ip string)(string,string,string){
   }
   s.policyMu.Unlock()
  }
- return r.Country,r.Province,r.City
+ return r.Country,r.Province,r.City,r.District
 }
