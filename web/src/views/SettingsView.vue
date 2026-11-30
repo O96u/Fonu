@@ -1,6 +1,5 @@
 <template>
   <PageHeader title="系统设置" description="管理应用配置与运行环境">
-    <template #actions><n-button secondary :type="settingsTab==='version'?'primary':'default'" :disabled="saving || restoring" @click="switchTab('version')"><template #icon><n-icon :component="InformationCircleOutline" /></template>关于 Fonu</n-button></template>
   </PageHeader>
   <LoadError v-if="pageError" :message="pageError" @retry="load" />
   <n-spin v-else :show="loading">
@@ -419,7 +418,7 @@
               <n-input-number v-model:value="logRetention" :min="1" :max="365" class="settings-field__input" />
             </div>
             <p class="field-hint">按天清理已轮转的日志归档，不删除正在写入的日志；系统日志另受最多 10 份归档的限制。</p>
-          </div></div></FonuCard><FonuCard title="访问统计" subtitle="SQLite 入库与仪表盘口径">
+          </div><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">WAF 日志保留天数</span><n-input-number v-model:value="wafRetention" :min="1" :max="365" class="settings-field__input"/></div><p class="field-hint">独立清理 WAF 事件；默认 30 天，最多保留最近 20 万条。仅记录规则命中，不存储请求体或凭据。</p></div></div></FonuCard><FonuCard title="访问统计" subtitle="SQLite 入库与仪表盘口径">
         <div class="settings-fields">
           <div class="settings-field">
             <div class="settings-field__row">
@@ -854,6 +853,7 @@ const categories = [
  {key:'logs',label:'日志与统计',icon:StatsChartOutline,description:'数据保留、访问统计与 IP 数据'},
  {key:'backup',label:'备份与恢复',icon:ServerOutline,description:'系统配置导出与恢复'},
  {key:'advanced',label:'高级配置',icon:CodeSlashOutline,description:'全局 Nginx 配置及历史回滚'},
+ {key:'version',label:'更新日志',icon:InformationCircleOutline,description:'当前版本、发布说明与版本更新'},
 ] as const
 type SettingsGroup='general'|'security'|'notify'|'acme'|'logs'
 const saveGroups:SettingsGroup[]=['general','security','notify','acme','logs']
@@ -988,6 +988,7 @@ const localBackupEnabled=ref(false)
 const localBackupKeep=ref<number|null>(7)
 const certThreshold = ref(30)
 const logRetention = ref(30)
+const wafRetention = ref(30)
 const analyticsRetention = ref(30)
 const analyticsExcludePrivate = ref(true)
 const analyticsSkipBackfill = ref(false)
@@ -1164,6 +1165,7 @@ function applySettingsToForm(settings: Record<string, string>, group?:SettingsGr
   if(applies('logs')){
   chinaCIDRHours.value = Number(settings.china_cidr_update_interval_hours ?? 24)
   logRetention.value = Number(settings.log_retention_days ?? 30)
+  wafRetention.value = Number(settings.waf_retention_days ?? 30)
   analyticsRetention.value = Number(settings.analytics_retention_days ?? 30)
   analyticsExcludePrivate.value = settings.analytics_exclude_private_ips !== 'false'
   analyticsSkipBackfill.value = settings.analytics_skip_history_backfill === 'true'
@@ -1630,6 +1632,7 @@ function buildSavePayload() {
     local_backup_keep:String(localBackupKeep.value??7),
     cert_renew_threshold_days: String(certThreshold.value),
     log_retention_days: String(logRetention.value),
+    waf_retention_days: String(wafRetention.value),
     analytics_retention_days: String(analyticsRetention.value),
     analytics_exclude_private_ips: analyticsExcludePrivate.value ? 'true' : 'false',
     analytics_skip_history_backfill: analyticsSkipBackfill.value ? 'true' : 'false',
@@ -1712,7 +1715,7 @@ function groupPayload(group:SettingsGroup):Record<string,string>{
     if(group==='general')return ['theme','timezone','ddns_check_interval_minutes','local_backup_enabled','local_backup_keep'].includes(key)
     if(group==='security')return ['trusted_proxy_json','global_ip_blacklist','global_ip_whitelist'].includes(key)
     if(group==='notify')return key.startsWith('notify_')
-    if(group==='logs')return key==='log_retention_days'||key==='china_cidr_update_interval_hours'||key.startsWith('analytics_')
+    if(group==='logs')return key==='waf_retention_days'||key==='log_retention_days'||key==='china_cidr_update_interval_hours'||key.startsWith('analytics_')
     return key==='cert_renew_threshold_days'||/^(acme_|zerossl_|google_|sslcom_|freessl_|actalis_|custom_acme_)/.test(key)
   }
   return Object.fromEntries(Object.entries(buildSavePayload()).filter(([key])=>belongs(key)))
@@ -2494,7 +2497,7 @@ onMounted(() => {
 @media(max-width:960px) { .settings-grid { grid-template-columns:minmax(0,1fr); } }
 
 .settings-workspace { display:grid; gap:14px; min-width:0; container-type:inline-size; }
-.settings-navigation { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:6px; padding:8px; border:1px solid var(--fonu-border); border-radius:var(--fonu-radius); background:var(--fonu-surface); }
+.settings-navigation { display:grid; grid-template-columns:repeat(9,minmax(0,1fr)); gap:6px; padding:8px; border:1px solid var(--fonu-border); border-radius:var(--fonu-radius); background:var(--fonu-surface); }
 .settings-nav-item { position:relative; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:6px; min-width:0; min-height:64px; border:1px solid transparent; border-radius:8px; background:transparent; color:var(--fonu-text-secondary); cursor:pointer; font:inherit; font-size:12px; padding:8px 4px; white-space:nowrap; }
 .settings-nav-item .n-icon { font-size:21px; }
 .settings-nav-item:hover { background:var(--fonu-bg-muted); }
@@ -2531,7 +2534,8 @@ onMounted(() => {
 .notify-events { margin-top:0; min-width:0; }
 .notify-test-row { grid-column:1/-1; }
 .backup-warning { margin-top:8px; }
-@container(max-width:960px){.settings-navigation{grid-template-columns:repeat(4,minmax(0,1fr));}}
+@container(max-width:1120px){.settings-navigation{grid-template-columns:repeat(5,minmax(0,1fr));}}
+@container(max-width:540px){.settings-navigation{grid-template-columns:repeat(3,minmax(0,1fr));}}
 @container(max-width:730px){.notify-form{grid-template-columns:minmax(0,1fr)}.notify-test-row{grid-column:auto}}
 @container(max-width:420px){.settings-navigation{gap:3px;padding:5px}.settings-nav-item{font-size:11px;min-height:57px}.settings-nav-item .n-icon{font-size:17px}.provider-row{gap:6px}.save-bar{padding:10px}.theme-cards{grid-template-columns:repeat(3,minmax(0,1fr))}.theme-card{flex-direction:column;min-height:56px}.theme-card__check{display:none}}
 .settings-load-error{display:flex;align-items:center;gap:10px;color:var(--fonu-error);margin-bottom:12px}

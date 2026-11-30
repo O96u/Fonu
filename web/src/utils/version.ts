@@ -27,6 +27,10 @@ export function withLocalPreview(notes: ReleaseNote[]): ReleaseNote[] {
 
 /** 连不上 GitHub 时仍能展示最近五次发版说明。 */
 export const FALLBACK_RELEASE_NOTES: ReleaseNote[] = [
+  {version:'2.0.2-beta.3',date:'2026-11-30',url:GITHUB_RELEASES+'/tag/v2.0.2-beta.3',markdown:'### 测试版\n\n- [完整变更记录](https://github.com/O96u/Fonu/compare/v2.0.2-beta.2...v2.0.2-beta.3)'},
+  {version:'2.0.1',date:'2026-11-28',url:GITHUB_RELEASES+'/tag/v2.0.1',markdown:'### 稳定性与使用体验\n\n- 恢复端口分组、记忆服务视图；优化 HTTPS 候选证书及主题。\n- 修复 DDNS 域名与 DNSPod 首次记录创建，调整阿里云 DNS-01 TTL。\n- 通知历史持久化、SMTP 中文主题编码、访问日志黑名单快捷管理。'},
+  {version:'2.0.0',date:'2026-11-26',url:GITHUB_RELEASES+'/tag/v2.0.0',markdown:'### V2 正式版\n\n- 全新响应式界面、反向代理服务分组与运行诊断、内置 FRP。\n- DDNS、ACME、证书部署、访问分析、通知与备份恢复。'},
+  {version:'1.3.11',date:'2026-11-25',url:GITHUB_RELEASES+'/tag/v1.3.11',markdown:'### 安全与稳定性\n\n- 管理后台原生 HTTPS、会话令牌摘要与随机密钥迁移。\n- Nginx 发布回滚、备份恢复、DDNS 及 ACME 改进。'},
   {
     version: '1.3.10',
     date: '2026-11-17',

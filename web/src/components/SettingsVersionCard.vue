@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { NButton } from 'naive-ui'
 import { api } from '../api/client'
 import { GITHUB_RELEASES_URL } from '../constants/app'
 import {
@@ -21,6 +22,7 @@ const notes = ref<ReleaseNote[]>(
   pickReleaseNotes(withLocalPreview(FALLBACK_RELEASE_NOTES), __APP_VERSION__, SHOW_COUNT),
 )
 const fromGitHub = ref(false)
+const checking=ref(false)
 
 function sameVersion(a: string, b: string): boolean {
   return a.replace(/^v/i, '').trim() === b.replace(/^v/i, '').trim()
@@ -38,7 +40,10 @@ const currentIsOlder = computed(
   () => notes.value.length > SHOW_COUNT && sameVersion(notes.value[notes.value.length - 1]?.version ?? '', currentVersion.value),
 )
 
-onMounted(async () => {
+async function refreshNotes(){
+  if(checking.value)return
+  checking.value=true
+  try{
   try {
     const { version } = await api.getVersion()
     if (version && isReleaseVersion(version)) currentVersion.value = version
@@ -49,7 +54,9 @@ onMounted(async () => {
   const source = withLocalPreview(remote?.length ? remote : FALLBACK_RELEASE_NOTES)
   fromGitHub.value = !!remote?.length
   notes.value = pickReleaseNotes(source, currentVersion.value, SHOW_COUNT)
-})
+  }finally{checking.value=false}
+}
+onMounted(()=>void refreshNotes())
 </script>
 
 <template>
@@ -59,8 +66,9 @@ onMounted(async () => {
         <span class="version-card__current-label">当前版本</span>
         <span class="version-card__current-value">v{{ currentVersion }}</span>
         <span v-if="hasUpdate && latest" class="version-card__badge version-card__badge--update">有新版本 v{{ latest.version }}</span>
-        <span v-else class="version-card__badge">已是最新</span>
+        <span v-else class="version-card__badge">{{ checking ? '检查中…' : fromGitHub ? '已是最新' : '未确认最新版本' }}</span>
       </div>
+      <n-button size="small" :loading="checking" @click="refreshNotes">检查更新</n-button>
       <a v-if="hasUpdate && latest" class="version-card__update-link" :href="latest.url" target="_blank" rel="noreferrer">
         前往 GitHub 查看
       </a>
@@ -94,6 +102,7 @@ onMounted(async () => {
   gap: 12px;
   margin-bottom: 16px;
   min-width: 0;
+  flex-wrap:wrap;
 }
 
 .version-card__current {
