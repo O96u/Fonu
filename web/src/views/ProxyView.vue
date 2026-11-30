@@ -533,13 +533,18 @@ const statusFilter = ref<string | null>(null)
 const httpsFilter = ref<string | null>(null)
 const layoutRef = ref<HTMLElement | null>(null)
 const compactTable = ref(false)
+const narrowTable = ref(false)
+function updateTableWidth(width:number){
+  compactTable.value=width<960
+  narrowTable.value=width<620
+}
 let layoutObserver: ResizeObserver | undefined
 watch(layoutRef, el => {
   layoutObserver?.disconnect()
   if (!el) return
-  compactTable.value = el.clientWidth < 960
+  updateTableWidth(el.clientWidth)
   if (typeof ResizeObserver !== 'undefined') {
-    layoutObserver = new ResizeObserver(([entry]) => { if (entry) compactTable.value = entry.contentRect.width < 960 })
+    layoutObserver = new ResizeObserver(([entry]) => { if (entry) updateTableWidth(entry.contentRect.width) })
     layoutObserver.observe(el)
   }
 }, { flush: 'post' })
@@ -1645,11 +1650,23 @@ function renderActions(row:ProxyRule):VNode {
 function makeColumns(nested:boolean, sortable:boolean):DataTableColumns<ProxyRule>{
   const cols:DataTableColumns<ProxyRule>=[]
   if(sortable)cols.push({title:'',key:'sort',width:30,render:()=>h('span',{class:'proxy-drag-handle',title:'拖动排序'},[h(NIcon,{component:ReorderThreeOutline,size:16})])})
+  if(compactTable.value && !narrowTable.value){
+    cols.push(
+      {title:'服务 / 域名 / 目标',key:'service',render:row=>h('div',{class:'proxy-mobile-service'},[
+        renderServiceCell(row,nested),
+        h('div',{class:'proxy-mobile-meta'},[h('span',{class:'proxy-target',title:row.upstream},row.upstream),h('span',{class:'proxy-cell-muted'},listenLabel(row))])
+      ])},
+      {title:'流量',key:'traffic',width:146,render:renderTrafficCell},
+      {title:'安全',key:'security',width:76,render:renderSecurityCell},
+      {title:'状态 / 操作',key:'actions',width:126,render:row=>h('div',{class:'proxy-mobile-actions proxy-mobile-actions--inline'},[renderRuleEnabledSwitch(row),renderActions(row)])}
+    )
+    return cols
+  }
   if(compactTable.value){
     cols.push({title:'服务 / 域名 / 目标',key:'service',render:row=>h('div',{class:'proxy-mobile-service'},[
       renderServiceCell(row,nested),
       h('div',{class:'proxy-mobile-meta'},[h('span',{class:'proxy-target',title:row.upstream},row.upstream),renderProtocol(row),h('span',{class:'proxy-cell-muted'},listenLabel(row))]),
-      renderSecurityCell(row),renderTrafficCell(row)
+      h('div',{class:'proxy-mobile-meta'},[renderSecurityCell(row),renderTrafficCell(row)])
     ])},
     {title:'状态 / 操作',key:'actions',width:116,render:row=>h('div',{class:'proxy-mobile-actions'},[renderRuleEnabledSwitch(row),renderActions(row)])})
     return cols
@@ -2171,7 +2188,7 @@ async function setupRowSortable() {
   await setupEntryStackSortable(generation)
 }
 
-watch([presentation,canReorder, canReorderInGroups, canReorderEntries, () => rules.value.length, entryGroups, expandedEntryKeys, compactTable,entryStackRef], () => {
+watch([presentation,canReorder, canReorderInGroups, canReorderEntries, () => rules.value.length, entryGroups, expandedEntryKeys, compactTable,narrowTable,entryStackRef], () => {
   void setupRowSortable()
 })
 

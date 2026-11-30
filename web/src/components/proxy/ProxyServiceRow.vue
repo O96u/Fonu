@@ -63,9 +63,43 @@ function selectAction(key:string|number){if(key==='delete')emit('delete');else i
 .domain-icon{color:var(--fonu-text-secondary);font-size:16px;flex-shrink:0}.host-popover{display:flex;align-items:center;gap:6px;overflow-wrap:anywhere;max-width:320px}
 .service-row--child{background:var(--fonu-surface)}.service-row--child .service-identity{padding-left:12px}
 .service-row--card{grid-template-columns:minmax(0,1fr) minmax(0,auto);grid-template-rows:auto auto 1fr auto auto;gap:8px;padding:12px;min-height:216px}.service-row--card .service-identity{grid-column:1;align-items:flex-start;min-height:48px;align-self:start}.service-row--card .service-identity :deep(.service-favicon){flex:0 0 34px;width:34px;height:34px;margin-top:1px}.service-row--card .service-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:20px}.service-row--card .service-hosts{flex-wrap:nowrap;align-items:center;min-height:23px}.service-hosts .primary-host{display:block;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal}.service-hosts :deep(.n-button){flex-shrink:0}.service-row--card .service-hosts :deep(.n-button){width:22px;padding:0}.service-row--card .service-hosts .open-link{width:20px;flex-basis:20px}.service-row--card .service-status{align-self:start;margin-top:8px}.service-row--card .service-status{grid-column:2;grid-row:1}.service-row--card .service-target{grid-column:1/-1}.service-row--card .service-visitors{grid-column:1}.service-row--card .service-security{grid-column:2;justify-content:flex-end}.service-row--card .service-rate{grid-column:1}.service-row--card .service-total{grid-column:2;text-align:right}.service-row--card .service-actions{grid-column:1/-1;border-top:1px solid var(--fonu-border);padding-top:6px}
+/* List mode remains a dense list at common fnOS window sizes.
+   Explicit areas prevent CSS auto-placement from creating empty rows. */
 @container proxy-workspace (max-width:960px){
- .service-row:not(.service-row--card){grid-template-columns:minmax(0,1fr) minmax(0,1fr) 48px;gap:7px;padding:10px}
- .service-row:not(.service-row--card) .service-identity{grid-column:1/3}.service-row:not(.service-row--card) .service-status{grid-column:3;grid-row:1}
- .service-row:not(.service-row--card) .service-target{grid-column:1/-1}.service-row:not(.service-row--card) .service-visitors{grid-column:1}.service-row:not(.service-row--card) .service-security{grid-column:2/-1;justify-content:flex-end}.service-row:not(.service-row--card) .service-rate{grid-column:1}.service-row:not(.service-row--card) .service-total{grid-column:2/-1;text-align:right}.service-row:not(.service-row--card) .service-actions{grid-column:1/-1}
+ .service-row:not(.service-row--card){
+  grid-template-columns:minmax(0,1.4fr) minmax(0,1.2fr) minmax(66px,.55fr) minmax(66px,.6fr) 112px;
+  grid-template-areas:"identity target rate total status" "identity target visitors security actions";
+  grid-template-rows:auto auto;gap:5px 10px;padding:10px;align-content:center;
+ }
+ .service-row:not(.service-row--card) .service-identity{grid-area:identity;min-width:0}
+ .service-row:not(.service-row--card) .service-target{grid-area:target}
+ .service-row:not(.service-row--card) .service-visitors{grid-area:visitors}
+ .service-row:not(.service-row--card) .service-rate{grid-area:rate}
+ .service-row:not(.service-row--card) .service-total{grid-area:total}
+ .service-row:not(.service-row--card) .service-security{grid-area:security;justify-content:flex-start}
+ .service-row:not(.service-row--card) .service-status{grid-area:status;justify-self:end}
+ .service-row:not(.service-row--card) .service-actions{grid-area:actions;flex-wrap:nowrap}
+ .service-row:not(.service-row--card) .service-hosts{flex-wrap:nowrap}
+ .service-row:not(.service-row--card) .service-target>span{overflow-wrap:anywhere}
+}
+@container proxy-workspace (max-width:640px){
+ .service-row:not(.service-row--card){
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) 112px;
+  grid-template-areas:"identity identity status" "target target security" "rate total actions" "visitors visitors actions";
+  grid-template-rows:auto auto auto auto;gap:4px 8px;padding:9px;
+ }
+ .service-row:not(.service-row--card) .service-security{justify-content:flex-end}
+ .service-row:not(.service-row--card) .service-rate,.service-row:not(.service-row--card) .service-total{display:flex;flex-wrap:wrap;gap:2px 6px}
+ .service-row:not(.service-row--card) .service-actions{align-self:center}
+}
+@container proxy-workspace (max-width:380px){
+ .service-row:not(.service-row--card){
+  grid-template-columns:minmax(0,1fr) 112px;
+  grid-template-areas:"identity status" "target target" "rate total" "visitors security" "actions actions";
+  grid-template-rows:auto;gap:5px;
+ }
+ .service-row:not(.service-row--card) .service-rate,.service-row:not(.service-row--card) .service-total{display:grid;gap:2px}
+ .service-row:not(.service-row--card) .service-identity :deep(.service-favicon){width:26px;height:26px}
+ .service-row:not(.service-row--card) .service-identity{gap:5px}
 }
 </style>

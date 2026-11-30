@@ -1,5 +1,5 @@
 <template>
-  <n-layout has-sider class="app-layout" :class="{ 'app-layout--compact': collapsed, 'app-layout--fpk': embedded }">
+  <component :is="embedded ? 'div' : NLayout" v-bind="embedded ? {} : { hasSider: true }" class="app-layout" :class="{ 'app-layout--compact': collapsed, 'app-layout--fpk': embedded }">
     <n-layout-sider
       class="app-sider"
       bordered
@@ -43,7 +43,7 @@
       <button v-if="embedded" type="button" class="nav-toggle" :aria-label="collapsed ? '展开菜单' : '折叠菜单'" :title="collapsed ? '展开菜单' : '折叠菜单'" @click="setNavigation(!collapsed)"><n-icon :component="collapsed ? ChevronForwardOutline : ChevronBackOutline"/><span v-if="!collapsed">折叠菜单</span></button>
     </n-layout-sider>
 
-    <n-layout class="app-main">
+    <component :is="embedded ? 'section' : NLayout" class="app-main">
       <header class="topbar">
         <div class="topbar__context"><span class="topbar__page">{{ route.name === 'dashboard' ? '仪表盘' : route.meta.title }}</span></div>
         <div class="topbar__right">
@@ -176,7 +176,7 @@
         </template>
       </n-modal>
 
-      <n-layout-content class="content">
+      <component :is="embedded ? 'main' : NLayoutContent" class="content">
         <div class="page-shell page-body">
           <router-view v-slot="{ Component }">
             <keep-alive include="DashboardView">
@@ -184,9 +184,9 @@
             </keep-alive>
           </router-view>
         </div>
-      </n-layout-content>
-    </n-layout>
-  </n-layout>
+      </component>
+    </component>
+  </component>
 </template>
 
 <script setup lang="ts">
@@ -778,8 +778,11 @@ onUnmounted(() => {
 .appearance-preview b { background:var(--preview-accent); }
 .appearance-preview em { background:var(--preview-surface); border-color:var(--preview-border); }
 /* Embedded fnOS window: comfortable icon-and-label navigation, no duplicate brand. */
-.app-layout--fpk .app-sider { position:relative; z-index:auto; box-shadow:none; }
-.app-layout--fpk .app-main { margin-left:0; }
+.app-layout--fpk { display:flex; width:100%; height:100%; height:100dvh; min-height:0; overflow:hidden; }
+.app-layout--fpk .app-sider { position:relative; z-index:auto; box-shadow:none; flex-shrink:0; height:100%; overflow:hidden; }
+.app-layout--fpk .app-sider :deep(.n-layout-sider-scroll-container) { height:100%; min-height:0; overflow:hidden; }
+.app-layout--fpk .app-main { display:flex; flex:1 1 0; flex-direction:column; margin-left:0; min-width:0; min-height:0; height:100%; overflow:hidden; }
+.app-layout--fpk .side-nav button { flex-shrink:0; }
 .app-layout--fpk .side-nav { padding:20px 12px 12px; gap:7px; }
 .app-layout--fpk .side-nav button { justify-content:flex-start; padding:0 14px; min-height:43px; font:inherit; font-size:14px; font-weight:500; gap:11px; color:var(--fonu-text); }
 .app-layout--fpk .side-nav button :deep(.n-icon) { font-size:19px; flex-basis:20px; }
@@ -792,19 +795,18 @@ onUnmounted(() => {
 .app-layout--fpk.app-layout--compact .nav-toggle { margin:0 auto 12px; }
 .app-layout--fpk .topbar { justify-content:space-between; padding-inline:16px; height:44px; box-sizing:border-box; gap:8px; }
 .app-layout--fpk .topbar__page { font-size:14px; }
-.app-layout--fpk > :deep(.n-layout-scroll-container) { height:100%; min-height:0; overflow:hidden; }
-.app-layout--fpk .app-main > :deep(.n-layout-scroll-container) { height:100%; min-height:0; overflow:hidden; }
-.app-layout--fpk .content { padding:0; overflow:hidden; }
-.app-layout--fpk .content > :deep(.n-layout-scroll-container) { height:100%; min-height:0; overflow:auto; padding:16px; box-sizing:border-box; }
+.app-layout--fpk .content { flex:1 1 0; width:100%; min-width:0; min-height:0; padding:16px; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+.app-layout--fpk .page-body { min-height:0; min-width:0; }
 .app-layout--fpk :deep(.page-header) { margin-bottom:14px; padding-bottom:12px; gap:10px; }
 .app-layout--fpk :deep(.page-header__title) { font-size:22px; }
 .app-layout--fpk :deep(.page-header__desc) { font-size:13px; margin-top:4px; }
 .app-layout--fpk :deep(.dashboard-v6 .workspace-grid) { grid-template-columns:minmax(0,1fr) minmax(0,min(34%,380px)); }
+@media(max-width:900px){.app-layout--fpk :deep(.dashboard-v6 .workspace-grid){grid-template-columns:minmax(0,1fr);}}
 .app-layout--fpk :deep(.settings-navigation) { gap:4px; padding:6px; }
 .app-layout--fpk :deep(.settings-nav-item) { flex-direction:row; min-height:38px; font-size:13px; gap:4px; }
 .app-layout--fpk :deep(.settings-nav-item .n-icon) { font-size:16px; }
 @media(max-width:760px) {
-  .app-layout--fpk .content > :deep(.n-layout-scroll-container) { padding:10px; }
+  .app-layout--fpk .content { padding:10px; }
   .app-layout--fpk .topbar { padding-inline:10px; }
   .app-layout--fpk :deep(.settings-nav-item) { font-size:12px; }
   .app-layout--fpk :deep(.settings-nav-item .n-icon) { display:none; }

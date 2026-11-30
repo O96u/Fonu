@@ -240,4 +240,10 @@ defineProps<{nested?:boolean;compact?:boolean;sortable:boolean;columns:DataTable
 .proxy-table--compact :deep(.proxy-mobile-actions .n-button){min-width:26px}
 .proxy-table--compact :deep(.proxy-service-cell){gap:5px}
 .proxy-table--compact :deep(.proxy-service-cell .service-favicon){width:21px;height:21px}
+.proxy-table--compact :deep(.proxy-mobile-actions--inline .n-space){display:flex!important;flex-wrap:nowrap;gap:2px!important}
+.proxy-table--compact :deep(.proxy-mobile-actions--inline){gap:4px}
+.proxy-table--compact :deep(.proxy-mobile-meta .proxy-cell-lines){display:flex;flex-wrap:wrap;gap:4px 8px}
+.proxy-table--compact :deep(.proxy-mobile-meta){gap:4px 8px}
+.proxy-table--compact :deep(.proxy-mobile-service){gap:4px}
+.proxy-table--compact :deep(.n-data-table-td){vertical-align:middle}
 </style>
