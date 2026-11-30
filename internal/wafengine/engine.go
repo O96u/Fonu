@@ -68,6 +68,9 @@ func eventFrom(tx types.Transaction,it *types.Interruption,elapsed time.Duration
 		// Exclude CRS initialization and bookkeeping rules. Keep actual attack,
 		// protocol and blocking-evaluation rule IDs, never matched payload data.
 		if !((id>=910000&&id<950000)||(id>=200002&&id<=200005)||id==200009){continue}
+		// CRS control/skip rules use nolog and have no message. They are
+		// included in MatchedRules even for benign requests.
+		if strings.TrimSpace(m.Message())==""{continue}
 		if !seen[id]{seen[id]=true;e.RuleIDs=append(e.RuleIDs,id)}
 		if id==949110 || id==949111 {
 			// The CRS threshold rule reports its evaluated score. Do not
