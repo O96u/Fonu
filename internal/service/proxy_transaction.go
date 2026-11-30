@@ -28,7 +28,7 @@ func mutateProxyWithOptions[T any](ctx context.Context,s *ProxyService,mutate fu
  rules,err:=store.ListEnabled(ctx);if err!=nil{return zero,err}
  mode:="off"
  err=tx.QueryRowContext(ctx,"SELECT value FROM settings WHERE key=?",settings.KeyWAFDefaultMode).Scan(&mode)
- if errors.Is(err,sql.ErrNoRows){mode="off";err=nil};if err!=nil{return zero,err}
+ if errors.Is(err,sql.ErrNoRows){mode="off";err=nil};if err!=nil{return zero,err};if mode==""{mode="off"}
  candidate,err:=s.compileForPublication(rules,certs,opts,mode);if err!=nil{return zero,err}
  commit,abort,err:=s.live.Prepare(candidate);if err!=nil{return zero,err};defer abort()
  if err=tx.Commit();err!=nil{return zero,err}

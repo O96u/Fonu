@@ -1,8 +1,6 @@
 package config
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 )
 
@@ -35,33 +33,11 @@ func TestLoadNginxDefaultPortsFallback(t *testing.T) {
 	}
 }
 
-func TestResolveNginxMimeTypesIgnoresMissingDockerPath(t *testing.T) {
-	dir := t.TempDir()
-	mime := filepath.Join(dir, "mime.types")
-	if err := os.WriteFile(mime, []byte("types { text/html html; }\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("FONU_NGINX_MIME_TYPES", filepath.Join(dir, "missing", "mime.types"))
-	t.Setenv("FONU_DATA_DIR", dir)
-
-	cfg := Load()
-	if cfg.NginxMimeTypes != mime {
-		t.Fatalf("mime types %q want %q", cfg.NginxMimeTypes, mime)
-	}
-}
-
-func TestResolveNginxMimeTypesPrefersExistingExplicitPath(t *testing.T) {
-	dir := t.TempDir()
-	fallback := filepath.Join(dir, "mime.types")
-	explicit := filepath.Join(dir, "explicit.types")
-	for _, path := range []string{fallback, explicit} {
-		if err := os.WriteFile(path, []byte("types { text/html html; }\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Setenv("FONU_DATA_DIR", dir)
-	t.Setenv("FONU_NGINX_MIME_TYPES", explicit)
-	if got := Load().NginxMimeTypes; got != explicit {
-		t.Fatalf("mime types %q want %q", got, explicit)
-	}
+func TestProxyPortsPreferNewEnvironment(t *testing.T){
+ t.Setenv("FONU_NGINX_HTTP_PORT","18080")
+ t.Setenv("FONU_NGINX_HTTPS_PORT","9443")
+ t.Setenv("FONU_PROXY_HTTP_PORT","19080")
+ t.Setenv("FONU_PROXY_HTTPS_PORT","19443")
+ cfg:=Load()
+ if cfg.DefaultListenPort(false)!=19080||cfg.DefaultListenPort(true)!=19443{t.Fatalf("new proxy port environment ignored")}
 }

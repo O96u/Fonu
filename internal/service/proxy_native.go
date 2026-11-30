@@ -42,7 +42,7 @@ func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []certresolve.C
  cidr:=s.cfg.ChinaCIDRPath();if opts.ChinaCIDRPathOverride!=""{cidr=opts.ChinaCIDRPathOverride}
  china,err:=readNativeChina(cidr);if err!=nil{return nil,nativegateway.Compatibility{},err}
  globalCustom:=opts.GlobalCustomMode=="custom"
- if opts.GlobalCustomMode!="auto"&&!globalCustom{if raw,e:=legacyconfig.ReadGlobalCustom(s.cfg);e==nil&&strings.TrimSpace(raw)!=""&&strings.TrimSpace(raw)!=strings.TrimSpace(legacyconfig.DefaultGlobalHTTPSnippet()){globalCustom=true}}
+ if opts.GlobalCustomMode!="auto"&&!globalCustom{raw,e:=legacyconfig.ReadGlobalCustom(s.cfg);if e!=nil{return nil,nativegateway.Compatibility{},e};if strings.TrimSpace(raw)!=""&&strings.TrimSpace(raw)!=strings.TrimSpace(legacyconfig.DefaultGlobalHTTPSnippet()){globalCustom=true}}
  resolver:=certresolve.NewResolver(s.cfg.CertsDir(),certs)
  var onAccess func(logstore.AccessEntry);if events!=nil&&s.nativeAccess!=nil{onAccess=s.nativeAccess.Write}
  candidate,report:=nativegateway.Compile(rules,nativegateway.CompileOptions{
@@ -61,8 +61,7 @@ func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []certresolve.C
  return candidate,report,nil
 }
 // EnableNative is startup-only. Refuse stale or active Nginx PID files to
-// avoid concurrent writers and conflicting listeners. Restart in nginx mode
-// to roll back; never silently downgrade an enabled WAF to Nginx.
+// avoid concurrent writers and conflicting listeners during upgrade.
 func(s *ProxyService) EnableNative(events *waflog.Store,accessPath string)error{
  if _,err:=os.Stat(s.cfg.NginxPIDFile);err==nil{return fmt.Errorf("请先停止 Nginx 并确认 PID 文件已清理")}else if !os.IsNotExist(err){return err}
  _,p,err:=net.SplitHostPort(s.cfg.ListenAddr);if err!=nil{return err};port,err:=strconv.Atoi(p);if err!=nil||port<1{return fmt.Errorf("invalid administration port")}

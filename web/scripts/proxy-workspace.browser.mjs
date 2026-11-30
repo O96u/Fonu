@@ -42,6 +42,7 @@ try{
   else if(url.pathname==='/api/certificates')data=[{id:1,domain:'example.com',name:'测试证书',domains:['*.example.com'],cert_path:'/test/cert.pem',key_path:'/test/key.pem',expires_at:new Date(Date.now()+86400000*60).toISOString(),status:'valid'}]
   else if(url.pathname==='/api/proxies/traffic')data=traffic
   else if(url.pathname==='/api/proxies/traffic/snapshot')data={rules:traffic,total:{rule_id:0,connections:2,upload_rate:65536,download_rate:1048576,upload_total:1073741824,download_total:5368709120},sampled_at:new Date().toISOString(),active_window_seconds:65,rate_window_seconds:5}
+  else if(url.pathname==='/api/native-gateway/status')data={production_engine:'go',live:{state:'running',revision:1,listeners:1,connections:0}}
   else if(/^\/api\/proxies\/\d+\/diagnostics$/.test(url.pathname))data=method==='POST'?{id:1,upstream:'http://192.168.1.10:5666',checked_at:new Date().toISOString(),state:'reachable',duration_ms:10,http_status:200,detail:'上游已响应 HTTP'}:[]
   else if(url.pathname==='/api/discovery/scan')data=[{name:'测试服务',port:8080,host:'127.0.0.1',upstream:'http://127.0.0.1:8080',detected:true,platform:'test'}]
   else if(url.pathname==='/api/proxies/batch'&&method==='POST'){

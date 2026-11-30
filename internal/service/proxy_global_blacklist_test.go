@@ -19,7 +19,7 @@ func TestGlobalBlacklistRequiresConfirmationAndPreservesPolicy(t *testing.T){
 	conn,err:=db.Open(filepath.Join(dir,"fonu.db"));if err!=nil{t.Fatal(err)}
 	defer conn.Close()
 	if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
-	cfg:=config.Config{DataDir:dir,NginxBin:"fonu-missing-nginx-binary",NginxPIDFile:filepath.Join(dir,"nginx.pid"),NginxMimeTypes:filepath.Join(dir,"mime.types")}
+	cfg:=config.Config{DataDir:dir,NginxPIDFile:filepath.Join(dir,"nginx.pid")}
 	st:=settings.NewStore(conn)
 	store:=proxy.NewStore(conn)
 	svc:=newTestProxyService(t,cfg,conn,store,certificate.NewStore(conn),st)

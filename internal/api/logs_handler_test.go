@@ -43,7 +43,7 @@ func TestLogsAccessRoute(t *testing.T) {
 	handler := NewRouter(Deps{
 		Config:    config.Config{DataDir: dir, NginxPIDFile: filepath.Join(dir, "nginx.pid")},
 		Auth:      authSvc,
-		Proxy:     service.NewProxyService(config.Config{DataDir: dir, NginxPIDFile: filepath.Join(dir, "nginx.pid")}, conn, proxy.NewStore(conn), certificate.NewStore(conn), settings.NewStore(conn), nil),
+		Proxy:     service.NewProxyService(config.Config{DataDir: dir, NginxPIDFile: filepath.Join(dir, "nginx.pid")}, conn, proxy.NewStore(conn), certificate.NewStore(conn), settings.NewStore(conn)),
 		Backup:    backup.New(dir),
 		Discovery: discovery.New(),
 		StartedAt: time.Now().UTC().Format(time.RFC3339),
