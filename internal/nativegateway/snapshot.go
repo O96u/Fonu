@@ -127,17 +127,14 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
  deny,err:=parsePrefixes(sec.IPBlacklist);if err!=nil{return nil,err}
  allow,err:=parsePrefixes(sec.IPWhitelist);if err!=nil{return nil,err}
  private,err:=parsePrefixes(proxy.DefaultPrivateCIDRs);if err!=nil{return nil,err}
+ accessPolicy:=ipAccessPolicy{globalDeny:globalDeny,deny:deny,globalAllow:globalAllow,allow:allow,private:private,china:china,regionOnly:sec.ChinaOnly,allowlistOnly:sec.IPWhitelistMode}
  if sec.BasicAuthEnabled(){if _,err:=bcrypt.Cost([]byte(sec.BasicAuth.PasswordHash));err!=nil{return nil,fmt.Errorf("invalid Basic Auth hash")}}
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   ip:=resolvedIP(r,trusted,opts.TrustedHeader)
   if sec.SafeHeaders||(rule.HTTPSEnabled&&sec.SecurityHeaders){w.Header().Set("X-Content-Type-Options","nosniff")}
   if sec.SafeHeaders{w.Header().Set("Referrer-Policy","strict-origin-when-cross-origin")}
   if rule.HTTPSEnabled&&sec.SecurityHeaders{w.Header().Set("Strict-Transport-Security","max-age=31536000; includeSubDomains");w.Header().Set("X-Frame-Options","SAMEORIGIN")}
-  if !ip.IsValid()||globalDeny.contains(ip)||deny.contains(ip){writeGatewayError(w,r,403,"forbidden");return}
-  if sec.ChinaOnly&&!private.contains(ip){
-   if len(china)==0||(!china.contains(ip)&&!globalAllow.contains(ip)&&!allow.contains(ip)){writeGatewayError(w,r,403,"forbidden");return}
-  }
-  if sec.IPWhitelistMode&&!allow.contains(ip){writeGatewayError(w,r,403,"forbidden");return}
+  if !accessPolicy.permits(ip){writeGatewayError(w,r,403,"forbidden");return}
   if sec.BlockSensitivePaths&&sensitivePath.MatchString(r.URL.Path){writeGatewayError(w,r,403,"forbidden");return}
   if len(sec.AllowedMethods)>0{
    permitted:=false;for _,m:=range sec.AllowedMethods{if r.Method==m{permitted=true;break}}

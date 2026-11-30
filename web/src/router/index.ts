@@ -41,13 +41,19 @@ const router = createRouter({
           path: 'frp',
           name: 'frp',
           component: () => import('../views/FrpView.vue'),
-          meta: { title: '内网穿透', description: '通过 FRP 将公网流量转发到 Fonu Nginx' },
+          meta: { title: '内网穿透', description: '通过 FRP 将公网流量转发到 Fonu 网关' },
+        },
+        {
+          path: 'security',
+          name: 'security',
+          component: () => import('../views/SecurityView.vue'),
+          meta: { title: 'WAF 防护', description: '统一管理网关防护策略与安全事件' },
         },
         {
           path: 'logs',
           name: 'logs',
           component: () => import('../views/LogsView.vue'),
-          meta: { title: '日志中心', description: '查看系统、访问与 Nginx 错误日志' },
+          meta: { title: '日志中心', description: '查看系统、访问、FRP 与安全事件' },
         },
         {
           path: 'settings',
@@ -100,6 +106,8 @@ router.beforeEach(async (to) => {
   if ((to.name === 'login' || to.name === 'setup') && status.authenticated) {
     return { name: 'dashboard' }
   }
+  if (to.name === 'settings' && to.query.tab === 'security') return {name:'security',query:{tab:'access'},replace:true}
+  if (to.name === 'settings' && to.query.tab === 'advanced') return {name:'proxies',query:{diagnostics:'1'},replace:true}
   return true
 })
 

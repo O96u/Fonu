@@ -32,3 +32,22 @@ func TestCompileRejectsUnsupportedAndTLS(t *testing.T){
  r.LegacyConfigMode="auto";r.HTTPSEnabled=true
  if snap,report:=Compile([]proxy.Rule{r},CompileOptions{});snap!=nil||report.Ready{t.Fatal("missing certificate accepted")}
 }
+
+func TestExistingRegionPolicyPreserved(t *testing.T) {
+ r := routeRule()
+ r.Security = proxy.SecurityConfig{ChinaOnly: true, IPWhitelist: []string{"198.51.100.2"}}
+ opts := CompileOptions{China: []string{"192.0.2.0/24"}, GlobalBlacklist: []string{"192.0.2.9"}, GlobalWhitelist: []string{"198.51.100.3"}, Transport: memoryTransport{}}
+ s, report := Compile([]proxy.Rule{r}, opts)
+ if !report.Ready || s == nil { t.Fatalf("%+v", report) }
+ h := s.Handler(ListenerKey{"tcp4", 18080})
+ for _, tc := range []struct{ip string; status int}{
+  {"192.0.2.1",200}, {"192.0.2.9",403}, {"198.51.100.1",403},
+  {"198.51.100.2",200}, {"198.51.100.3",200}, {"10.0.0.1",200},
+ }{
+  req := httptest.NewRequest("GET", "http://example.test/", nil)
+  req.RemoteAddr = tc.ip+":1234"
+  w := httptest.NewRecorder()
+  h.ServeHTTP(w,req)
+  if w.Code != tc.status { t.Errorf("%s got %d want %d",tc.ip,w.Code,tc.status) }
+ }
+}

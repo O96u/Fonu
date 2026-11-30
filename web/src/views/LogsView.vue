@@ -1,9 +1,9 @@
 <template>
-  <PageHeader title="日志中心" description="运行记录、访问请求与异常排查">
+  <PageHeader v-if="!props.securityOnly" title="日志中心" description="运行记录、访问请求与异常排查">
     <template #actions><n-button size="small" :loading="summaryLoading || loading" @click="refreshAll(true)">刷新全部</n-button></template>
   </PageHeader>
   <div class="log-workspace">
-    <div class="log-source-grid">
+    <div v-if="!props.securityOnly" class="log-source-grid">
       <button v-for="item in sourceCards" :key="item.key" type="button" class="log-source" :data-testid="'log-source-'+item.key" :class="{ 'is-active': tab === item.key }" :aria-pressed="tab === item.key" @click="selectSource(item.key)">
         <span class="source-heading"><n-icon :component="item.icon" />{{ item.label }}<n-icon v-if="tab === item.key" :component="CheckmarkCircleOutline" class="source-check" /></span>
         <strong v-if="summary[item.key] && !summary[item.key].error">{{ summary[item.key].count.toLocaleString() }}</strong>
@@ -11,7 +11,7 @@
         <small>{{ summary[item.key]?.error ? '统计失败 · 可重试' : summaryLoading && !summary[item.key] ? '统计中…' : '留存记录' }}</small>
       </button>
     </div>
-    <div class="summary-caption"><span>{{ summaryError || (summaryAt ? '统计更新于 '+formatLogTime(summaryAt,{timeZone:logTimeZone}) : '正在统计日志') }}</span><span>统计范围：留存日志与 WAF 事件库</span></div>
+    <div v-if="!props.securityOnly" class="summary-caption"><span>{{ summaryError || (summaryAt ? '统计更新于 '+formatLogTime(summaryAt,{timeZone:logTimeZone}) : '正在统计日志') }}</span><span>统计范围：留存日志与 WAF 事件库</span></div>
     <FonuCard flush class="logs-card">
       <div class="log-workspace-head">
         <div><strong>{{ sourceCards.find(item => item.key === tab)?.label }}</strong><small>{{ sourceDescriptions[tab] }}</small></div>
@@ -112,6 +112,7 @@ import { copyToClipboard } from '../utils/clipboard'
 import { DesktopOutline, GlobeOutline, GitNetworkOutline, CheckmarkCircleOutline, ShieldOutline } from '@vicons/ionicons5'
 
 
+const props=defineProps<{securityOnly?:boolean}>()
 type LogTab = 'system'|'access'|'frp'|'waf'
 type WAFEvent={id:number;time:string;service_id:number;service:string;domain:string;port:number;client_ip:string;method:string;rule_ids:number[];category:string;action:'detect'|'block';score:number;paranoia:number;duration_ms:number;partial?:boolean;geo?:string}
 const wafCategory=(key:string)=>({sql_injection:'SQL 注入',xss:'XSS',path_traversal:'路径穿越',rce:'命令注入',protocol:'协议异常',scanner:'扫描',other:'其他规则'} as Record<string,string>)[key]||key
@@ -121,6 +122,7 @@ const filters=reactive<Record<LogTab,LogFilter>>({system:makeFilter(),access:mak
 const route=useRoute(),router=useRouter(),message=useMessage(),dialog=useDialog(),logTimeZone=useAppTimezone()
 const blacklistBusy=ref(false)
 function resolveTab(value:unknown):LogTab{
+ if(props.securityOnly)return 'waf'
  if(value==='error')return 'system'
  if(value==='stream')return 'access'
  if(value==='access'||value==='frp'||value==='system'||value==='waf')return value
@@ -238,7 +240,8 @@ function selectSource(key:LogTab){
 }
 function resetFilters(){
  Object.assign(current.value,makeFilter())
- if(tab.value==='access'||tab.value==='waf')void router.replace({name:'logs',query:{tab:tab.value}})
+ if(props.securityOnly)void router.replace({name:'security',query:{tab:'events'}})
+ else if(tab.value==='access'||tab.value==='waf')void router.replace({name:'logs',query:{tab:tab.value}})
 }
 function previousPage(){offset.value=Math.max(0,offset.value-pageSize.value);clearRows();void loadHistory()}
 function nextPage(){offset.value+=pageSize.value;clearRows();void loadHistory()}
@@ -271,7 +274,7 @@ async function exportHistory(){
  finally{exporting.value=false}
 }
 applyRoute()
-watch(()=>route.fullPath,()=>{if(route.name==='logs')applyRoute()})
+watch(()=>route.fullPath,()=>{if(route.name==='logs'||(props.securityOnly&&route.name==='security'&&route.query.tab==='events'))applyRoute()})
 watch(()=>JSON.stringify([tab.value,current.value,pageSize.value]),()=>{
  historyController?.abort();generation++;offset.value=0;clearRows();error.value='';loading.value=true
  clearTimeout(debounce);debounce=setTimeout(()=>void loadHistory(),250)
@@ -279,7 +282,7 @@ watch(()=>JSON.stringify([tab.value,current.value,pageSize.value]),()=>{
 onMounted(()=>{
  refreshAll()
  timer=setInterval(()=>{
-  if(disposed||document.hidden||route.name!=='logs')return
+  if(disposed||document.hidden||(props.securityOnly?route.name!=='security'||route.query.tab!=='events':route.name!=='logs'))return
   if(Date.now()>=nextSummaryAt)void loadSummary()
   if(autoRefresh.value&&offset.value===0&&!loading.value&&!awaitingCustomRange.value)void loadHistory()
  },10000)
@@ -511,7 +514,7 @@ function filterDetailIP() {
   showDetail.value=false
   const source=tab.value==='waf'?'waf':'access'
   filters[source].ip=detail.value.ip
-  void router.replace({name:'logs',query:{tab:source,ip:detail.value.ip}})
+  void router.replace({name:props.securityOnly?'security':'logs',query:{tab:props.securityOnly?'events':source,ip:detail.value.ip}})
 }
 
 async function manageBlacklist(row:AccessLogEntry){
@@ -524,7 +527,7 @@ async function manageBlacklist(row:AccessLogEntry){
     const global=current.scope==='global'
     const scopeLabel=global?'全局黑名单':'当前规则黑名单'
     if(current.covered&&!current.exact){
-      dialog.info({title:'该 IP 已被'+scopeLabel+'中的网段覆盖',content:'IP：'+current.ip+'。请在'+(global?'系统设置 → WAF':'当前反代规则的安全设置')+'中管理对应 CIDR，快捷操作不会删除整个网段。',positiveText:'知道了'})
+      dialog.info({title:'该 IP 已被'+scopeLabel+'中的网段覆盖',content:'IP：'+current.ip+'。请在'+(global?'WAF 防护 → 访问控制':'当前反代规则的安全设置')+'中管理对应 CIDR，快捷操作不会删除整个网段。',positiveText:'知道了'})
       return
     }
     const removing=current.exact
@@ -534,7 +537,7 @@ async function manageBlacklist(row:AccessLogEntry){
         h('p','来源 IP：'+current.ip),
         h('p','日志入口：'+(row.domain||'未识别入口')+(row.server_port?'（端口 '+row.server_port+'）':'')),
         h('p',global?'未匹配当前启用的反代规则。作用范围：全局反代 IP 策略。':'当前规则：'+(current.rule_name||('#'+current.rule_id))+'。作用范围：该规则下的所有域名，不影响其他独立规则。'),
-        h('p',removing?'仅移除该范围内的单地址条目；其他黑名单、网段限制或安全策略仍可能拒绝访问。':global?'加入后可能无法访问所有自动生成配置的反代服务，直到手动解除。':'加入后该 IP 将受到当前规则的黑名单限制，直到手动解除。'),
+        h('p',removing?'仅移除该范围内的单地址条目；其他黑名单、网段限制或安全策略仍可能拒绝访问。':global?'加入后可能无法访问所有反代服务，直到手动解除。':'加入后该 IP 将受到当前规则的黑名单限制，直到手动解除。'),
         h('p','请确认此 IP 是真实客户端地址，而非路由器、CDN、转发代理或共享出口。'),
         current.custom_config?h('p','存在尚未转换的历史配置，请先完成迁移。'):null,
         current.whitelist_mode?h('p','当前规则启用了白名单；黑名单优先于白名单。'):null

@@ -70,6 +70,7 @@ func NewRouter(deps Deps) http.Handler {
 	protect("GET /api/proxy-groups", r.proxyHandler.BusinessGroups)
 	protect("POST /api/proxy-groups", r.proxyHandler.ChangeBusinessGroups)
 	protect("GET /api/proxies", r.proxyHandler.List)
+	protect("PUT /api/waf/services/mode", r.proxyHandler.UpdateWAFModes)
 	protect("GET /api/proxies/{id}/favicon", r.proxyHandler.Favicon)
 	protect("GET /api/proxy-entries", r.proxyHandler.ListEntries)
 	protect("POST /api/proxy-entries", r.proxyHandler.CreateEntry)

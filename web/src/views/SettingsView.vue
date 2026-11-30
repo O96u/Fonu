@@ -1,10 +1,10 @@
 <template>
-  <PageHeader title="系统设置" description="管理应用配置与运行环境">
+  <PageHeader :title="securityWorkspace ? 'WAF 防护' : '系统设置'" :description="securityWorkspace ? '统一管理网关防护策略与安全事件' : '管理应用配置与运行环境'">
   </PageHeader>
   <LoadError v-if="pageError" :message="pageError" @retry="load" />
   <n-spin v-else :show="loading">
     <div class="settings-workspace">
-      <nav class="settings-navigation" aria-label="设置分类">
+      <nav class="settings-navigation" :style="{ '--settings-columns': categories.length }" :aria-label="securityWorkspace ? '防护分类' : '设置分类'">
         <button v-for="item in categories" :key="item.key" type="button" class="settings-nav-item" :class="{'is-active':settingsTab===item.key}" :aria-current="settingsTab===item.key?'page':undefined" :disabled="saving || restoring" :data-testid="'settings-tab-'+item.key" @click="switchTab(item.key)">
           <n-icon :component="item.icon" /><span class="settings-nav-label">{{ item.label }}</span><span v-if="dirtyGroups[item.key]" class="dirty-dot" title="未保存修改" />
         </button>
@@ -113,7 +113,9 @@
           </n-button>
         </div>
       </FonuCard></div>
-        <div v-else-if="settingsTab==='security'" class="settings-grid settings-grid--single"><FonuCard title="Web 应用防火墙（WAF）" subtitle="Coraza 与 OWASP CRS"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">全局默认防护模式</span><n-select v-model:value="wafDefaultMode" :options="wafModeOptions" class="settings-field__input"/></div><p class="field-hint">默认关闭；服务可独立覆盖。保存后由 Go 网关生效。建议先仅检测。</p></div><NativeGatewayPanel/></div></FonuCard><FonuCard title="全局访问控制" subtitle="全局 IP 策略与真实客户端 IP">
+        <div v-else-if="settingsTab==='overview'" class="settings-grid settings-grid--single"><FonuCard title="防护引擎" subtitle="Coraza + OWASP CRS"><NativeGatewayPanel security-only/></FonuCard><FonuCard title="最近 24 小时安全事件"><WAFSummaryPanel/></FonuCard></div>
+        <div v-else-if="settingsTab==='services'" class="settings-grid settings-grid--single"><FonuCard title="Web 应用防火墙（WAF）" subtitle="Coraza 与 OWASP CRS"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">全局默认防护模式</span><n-select v-model:value="wafDefaultMode" :options="wafModeOptions" class="settings-field__input"/></div><p class="field-hint">默认关闭；服务可独立覆盖。保存后由 Go 网关生效。建议先仅检测。</p></div></div></FonuCard><FonuCard title="服务防护策略" subtitle="显示已保存的防护模式及继承结果"><SecurityServicePanel :global-mode="savedSettings.waf_default_mode || 'off'"/></FonuCard></div>
+        <div v-else-if="settingsTab==='access'" class="settings-grid settings-grid--single"><FonuCard title="全局访问控制" subtitle="全局 IP 策略与真实客户端 IP">
         <div class="security-form proxy-security-form">
           <p class="field-hint proxy-security-form__intro">
             IP 黑白名单、仅中国大陆等策略依赖正确识别客户端 IP。若域名经 CDN/多层反代，请在此配置信任代理。
@@ -169,11 +171,49 @@
               <p class="field-hint">内网段已默认放行（已预填），可在下方追加额外 IP，每行一个</p>
             </div>
           </div>
-          <div class="settings-field">
-            <p class="field-hint">「仅中国大陆」使用独立的中国 IP 段库，可在 <n-button text type="primary" @click="switchTab('logs')">日志与统计 → IP 数据</n-button> 中查看和更新。</p>
-          </div>
         </div>
-      </FonuCard></div>
+      </FonuCard><FonuCard title="地域访问控制" subtitle="中国大陆 IP 段 · 独立于日志归属地查询"><div class="settings-fields">          <p class="field-hint">中国 IP 段仅用于「仅中国大陆」访问控制，不影响归属地查询精度。服务级地域限制默认关闭；已有配置继续生效。数据库未就绪时已启用的地域限制不会自动放开。</p>
+          <div class="china-cidr-panel">
+            <div class="settings-field__row china-cidr-panel__head">
+              <span class="settings-field__label">中国 IP 段</span>
+              <StatusBadge :kind="chinaCIDRBadgeKind" :text="chinaCIDRBadgeText" />
+              <n-button
+                size="small"
+                :loading="refreshingCIDR || chinaCIDR.updating"
+                :disabled="chinaCIDR.updating && !refreshingCIDR"
+                @click="refreshChinaCIDR"
+              >
+                {{ refreshingCIDR || chinaCIDR.updating ? '更新中…' : '立即更新' }}
+              </n-button>
+            </div>
+            <p class="field-hint">
+              <template v-if="chinaCIDR.ready">
+                上次更新：{{ formatDate(chinaCIDR.updated_at) }}（{{ formatRelativeTime(chinaCIDR.updated_at) }}） · IPv4
+                {{ chinaCIDR.entry_count_v4 }} 条 · IPv6 {{ chinaCIDR.entry_count_v6 }} 条
+              </template>
+              <template v-else-if="chinaCIDR.updated_at">
+                上次更新：{{ formatDate(chinaCIDR.updated_at) }} · IPv4 {{ chinaCIDR.entry_count_v4 }} 条 · IPv6
+                {{ chinaCIDR.entry_count_v6 }} 条（当前不可用，请重新更新）
+              </template>
+              <template v-else-if="refreshingCIDR || chinaCIDR.updating">
+                正在下载 IPv4 / IPv6 段并校验反代配置，通常需要 10–60 秒…
+              </template>
+              <template v-else>尚未下载中国 IP 段，启用「仅中国大陆」前请先更新</template>
+            </p>
+            <p v-if="chinaCIDR.last_error && !refreshingCIDR && !chinaCIDR.updating" class="field-hint field-hint--error">
+              {{ chinaCIDR.last_error }}
+            </p>
+          </div>
+          <div class="settings-field">
+            <div class="settings-field__row">
+              <span class="settings-field__label">更新间隔（小时）</span>
+              <n-input-number v-model:value="chinaCIDRHours" :min="1" :max="168" class="settings-field__input" />
+            </div>
+            <p class="field-hint">自动检查并更新中国 IP 段库的间隔</p>
+          </div>
+</div></FonuCard></div>
+        <div v-else-if="settingsTab==='rules'" class="settings-grid settings-grid--single"><FonuCard title="CRS 规则与例外" subtitle="精确路径、单条规则 ID 与大文件上传路径"><p class="field-hint">规则例外仅作用于指定服务与路径；访问控制和请求体限制仍独立生效。</p><SecurityServicePanel :global-mode="savedSettings.waf_default_mode || 'off'" rules-only/></FonuCard></div>
+        <div v-else-if="settingsTab==='events'" class="settings-grid settings-grid--single"><FonuCard title="安全事件保留" subtitle="独立于系统和访问日志"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">WAF 日志保留天数</span><n-input-number v-model:value="wafRetention" :min="1" :max="365" class="settings-field__input"/></div><p class="field-hint">独立清理 WAF 事件；默认 30 天，最多保留最近 20 万条。仅记录规则命中，不存储请求体或凭据。</p></div></div></FonuCard><LogsView security-only/></div>
         <div v-else-if="settingsTab==='notify'" class="settings-grid settings-grid--single"><FonuCard title="通知" subtitle="告警通道与事件（仅可启用一种方式）">
         <div class="security-form notify-form"><div class="notify-channel">
           <div class="settings-field">
@@ -418,7 +458,7 @@
               <n-input-number v-model:value="logRetention" :min="1" :max="365" class="settings-field__input" />
             </div>
             <p class="field-hint">按天清理已轮转的日志归档，不删除正在写入的日志；系统日志另受最多 10 份归档的限制。</p>
-          </div><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">WAF 日志保留天数</span><n-input-number v-model:value="wafRetention" :min="1" :max="365" class="settings-field__input"/></div><p class="field-hint">独立清理 WAF 事件；默认 30 天，最多保留最近 20 万条。仅记录规则命中，不存储请求体或凭据。</p></div></div></FonuCard><FonuCard title="访问统计" subtitle="SQLite 入库与仪表盘口径">
+          </div></div></FonuCard><FonuCard title="访问统计" subtitle="SQLite 入库与仪表盘口径">
         <div class="settings-fields">
           <div class="settings-field">
             <div class="settings-field__row">
@@ -443,7 +483,7 @@
           </div>
         </div>
       </FonuCard>
-      <FonuCard title="IP 数据" subtitle="统一管理 IP 归属地查询与中国 IP 段库，两者用途独立">
+      <FonuCard title="IP 数据" subtitle="管理日志与统计使用的 IP 归属地查询">
         <div class="settings-fields">
           <div class="settings-field">
             <div class="settings-field__label">IP 归属地 · 查询模式</div>
@@ -485,46 +525,6 @@
             <p v-if="refreshingGeoDB" class="field-hint">正在下载并校验数据库，已有查询服务继续运行…</p>
             <p v-if="geoDBResult" class="field-hint" aria-live="polite">{{ geoDBResult }}</p>
           </div>
-          <div class="ip-data-separator"></div>
-          <p class="field-hint">中国 IP 段仅用于「仅中国大陆」访问控制，不影响归属地查询精度。</p>
-          <div class="china-cidr-panel">
-            <div class="settings-field__row china-cidr-panel__head">
-              <span class="settings-field__label">中国 IP 段</span>
-              <StatusBadge :kind="chinaCIDRBadgeKind" :text="chinaCIDRBadgeText" />
-              <n-button
-                size="small"
-                :loading="refreshingCIDR || chinaCIDR.updating"
-                :disabled="chinaCIDR.updating && !refreshingCIDR"
-                @click="refreshChinaCIDR"
-              >
-                {{ refreshingCIDR || chinaCIDR.updating ? '更新中…' : '立即更新' }}
-              </n-button>
-            </div>
-            <p class="field-hint">
-              <template v-if="chinaCIDR.ready">
-                上次更新：{{ formatDate(chinaCIDR.updated_at) }}（{{ formatRelativeTime(chinaCIDR.updated_at) }}） · IPv4
-                {{ chinaCIDR.entry_count_v4 }} 条 · IPv6 {{ chinaCIDR.entry_count_v6 }} 条
-              </template>
-              <template v-else-if="chinaCIDR.updated_at">
-                上次更新：{{ formatDate(chinaCIDR.updated_at) }} · IPv4 {{ chinaCIDR.entry_count_v4 }} 条 · IPv6
-                {{ chinaCIDR.entry_count_v6 }} 条（当前不可用，请重新更新）
-              </template>
-              <template v-else-if="refreshingCIDR || chinaCIDR.updating">
-                正在下载 IPv4 / IPv6 段并校验反代配置，通常需要 10–60 秒…
-              </template>
-              <template v-else>尚未下载中国 IP 段，启用「仅中国大陆」前请先更新</template>
-            </p>
-            <p v-if="chinaCIDR.last_error && !refreshingCIDR && !chinaCIDR.updating" class="field-hint field-hint--error">
-              {{ chinaCIDR.last_error }}
-            </p>
-          </div>
-          <div class="settings-field">
-            <div class="settings-field__row">
-              <span class="settings-field__label">更新间隔（小时）</span>
-              <n-input-number v-model:value="chinaCIDRHours" :min="1" :max="168" class="settings-field__input" />
-            </div>
-            <p class="field-hint">自动检查并更新中国 IP 段库的间隔</p>
-          </div>
         </div>
       </FonuCard></div>
         <div v-else-if="settingsTab==='backup'" class="settings-grid settings-grid--single"><FonuCard title="备份与恢复" subtitle="导出系统配置或恢复已有备份">
@@ -554,7 +554,6 @@
         </div>
         <n-alert type="warning" :bordered="false" class="backup-warning">备份包含账号数据和敏感凭据，请妥善保管，不要上传到不受信任的服务。</n-alert><p class="field-hint data-note">恢复前会先确认。完成后会退出登录，请使用备份中的账号重新登录。</p>
       </FonuCard><LocalBackups :disabled="restoring||exporting" @restore="restoreLocal"/></div>
-        <div v-else-if="settingsTab==='advanced'" class="settings-grid settings-grid--single"><FonuCard title="Go 原生网关" subtitle="原生配置由反代规则与安全设置统一管理"><NativeGatewayPanel/></FonuCard></div>
         <div v-else class="settings-grid settings-grid--single"><SettingsVersionCard /></div>
       </fieldset>
       <div v-if="currentCanSave" class="save-bar" data-testid="settings-save-bar">
@@ -739,6 +738,9 @@ import ConfiguredSecretField from '../components/ConfiguredSecretField.vue'
 import { ACME_APPLY_LINKS } from '../constants/acmeApplyLinks'
 import FonuCard from '../components/FonuCard.vue'
 import NativeGatewayPanel from '../components/NativeGatewayPanel.vue'
+import WAFSummaryPanel from '../components/WAFSummaryPanel.vue'
+import SecurityServicePanel from '../components/SecurityServicePanel.vue'
+import LogsView from './LogsView.vue'
 import NotifyHistory from '../components/NotifyHistory.vue'
 import LocalBackups from '../components/LocalBackups.vue'
 import SettingsVersionCard from '../components/SettingsVersionCard.vue'
@@ -767,20 +769,26 @@ const dialog = useDialog()
 const router = useRouter()
 const route = useRoute()
 
-const categories = [
+const props=defineProps<{securityWorkspace?:boolean}>()
+const securityWorkspace=props.securityWorkspace===true
+const categories = securityWorkspace ? [
+ {key:'overview',label:'防护概览',icon:ShieldOutline,description:'防护引擎状态与真实规则命中'},
+ {key:'services',label:'服务策略',icon:ShieldCheckmarkOutline,description:'全局模式与服务级防护策略'},
+ {key:'access',label:'访问控制',icon:LockClosedOutline,description:'可信代理、IP 黑白名单和地域限制'},
+ {key:'rules',label:'规则管理',icon:CodeSlashOutline,description:'CRS 规则例外与大文件上传路径'},
+ {key:'events',label:'安全事件',icon:StatsChartOutline,description:'规则命中、拦截详情及保留策略'},
+] as const : [
  {key:'general',label:'常规设置',icon:SettingsOutline,description:'界面外观、时区与自动任务'},
  {key:'account',label:'账户安全',icon:ShieldCheckmarkOutline,description:'管理员用户名与密码'},
- {key:'security',label:'WAF',icon:ShieldOutline,description:'Web 应用防火墙与全局访问策略'},
  {key:'notify',label:'通知管理',icon:NotificationsOutline,description:'通知通道、告警事件与测试'},
  {key:'acme',label:'ACME 证书',icon:LockClosedOutline,description:'自动续签、DNS 验证及 CA 凭据'},
- {key:'logs',label:'日志与统计',icon:StatsChartOutline,description:'数据保留、访问统计与 IP 数据'},
+ {key:'logs',label:'数据管理',icon:StatsChartOutline,description:'数据保留、访问统计与 IP 数据'},
  {key:'backup',label:'备份与恢复',icon:ServerOutline,description:'系统配置导出与恢复'},
- {key:'advanced',label:'高级配置',icon:CodeSlashOutline,description:'原生网关运行与兼容性检查'},
- {key:'version',label:'更新日志',icon:InformationCircleOutline,description:'当前版本、发布说明与版本更新'},
+ {key:'version',label:'关于 Fonu',icon:InformationCircleOutline,description:'当前版本、发布说明与版本更新'},
 ] as const
-type SettingsGroup='general'|'security'|'notify'|'acme'|'logs'
-const saveGroups:SettingsGroup[]=['general','security','notify','acme','logs']
-const SETTINGS_TAB_NAMES = new Set<string>([...categories.map(c=>c.key),'version'])
+type SettingsGroup='general'|'services'|'access'|'events'|'notify'|'acme'|'logs'
+const saveGroups:SettingsGroup[]=securityWorkspace?['services','access','events']:['general','notify','acme','logs']
+const SETTINGS_TAB_NAMES = new Set<string>(categories.map(c=>c.key))
 const activeProvider=ref('')
 const savedSettings=ref<Record<string,string>>({})
 const baseline=ref<Partial<Record<SettingsGroup,Record<string,string>>>>({})
@@ -812,14 +820,14 @@ const form = reactive({
 })
 
 const passwordForm = reactive({ old_password: '', new_password: '', confirm_password: '' })
-const settingsTab = ref('general')
+const settingsTab = ref(securityWorkspace?'overview':'general')
 const categoryTitle=computed(()=>categories.find(c=>c.key===settingsTab.value)?.label || '关于 Fonu')
 const categoryDescription=computed(()=>categories.find(c=>c.key===settingsTab.value)?.description || '版本信息与更新日志')
 const currentCanSave=computed(()=>saveGroups.includes(settingsTab.value as SettingsGroup))
 const dirtyGroups=computed<Record<string,boolean>>(()=>Object.fromEntries(saveGroups.map(group=>[group,initialized.value && JSON.stringify(groupPayload(group))!==JSON.stringify(baseline.value[group]) ])))
 const currentDirty=computed(()=>Boolean(dirtyGroups.value[settingsTab.value]))
 const anyDirty=computed(()=>Object.values(dirtyGroups.value).some(Boolean)||usernameChanged.value||!!usernameForm.password||!!passwordForm.old_password||!!passwordForm.new_password||!!passwordForm.confirm_password)
-function switchTab(tab:string){if(saving.value||restoring.value)return;settingsTab.value=tab;void router.replace({name:'settings',query:{...route.query,tab}})}
+function switchTab(tab:string){if(saving.value||restoring.value)return;settingsTab.value=tab;void router.replace({name:securityWorkspace?'security':'settings',query:{tab}})}
 const notifyType = ref<NotifyType>('')
 const selectedNotifyType=ref<NotifyType>('webhook')
 const notifyEnabled=computed({get:()=>Boolean(notifyType.value),set:(on:boolean)=>{notifyType.value=on?selectedNotifyType.value:''}})
@@ -1070,10 +1078,10 @@ function applySettingsToForm(settings: Record<string, string>, group?:SettingsGr
     localBackupKeep.value=Number(settings.local_backup_keep??7)
   }
   if(applies('notify'))applyNotifySettings(settings)
+  if(applies('access'))chinaCIDRHours.value = Number(settings.china_cidr_update_interval_hours ?? 24)
+  if(applies('events'))wafRetention.value = Number(settings.waf_retention_days ?? 30)
   if(applies('logs')){
-  chinaCIDRHours.value = Number(settings.china_cidr_update_interval_hours ?? 24)
   logRetention.value = Number(settings.log_retention_days ?? 30)
-  wafRetention.value = Number(settings.waf_retention_days ?? 30)
   analyticsRetention.value = Number(settings.analytics_retention_days ?? 30)
   analyticsExcludePrivate.value = settings.analytics_exclude_private_ips !== 'false'
   analyticsSkipBackfill.value = settings.analytics_skip_history_backfill === 'true'
@@ -1120,8 +1128,8 @@ function applySettingsToForm(settings: Record<string, string>, group?:SettingsGr
   customAcmeEabHmacHasKey.value = Boolean(settings.custom_acme_eab_hmac?.trim())
   customAcmeEabHmac.value = ''
   }
-  if(applies('security')){
-  wafDefaultMode.value=settings.waf_default_mode||'off'
+  if(applies('services'))wafDefaultMode.value=settings.waf_default_mode||'off'
+  if(applies('access')){
   try {
     const tp = JSON.parse(settings.trusted_proxy_json || '{}') as {
       enabled?: boolean
@@ -1182,11 +1190,11 @@ function buildGlobalWhitelistJSON() {
 }
 
 async function loadChinaCIDRStatus() {
-  if(disposed||chinaCIDRLoading||settingsTab.value!=='logs')return
+  if(disposed||chinaCIDRLoading||settingsTab.value!=='access')return
   chinaCIDRLoading=true
   try {
     const status=await api.getChinaCIDRStatus()
-    if(disposed||settingsTab.value!=='logs')return
+    if(disposed||settingsTab.value!=='access')return
     chinaCIDR.value = status
     if (chinaCIDR.value.updating) {
       startChinaCIDRPoll()
@@ -1206,7 +1214,7 @@ function stopChinaCIDRPoll() {
 }
 
 function startChinaCIDRPoll() {
-  if (chinaCIDRPollTimer||disposed||settingsTab.value!=='logs') return
+  if (chinaCIDRPollTimer||disposed||settingsTab.value!=='access') return
   chinaCIDRPollTimer = setInterval(() => {if(!document.hidden)void loadChinaCIDRStatus()}, 2000)
 }
 
@@ -1535,9 +1543,11 @@ function buildSavePayload() {
 function groupPayload(group:SettingsGroup):Record<string,string>{
   const belongs=(key:string)=>{
     if(group==='general')return ['theme','timezone','ddns_check_interval_minutes','local_backup_enabled','local_backup_keep'].includes(key)
-    if(group==='security')return ['trusted_proxy_json','global_ip_blacklist','global_ip_whitelist','waf_default_mode'].includes(key)
+    if(group==='services')return key==='waf_default_mode'
+    if(group==='access')return ['trusted_proxy_json','global_ip_blacklist','global_ip_whitelist','china_cidr_update_interval_hours'].includes(key)
+    if(group==='events')return key==='waf_retention_days'
     if(group==='notify')return key.startsWith('notify_')
-    if(group==='logs')return key==='waf_retention_days'||key==='log_retention_days'||key==='china_cidr_update_interval_hours'||key.startsWith('analytics_')
+    if(group==='logs')return key==='log_retention_days'||key.startsWith('analytics_')
     return key==='cert_renew_threshold_days'||/^(acme_|zerossl_|google_|sslcom_|freessl_|actalis_|custom_acme_)/.test(key)
   }
   return Object.fromEntries(Object.entries(buildSavePayload()).filter(([key])=>belongs(key)))
@@ -1720,13 +1730,14 @@ async function runRestore(
 function applySettingsTab(tab: unknown) {
   if (typeof tab === 'string' && SETTINGS_TAB_NAMES.has(tab)) {
     settingsTab.value = tab
-  }
+  } else settingsTab.value=securityWorkspace?'overview':'general'
 }
 
 let adminLoaded=false,adminLoading=false,disposed=false
 async function loadCategory(tab:string){
  if(disposed||!initialized.value)return
- if(tab==='logs'){void loadChinaCIDRStatus();void loadGeoDB()}
+ if(tab==='logs')void loadGeoDB()
+ if(tab==='access')void loadChinaCIDRStatus()
  else stopChinaCIDRPoll()
  if(tab==='account'&&!adminLoaded&&!adminLoading){
   adminLoading=true
@@ -1737,7 +1748,7 @@ async function loadCategory(tab:string){
 }
 watch(settingsTab,tab=>void loadCategory(tab))
 watch(() => route.query.tab, applySettingsTab)
-onBeforeRouteLeave(()=>{if(saving.value||restoring.value)return false;if(!initialized.value||!anyDirty.value)return true;return new Promise<boolean>(resolve=>dialog.warning({title:'离开系统设置？',content:'尚有未保存的设置，离开后将丢失草稿。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>{if(dirtyGroups.value.general)setThemeMode(savedSettings.value.theme||'system');resolve(true)},onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))})
+onBeforeRouteLeave(()=>{if(saving.value||restoring.value)return false;if(!initialized.value||!anyDirty.value)return true;return new Promise<boolean>(resolve=>dialog.warning({title:securityWorkspace?'离开 WAF 防护？':'离开系统设置？',content:'尚有未保存的设置，离开后将丢失草稿。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>{if(dirtyGroups.value.general)setThemeMode(savedSettings.value.theme||'system');resolve(true)},onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))})
 
 onMounted(() => {
   applySettingsTab(route.query.tab)
@@ -2301,7 +2312,7 @@ onMounted(() => {
 @media(max-width:960px) { .settings-grid { grid-template-columns:minmax(0,1fr); } }
 
 .settings-workspace { display:grid; gap:14px; min-width:0; container-type:inline-size; }
-.settings-navigation { display:grid; grid-template-columns:repeat(9,minmax(82px,1fr)); gap:4px; padding:6px; min-width:0; max-width:100%; box-sizing:border-box; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; border:1px solid var(--fonu-border); border-radius:var(--fonu-radius); background:var(--fonu-surface); }
+.settings-navigation { display:grid; grid-template-columns:repeat(var(--settings-columns,7),minmax(82px,1fr)); gap:4px; padding:6px; min-width:0; max-width:100%; box-sizing:border-box; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; border:1px solid var(--fonu-border); border-radius:var(--fonu-radius); background:var(--fonu-surface); }
 .settings-nav-item { position:relative; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:4px; min-width:0; min-height:54px; border:1px solid transparent; border-radius:8px; background:transparent; color:var(--fonu-text-secondary); cursor:pointer; font:inherit; font-size:12px; padding:8px 4px; white-space:nowrap; }
 .settings-nav-label { display:block; flex-shrink:0; white-space:nowrap; word-break:keep-all; overflow-wrap:normal; line-height:1.35; text-align:center; }
 .settings-nav-item .n-icon { font-size:19px; flex-shrink:0; }

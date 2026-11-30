@@ -13,7 +13,7 @@ onMounted(()=>void refresh())
 </script>
 <template>
  <div class="waf-summary">
-  <div class="waf-summary-head"><span>最近 24 小时 · 按请求去重计数</span><div><n-button text size="small" :loading="loading" @click="refresh">刷新</n-button><router-link :to="{name:'logs',query:{tab:'waf'}}">查看 WAF 日志 →</router-link></div></div>
+  <div class="waf-summary-head"><span>最近 24 小时 · 按请求去重计数</span><div><n-button text size="small" :loading="loading" @click="refresh">刷新</n-button><router-link :to="{name:'security',query:{tab:'events'}}">查看安全事件 →</router-link></div></div>
   <n-alert v-if="error" type="error" :bordered="false">{{error}}</n-alert>
   <n-spin :show="loading">
    <div v-if="summary" class="waf-metrics">

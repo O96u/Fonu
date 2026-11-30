@@ -27,4 +27,12 @@ func TestSaveBatchAtomic(t *testing.T){
 	rows,err:=store.List(ctx);if err!=nil||len(rows)!=0{t.Fatalf("partial batch persisted: %v %d",err,len(rows))}
 	second.Upstream=first.Upstream
 	if rows,err=svc.SaveBatch(ctx,0,nil,[]proxy.CreateInput{first,second});err!=nil||len(rows)!=2{t.Fatalf("valid batch failed: %v",err)}
+	ids:=[]int64{rows[0].ID,rows[1].ID}
+	if _,err=svc.UpdateWAFModes(ctx,[]int64{ids[0],-1},"off");err==nil{t.Fatal("invalid ID accepted")}
+	if _,err=svc.UpdateWAFModes(ctx,[]int64{ids[0],99999999},"block");err==nil{t.Fatal("missing service accepted")}
+	unchanged,err:=store.Get(ctx,ids[0]);if err!=nil||unchanged.Security.WAFMode=="block"{t.Fatalf("partial WAF update persisted: %v",err)}
+	if _,err=svc.UpdateWAFModes(ctx,ids,"off");err!=nil{t.Fatal(err)}
+	for _,id:=range ids{rule,e:=store.Get(ctx,id);if e!=nil||rule.Security.WAFMode!="off"||rule.Upstream!=first.Upstream{t.Fatalf("unexpected rule: %+v %v",rule,e)}}
+	if _,err=svc.UpdateWAFModes(ctx,ids,"inherit");err!=nil{t.Fatal(err)}
 }
+

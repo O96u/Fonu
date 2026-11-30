@@ -50,7 +50,7 @@
                       <div class="security-option__text">
                         <div class="security-option__label">仅中国大陆 IP</div>
                         <div class="security-option__hint">
-                          需先在设置页更新中国 IP 段；内网（10/8、172.16/12、192.168/16 等）默认放行
+                          需先在 WAF 防护 → 访问控制更新中国 IP 段；内网（10/8、172.16/12、192.168/16 等）默认放行
                         </div>
                       </div>
                       <n-switch :value="form.china_only" @update:value="emit('patch', { china_only: Boolean($event) })" size="small" />

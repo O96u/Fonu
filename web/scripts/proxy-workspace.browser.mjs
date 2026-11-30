@@ -335,6 +335,7 @@ try{
   assert.ok(heights.length>0&&heights.every(h=>h<=160),JSON.stringify({width,heights}))
   const nav=fpk.locator('.side-nav')
   assert.equal(await nav.getByRole('button',{name:'系统设置',exact:true}).count(),1)
+  assert.equal(await nav.getByRole('button',{name:'WAF 防护',exact:true}).count(),1)
   const before=await nav.boundingBox()
   await content.evaluate(el=>{el.scrollTop=el.scrollHeight})
   const after=await nav.boundingBox()

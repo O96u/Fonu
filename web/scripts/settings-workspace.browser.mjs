@@ -37,6 +37,11 @@ try {
   else if(url.pathname==='/api/native-gateway/compatibility')data={rules:2,compatible:1,listeners:1,routes:1,low_ports:[],issues:[{rule_id:2,service:'Test service',code:'custom_rule',message:'手动 Nginx 规则需要转换'}],ready:false}
   else if(url.pathname==='/api/native-gateway/status')data={production_engine:'go',state:'disabled',mode:'off',coraza_version:'3.8.1',crs_version:'4.25.0',requests:0,matches:0,blocks:0,partial:0,dropped_events:0,body_limit:131072}
   else if(url.pathname==='/api/native-gateway/self-test')data={normal_status:200,detect_status:200,block_status:403,rule_ids:[942100],detect_rule_ids:[942100],passed:true}
+  else if(url.pathname==='/api/waf/summary')data={detect:0,block:0,preview:0,categories:[],dropped:0}
+  else if(url.pathname==='/api/proxies')data=[{id:7,name:'Test service',domain:'example.test',listen_port:18080,enabled:true,security:{waf_mode:'inherit'}}]
+  else if(url.pathname==='/api/waf/services/mode'){const body=route.request().postDataJSON();assert.deepEqual(body,{ids:[7],mode:'inherit'});data=[{id:7,name:'Test service',domain:'example.test',listen_port:18080,enabled:true,security:{waf_mode:'inherit'}}]}
+  else if(url.pathname==='/api/logs/summary')data={sources:{waf:{count:0}},updated_at:''}
+  else if(url.pathname==='/api/logs/history')data={rows:[],has_more:false}
   else if(url.pathname==='/api/settings/china-cidr')data={entry_count_v4:0,entry_count_v6:0}
   else if(url.pathname==='/api/settings/geo/database')data={ipv4:{ready:true,size:1000000},ipv6:{ready:true,size:2000000},updating:false}
   return route.fulfill({json:data})
@@ -70,15 +75,24 @@ try {
  await page.getByText('当前版本',{exact:true}).first().waitFor()
  await page.getByRole('button',{name:'检查更新',exact:true}).waitFor()
  assert.equal(await page.getByTestId('settings-save-bar').count(),0)
- await page.getByTestId('settings-tab-security').click()
- await page.getByText('Web 应用防火墙（WAF）',{exact:true}).waitFor()
- await page.getByText('3.8.1',{exact:true}).waitFor()
- await page.getByRole('button',{name:'检查兼容性',exact:true}).click()
- await page.getByText('手动 Nginx 规则需要转换',{exact:true}).waitFor()
- await page.getByRole('button',{name:'运行自检',exact:true}).click()
- await page.getByText('自检通过',{exact:true}).waitFor()
- await page.getByText('仅检测命中：942100',{exact:true}).waitFor()
+ assert.equal(await page.getByTestId('settings-tab-security').count(),0)
+ assert.equal(await page.getByTestId('settings-tab-advanced').count(),0)
+ await page.goto(base+'/settings?tab=security')
  await page.getByText('全局访问控制',{exact:true}).waitFor()
+ assert.match(page.url(),/\/security\?tab=access/)
+ await page.getByText('中国 IP 段',{exact:true}).waitFor()
+ await page.getByTestId('settings-tab-services').click()
+ await page.getByText('Web 应用防火墙（WAF）',{exact:true}).waitFor()
+ await page.getByText('Test service',{exact:true}).waitFor()
+ await page.getByRole('checkbox',{name:'选择 Test service'}).click()
+ await page.getByRole('button',{name:'批量应用',exact:true}).click()
+ await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/waf/services/mode'&&r.status()===200),page.getByRole('button',{name:'确认更新',exact:true}).click()])
+ await page.getByTestId('settings-tab-overview').click()
+ await page.getByText('3.8.1',{exact:true}).waitFor()
+ assert.equal(await page.getByRole('button',{name:'运行自检',exact:true}).count(),0)
+ await page.getByTestId('settings-tab-events').click()
+ await page.getByText('WAF 日志保留天数',{exact:true}).waitFor()
+ await page.goto(base+'/settings')
  await page.getByTestId('settings-tab-general').click()
  const ddns=page.locator('.settings-field').filter({hasText:'DDNS 检查周期'}).locator('input')
  await ddns.fill('15');await ddns.blur()
@@ -99,9 +113,9 @@ try {
  await page.getByRole('button',{name:'取消修改',exact:true}).click()
  assert.equal(await email.inputValue(),'')
  await page.getByTestId('settings-tab-logs').click()
- await page.getByText('WAF 日志保留天数',{exact:true}).waitFor()
+ assert.equal(await page.getByText('WAF 日志保留天数',{exact:true}).count(),0)
  await page.getByText('IP 数据',{exact:true}).waitFor()
- await page.getByText('中国 IP 段',{exact:true}).waitFor()
+ assert.equal(await page.getByText('中国 IP 段',{exact:true}).count(),0)
  await page.getByText('本地 IP 归属地库（ip2region）',{exact:true}).waitFor()
  const retention=page.locator('.settings-field').filter({hasText:'统计保留天数'}).locator('input')
  await retention.fill('45');await retention.blur();fail=true
@@ -151,7 +165,7 @@ try {
   await page.setViewportSize({width,height:750})
   const nav=page.locator('.settings-navigation')
   const dims=await nav.evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth,rows:[...el.querySelectorAll('button')].map(b=>b.getBoundingClientRect().top),pageWidth:document.documentElement.clientWidth,pageScroll:document.documentElement.scrollWidth}))
-  assert.equal(dims.rows.length,9)
+  assert.equal(dims.rows.length,7)
   assert.equal(await page.getByTestId('settings-tab-acme').locator('br').count(),0)
   assert.equal(await page.getByTestId('settings-tab-acme').locator('.settings-nav-label').evaluate(el=>getComputedStyle(el).whiteSpace),'nowrap')
   assert.ok(Math.max(...dims.rows)-Math.min(...dims.rows)<2,JSON.stringify(dims))

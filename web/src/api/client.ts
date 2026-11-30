@@ -117,6 +117,7 @@ export interface NativeGatewayStatus {live?:NativeLiveStatus;live_partial?:numbe
 export interface NativeGatewayTest {normal_status:number;detect_status:number;block_status:number;rule_ids:number[];detect_rule_ids:number[];passed:boolean}
 export const api = {
   getWAFSummary:()=>request<WAFSummary>('/api/waf/summary'),
+  updateWAFModes:(ids:number[],mode:'inherit'|'off'|'detect'|'block')=>request<ProxyRule[]>('/api/waf/services/mode',{method:'PUT',body:JSON.stringify({ids,mode})}),
   nativeGatewayCompatibility:()=>request<NativeCompatibility>('/api/native-gateway/compatibility'),
   nativeGatewayStatus:()=>request<NativeGatewayStatus>('/api/native-gateway/status'),
   nativeGatewaySelfTest:()=>request<NativeGatewayTest>('/api/native-gateway/self-test',{method:'POST'},60_000),

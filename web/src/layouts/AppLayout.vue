@@ -213,6 +213,7 @@ import {
   CogOutline,
   DocumentTextOutline,
   GitNetworkOutline,
+  ShieldOutline,
   GridOutline,
   LockClosedOutline,
   LogoGithub,
@@ -304,6 +305,7 @@ const menuDefs = [
   { label: "证书管理", key: "certificates", icon: LockClosedOutline },
   { label: "反向代理", key: "proxies", icon: SwapHorizontalOutline },
   { label: "内网穿透", key: "frp", icon: GitNetworkOutline },
+  { label: "WAF 防护", key: "security", icon: ShieldOutline },
   { label: "日志中心", key: "logs", icon: DocumentTextOutline },
   { label: "系统设置", key: "settings", icon: CogOutline },
 ];

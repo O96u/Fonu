@@ -3,12 +3,14 @@
     <div class="service-page-title"><h1>反向代理</h1></div>
     <div class="service-page-actions">
       <n-button @click="openDiscoveryModal()"><template #icon><n-icon :component="GlobeOutline"/></template>发现服务</n-button>
-      <n-button @click="router.push({name:'settings',query:{tab:'advanced'}})">全局设置</n-button>
+      <n-button @click="router.push({name:'security',query:{tab:'services'}})">WAF 防护</n-button>
+      <n-button @click="showGatewayDiagnostics=!showGatewayDiagnostics">运行诊断</n-button>
       <n-button v-if="presentation==='service'" type="primary" @click="openQuickCreate"><template #icon><n-icon :component="AddOutline" /></template>新增代理</n-button>
       <n-button v-else type="primary" @click="openEntryCreate"><template #icon><n-icon :component="AddOutline" /></template>新建入口</n-button>
     </div>
   </header>
 
+  <FonuCard v-if="showGatewayDiagnostics" title="网关运行诊断"><NativeGatewayPanel/></FonuCard>
   <LoadError v-if="loadError" :message="loadError" @retry="load" />
 
   <template v-else>
@@ -259,7 +261,7 @@
 <script setup lang="ts">
 import { computed, h, nextTick, onMounted, onUnmounted, reactive, ref, watch, type Component, type VNode } from 'vue'
 import Sortable from 'sortablejs'
-import {useRouter} from 'vue-router'
+import {useRoute,useRouter} from 'vue-router'
 import {
   NAlert,
   NButton,
@@ -305,6 +307,7 @@ import {
 } from '../utils/proxyEntries'
 import EmptyState from '../components/EmptyState.vue'
 import FonuCard from '../components/FonuCard.vue'
+import NativeGatewayPanel from '../components/NativeGatewayPanel.vue'
 import ProxyAccessLogBox from '../components/ProxyAccessLogBox.vue'
 
 import LoadError from '../components/LoadError.vue'
@@ -339,6 +342,8 @@ import {
 import { renderTableRowActions } from '../utils/tableActions'
 
 const router=useRouter()
+const route=useRoute()
+const showGatewayDiagnostics=ref(route.query.diagnostics==='1')
 const message = useMessage()
 type ProxyPresentation = 'service' | 'port'
 function readPresentation(): ProxyPresentation { try { return localStorage.getItem('fonu.proxy.presentation')==='port' ? 'port' : 'service' } catch { return 'service' } }
@@ -589,7 +594,7 @@ function patchBasicDraft(patch:Partial<typeof form>){
   if(changeProtocol&&standardPort)form.listen_port=defaultListenPort(form.https_enabled)
   if(patch.https_enabled===false)form.http_redirect=false
 }
-function openTrustSettings(){window.open(router.resolve({name:'settings',query:{tab:'security'}}).href,'_blank','noopener,noreferrer')}
+function openTrustSettings(){window.open(router.resolve({name:'security',query:{tab:'access'}}).href,'_blank','noopener,noreferrer')}
 function serializeRuleDraft(){return JSON.stringify({form,entry:formEntryId.value,group:draftBusinessGroup.value})}
 const ruleDraftDirty=computed(()=>draftBaseline.value!==''&&serializeRuleDraft()!==draftBaseline.value)
 function initializeEditor(){editorSession.value++;saveError.value='';draftBaseline.value=serializeRuleDraft()}
@@ -2069,6 +2074,13 @@ onMounted(async () => {
   await loadDefaults()
   await load()
   if(!viewAlive)return
+  const editId=typeof route.query.edit==='string'?Number(route.query.edit):0
+  if(editId>0&&!loadError.value){
+    const target=rules.value.find(r=>r.id===editId)
+    if(target){openEdit(target,'security');securityExpanded.value=route.query.section==='waf'?['waf']:['waf','ip']}
+    else message.warning('该服务已不存在')
+    void router.replace({name:'proxies',query:{}})
+  }
   await refreshTraffic()
   if(viewAlive)startTrafficPoll()
 })
