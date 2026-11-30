@@ -5,7 +5,7 @@
       bordered
       collapse-mode="width"
       :collapsed-width="56"
-      :width="embedded ? 96 : 208"
+      :width="embedded ? 176 : 208"
       :collapsed="collapsed"
        :show-trigger="embedded ? false : 'bar'"
       @collapse="setNavigation(true)"
@@ -24,7 +24,7 @@
         </div>
       </router-link>
 
-      <nav class="side-nav" aria-label="主导航"><button v-for="item in menuDefs" :key="item.key" type="button" :title="item.label" :aria-label="item.label" :aria-current="activeKey === item.key ? 'page' : undefined" @click="handleMenu(item.key)"><n-icon v-if="!embedded" :component="item.icon"/><span v-if="!collapsed">{{ item.label }}</span></button></nav>
+      <nav class="side-nav" aria-label="主导航"><button v-for="item in menuDefs" :key="item.key" type="button" :title="item.label" :aria-label="item.label" :aria-current="activeKey === item.key ? 'page' : undefined" @click="handleMenu(item.key)"><n-icon :component="item.icon"/><span v-if="!collapsed">{{ item.label }}</span></button></nav>
 
       <div v-if="!collapsed" class="sider-footer">
         <div class="sider-footer__row">
@@ -46,6 +46,7 @@
         </div>
 
       </div>
+      <button v-if="embedded" type="button" class="nav-toggle" :aria-label="collapsed ? '展开菜单' : '折叠菜单'" :title="collapsed ? '展开菜单' : '折叠菜单'" @click="setNavigation(!collapsed)"><n-icon :component="collapsed ? ChevronForwardOutline : ChevronBackOutline"/><span v-if="!collapsed">折叠菜单</span></button>
     </n-layout-sider>
 
     <n-layout class="app-main">
@@ -215,6 +216,8 @@ import {
 } from "naive-ui";
 import {
   ChevronDownOutline,
+  ChevronBackOutline,
+  ChevronForwardOutline,
   CloudOutline,
   CogOutline,
   DocumentTextOutline,
@@ -254,11 +257,12 @@ function isFpkEmbed(): boolean {
 const embedded = isFpkEmbed();
 const standaloneUrl = window.location.href;
 const viewportWidth = ref(window.innerWidth);
-const compactViewport = computed(() => viewportWidth.value < 1000);
-function readNavigation(): boolean | null { try { const v = localStorage.getItem('fonu-nav-collapsed'); return v === null ? null : v === 'true' } catch { return null } }
-const manualCollapsed = ref<boolean | null>(embedded ? null : readNavigation());
-const collapsed = computed(() => !embedded && (manualCollapsed.value ?? compactViewport.value));
-function setNavigation(value: boolean) { manualCollapsed.value = value; if (!embedded) { try { localStorage.setItem('fonu-nav-collapsed', String(value)) } catch { /* storage unavailable */ } } }
+const compactViewport = computed(() => viewportWidth.value < (embedded ? 800 : 1000));
+const navigationStorageKey = embedded ? 'fonu-fpk-nav-collapsed' : 'fonu-nav-collapsed';
+function readNavigation(): boolean | null { try { const v = localStorage.getItem(navigationStorageKey); return v === null ? null : v === 'true' } catch { return null } }
+const manualCollapsed = ref<boolean | null>(readNavigation());
+const collapsed = computed(() => manualCollapsed.value ?? compactViewport.value);
+function setNavigation(value: boolean) { manualCollapsed.value = value; try { localStorage.setItem(navigationStorageKey, String(value)) } catch { /* storage unavailable */ } }
 function updateViewport() { viewportWidth.value = window.innerWidth; }
 
 const appVersion = ref(__APP_VERSION__);
@@ -808,15 +812,20 @@ onUnmounted(() => {
 .appearance-preview > i { background:var(--preview-chrome); border:1px solid var(--preview-border); border-left:3px solid var(--preview-accent); opacity:1; }
 .appearance-preview b { background:var(--preview-accent); }
 .appearance-preview em { background:var(--preview-surface); border-color:var(--preview-border); }
-/* Embedded fnOS window: four-character text rail; leave space for the workspace. */
+/* Embedded fnOS window: comfortable icon-and-label navigation, no duplicate brand. */
 .app-layout--fpk .app-sider { position:relative; z-index:auto; box-shadow:none; }
 .app-layout--fpk .app-main { margin-left:0; }
-.app-layout--fpk .side-nav { padding:10px 7px; gap:5px; }
-.app-layout--fpk .side-nav button { justify-content:center; padding:0 4px; min-height:38px; font-size:14px; gap:0; color:var(--fonu-text); }
-.app-layout--fpk .side-nav button[aria-current=page] {color:var(--fonu-brand-text);}
-.app-layout--fpk .sider-footer { padding:8px 4px 12px; }
-.app-layout--fpk .sider-footer__row { flex-direction:column; gap:4px; }
-.app-layout--fpk .sider-footer__status { gap:3px; }
+.app-layout--fpk .side-nav { padding:20px 12px 12px; gap:7px; }
+.app-layout--fpk .side-nav button { justify-content:flex-start; padding:0 14px; min-height:43px; font:inherit; font-size:14px; font-weight:500; gap:11px; color:var(--fonu-text); }
+.app-layout--fpk .side-nav button :deep(.n-icon) { font-size:19px; flex-basis:20px; }
+.app-layout--fpk .side-nav button[aria-current=page] {color:var(--fonu-brand-text);font-weight:600;}
+.app-layout--fpk.app-layout--compact .side-nav { padding:16px 0; gap:7px; }
+.app-layout--fpk.app-layout--compact .side-nav button { width:42px; padding:0; justify-content:center; }
+.app-layout--fpk .sider-footer { padding:12px; }
+.app-layout--fpk .sider-footer__row { flex-wrap:wrap; gap:6px; }
+.app-layout--fpk .sider-footer__status { gap:5px; }
+.app-layout--fpk .nav-toggle { min-height:34px; margin:0 12px 12px; font:inherit; font-size:12px; }
+.app-layout--fpk.app-layout--compact .nav-toggle { margin:0 auto 12px; }
 .app-layout--fpk .topbar { justify-content:space-between; padding-inline:16px; height:44px; box-sizing:border-box; gap:8px; }
 .app-layout--fpk .topbar__page { font-size:14px; }
 .app-layout--fpk > :deep(.n-layout-scroll-container) { height:100%; min-height:0; overflow:hidden; }

@@ -63,8 +63,11 @@ function mix(hex: string, other: string, amount: number) {
 }
 const themeOverrides = computed<GlobalThemeOverrides>(() => {
   const p = palette.value
+  const danger = isDark.value ? '#f87171' : '#dc2626'
+  const dangerHover = isDark.value ? '#fca5a5' : '#ef4444'
+  const dangerPressed = isDark.value ? '#ef4444' : '#b91c1c'
   return {
-    common: { primaryColor: p.action, primaryColorHover: themeAccent.value==='brand'?'#059669':mix(p.action, '#000000', .08), primaryColorPressed: themeAccent.value==='brand'?'#047857':mix(p.action, '#000000', .16), primaryColorSuppl: themeAccent.value==='brand'?'#34d399':p.action, borderRadius: '8px', fontFamily: 'var(--fonu-font)', bodyColor: p.bg, cardColor: p.surface, modalColor: p.surface, popoverColor: p.surface, borderColor: p.border, dividerColor: p.border, textColor1: p.text, textColor2: p.secondary, textColor3: p.subtle, hoverColor: p.soft },
+    common: { errorColor: danger, errorColorHover: dangerHover, errorColorPressed: dangerPressed, errorColorSuppl: dangerHover, primaryColor: p.action, primaryColorHover: themeAccent.value==='brand'?'#059669':mix(p.action, '#000000', .08), primaryColorPressed: themeAccent.value==='brand'?'#047857':mix(p.action, '#000000', .16), primaryColorSuppl: themeAccent.value==='brand'?'#34d399':p.action, borderRadius: '8px', fontFamily: 'var(--fonu-font)', bodyColor: p.bg, cardColor: p.surface, modalColor: p.surface, popoverColor: p.surface, borderColor: p.border, dividerColor: p.border, textColor1: p.text, textColor2: p.secondary, textColor3: p.subtle, hoverColor: p.soft },
     Card: { borderRadius: '12px', color: p.surface, borderColor: p.border },
     Button: { borderRadiusMedium: '8px', heightMedium: '36px', textColorPrimary: p.onBrand, textColorHoverPrimary: p.onBrand, textColorPressedPrimary: p.onBrand, textColorFocusPrimary: p.onBrand },
     Input: { borderRadius: '8px', color: isDark.value?p.bg:p.surface },
@@ -83,7 +86,7 @@ watch([isDark, palette], ([dark, p]) => {
   root.dataset.theme = dark ? 'dark' : 'light'
   root.dataset.accent = themeAccent.value
   root.classList.toggle('dark', dark)
-  const tokens = { brand: p.brand, 'brand-hover': p.hover, 'brand-soft': p.soft, 'brand-text': p.brandText, 'brand-sidebar': p.brand, 'on-brand': p.onBrand, action: p.action, 'chart-secondary': p.chartSecondary, bg: p.bg, 'bg-muted': p.muted, surface: p.surface, chrome: p.chrome, border: p.border, text: p.text, 'text-secondary': p.secondary, 'text-muted': p.subtle }
+  const tokens = { error: dark ? '#f87171' : '#dc2626', brand: p.brand, 'brand-hover': p.hover, 'brand-soft': p.soft, 'brand-text': p.brandText, 'brand-sidebar': p.brand, 'on-brand': p.onBrand, action: p.action, 'chart-secondary': p.chartSecondary, bg: p.bg, 'bg-muted': p.muted, surface: p.surface, chrome: p.chrome, border: p.border, text: p.text, 'text-secondary': p.secondary, 'text-muted': p.subtle }
   root.style.setProperty('--boot-bg', p.bg)
   for (const [key, value] of Object.entries(tokens)) root.style.setProperty('--fonu-' + key, value)
 }, { immediate: true, flush: 'sync' })

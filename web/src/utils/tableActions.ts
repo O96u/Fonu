@@ -17,7 +17,8 @@ function renderActionButton(action: TableRowAction): VNode {
     {
       size: 'small',
       quaternary: true,
-      type: action.type,
+      type: /^(删除|确认删除|移除|清空)/.test(action.label) ? 'error' : action.type,
+      'aria-label': action.label,
       onClick: (e: MouseEvent) => {
         e.stopPropagation()
         action.onClick()

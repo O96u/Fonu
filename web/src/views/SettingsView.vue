@@ -114,7 +114,7 @@
           </n-button>
         </div>
       </FonuCard></div>
-        <div v-else-if="settingsTab==='security'" class="settings-grid settings-grid--single"><FonuCard title="反代安全" subtitle="全局 IP 策略与真实客户端 IP">
+        <div v-else-if="settingsTab==='security'" class="settings-grid settings-grid--single"><FonuCard title="Web 应用防火墙（WAF）" subtitle="Coraza 与 OWASP CRS"><div class="settings-fields"><n-alert type="info" :bordered="false">WAF 引擎尚未接入。当前仍由 Nginx 执行下方的 IP 访问控制策略。</n-alert></div></FonuCard><FonuCard title="全局访问控制" subtitle="全局 IP 策略与真实客户端 IP">
         <div class="security-form proxy-security-form">
           <p class="field-hint proxy-security-form__intro">
             IP 黑白名单、仅中国大陆等策略依赖正确识别客户端 IP。若域名经 CDN/多层反代，请在此配置信任代理。
@@ -848,7 +848,7 @@ const route = useRoute()
 const categories = [
  {key:'general',label:'常规设置',icon:SettingsOutline,description:'界面外观、时区与自动任务'},
  {key:'account',label:'账户安全',icon:ShieldCheckmarkOutline,description:'管理员用户名与密码'},
- {key:'security',label:'反代安全',icon:ShieldOutline,description:'信任代理与全局访问策略'},
+ {key:'security',label:'WAF',icon:ShieldOutline,description:'Web 应用防火墙与全局访问策略'},
  {key:'notify',label:'通知管理',icon:NotificationsOutline,description:'通知通道、告警事件与测试'},
  {key:'acme',label:'ACME 证书',icon:LockClosedOutline,description:'自动续签、DNS 验证及 CA 凭据'},
  {key:'logs',label:'日志与统计',icon:StatsChartOutline,description:'数据保留、访问统计与 IP 数据'},

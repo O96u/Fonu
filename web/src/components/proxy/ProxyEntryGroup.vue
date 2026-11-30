@@ -356,7 +356,7 @@ const emit=defineEmits<{toggle:[];create:[];discover:[];edit:[];duplicate:[];del
 .proxy-entry-card__head{background:var(--fonu-surface);gap:8px}
 .proxy-entry-card:not(.proxy-entry-card--collapsed) .proxy-entry-card__head{background:var(--fonu-bg-muted)}
 .proxy-entry-card__name{font-size:14px;font-weight:600}
-.proxy-entry-card__actions :deep(.proxy-entry-card__action-btn--danger){color:var(--fonu-text-secondary)}
+.proxy-entry-card__actions :deep(.proxy-entry-card__action-btn--danger){color:var(--fonu-error)}
 .proxy-entry-card__actions :deep(.proxy-entry-card__action-btn--danger:hover){color:var(--fonu-error)}
 .proxy-entry-card__actions :deep(.proxy-entry-card__action-btn){width:28px;height:28px}
 .proxy-entry-card__stats{font-variant-numeric:tabular-nums}

@@ -17,7 +17,7 @@
           </div>
           <div v-for="(_, i) in draft[field.key]" :key="i" class="source-row">
             <n-input v-model:value="draft[field.key][i]" :disabled="busy" placeholder="https://..." />
-            <n-button quaternary :disabled="busy || draft[field.key].length <= 1" @click="removeSource(field.key, i)">删除</n-button>
+            <n-button quaternary type="error" :disabled="busy || draft[field.key].length <= 1" @click="removeSource(field.key, i)">删除</n-button>
           </div>
         </section>
         <p class="hint">按顺序尝试地址，仅接受对应 IP 类型的公网 IP 响应。</p>

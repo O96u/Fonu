@@ -1210,7 +1210,7 @@ async function saveDomains() {
   if (await persistDomains([...domainList.value.filter(d => d !== domainEditing.value), ...additions])) showDomains.value = false;
 }
 function removeDomain(domain: string) {
-  dialog.warning({ title: "移除穿透域名", content: "确定移除 " + domain + "？不会删除关联的反代规则。", positiveText: "移除", negativeText: "取消", onPositiveClick: async () => { await persistDomains(domainList.value.filter(d => d !== domain)); } });
+  dialog.warning({ title: "移除穿透域名", content: "确定移除 " + domain + "？不会删除关联的反代规则。", positiveText: "移除", negativeText: "取消", positiveButtonProps: { type: "error" }, onPositiveClick: async () => { await persistDomains(domainList.value.filter(d => d !== domain)); } });
 }
 function confirmStopService() {
   if (busy.value || !savedConfig.value?.enabled) return;

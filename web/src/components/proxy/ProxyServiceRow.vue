@@ -35,7 +35,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import {computed} from 'vue'
+import {computed,h} from 'vue'
 import {NButton,NDropdown,NIcon,NPopover,NSwitch,type DropdownOption} from 'naive-ui'
 import {GlobeOutline,PeopleOutline,CopyOutline,CreateOutline,InformationCircleOutline,EllipsisHorizontalOutline,OpenOutline} from '@vicons/ionicons5'
 import type {ProxyRule,ProxyTraffic,ProxyBusinessGroup} from '../../api/types'
@@ -46,7 +46,7 @@ const emit=defineEmits<{detail:[];edit:[];duplicate:[];delete:[];toggle:[value:b
 const visibleTags=computed(()=>props.card?props.tags:props.tags.slice(0,2))
 function securityLabel(tag:string){return ({Auth:"认证",CN:"大陆 IP",IP:"IP 控制",Limit:"限流"} as Record<string,string>)[tag]||tag}
 function tagTone(tag:string){return tag==="Auth"?"auth":tag==="CN"||tag==="IP"?"access":tag==="Limit"?"traffic":"protect"}
-const menu=computed<DropdownOption[]>(()=>[{label:'移至未分组',key:'group:0',disabled:props.groupId===0},...props.groups.map(g=>({label:'移至 '+g.name,key:'group:'+g.id,disabled:g.id===props.groupId})),{type:'divider',key:'divider'},{label:'删除规则',key:'delete'}])
+const menu=computed<DropdownOption[]>(()=>[{label:'移至未分组',key:'group:0',disabled:props.groupId===0},...props.groups.map(g=>({label:'移至 '+g.name,key:'group:'+g.id,disabled:g.id===props.groupId})),{type:'divider',key:'divider'},{label:()=>h('span',{style:{color:'var(--fonu-error)'}},'删除规则'),key:'delete'}])
 function selectAction(key:string|number){if(key==='delete')emit('delete');else if(String(key).startsWith('group:'))emit('assign',Number(String(key).slice(6)))}
 </script>
 <style scoped>
