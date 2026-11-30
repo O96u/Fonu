@@ -2,6 +2,9 @@ package analytics
 
 import (
 	"context"
+ "encoding/json"
+ "strings"
+ "github.com/fonu/fonu/internal/proxy"
 	"fmt"
 	"time"
 
@@ -248,18 +251,38 @@ func (s *Service) recentEvents(ctx context.Context, start,end,ipFilter string, l
 }
 
 func (s *Service) byService(ctx context.Context, start,end,ipFilter string) ([]awareness.ServiceRow, error) {
-	rows, err := s.db.QueryContext(ctx, `
+ args:=[]any{start,end}
+ serviceFilter:=""
+ if s.serviceRules!=nil {
+  rules,err:=s.serviceRules(ctx)
+  if err!=nil{return nil,err}
+  // Labels alone are insufficient: unresolved requests use the request host
+  // or upstream as their fallback label. Match both the stored service label
+  // and its configured host before ranking. Historical facts have no stored
+  // listener port, so never infer a route from a public IP or port alone.
+  pairs:=make([][2]string,0)
+  for key,label:=range proxy.BuildBindingIndex(rules){
+   i:=strings.LastIndexByte(key,':')
+   if i<=0||label==""{continue}
+   pairs=append(pairs,[2]string{label,key[:i]},[2]string{label,key})
+  }
+  if len(pairs)==0{return []awareness.ServiceRow{},nil}
+  raw,err:=json.Marshal(pairs);if err!=nil{return nil,err}
+  serviceFilter=` AND (service,lower(trim(host))) IN (SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?))`
+  args=append(args,string(raw))
+ }
+ rows, err := s.db.QueryContext(ctx, `
 		SELECT service,
 		       COUNT(*),
 		       COUNT(DISTINCT client_ip),
 		       SUM(CASE WHEN kind IN ('blocked','rate_limited','auth_failed') OR status IN (401,403,429) THEN 1 ELSE 0 END),
 		       SUM(CASE WHEN kind = 'scan_suspected' THEN 1 ELSE 0 END)
 		FROM access_facts
-		WHERE ts >= ? AND ts <= ?`+ipFilter+`
+		WHERE ts >= ? AND ts <= ?`+ipFilter+serviceFilter+`
 		GROUP BY service
-		ORDER BY COUNT(*) DESC
+		ORDER BY COUNT(*) DESC, service ASC
 		LIMIT 20
-	`, start, end)
+	`, args...)
 	if err != nil {
 		return nil, err
 	}

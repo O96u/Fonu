@@ -23,8 +23,8 @@ onMounted(()=>void refresh())
 </script>
 <template>
  <div class="native-panel">
-  <n-alert v-if="!props.securityOnly||status?.live?.state!=='running'" type="info" :bordered="false">{{status?.live?.state==='running'?'Go 原生网关运行中，已保存的服务配置由原生网关发布。':status?.live?.state==='stopped'?'Go 原生网关未运行，请检查反代配置与监听状态。':'当前状态尚未确认，请刷新并检查服务。'}}</n-alert>
-  <div class="native-head"><template v-if="props.securityOnly"><n-tag size="small" :type="status?.live?.state==='running'?'success':status?.live?.state==='stopped'?'warning':'default'">{{status?.live?.state==='running'?'网关运行中':status?.live?.state==='stopped'?'网关未运行':'状态未确认'}}</n-tag></template><strong v-else>原生网关状态</strong><n-button size="small" :loading="loading" @click="refresh">刷新状态</n-button></div>
+  <n-alert v-if="status?.live?.state!=='running'" type="info" :bordered="false">{{status?.live?.state==='running'?'Go 原生网关运行中，已保存的服务配置由原生网关发布。':status?.live?.state==='stopped'?'Go 原生网关未运行，请检查反代配置与监听状态。':'当前状态尚未确认，请刷新并检查服务。'}}</n-alert>
+  <div class="native-head"><template><n-tag size="small" :type="status?.live?.state==='running'?'success':status?.live?.state==='stopped'?'warning':'default'">{{status?.live?.state==='running'?'网关运行中':status?.live?.state==='stopped'?'网关未运行':'状态未确认'}}</n-tag></template><n-button size="small" :loading="loading" @click="refresh">刷新状态</n-button></div>
   <n-spin :show="loading">
    <div v-if="status" class="native-grid" :class="{'native-grid--compact':props.securityOnly}">
     <div v-if="!props.securityOnly"><small>生产反代</small><strong>Go Native</strong></div>
@@ -41,8 +41,8 @@ onMounted(()=>void refresh())
     <div v-if="!props.securityOnly"><small>测试监听</small><n-tag size="small" :type="status.state==='running'?'success':status.state==='error'?'error':'default'">{{status.state==='running'?'运行中':status.state==='error'?'启动失败':'未启用'}}</n-tag></div>
     <div><small>Coraza</small><strong>{{status.coraza_version}}</strong></div>
     <div><small>OWASP CRS</small><strong>{{status.crs_version}}</strong></div>
-    <div v-if="!props.securityOnly"><small>测试防护模式</small><strong>{{status.mode==='block'?'检测并拦截':status.mode==='detect'?'仅检测':'关闭'}}</strong></div>
-    <div v-if="!props.securityOnly"><small>内置自检请求体上限</small><strong>{{status.body_limit/1024}} KiB</strong></div><div v-else><small>运行中的引擎配置</small><strong>{{status.live?.waf_engines??'—'}} 组</strong></div>
+    <div v-if="!props.securityOnly&&status.state==='running'"><small>测试防护模式</small><strong>{{status.mode==='block'?'检测并拦截':status.mode==='detect'?'仅检测':'关闭'}}</strong></div>
+    <div v-if="!props.securityOnly&&status.state==='running'"><small>内置自检请求体上限</small><strong>{{status.body_limit/1024}} KiB</strong></div><div v-if="props.securityOnly"><small>运行中的引擎配置</small><strong>{{status.live?.waf_engines??'—'}} 组</strong></div>
     <template v-if="!props.securityOnly && status.state==='running'">
      <div><small>规则命中</small><strong>{{status.matches}}</strong></div>
      <div><small>拦截 / 超限</small><strong>{{status.blocks}} / {{status.partial}}</strong></div>
@@ -52,7 +52,7 @@ onMounted(()=>void refresh())
   <p v-if="!props.securityOnly && status?.address" class="native-hint">测试地址：{{status.address}}（仅回环地址）</p>
   <p v-if="status?.error" class="native-hint">{{status.error}}</p>
   <template v-if="!props.securityOnly">
-  <div class="native-head"><div><strong>现有反代配置迁移检查</strong><p class="native-hint">只读取已保存的规则、证书及 IP 策略，不切换监听或修改配置。</p></div><n-button size="small" :loading="scanning" @click="scan">检查兼容性</n-button></div>
+  <div class="native-head"><div><strong>反代配置兼容性检查</strong><p class="native-hint">只读取已保存的规则、证书及 IP 策略，不切换监听或修改配置。</p></div><n-button size="small" :loading="scanning" @click="scan">检查兼容性</n-button></div>
   <template v-if="compatibility">
    <n-alert :type="compatibility.ready?'success':'warning'" :bordered="false">{{compatibility.compatible}} / {{compatibility.rules}} 个服务通过当前阶段检查 · {{compatibility.listeners}} 个监听 · {{compatibility.routes}} 个路由。检查不绑定监听，也不修改生产配置。</n-alert>
    <p class="native-hint">候选 WAF：关闭 {{compatibility.waf_off??0}} · 仅检测 {{compatibility.waf_detect??0}} · 拦截 {{compatibility.waf_block??0}}（已保存配置的候选检查）</p>
@@ -69,6 +69,6 @@ onMounted(()=>void refresh())
  </div>
 </template>
 <style scoped>
-.native-issue{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;font-size:12px;padding:8px;border:1px solid var(--fonu-border);border-radius:6px}.native-panel{display:grid;gap:12px;min-width:0}.native-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.native-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}.native-grid>div{display:grid;gap:6px;padding:10px;border:1px solid var(--fonu-border);border-radius:8px}.native-grid small,.native-hint{color:var(--fonu-text-secondary);font-size:12px;line-height:1.6;margin:0}
+.native-issue{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;font-size:12px;padding:8px;border:1px solid var(--fonu-border);border-radius:6px}.native-panel{display:grid;gap:12px;min-width:0}.native-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.native-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:0 16px}.native-grid>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--fonu-border);min-width:0}.native-grid>div strong{white-space:nowrap;font-variant-numeric:tabular-nums}.native-grid small,.native-hint{color:var(--fonu-text-secondary);font-size:12px;line-height:1.6;margin:0}
 .native-grid--compact{grid-template-columns:1fr;gap:0}.native-grid--compact>div{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border:0;border-bottom:1px solid var(--fonu-border);border-radius:0}.native-grid--compact>div:last-child{border-bottom:0}
 </style>

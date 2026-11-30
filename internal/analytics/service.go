@@ -10,6 +10,7 @@ import (
 
 	"github.com/fonu/fonu/internal/awareness"
 	"github.com/fonu/fonu/internal/ingest"
+ "github.com/fonu/fonu/internal/proxy"
 	"github.com/fonu/fonu/internal/settings"
 )
 
@@ -18,6 +19,7 @@ type Service struct {
 	settings  *settings.Store
 	ingest    *ingest.Service
 	serverGeo func(context.Context) ServerNode
+ serviceRules func(context.Context)([]proxy.Rule,error)
 
 	overviewMu     sync.Mutex
  overviewGate chan struct{}
@@ -69,6 +71,9 @@ type Overview struct {
 	RecentEvents   []awareness.Event       `json:"recent_events"`
 	ByService      []awareness.ServiceRow  `json:"by_service"`
 }
+
+// SetServiceRules provides the current configured service bindings. Set once at startup.
+func (s *Service) SetServiceRules(fn func(context.Context)([]proxy.Rule,error)){s.serviceRules=fn}
 
 // SetServerGeo supplies the machine's own location (public IP → 归属地) for the map hub.
 func (s *Service) SetServerGeo(fn func(context.Context) ServerNode) {

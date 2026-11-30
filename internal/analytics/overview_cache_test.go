@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/fonu/fonu/internal/db"
+ "github.com/fonu/fonu/internal/proxy"
+ "fmt"
  "github.com/fonu/fonu/internal/settings"
 )
 
@@ -131,4 +133,32 @@ func TestOverviewRetentionCapsRangeAndInvalidatesCache(t *testing.T){
   ov,err:=s.OverviewFor(ctx,tc.key,true);if err!=nil{t.Fatal(err)}
   if ov.RetentionDays!=tc.days||ov.RangeDays!=tc.want||len(ov.Series.Labels)!=tc.want||ov.KPI.TotalRequests!=tc.count{t.Fatalf("policy %d, range %s: days=%d buckets=%d requests=%d",tc.days,tc.key,ov.RangeDays,len(ov.Series.Labels),ov.KPI.TotalRequests)}
  }
+}
+
+func TestServiceRankingExcludesUnmatchedRequestHostsBeforeLimit(t *testing.T){
+ ctx:=context.Background()
+ conn,err:=db.Open(filepath.Join(t.TempDir(),"service-ranking.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ schema,err:=os.ReadFile(filepath.Join("..","..","migrations","020_access_analytics.sql"));if err!=nil{t.Fatal(err)}
+ if _,err=conn.Exec(string(schema));err!=nil{t.Fatal(err)}
+ at:="2026-11-30T10:00:00Z"
+ add:=func(host,label,ip string){
+  t.Helper()
+  if _,e:=conn.Exec("INSERT INTO access_facts(ts,client_ip,host,service,status,kind) VALUES(?,?,?,?,200,'normal')",at,ip,host,label);e!=nil{t.Fatal(e)}
+ }
+ // More than 20 unmatched addresses, each with more traffic than a real service.
+ for i:=1;i<=25;i++{host:=fmt.Sprintf("198.51.100.%d:8010",i);for j:=0;j<3;j++{add(host,host,"192.0.2.1")}}
+ add("nas.example.test","NAS","192.0.2.1")
+ add("nas.example.test:8010","NAS","192.0.2.1")
+ add("198.51.100.99","NAS","192.0.2.2") // matching label alone is insufficient
+ add("nas.example.test","198.51.100.99:8010","192.0.2.2")
+ add("old.example.test","old","192.0.2.3")
+ svc:=New(conn,nil,nil)
+ svc.SetServiceRules(func(context.Context)([]proxy.Rule,error){return []proxy.Rule{{ID:1,Name:"NAS",Domain:"nas.example.test",ListenPort:8010,Enabled:true}},nil})
+ rows,err:=svc.byService(ctx,"2026-11-30T00:00:00Z","2026-12-01T00:00:00Z","")
+ if err!=nil||len(rows)!=1||rows[0].Service!="NAS"||rows[0].Requests!=2||rows[0].UniqueIPs!=1{t.Fatalf("rows=%+v err=%v",rows,err)}
+ var total int
+ if err:=conn.QueryRow("SELECT COUNT(*) FROM access_facts").Scan(&total);err!=nil||total!=80{t.Fatalf("raw facts changed: %d %v",total,err)}
+ svc.SetServiceRules(func(context.Context)([]proxy.Rule,error){return nil,nil})
+ rows,err=svc.byService(ctx,"2026-11-30T00:00:00Z","2026-12-01T00:00:00Z","")
+ if err!=nil||len(rows)!=0{t.Fatalf("no configured rules: %+v %v",rows,err)}
 }

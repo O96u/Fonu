@@ -4,13 +4,16 @@
     <div class="service-page-actions">
       <n-button @click="openDiscoveryModal()"><template #icon><n-icon :component="GlobeOutline"/></template>发现服务</n-button>
       <n-button @click="router.push({name:'security',query:{tab:'services'}})">WAF 防护</n-button>
-      <n-button @click="showGatewayDiagnostics=!showGatewayDiagnostics">运行诊断</n-button>
+      <n-button @click="showGatewayDiagnostics=true">运行诊断</n-button>
       <n-button v-if="presentation==='service'" type="primary" @click="openQuickCreate"><template #icon><n-icon :component="AddOutline" /></template>新增代理</n-button>
       <n-button v-else type="primary" @click="openEntryCreate"><template #icon><n-icon :component="AddOutline" /></template>新建入口</n-button>
     </div>
   </header>
 
-  <FonuCard v-if="showGatewayDiagnostics" title="网关运行诊断"><NativeGatewayPanel/></FonuCard>
+  <ProxyEditorFrame :show="showGatewayDiagnostics" title="网关运行诊断" subtitle="全局网关状态、请求指标与配置检查" :icon="InformationCircleOutline" wide @close="closeGatewayDiagnostics">
+    <NativeGatewayPanel v-if="showGatewayDiagnostics"/>
+    <template #footer><n-button @click="closeGatewayDiagnostics">关闭诊断</n-button></template>
+  </ProxyEditorFrame>
   <LoadError v-if="loadError" :message="loadError" @retry="load" />
 
   <template v-else>
@@ -347,6 +350,7 @@ import { renderTableRowActions } from '../utils/tableActions'
 const router=useRouter()
 const route=useRoute()
 const showGatewayDiagnostics=ref(route.query.diagnostics==='1')
+function closeGatewayDiagnostics(){showGatewayDiagnostics.value=false;if(route.query.diagnostics==='1'){const query={...route.query};delete query.diagnostics;void router.replace({name:'proxies',query})}}
 const message = useMessage()
 type ProxyPresentation = 'service' | 'port'
 function readPresentation(): ProxyPresentation { try { return localStorage.getItem('fonu.proxy.presentation')==='port' ? 'port' : 'service' } catch { return 'service' } }
