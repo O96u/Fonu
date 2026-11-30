@@ -51,3 +51,11 @@ func TestMixedSettingsRollbackNotification(t *testing.T){
  value,err=store.Get(ctx,settings.KeyNotifyOnScan)
  if err!=nil||value!="true"{t.Fatalf("notification missing: %q %v",value,err)}
 }
+
+func TestChinaCIDRSourceSettings(t *testing.T){
+ h:=&SettingsHandler{}
+ for _,key:=range []string{settings.KeyChinaCIDRSourceV4,settings.KeyChinaCIDRSourceV6}{
+  for _,value:=range []string{"","https://example.com/china.txt"}{if err:=h.validateSetting(key,value);err!=nil{t.Fatal(err)}}
+  for _,value:=range []string{"file:///etc/passwd","http://example.com/china.txt","https://user:secret@example.com/china.txt","https://example.com/#fragment","https://"}{if h.validateSetting(key,value)==nil{t.Fatalf("accepted invalid source: %s",value)}}
+ }
+}

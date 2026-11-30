@@ -252,6 +252,8 @@ func (h *SettingsHandler) validateSetting(key, value string) error {
   min,max:=1,1440
   switch key{case settings.KeyCertRenewThreshold:max=90;case settings.KeyChinaCIDRUpdateHours:max=168;case settings.KeyACMEDNSPropagationTimeout:min,max=30,900}
   n,err:=strconv.Atoi(value);if err!=nil||n<min||n>max{return fmt.Errorf("设置值需在 %d–%d 之间",min,max)}
+ case settings.KeyChinaCIDRSourceV4,settings.KeyChinaCIDRSourceV6:
+  if value!=""{u,err:=url.Parse(value);if len(value)>2048||err!=nil||u.Hostname()==""||u.Scheme!="https"||u.User!=nil||u.Fragment!=""{return fmt.Errorf("中国 IP 数据源必须为不含认证信息或片段的 HTTPS 地址")}}
  case settings.KeyFreeSSLDirectoryURL,settings.KeyCustomACMEDirectoryURL:
   if value!=""{u,err:=url.Parse(value);if err!=nil||u.Hostname()==""||(u.Scheme!="https"&&u.Scheme!="http")||u.User!=nil{return fmt.Errorf("请输入有效的 HTTP/HTTPS 服务地址")}}
 	case settings.KeyNotifyEmailJSON, settings.KeyNotifyWebhookJSON, settings.KeyNotifyTelegramJSON:

@@ -21,7 +21,7 @@
         <div v-else-if="settingsTab==='services'" class="settings-grid settings-grid--single">
           <FonuCard title="全局默认策略">
             <div class="waf-default-row">
-              <div class="waf-default-label"><strong>防护模式</strong><p class="field-hint">仅影响继承全局的服务；访问控制独立生效。</p></div>
+              <div class="waf-default-label"><strong>防护模式 <FieldHelp title="全局防护模式" description="仅影响继承全局的服务；关闭停止 CRS 检测，仅检测记录命中，检测并拦截拒绝满足阻断条件的请求。访问控制独立生效。"/></strong><p class="field-hint">仅影响继承全局的服务；访问控制独立生效。</p></div>
               <n-select v-model:value="wafDefaultMode" :options="wafModeOptions" class="waf-mode-select" aria-label="全局默认防护模式" data-testid="waf-default-mode"/>
             </div>
             <p class="field-hint waf-mode-hint">{{wafDefaultMode==='off'?'不执行 CRS 检测。':wafDefaultMode==='detect'?'记录规则命中，不因 WAF 拦截请求。':'检测并拒绝命中阻断条件的请求。'}} IP 黑白名单、地域限制、认证、限流及请求大小限制不受此模式影响。</p>
@@ -68,13 +68,13 @@
               <n-button
                 size="small"
                 :loading="refreshingCIDR || chinaCIDR.updating"
-                :disabled="chinaCIDR.updating && !refreshingCIDR"
+                :disabled="(chinaCIDR.updating && !refreshingCIDR)||cidrSourceDirty"
                 @click="refreshChinaCIDR"
               >
                 {{ refreshingCIDR || chinaCIDR.updating ? '更新中…' : '立即更新' }}
               </n-button>
             </div>
-            <p class="field-hint">默认数据源：<a href="https://github.com/gaoyifan/china-operator-ip" target="_blank" rel="noopener noreferrer">china-operator-ip</a>（BGP · IPv4 / IPv6，每日生成；保留自定义源）。</p>
+            <p class="field-hint">BGP 数据 · <a href="https://github.com/gaoyifan/china-operator-ip" target="_blank" rel="noopener noreferrer">china-operator-ip</a></p>
             <p class="field-hint">
               <template v-if="chinaCIDR.ready">
                 上次更新：{{ formatDate(chinaCIDR.updated_at) }}（{{ formatRelativeTime(chinaCIDR.updated_at) }}） · IPv4
@@ -94,8 +94,13 @@
             </p>
           </div>
           <div class="settings-field">
+            <div class="settings-field__row"><span class="settings-field__label">数据源 <FieldHelp title="中国 IP 数据源" description="预设为同一 BGP 数据集的三个镜像；自动模式按境内、Pages、Raw 顺序尝试。自定义源必须可信，IPv4/IPv6 分开提供纯文本 CIDR。首选源失败会回退到默认镜像；两类数据均通过校验后才发布。"/></span><n-select :value="cidrSourcePreset" :options="cidrSources" @update:value="chooseCIDRSource" class="settings-field__input" data-testid="china-cidr-source"/></div>
+            <template v-if="cidrSourcePreset==='custom'"><label>IPv4 下载地址</label><n-input v-model:value="cidrV4" placeholder="https://example.com/china.txt" data-testid="china-cidr-source-v4"/><label>IPv6 下载地址</label><n-input v-model:value="cidrV6" placeholder="https://example.com/china6.txt" data-testid="china-cidr-source-v6"/><p class="field-hint">留空的地址族使用自动源；下载失败回退官方镜像。</p></template>
+            <p v-if="cidrSourceDirty" class="field-hint">请先保存数据源配置，再立即更新。</p>
+          </div>
+          <div class="settings-field">
             <div class="settings-field__row">
-              <span class="settings-field__label">更新间隔（小时）</span>
+              <span class="settings-field__label">更新间隔（小时） <FieldHelp title="IP 库更新间隔" description="默认每 24 小时同步。失败时保留上次已发布的有效数据；新数据必须同时通过 IPv4 和 IPv6 校验。"/></span>
               <n-input-number v-model:value="chinaCIDRHours" :min="1" :max="168" class="settings-field__input" />
             </div>
             <p class="field-hint">默认 24 小时自动更新；下载、格式校验或网关发布失败时保留上次有效数据。</p>
@@ -158,6 +163,7 @@ import LogsView from './LogsView.vue'
 import LoadError from '../components/LoadError.vue'
 import PageHeader from '../components/PageHeader.vue'
 import StatusBadge from '../components/StatusBadge.vue'
+import FieldHelp from '../components/FieldHelp.vue'
 const route=useRoute(),router=useRouter(),message=useMessage(),dialog=useDialog()
 const categories = [
  {key:'overview',label:'防护概览',icon:ShieldOutline,description:'防护引擎状态与真实规则命中'},
@@ -187,6 +193,17 @@ const trustedProxyHeader = ref('X-Forwarded-For')
 const globalIPBlacklistText = ref('')
 const globalIPWhitelistText = ref('')
 const chinaCIDRHours = ref(24)
+const cidrSources=[
+ {label:'自动选择（推荐）',value:'auto',v4:'',v6:''},
+ {label:'EdgeOne 境内镜像',value:'mainland',v4:'https://china-operator-ip.yfgao.com/china.txt',v6:'https://china-operator-ip.yfgao.com/china6.txt'},
+ {label:'GitHub Pages 镜像',value:'pages',v4:'https://gaoyifan.github.io/china-operator-ip/china.txt',v6:'https://gaoyifan.github.io/china-operator-ip/china6.txt'},
+ {label:'GitHub Raw',value:'raw',v4:'https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china.txt',v6:'https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china6.txt'},
+ {label:'自定义',value:'custom',v4:'',v6:''},
+]
+const cidrSourcePreset=ref('auto'),cidrV4=ref(''),cidrV6=ref('')
+function chooseCIDRSource(value:string){cidrSourcePreset.value=value;const source=cidrSources.find(s=>s.value===value);if(source&&value!=='custom'){cidrV4.value=source.v4;cidrV6.value=source.v6}}
+const cidrSourceDirty=computed(()=>initialized.value&&(cidrV4.value.trim()!==(savedSettings.value.china_cidr_source_url_v4||'')||cidrV6.value.trim()!==(savedSettings.value.china_cidr_source_url_v6||'')))
+
 const refreshingCIDR = ref(false)
 const chinaCIDR = ref<ChinaCIDRStatus>({ entry_count_v4: 0, entry_count_v6: 0 })
 let chinaCIDRPollTimer: ReturnType<typeof setInterval> | undefined
@@ -224,6 +241,8 @@ function applySettingsToForm(settings:Record<string,string>,group?:SettingsGroup
  if(!group||group==='events')wafRetention.value=Number(settings.waf_retention_days??30)
  if(!group||group==='access'){
   chinaCIDRHours.value=Number(settings.china_cidr_update_interval_hours??24)
+  cidrV4.value=settings.china_cidr_source_url_v4||'';cidrV6.value=settings.china_cidr_source_url_v6||''
+  cidrSourcePreset.value=cidrSources.find(s=>s.value!=='custom'&&s.v4===cidrV4.value&&s.v6===cidrV6.value)?.value||'custom'
   try {
     const tp = JSON.parse(settings.trusted_proxy_json || '{}') as {
       enabled?: boolean
@@ -313,11 +332,12 @@ function startChinaCIDRPoll() {
 }
 
 async function refreshChinaCIDR() {
+  if(cidrSourceDirty.value)return
   refreshingCIDR.value = true
   stopChinaCIDRPoll()
   try {
     chinaCIDR.value = await api.refreshChinaCIDR()
-    if (chinaCIDR.value.ready) {
+    if (chinaCIDR.value.ready && !chinaCIDR.value.last_error) {
       message.success(
         `中国 IP 段已更新：IPv4 ${chinaCIDR.value.entry_count_v4} 条，IPv6 ${chinaCIDR.value.entry_count_v6} 条`,
       )
@@ -336,7 +356,7 @@ async function refreshChinaCIDR() {
 function groupPayload(group:SettingsGroup):Record<string,string>{
  if(group==='services')return {waf_default_mode:wafDefaultMode.value}
  if(group==='events')return {waf_retention_days:String(wafRetention.value)}
- return {trusted_proxy_json:buildTrustedProxyJSON(),global_ip_blacklist:buildGlobalIPListJSON(globalIPBlacklistText.value),global_ip_whitelist:buildGlobalWhitelistJSON(),china_cidr_update_interval_hours:String(chinaCIDRHours.value)}
+ return {trusted_proxy_json:buildTrustedProxyJSON(),global_ip_blacklist:buildGlobalIPListJSON(globalIPBlacklistText.value),global_ip_whitelist:buildGlobalWhitelistJSON(),china_cidr_update_interval_hours:String(chinaCIDRHours.value),china_cidr_source_url_v4:cidrV4.value.trim(),china_cidr_source_url_v6:cidrV6.value.trim()}
 }
 function captureBaseline(group:SettingsGroup){baseline.value={...baseline.value,[group]:groupPayload(group)}}
 function discardCurrent(){if(!currentCanSave.value||saving.value)return;const group=settingsTab.value as SettingsGroup;applySettingsToForm(savedSettings.value,group);captureBaseline(group)}

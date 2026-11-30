@@ -58,13 +58,13 @@
         <div class="settings-fields">
           <div class="settings-field">
             <div class="settings-field__row">
-              <span class="settings-field__label">DDNS 检查周期（分钟）</span>
+              <span class="settings-field__label">DDNS 检查周期（分钟） <FieldHelp title="DDNS 检查周期（分钟）" description="控制定时检查间隔，并非每次都会修改 DNS 记录。较短周期可更快发现公网 IP 变化，但会增加查询和服务商请求。"/></span>
               <n-input-number v-model:value="ddnsInterval" :min="1" :max="1440" class="settings-field__input" />
             </div>
             <p class="field-hint">每隔 N 分钟检查公网 IP 是否变化并更新 DNS</p>
           </div>
           <div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">自动本地备份</span><n-switch v-model:value="localBackupEnabled"/></div><p class="field-hint">开启并保存后，每 24 小时自动保存一份备份到本机。关闭后不删除已保存的备份。</p></div>
-          <div v-if="localBackupEnabled" class="settings-field"><div class="settings-field__row"><span class="settings-field__label">自动备份保留数量</span><n-input-number v-model:value="localBackupKeep" :min="1" :max="30" class="settings-field__input"/></div><p class="field-hint">仅清理超出数量的自动备份，不影响手动备份。</p></div>
+          <div v-if="localBackupEnabled" class="settings-field"><div class="settings-field__row"><span class="settings-field__label">自动备份保留数量 <FieldHelp title="自动备份保留数量" description="仅清理超出保留数量的自动备份，不删除手动备份。建议另外保留离线备份。"/></span><n-input-number v-model:value="localBackupKeep" :min="1" :max="30" class="settings-field__input"/></div><p class="field-hint">仅清理超出数量的自动备份，不影响手动备份。</p></div>
 
         </div>
       </FonuCard></div>
@@ -302,7 +302,7 @@
             <div class="settings-fields">
               <div class="settings-field">
                 <div class="settings-field__row">
-                  <span class="settings-field__label">证书续签检查（天）</span>
+                  <span class="settings-field__label">证书续签检查（天） <FieldHelp title="证书续签检查（天）" description="证书距离到期不足此天数时进入自动续签检查；不表示每隔此天数重新签发。"/></span>
                   <n-input-number v-model:value="certThreshold" :min="1" :max="90" class="settings-field__input" />
                 </div>
                 <p class="field-hint">当证书剩余有效期少于此天数时自动续签</p>
@@ -312,7 +312,7 @@
             <div class="settings-fields">
               <div class="settings-field">
                 <div class="settings-field__row">
-                  <span class="settings-field__label">DNS 传播超时（秒）</span>
+                  <span class="settings-field__label">DNS 传播超时（秒） <FieldHelp title="DNS 传播超时（秒）" description="DNS-01 验证等待 TXT 记录传播的超时。传播较慢时可适当增加，不会直接改变证书有效期。"/></span>
                   <n-input-number v-model:value="acmeDnsPropagationTimeout" :min="30" :max="900" class="settings-field__input" />
                 </div>
                 <p class="field-hint">等待 TXT 记录在全球 DNS 生效的最长时间，默认 180</p>
@@ -353,7 +353,7 @@
           </FonuCard></div>
         <div v-else-if="settingsTab==='logs'" class="settings-grid settings-grid--single"><FonuCard title="日志保留" subtitle="日志文件留存策略"><div class="settings-fields">          <div class="settings-field">
             <div class="settings-field__row">
-              <span class="settings-field__label">日志保留天数</span>
+              <span class="settings-field__label">日志保留天数 <FieldHelp title="日志保留天数" description="超过保留期的历史日志会被清理；较长保留期增加磁盘占用。WAF 日志单独在 WAF 防护设置。"/></span>
               <n-input-number v-model:value="logRetention" :min="1" :max="365" class="settings-field__input" />
             </div>
             <p class="field-hint">按天清理已轮转的日志归档，不删除正在写入的日志；系统日志另受最多 10 份归档的限制。</p>
@@ -361,7 +361,7 @@
         <div class="settings-fields">
           <div class="settings-field">
             <div class="settings-field__row">
-              <span class="settings-field__label">统计保留天数</span>
+              <span class="settings-field__label">统计保留天数 <FieldHelp title="统计保留天数" description="控制历史统计数据的保留范围，和原始访问日志保留期独立。"/></span>
               <n-input-number v-model:value="analyticsRetention" :min="1" :max="365" class="settings-field__input" />
             </div>
             <p class="field-hint">超过保留天数的访问统计记录将被自动清理（默认 30 天）。首页可选时间范围随此设置变化，与日志文件保留天数独立；延长保留时间不会恢复已删除的数据。</p>
@@ -641,6 +641,7 @@ import SettingsVersionCard from '../components/SettingsVersionCard.vue'
 import LoadError from '../components/LoadError.vue'
 import PageHeader from '../components/PageHeader.vue'
 import StatusBadge from '../components/StatusBadge.vue'
+import FieldHelp from '../components/FieldHelp.vue'
 import {
   DEFAULT_LOGIN_FAILURE_THRESHOLD,
   DEFAULT_LOGIN_FAILURE_WINDOW_SEC,

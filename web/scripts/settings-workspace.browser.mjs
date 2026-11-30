@@ -44,7 +44,7 @@ try {
    data={config:payload?.config||{default_id:'default',profiles:[profile]},revision:payload?'next-revision':'test-revision',can_rollback:!!payload,files:[{name:'REQUEST-901-INITIALIZATION.conf',group:901,size:100,locked:true,active:true},{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',group:942,size:200,locked:false,active:true}],crs_version:'4.25.0'}
   }
   else if(url.pathname==='/api/waf/bans')data=[]
-  else if(url.pathname==='/api/waf/summary')data={detect:0,block:0,preview:0,categories:[],dropped:0}
+  else if(url.pathname==='/api/waf/summary')data={detect:2,block:1,preview:0,categories:[{category:'other',count:3}],trend:[{from:'2026-11-30T00:00:00Z',detect:2,block:1}],dropped:0}
   else if(url.pathname==='/api/proxies')data=[{id:7,name:'Test service',domain:'example.test',listen_port:18080,enabled:true,security:{waf_mode:'inherit'}}]
   else if(url.pathname==='/api/waf/services/mode'){const body=route.request().postDataJSON();assert.deepEqual(body,{ids:[7],mode:'inherit'});data=[{id:7,name:'Test service',domain:'example.test',listen_port:18080,enabled:true,security:{waf_mode:'inherit'}}]}
   else if(url.pathname==='/api/logs/summary')data={sources:{waf:{count:0}},updated_at:''}
@@ -88,10 +88,22 @@ try {
  await page.getByText('可信代理',{exact:true}).waitFor()
  assert.match(page.url(),/\/security\?tab=access/)
  await page.getByText('中国 IP 段',{exact:true}).waitFor()
+ await page.getByTestId('china-cidr-source').click()
+ await page.locator('.n-base-select-option').filter({hasText:'自定义'}).click()
+ await page.getByTestId('china-cidr-source-v4').locator('input').fill('https://example.com/china.txt')
+ await page.getByTestId('china-cidr-source-v6').locator('input').fill('https://example.com/china6.txt')
+ assert.equal(await page.getByRole('button',{name:'立即更新',exact:true}).isDisabled(),true)
+ await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/settings'&&r.request().method()==='PUT'&&r.status()===200),save.click()])
+ assert.deepEqual(writes.at(-1),{china_cidr_source_url_v4:'https://example.com/china.txt',china_cidr_source_url_v6:'https://example.com/china6.txt'})
+ await page.getByTestId('settings-save-bar').waitFor({state:'hidden'})
  await page.getByTestId('settings-tab-rules').click()
  await page.getByText('规则组管理',{exact:true}).waitFor()
  await page.getByRole('button',{name:'编辑规则组',exact:true}).first().click()
  await page.getByText('REQUEST-942-APPLICATION-ATTACK-SQLI.conf',{exact:false}).waitFor()
+ const levelHelp=page.getByRole('button',{name:'防护等级说明',exact:true})
+ await levelHelp.click()
+ await page.getByText('PL4 · 极严格',{exact:true}).waitFor()
+ await levelHelp.click()
  await page.getByPlaceholder('搜索规则名称、编号').fill('no-match')
  await page.getByText('没有匹配的规则文件',{exact:true}).waitFor()
  await page.getByPlaceholder('搜索规则名称、编号').fill('')
@@ -132,6 +144,8 @@ try {
  await page.getByRole('dialog',{name:'编辑 WAF 策略'}).waitFor({state:'hidden'})
  await page.getByTestId('settings-tab-overview').click()
  await page.getByText('3.8.1',{exact:true}).waitFor()
+ await page.getByTestId('waf-trend-chart').locator('canvas').first().waitFor()
+ await page.getByTestId('waf-category-chart').locator('canvas').first().waitFor()
  assert.equal(await page.getByRole('button',{name:'运行自检',exact:true}).count(),0)
  await page.getByTestId('settings-tab-services').click()
  await page.getByText('Test service',{exact:true}).waitFor()

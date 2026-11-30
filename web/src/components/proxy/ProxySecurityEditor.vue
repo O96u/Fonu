@@ -30,11 +30,11 @@
               <n-collapse :expanded-names="securityExpanded" @update:expanded-names="updateExpanded" class="security-collapse">
                 <n-collapse-item title="Web 应用防火墙（WAF）" name="waf" v-if="section==='waf'">
                   <div class="security-panel">
-                    <n-form-item label="防护模式">
+                    <n-form-item><template #label>防护模式 <FieldHelp title="防护模式" description="继承全局使用已保存的全局模式；仅检测记录命中，拦截模式拒绝达到阻断条件的请求；关闭 WAF 不关闭独立访问控制。"/></template>
                       <n-select :value="form.waf_mode" :options="wafOptions" @update:value="emit('patch',{waf_mode:$event as ProxySecurityDraft['waf_mode']})"/>
                     </n-form-item>
                     <div class="security-option__hint">当前配置解析：{{wafModeLabel(resolveWAFMode(form.waf_mode,globalMode))}}。仅检测只记录 CRS 命中；关闭或仅检测 WAF 不会关闭 IP 黑白名单、地域限制、认证、限流等独立访问控制。</div>
-                    <n-form-item label="防护规则组"><n-select :value="form.waf_profile_id" :options="profileOptions" :loading="profilesLoading" @update:value="emit('patch',{waf_profile_id:$event as string})"/></n-form-item>
+                    <n-form-item><template #label>防护规则组 <FieldHelp title="防护规则组" description="规则组定义检测等级、异常阈值、请求体检测和系统规则。可为上传等特殊服务绑定独立组。"/></template><n-select :value="form.waf_profile_id" :options="profileOptions" :loading="profilesLoading" @update:value="emit('patch',{waf_profile_id:$event as string})"/></n-form-item>
                     <div v-if="activeProfile" class="security-header"><div class="security-header__row"><strong>{{activeProfile.name}}</strong><small>PL{{activeProfile.paranoia}} · 入站阈值 {{activeProfile.inbound_threshold}} · {{activeProfile.body_limit_kib}} KiB</small></div><p class="security-header__note">{{activeProfile.webdav?'WebDAV 兼容开启':'WebDAV 兼容关闭'}} · {{activeProfile.overflow==='partial'?'部分检测':'超限拒绝'}}</p></div><p v-if="profilesError" class="security-option__hint">{{profilesError}} <n-button text type="primary" @click="loadProfiles">重试</n-button></p>
                     <n-form-item label="大文件上传路径（每行一个精确路径）">
                       <ProxyDraftInput type="textarea" :rows="2" :value="form.waf_large_body_paths_text" @update:value="emit('patch',{waf_large_body_paths_text:$event})" placeholder="/api/upload"/>
@@ -151,7 +151,7 @@
                     <n-switch :value="form.rate_limit_enabled" @update:value="emit('patch', { rate_limit_enabled: Boolean($event) })" size="small" />
                   </div>
                   <div v-if="form.rate_limit_enabled" class="security-fields-grid">
-                    <n-form-item label="每秒请求数">
+                    <n-form-item><template #label>每秒请求数 <FieldHelp title="每秒请求数" description="每客户端 IP 的平均请求速率。限流独立于 WAF，即使仅检测也可能拒绝请求。"/></template>
                       <n-input-number :value="form.rate_limit_rate" @update:value="emit('patch', { rate_limit_rate: $event ?? 0 })" :min="1" :max="10000" class="w-full" />
                     </n-form-item>
                     <n-form-item label="突发上限">
@@ -167,7 +167,7 @@
                     <n-switch :value="form.conn_limit_enabled" @update:value="emit('patch', { conn_limit_enabled: Boolean($event) })" size="small" />
                   </div>
                   <div v-if="form.conn_limit_enabled" class="security-panel__fields">
-                    <n-form-item label="最大连接数">
+                    <n-form-item><template #label>最大连接数 <FieldHelp title="最大连接数" description="每客户端 IP 的并发请求限制，与 WAF 模式独立。"/></template>
                       <n-input-number :value="form.conn_limit_max" @update:value="emit('patch', { conn_limit_max: $event ?? 0 })" :min="1" :max="10000" class="conn-limit-input" />
                     </n-form-item>
                   </div>
@@ -216,6 +216,7 @@ import { api } from '../../api/client'
 import type { WAFProfileState } from '../../api/types'
 import { NButton,NIcon,NTag,NCollapse,NCollapseItem,NSwitch,NFormItem,NInputNumber,NSelect } from 'naive-ui'
 import ProxyDraftInput from './ProxyDraftInput.vue'
+import FieldHelp from '../FieldHelp.vue'
 import { FlashOutline } from '@vicons/ionicons5'
 import { CONFIGURED_SECRET_PLACEHOLDER, CONFIGURED_SECRET_TAG } from '../../constants/secretField'
 import {resolveWAFMode,wafModeLabel,type ProxySecurityDraft} from '../../composables/proxy/securityDraft'

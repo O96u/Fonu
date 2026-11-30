@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- WAF 概览复用 ECharts，使用事件堆叠柱状图和命中类型环形图；地域数据源支持自动、三个官方镜像预设及自定义 IPv4/IPv6 HTTPS 地址。
+- 规则组弹窗使用无卡片的连续表单分区，增加 PL1–PL4、防护阈值、上传兼容及自动封禁等参数的可点击说明；共享 FieldHelp 组件应用到反代安全编辑器。
+
 ## [v3.0.0-beta.5]
 
 - 修复反代编辑深链接分支重复 else 导致前端 TypeScript 无法构建的问题。
