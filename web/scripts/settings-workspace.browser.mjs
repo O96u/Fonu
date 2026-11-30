@@ -135,7 +135,7 @@ try {
  assert.equal(await page.getByRole('button',{name:'运行自检',exact:true}).count(),0)
  await page.getByTestId('settings-tab-services').click()
  await page.getByText('Test service',{exact:true}).waitFor()
- await Promise.all([page.waitForRequest(r=>new URL(r.url()).pathname==='/api/logs/history'&&new URL(r.url()).searchParams.get('service_id')==='7'),page.getByRole('button',{name:'安全事件',exact:true}).click()])
+ await Promise.all([page.waitForRequest(r=>new URL(r.url()).pathname==='/api/logs/history'&&new URL(r.url()).searchParams.get('service_id')==='7'),page.locator('.security-services .service-row').filter({has:page.getByText('Test service',{exact:true})}).getByRole('button',{name:'安全事件',exact:true}).click()])
  await page.getByText('WAF 日志保留天数',{exact:true}).waitFor()
  await page.getByText('当前仅查看独立规则 #7 的事件。',{exact:false}).waitFor()
  await page.goto(base+'/settings')
