@@ -34,7 +34,7 @@ function isReleaseVersion(version: string): boolean {
 
 const latest = computed(() => notes.value[0])
 const hasUpdate = computed(
-  () => !!latest.value && isNewerVersion(latest.value.version, currentVersion.value),
+  () => fromGitHub.value && !!latest.value && isNewerVersion(latest.value.version, currentVersion.value),
 )
 const currentIsOlder = computed(
   () => notes.value.length > SHOW_COUNT && sameVersion(notes.value[notes.value.length - 1]?.version ?? '', currentVersion.value),
@@ -87,7 +87,7 @@ onMounted(()=>void refreshNotes())
 
     <p v-if="currentIsOlder" class="version-card__hint">当前版本早于最近五次，已附在列表末尾。</p>
     <p v-if="LOCAL_PREVIEW_RELEASE" class="version-card__hint">v{{ LOCAL_PREVIEW_RELEASE.version }} 只在本地预览，没有发布到 GitHub。</p>
-    <p class="version-card__hint">{{ fromGitHub ? '其余更新说明来自 GitHub Releases。' : '暂时连不上 GitHub，下面是本地保存的说明。' }}</p>
+    <p class="version-card__hint">{{ fromGitHub ? '更新说明来自 GitHub Releases；正式版仅检查正式发布，测试版同时检查测试发布。' : '暂时连不上 GitHub，以下为本地保存的说明，不代表最新版本。' }}</p>
     <a class="version-card__more" :href="GITHUB_RELEASES_URL" target="_blank" rel="noreferrer">
       更早的更新在 GitHub Releases 查看
     </a>

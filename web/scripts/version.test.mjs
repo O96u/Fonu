@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {readFile} from 'node:fs/promises'
+import ts from 'typescript'
+const source=(await readFile(new URL('../src/utils/version.ts',import.meta.url),'utf8')).replace(/import \{ GITHUB_REPO \} from ['"][^'"]+['"]/,"const GITHUB_REPO='O96u/Fonu'")
+const {outputText}=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}})
+const {compareVersions,isNewerVersion,pickReleaseNotes}=await import('data:text/javascript;base64,'+Buffer.from(outputText).toString('base64'))
+test('stable ignores beta and beta can upgrade to stable',()=>{
+ assert.equal(isNewerVersion('2.0.2-beta.3','2.0.1'),false)
+ assert.equal(isNewerVersion('2.0.2','2.0.2-beta.3'),true)
+ assert.equal(isNewerVersion('2.0.2-beta.10','2.0.2-beta.3'),true)
+ assert.equal(compareVersions('2.0.2-rc.1','2.0.2-beta.3'),1)
+ const notes=[{version:'2.0.2-beta.3',prerelease:true},{version:'2.0.1'},{version:'2.0.0'}]
+ assert.deepEqual(pickReleaseNotes(notes,'2.0.1').map(x=>x.version),['2.0.1','2.0.0'])
+ assert.equal(pickReleaseNotes(notes,'2.0.2-beta.2')[0].version,'2.0.2-beta.3')
+})

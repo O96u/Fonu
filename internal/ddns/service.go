@@ -547,8 +547,6 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 	cfg = latest
 	if !cfg.Enabled || cfg.AcmeOnly { return fmt.Errorf("该 DDNS 配置未启用或仅用于证书申请") }
  defer func(){if runErr!=nil&&s.notify!=nil&&ctx.Err()==nil{s.notify.Alert(ctx,notify.EventDDNSFailure,"DDNS 更新失败",cfg.RootDomain+": "+runErr.Error())}}()
-	prevIPv4 := cfg.LastIPv4
-	prevIPv6 := cfg.LastIPv6
 
 	cred, err := s.loadCredentialsByID(ctx, cfg.ID)
 	if err != nil {
@@ -609,7 +607,7 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 	domainRecords := make([]DomainRecord, 0, len(recordNames))
 	var lastErr error
 	var errCount, okCount int
-	changed := false
+	var changes []string
 	zoneCache := make(map[string]zoneHost)
 
 	for _, name := range recordNames {
@@ -631,6 +629,7 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 				dr.Status = "error"
 				dr.Message = getErr.Error()
 				lastErr = getErr
+				errCount++
 				domainRecords = append(domainRecords, dr)
 				continue
 			}
@@ -650,7 +649,7 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 				dr.IPv4 = detectedIPv4
 				dr.Status = "ok"
 				dr.Message = "已更新"
-				changed = true
+				changes = append(changes, describeDNSChange(fqdn,"A",current,detectedIPv4))
 				s.logger.Info("ddns ipv4 updated", "domain", fqdn, "ip", detectedIPv4)
 			}
 		}
@@ -680,7 +679,7 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 					dr.IPv6 = detectedIPv6
 					dr.Status = "ok"
 					dr.Message = "已更新"
-					changed = true
+					changes = append(changes, describeDNSChange(fqdn,"AAAA",current,detectedIPv6))
 					s.logger.Info("ddns ipv6 updated", "domain", fqdn, "ip", detectedIPv6)
 				}
 			}
@@ -715,15 +714,36 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 		overallStatus = "warning"
 		overallError = "公网 IP 在线探测失败，已使用上次成功的公网 IP 继续同步"
 	}
-	if changed {
-		s.logger.Info("ddns records updated", "provider", cfg.Provider)
-		if s.notify != nil {
-			msg := formatDDNSIPChangeMessage(cfg.RootDomain, prevIPv4, prevIPv6, storeIPv4, storeIPv6)
-			s.notify.Alert(ctx, notify.EventDDNSIPChange, "DDNS IP 已变更", msg)
-		}
+	// Persist synchronization before sending, so a slow notification cannot
+	// prevent the DNS result from being visible in the task.
+	persistCtx,cancel:=context.WithTimeout(context.WithoutCancel(ctx),5*time.Second)
+	persistErr:=s.store.UpdateSyncResult(persistCtx,cfg.ID,storeIPv4,storeIPv6,overallStatus,overallError,domainRecords)
+	cancel()
+	if len(changes)>0{
+		s.logger.Info("ddns records updated","provider",cfg.Provider,"domain",cfg.RootDomain,"changed_records",len(changes))
+		if s.notify!=nil{
+			msg:=formatDNSChanges(cfg.RootDomain,changes)
+			if overallStatus!="ok"{msg+="\n同步状态："+overallError}
+			if persistErr!=nil{msg+="\nDNS 已修改，但本地状态保存失败，请检查系统日志。"}
+			s.notify.Alert(ctx,notify.EventDDNSIPChange,"DDNS IP 已变更",msg)
+		}else{s.logger.Warn("ddns notification service unavailable","domain",cfg.RootDomain)}
 	}
-	_ = s.store.UpdateSyncResult(ctx, cfg.ID, storeIPv4, storeIPv6, overallStatus, overallError, domainRecords)
+	if persistErr!=nil{return errors.Join(lastErr,fmt.Errorf("保存 DDNS 同步结果失败: %w",persistErr))}
 	return lastErr
+}
+
+func describeDNSChange(domain,recordType,oldIP,newIP string)string{
+ if oldIP==""{oldIP="（无记录）"}
+ return fmt.Sprintf("%s [%s]: %s → %s",domain,recordType,oldIP,newIP)
+}
+func formatDNSChanges(domain string,changes []string)string{
+ // Keep notification size bounded for tasks containing many records.
+ const maxDetails=10
+ n:=len(changes)
+ if n>maxDetails{changes=changes[:maxDetails]}
+ message:=fmt.Sprintf("%s\n已更新 %d 条 DNS 记录\n%s",domain,n,strings.Join(changes,"\n"))
+ if n>maxDetails{message+=fmt.Sprintf("\n另有 %d 条，请查看动态域名任务。",n-maxDetails)}
+ return message
 }
 
 func formatDDNSIPChangeMessage(domain, prevIPv4, prevIPv6, newIPv4, newIPv6 string) string {

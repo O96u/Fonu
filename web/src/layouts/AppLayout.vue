@@ -277,8 +277,9 @@ const hasUpdate = ref(false);
 
 
 async function checkForUpdate() {
-  const release = await fetchLatestRelease();
+  const release = await fetchLatestRelease(appVersion.value);
   if (!release) {
+    hasUpdate.value=false;
     return;
   }
 

@@ -13,6 +13,7 @@ export interface ReleaseNote {
   url: string
   /** GitHub Release 正文，保留 Markdown。 */
   markdown: string
+  prerelease?: boolean
 }
 
 /** 非 null 时只在本地假装有这条新版本，不发布到 GitHub。 */
@@ -180,39 +181,43 @@ export const FALLBACK_RELEASE_NOTES: ReleaseNote[] = [
   },
 ]
 
-function parseVersion(version: string): number[] {
-  const clean = version.replace(/^v/i, '').split('-')[0]
-  return clean.split('.').map((part) => Number.parseInt(part, 10) || 0)
+function parseVersion(version: string) {
+  const clean=version.replace(/^v/i,'').trim()
+  const match=/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(clean)
+  return match ? {core:match.slice(1,4).map(Number),pre:match[4]?.split('.')??[]} : {core:[0,0,0],pre:[] as string[]}
 }
-
-export function compareVersions(a: string, b: string): number {
-  const left = parseVersion(a)
-  const right = parseVersion(b)
-  const length = Math.max(left.length, right.length)
-
-  for (let i = 0; i < length; i += 1) {
-    const diff = (left[i] ?? 0) - (right[i] ?? 0)
-    if (diff !== 0) {
-      return diff > 0 ? 1 : -1
-    }
+export function compareVersions(a:string,b:string):number {
+  const left=parseVersion(a),right=parseVersion(b)
+  for(let i=0;i<3;i++){if(left.core[i]!==right.core[i])return left.core[i]>right.core[i]?1:-1}
+  if(!left.pre.length||!right.pre.length)return Number(!left.pre.length)-Number(!right.pre.length)
+  for(let i=0;i<Math.max(left.pre.length,right.pre.length);i++){
+    const x=left.pre[i],y=right.pre[i]
+    if(x===y)continue
+    if(x===undefined)return -1
+    if(y===undefined)return 1
+    const xn=/^\d+$/.test(x),yn=/^\d+$/.test(y)
+    if(xn&&yn)return Number(x)>Number(y)?1:-1
+    if(xn!==yn)return xn?-1:1
+    return x>y?1:-1
   }
-
   return 0
 }
-
-export function isNewerVersion(latest: string, current: string): boolean {
-  if (!latest) {
-    return false
-  }
-  const cur = current.replace(/^v/i, '').trim()
-  if (!cur || cur === 'dev') {
-    // 本地 dev 构建：与 GitHub 最新正式版对比，便于侧栏更新提示联调
-    return compareVersions(latest, '0.0.0') > 0
-  }
-  return compareVersions(latest, cur) > 0
+export function isPrerelease(version:string):boolean{return parseVersion(version).pre.length>0}
+export function releaseChannelNotes(all:ReleaseNote[],current:string):ReleaseNote[]{
+  return all.filter(item=>isPrerelease(current)||(!item.prerelease&&!isPrerelease(item.version)))
+    .sort((a,b)=>compareVersions(b.version,a.version))
+}
+export function isNewerVersion(latest:string,current:string):boolean{
+  if(!latest||(!isPrerelease(current)&&isPrerelease(latest)))return false
+  return compareVersions(latest,current)>0
 }
 
-export async function fetchLatestRelease(): Promise<LatestRelease | null> {
+export async function fetchLatestRelease(current=''): Promise<LatestRelease | null> {
+  if(isPrerelease(current)){
+    const notes=await fetchRecentReleases(30)
+    const latest=notes&&releaseChannelNotes(notes,current)[0]
+    return latest?{version:latest.version,url:latest.url}:null
+  }
   try {
     const response = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
       headers: { Accept: 'application/vnd.github+json' },
@@ -321,6 +326,7 @@ export function renderReleaseMarkdown(source: string): string {
  * 默认取最新 limit 条。当前版本比这更老时，把它补在列表末尾，避免「当前版本」标识被截掉。
  */
 export function pickReleaseNotes(all: ReleaseNote[], current: string, limit = 5): ReleaseNote[] {
+  all=releaseChannelNotes(all,current)
   const top = all.slice(0, limit)
   const cur = current.replace(/^v/i, '').trim()
   if (!/^\d+\.\d+/.test(cur)) return top
@@ -338,6 +344,7 @@ export async function fetchRecentReleases(limit = 20): Promise<ReleaseNote[] | n
     if (!response.ok) return null
     const data = (await response.json()) as {
       draft?: boolean
+      prerelease?: boolean
       tag_name?: string
       html_url?: string
       body?: string
@@ -347,6 +354,7 @@ export async function fetchRecentReleases(limit = 20): Promise<ReleaseNote[] | n
       .filter((item) => !item.draft && item.tag_name && item.html_url)
       .map((item) => ({
         version: item.tag_name!.replace(/^v/i, ''),
+        prerelease: item.prerelease===true,
         date: (item.published_at ?? '').slice(0, 10),
         url: item.html_url!,
         markdown: (item.body ?? '').trim() || '详见 GitHub Release 说明',
