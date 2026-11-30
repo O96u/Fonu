@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [v3.0.0-beta.10]
+
+- [完整发布说明](docs/releases/v3.0.0-beta.10.md)
+- 地域策略改为预生成内存 CIDR，支持省市区县运营商及原子切换，移除旧中国 CIDR 数据源。
+- 统一 IP 数据管理，移除 XDB 上传入口，支持自定义地域数据快照、认证、能力检测与自动更新。
+- 访问事件批量直接入库，实时日志统一分发，保留旧日志只读查询和迁移。
+
 ## [v3.0.0-beta.9]
 
 - [完整发布说明](docs/releases/v3.0.0-beta.9.md)
