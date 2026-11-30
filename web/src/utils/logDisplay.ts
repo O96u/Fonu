@@ -16,7 +16,8 @@ const SYSTEM_LEVEL_LABELS: Record<string, string> = {
 
 const SYSTEM_MODULE_LABELS: Record<string, string> = {
   SYSTEM: '系统',
-  NGINX: 'Nginx',
+  GATEWAY: '原生网关',
+  NGINX: '历史反代',
   DDNS: '域名解析',
   ACME: '证书',
   CERT: '证书',
@@ -61,14 +62,14 @@ export function displaySystemLog(entry: SystemLogEntry): DisplaySystemLogEntry {
   }
 }
 
-export interface ParsedNginxError {
+export interface ParsedBracketedLog {
   time: string
   level: string
   message: string
   raw: string
 }
 
-export function parseNginxErrorLine(line: string): ParsedNginxError {
+export function parseBracketedLogLine(line: string): ParsedBracketedLog {
   const raw = line.trim()
   const match = raw.match(/^(\d{4}[-/]\d{2}[-/]\d{2} \d{2}:\d{2}:\d{2})\s+\[([^\]]+)\]\s+(.+)$/)
   if (!match) {
@@ -82,7 +83,7 @@ export function parseNginxErrorLine(line: string): ParsedNginxError {
   }
 }
 
-export function nginxLevelTagType(level: string): LogTagType {
+export function bracketedLogLevelTagType(level: string): LogTagType {
   switch (level.toLowerCase()) {
     case 'emerg':
     case 'alert':
@@ -177,7 +178,7 @@ export function systemModuleTagType(module: string): LogTagType {
   const upper = module.trim().toUpperCase()
   switch (upper) {
     case 'NGINX':
-    case 'Nginx':
+    case 'GATEWAY':
       return 'warning'
     case 'SYSTEM':
     case '系统':
@@ -205,9 +206,9 @@ export function latencyClass(seconds: number): string {
 }
 
 export function streamLineClass(line: string): string {
-  const parsed = parseNginxErrorLine(line)
+  const parsed = parseBracketedLogLine(line)
   if (parsed.level !== 'unknown') {
-    const type = nginxLevelTagType(parsed.level)
+    const type = bracketedLogLevelTagType(parsed.level)
     if (type === 'error') return 'level-error'
     if (type === 'warning') return 'level-warn'
     if (type === 'info') return 'level-info'

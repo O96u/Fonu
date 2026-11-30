@@ -99,17 +99,6 @@ func (h *LogsHandler) Access(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.enrichAccessRows(entries))
 }
 
-func (h *LogsHandler) Error(w http.ResponseWriter, r *http.Request) {
-	limit := queryInt(r, "limit", 100)
-	keyword := r.URL.Query().Get("keyword")
-	lines, err := logstore.ReadError(filepath.Join(h.cfg.LogsDir(), "error.log"), limit, keyword)
-	if err != nil {
-		writeError(r, w, http.StatusInternalServerError, "读取错误日志失败")
-		return
-	}
-	writeJSON(w, http.StatusOK, lines)
-}
-
 func (h *LogsHandler) System(w http.ResponseWriter, r *http.Request) {
 	limit := queryInt(r, "limit", 100)
 	level := r.URL.Query().Get("level")
@@ -125,16 +114,14 @@ func (h *LogsHandler) System(w http.ResponseWriter, r *http.Request) {
 func (h *LogsHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	kind := r.URL.Query().Get("type")
 	if kind == "" {
-		kind = "error"
+		kind = "access"
 	}
 	var path string
 	switch kind {
 	case "access":
 		path = filepath.Join(h.cfg.LogsDir(), "access.log")
-	case "error":
-		path = filepath.Join(h.cfg.LogsDir(), "error.log")
 	default:
-		writeError(r, w, http.StatusBadRequest, "实时日志仅支持 Nginx 访问/错误日志")
+		writeError(r, w, http.StatusBadRequest, "实时日志仅支持反代访问日志")
 		return
 	}
 

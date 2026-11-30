@@ -29,7 +29,8 @@ func TestHistorySummaryAndFilteredPages(t *testing.T){
  rec:=httptest.NewRecorder();h.Summary(rec,httptest.NewRequest(http.MethodGet,"/api/logs/summary",nil))
  var summary historySummary
  if rec.Code!=200||json.Unmarshal(rec.Body.Bytes(),&summary)!=nil{t.Fatalf("summary: %d %s",rec.Code,rec.Body.String())}
- for source,want:=range map[string]int{"system":1,"access":5,"nginx":1,"frp":1}{got:=summary.Sources[source];if got.Count!=want||got.Error!=""{t.Fatalf("%s: %+v",source,got)}}
+ if _,ok:=summary.Sources["nginx"];ok{t.Fatal("retired log source returned")}
+ for source,want:=range map[string]int{"system":1,"access":5,"frp":1}{got:=summary.Sources[source];if got.Count!=want||got.Error!=""{t.Fatalf("%s: %+v",source,got)}}
  call:=func(query string) historyPage {t.Helper();w:=httptest.NewRecorder();h.History(w,httptest.NewRequest(http.MethodGet,"/api/logs/history?"+query,nil));var page historyPage;if w.Code!=200||json.Unmarshal(w.Body.Bytes(),&page)!=nil{t.Fatalf("history: %d %s",w.Code,w.Body.String())};return page}
  filter:="source=access&ip=192.0.2.1&status=403&limit=1"
  first:=call(filter);second:=call(filter+"&offset=1");third:=call(filter+"&offset=2")

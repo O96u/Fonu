@@ -14,14 +14,14 @@ import (
  "github.com/fonu/fonu/internal/waflog"
 )
 
-var historySources=[]string{"system","access","nginx","frp"}
+var historySources=[]string{"system","access","frp"}
 type logCount struct {Count int `json:"count"`; Error string `json:"error,omitempty"`}
 type historySummary struct {Sources map[string]logCount `json:"sources"`; UpdatedAt time.Time `json:"updated_at"`}
 type historyPage struct {Rows []any `json:"rows"`; HasMore bool `json:"has_more"`; Offset int `json:"offset"`; Limit int `json:"limit"`}
 type historyRecord struct {value any; at time.Time; level,search,service,ip,kind string;status int}
 var historyLineTime=regexp.MustCompile(`^(\d{4}[-/]\d{2}[-/]\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+\[([^\]]+)\]`)
 func (h *LogsHandler) historyPath(source string)string{
- switch source{case "system":return filepath.Join(h.cfg.LogsDir(),"app.log");case "access":return filepath.Join(h.cfg.LogsDir(),"access.log");case "nginx":return filepath.Join(h.cfg.LogsDir(),"error.log");case "frp":return h.cfg.FrpLogPath()};return ""
+ switch source{case "system":return filepath.Join(h.cfg.LogsDir(),"app.log");case "access":return filepath.Join(h.cfg.LogsDir(),"access.log");case "frp":return h.cfg.FrpLogPath()};return ""
 }
 func historyTime(s string)time.Time{
  if t,e:=time.Parse(time.RFC3339Nano,s);e==nil{return t}

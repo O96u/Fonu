@@ -452,12 +452,6 @@ export const api = {
     if (params?.ip) q.set('ip', params.ip)
     return request<AccessLogEntry[]>(`/api/logs/access?${q}`)
   },
-  getErrorLogs: (params?: { limit?: number; keyword?: string }) => {
-    const q = new URLSearchParams()
-    if (params?.limit) q.set('limit', String(params.limit))
-    if (params?.keyword) q.set('keyword', params.keyword)
-    return request<string[]>(`/api/logs/error?${q}`)
-  },
   getSystemLogs: (params?: { limit?: number; level?: string; keyword?: string }) => {
     const q = new URLSearchParams()
     if (params?.limit) q.set('limit', String(params.limit))

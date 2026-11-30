@@ -24,7 +24,7 @@ try {
  if(!url.pathname.startsWith('/api/'))return route.continue()
  let data=[]
  if(url.pathname==='/api/auth/status')data={initialized:true,authenticated:true,username:'admin'}
- else if(url.pathname==='/api/version')data={version:'2.0.0-beta.35',nginx_http_port:80,nginx_https_port:443}
+ else if(url.pathname==='/api/version')data={version:'2.0.0-beta.35',gateway_http_port:80,gateway_https_port:443}
  else if(url.pathname==='/api/settings')data={}
  else if(url.pathname==='/api/proxies/log-blacklist-status'){
   const req=route.request().postDataJSON();data=req.rows.map(row=>{const scope=row.host==='media.example.com'?'rule':'global';return {scope,rule_id:scope==='rule'?7:undefined,ip:row.ip,exact:blocked[scope],covered:false,global_exact:row.ip==='192.0.2.1'&&blocked.global,global_covered:false}})
@@ -33,10 +33,10 @@ try {
   const req=route.request().postDataJSON();const scope=req.host==='media.example.com'?'rule':'global';assert.equal(req.ip,scope==='rule'?'192.0.2.2':'192.0.2.1');if(req.action!=='inspect'){assert.equal(req.confirmed,true);assert.equal(req.scope,scope);if(scope==='rule')assert.equal(req.rule_id,7);changes.push(scope+':'+req.action);blocked[scope]=req.action==='block'}
   data={scope,rule_id:scope==='rule'?7:undefined,rule_name:scope==='rule'?'Media':undefined,ip:req.ip,exact:blocked[scope],covered:false,changed:req.action!=='inspect',custom_config:false,whitelist_mode:false}
  }
- else if(url.pathname==='/api/logs/summary')data={sources:{system:{count:42},access:{count:1286},nginx:{count:12},frp:{count:86},waf:{count:1}},updated_at:rows[0].time}
+ else if(url.pathname==='/api/logs/summary')data={sources:{system:{count:42},access:{count:1286},frp:{count:86},waf:{count:1}},updated_at:rows[0].time}
  else if(url.pathname==='/api/logs/history'){
   const source=url.searchParams.get('source'),offset=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||20)
-  let matching=source==='waf'?[{id:1,time:rows[0].time,service_id:7,service:'Media',domain:'media.example.com',port:443,client_ip:'192.0.2.2',method:'GET',rule_ids:[942100],category:'sql_injection',action:'block',score:5,paranoia:1,duration_ms:1.2}]:source==='access'?rows.filter(r=>!url.searchParams.get('ip')||r.client_ip===url.searchParams.get('ip')):source==='system'?[{time:rows[0].time,level:'INFO',module:'SYSTEM',message:'Fonu started'}]:source==='nginx'?['2026/11/26 14:09:31 [error] upstream failed']:['2026-11-26 14:09:31 [I] [client] login success']
+  let matching=source==='waf'?[{id:1,time:rows[0].time,service_id:7,service:'Media',domain:'media.example.com',port:443,client_ip:'192.0.2.2',method:'GET',rule_ids:[942100],category:'sql_injection',action:'block',score:5,paranoia:1,duration_ms:1.2}]:source==='access'?rows.filter(r=>!url.searchParams.get('ip')||r.client_ip===url.searchParams.get('ip')):source==='system'?[{time:rows[0].time,level:'INFO',module:'SYSTEM',message:'Fonu started'}]:['2026-11-26 14:09:31 [I] [client] login success']
   if(url.searchParams.get('keyword'))matching=matching.filter(r=>JSON.stringify(r).includes(url.searchParams.get('keyword')))
   data={rows:matching.slice(offset,offset+limit),has_more:matching.length>offset+limit,offset,limit}
  }

@@ -45,7 +45,6 @@
       <template v-if="activeRows.length">
         <n-data-table v-if="tab==='system'" class="log-table" :columns="systemColumns" :data="systemLogs" :loading="loading" :bordered="false" :scroll-x="650" :row-class-name="systemRowClassName" :row-props="row => detailRowProps('system',row)"/>
         <n-data-table v-else-if="tab==='access'" class="log-table" :columns="accessColumns" :data="accessLogs" :loading="loading" :bordered="false" :scroll-x="showAccessBlockReason?1280:1080" :row-class-name="accessRowClassName" :row-props="row => detailRowProps('access',row)"/>
-        <n-data-table v-else-if="tab==='nginx'" class="log-table" :columns="errorColumns" :data="errorLogs" :loading="loading" :bordered="false" :scroll-x="600" :row-class-name="errorRowClassName" :row-props="row => detailRowProps('nginx',row)"/>
         <n-data-table v-else-if="tab==='waf'" class="log-table" :columns="wafColumns" :data="wafLogs" :loading="loading" :bordered="false" :scroll-x="860" :row-props="row => detailRowProps('waf',row)"/>
         <n-data-table v-else class="log-table" :columns="frpColumns" :data="frpLogs" :loading="loading" :bordered="false" :scroll-x="720" :row-class-name="frpRowClassName" :row-props="row => detailRowProps('frp',row)"/>
       </template>
@@ -101,11 +100,8 @@ import { displayGeoLabel } from '../utils/geoDisplay'
 import {
   frpLevelTagType,
   latencyClass,
-  nginxLevelTagType,
   parseFrpLogLine,
-  parseNginxErrorLine,
   type ParsedFrpLog,
-  type ParsedNginxError,
   displaySystemLog,
   systemLevelTagType,
   systemModuleTagType,
@@ -113,28 +109,28 @@ import {
 import HttpStatusBadge from '../components/HttpStatusBadge.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { copyToClipboard } from '../utils/clipboard'
-import { DesktopOutline, GlobeOutline, AlertCircleOutline, GitNetworkOutline, CheckmarkCircleOutline, ShieldOutline } from '@vicons/ionicons5'
+import { DesktopOutline, GlobeOutline, GitNetworkOutline, CheckmarkCircleOutline, ShieldOutline } from '@vicons/ionicons5'
 
 
-type LogTab = 'system'|'access'|'nginx'|'frp'|'waf'
+type LogTab = 'system'|'access'|'frp'|'waf'
 type WAFEvent={id:number;time:string;service_id:number;service:string;domain:string;port:number;client_ip:string;method:string;rule_ids:number[];category:string;action:'detect'|'block';score:number;paranoia:number;duration_ms:number;partial?:boolean;geo?:string}
 const wafCategory=(key:string)=>({sql_injection:'SQL 注入',xss:'XSS',path_traversal:'路径穿越',rce:'命令注入',protocol:'协议异常',scanner:'扫描',other:'其他规则'} as Record<string,string>)[key]||key
 type LogFilter = {keyword:string;service:string;ip:string;kind:string|null;status:number|null;level:string|null;range:string;custom:[number,number]|null}
 const makeFilter=():LogFilter=>({keyword:'',service:'',ip:'',kind:null,status:null,level:null,range:'all',custom:null})
-const filters=reactive<Record<LogTab,LogFilter>>({system:makeFilter(),access:makeFilter(),nginx:makeFilter(),frp:makeFilter(),waf:makeFilter()})
+const filters=reactive<Record<LogTab,LogFilter>>({system:makeFilter(),access:makeFilter(),frp:makeFilter(),waf:makeFilter()})
 const route=useRoute(),router=useRouter(),message=useMessage(),dialog=useDialog(),logTimeZone=useAppTimezone()
 const blacklistBusy=ref(false)
 function resolveTab(value:unknown):LogTab{
- if(value==='error')return 'nginx'
+ if(value==='error')return 'system'
  if(value==='stream')return 'access'
- if(value==='access'||value==='nginx'||value==='frp'||value==='system'||value==='waf')return value
+ if(value==='access'||value==='frp'||value==='system'||value==='waf')return value
  return route.query.ip||route.query.kind?'access':'system'
 }
 const tab=ref<LogTab>(resolveTab(route.query.tab))
 const current=computed(()=>filters[tab.value])
 const awaitingCustomRange=computed(()=>current.value.range==='custom'&&!current.value.custom)
-const sourceCards=[{key:'system' as const,label:'系统日志',icon:DesktopOutline},{key:'access' as const,label:'访问日志',icon:GlobeOutline},{key:'waf' as const,label:'WAF 日志',icon:ShieldOutline},{key:'nginx' as const,label:'Nginx 日志',icon:AlertCircleOutline},{key:'frp' as const,label:'FRP 日志',icon:GitNetworkOutline}]
-const sourceDescriptions={system:'应用运行、DDNS、证书与维护记录（常规 HTTP INFO 噪声已排除）',access:'经 Nginx 的反代访问请求',nginx:'Nginx 错误、上游与 TLS 异常',frp:'frpc 连接、代理与隧道记录',waf:'实际命中防护规则的请求事件，不根据 HTTP 状态推测攻击'}
+const sourceCards=[{key:'system' as const,label:'系统日志',icon:DesktopOutline},{key:'access' as const,label:'访问日志',icon:GlobeOutline},{key:'waf' as const,label:'WAF 日志',icon:ShieldOutline},{key:'frp' as const,label:'FRP 日志',icon:GitNetworkOutline}]
+const sourceDescriptions={system:'应用运行、DDNS、证书与维护记录（常规 HTTP INFO 噪声已排除）',access:'Go 原生网关的反代访问请求',frp:'frpc 连接、代理与隧道记录',waf:'实际命中防护规则的请求事件，不根据 HTTP 状态推测攻击'}
 const rangeOptions=[{label:'全部留存时间',value:'all'},{label:'最近 24 小时',value:'24h'},{label:'最近 7 天',value:'7d'},{label:'最近 30 天',value:'30d'},{label:'自定义时间',value:'custom'}]
 const statusOptions=[200,201,204,301,302,304,400,401,403,404,408,429,499,500,502,503,504].map(value=>({value,label:String(value)}))
 const levelOptions=[{label:'信息',value:'INFO'},{label:'警告',value:'WARN'},{label:'错误',value:'ERROR'},{label:'调试',value:'DEBUG'},{label:'未知',value:'UNKNOWN'}]
@@ -145,7 +141,7 @@ const summary=ref<Record<string,{count:number;error?:string}>>({}),summaryAt=ref
 const loading=ref(false),error=ref(''),exporting=ref(false),autoRefresh=ref(true)
 const offset=ref(0),pageSize=ref(20),hasMore=ref(false)
 const wafLogs=ref<WAFEvent[]>([])
-const accessLogs=ref<AccessLogEntry[]>([]),systemLogs=ref<SystemLogEntry[]>([]),errorLogs=ref<ParsedNginxError[]>([]),frpLogs=ref<ParsedFrpLog[]>([])
+const accessLogs=ref<AccessLogEntry[]>([]),systemLogs=ref<SystemLogEntry[]>([]),frpLogs=ref<ParsedFrpLog[]>([])
 type LogBlacklistStatus = Awaited<ReturnType<typeof api.logBlacklistStatus>>[number]
 const blacklistStatuses=ref<Record<string,LogBlacklistStatus>>({})
 let blacklistStatusController:AbortController|undefined,blacklistStatusGeneration=0
@@ -187,7 +183,7 @@ function updateBlacklistStatuses(row:AccessLogEntry,result:Awaited<ReturnType<ty
  next[clicked]={...previous,scope:result.scope,rule_id:result.rule_id,ip:result.ip,exact:result.exact,covered:result.covered,global_exact:result.scope==='global'?result.exact:previous?.global_exact??false,global_covered:result.scope==='global'?result.covered:previous?.global_covered??false,error:undefined}
  blacklistStatuses.value=next
 }
-const activeRows=computed(()=>({access:accessLogs.value,system:systemLogs.value,nginx:errorLogs.value,frp:frpLogs.value,waf:wafLogs.value})[tab.value])
+const activeRows=computed(()=>({access:accessLogs.value,system:systemLogs.value,frp:frpLogs.value,waf:wafLogs.value})[tab.value])
 const proxyBindingIndex=ref(buildProxyBindingIndex([]))
 const showAccessBlockReason=computed(()=>Boolean(current.value.kind)||accessLogs.value.some(row=>Boolean(row.block_reason)))
 const hasFilters=computed(()=>{const c=current.value;return Boolean(c.keyword||c.service||c.ip||c.kind||c.status||c.level||c.range!=='all')})
@@ -205,7 +201,7 @@ let disposed=false,generation=0,historyController:AbortController|undefined,summ
 let debounce:ReturnType<typeof setTimeout>|undefined,timer:ReturnType<typeof setInterval>|undefined
 let nextSummaryAt=0
 let pageSnapshot=''
-function clearRows(){blacklistStatusGeneration++;blacklistStatusController?.abort();blacklistStatuses.value={};accessLogs.value=[];systemLogs.value=[];errorLogs.value=[];frpLogs.value=[];wafLogs.value=[];hasMore.value=false}
+function clearRows(){blacklistStatusGeneration++;blacklistStatusController?.abort();blacklistStatuses.value={};accessLogs.value=[];systemLogs.value=[];frpLogs.value=[];wafLogs.value=[];hasMore.value=false}
 async function loadSummary(force=false){
  if(disposed||summaryLoading.value)return
  summaryLoading.value=true;summaryError.value=''
@@ -228,7 +224,6 @@ async function loadHistory(){
   if(disposed||id!==generation)return
   if(source==='access'){accessLogs.value=r.rows as AccessLogEntry[];void loadBlacklistStatuses()}
   else if(source==='system')systemLogs.value=r.rows as SystemLogEntry[]
-  else if(source==='nginx')errorLogs.value=(r.rows as string[]).map(parseNginxErrorLine)
   else if(source==='waf')wafLogs.value=r.rows as WAFEvent[]
   else frpLogs.value=(r.rows as string[]).map(parseFrpLogLine)
   hasMore.value=r.has_more
@@ -307,13 +302,6 @@ const logTimeCell = (time: string) =>
 function accessRowClassName(row: AccessLogEntry) {
   if (row.status >= 500) return 'log-row log-row--error'
   if (row.status >= 400) return 'log-row log-row--warn'
-  return 'log-row'
-}
-
-function errorRowClassName(row: ParsedNginxError) {
-  const type = nginxLevelTagType(row.level)
-  if (type === 'error') return 'log-row log-row--error'
-  if (type === 'warning') return 'log-row log-row--warn'
   return 'log-row'
 }
 
@@ -413,23 +401,6 @@ const accessColumns = computed<DataTableColumns<AccessLogEntry>>(() => {
   return cols
 })
 
-const errorColumns: DataTableColumns<ParsedNginxError> = [
-  { title: '时间', key: 'time', width: 170, render: (row) => logTimeCell(row.time || '-') },
-  {
-    title: '级别',
-    key: 'level',
-    width: 88,
-    render: (row) =>
-      levelBadge(nginxLevelTagType(row.level), row.level === 'unknown' ? '未知' : row.level.toUpperCase()),
-  },
-  {
-    title: '消息',
-    key: 'message',
-    ellipsis: { tooltip: true },
-    render: (row) => h('span', { class: 'log-message mono' }, row.message),
-  },
-]
-
 const frpColumns: DataTableColumns<ParsedFrpLog> = [
   { title: '时间', key: 'time', width: 170, render: (row) => logTimeCell(row.time || '-') },
   {
@@ -525,7 +496,7 @@ function openDetail(kind: LogTab, row: unknown) {
     const r = displaySystemLog(row as SystemLogEntry)
     add('时间',formatLogTime(r.time,{timeZone:logTimeZone.value}));add('级别',r.displayLevel);add('模块',r.displayModule);add('消息',r.message)
   } else {
-    const r = row as ParsedNginxError | ParsedFrpLog
+    const r = row as ParsedFrpLog
     add('时间',r.time ? formatLogTime(r.time,{timeZone:logTimeZone.value}) : '');add('级别',r.level);if ('source' in r) add('来源',r.source);add('消息',r.message);raw=r.raw;rawLabel='原始日志'
   }
   detail.value={fields,raw,rawLabel,ip,access:kind==='access'?row as AccessLogEntry:undefined};showDetail.value=true
