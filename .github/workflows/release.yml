@@ -2,7 +2,7 @@ name: Release
 on:
   push:
     tags:
-      - 'v2.*'
+      - 'v2.0.*'
   workflow_dispatch:
     inputs:
       tag:
@@ -44,7 +44,7 @@ jobs:
             publish="$INPUT_PUBLISH"
             [[ "$GITHUB_REF" == refs/heads/v2 ]] || { echo 'Select v2 as the source branch'; exit 1; }
           fi
-          [[ "$tag" == v2.* ]] || { echo "v2 only accepts v2.* tags"; exit 1; }
+          [[ "$tag" == v2.0.* ]] || { echo "v2 only accepts v2.0.* tags"; exit 1; }
           if [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
             prerelease=false
           elif [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-(beta|rc)[.][0-9]+$ ]]; then
@@ -304,6 +304,7 @@ jobs:
           fi
           docker buildx imagetools create \
             -t "${IMAGE}:${VERSION}" \
+            -t "${IMAGE}:v2.0" \
             -t "${IMAGE}:latest" \
             "${IMAGE}:${VERSION}-amd64" \
             "${IMAGE}:${VERSION}-arm64"

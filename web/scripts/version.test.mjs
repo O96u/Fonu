@@ -23,3 +23,15 @@ test('parallel major versions never trigger cross-major updates',()=>{
  assert.deepEqual(pickReleaseNotes(notes,'2.0.2').map(x=>x.version),['2.0.3'])
  assert.deepEqual(pickReleaseNotes(notes,'3.0.0-beta.1').map(x=>x.version),['3.0.1-beta.1','3.0.0'])
 })
+
+test('2.0 Nginx and 2.1 native release tracks are independent',()=>{
+ assert.equal(isNewerVersion('2.1.0','2.0.9'),false)
+ assert.equal(isNewerVersion('2.1.0-beta.1','2.0.3-beta.1'),false)
+ assert.equal(isNewerVersion('2.0.9','2.1.0-beta.1'),false)
+ assert.equal(isNewerVersion('2.1.0','2.1.0-beta.1'),true)
+ assert.equal(isNewerVersion('2.1.1','2.1.0'),true)
+ const notes=[{version:'2.1.1-beta.1',prerelease:true},{version:'2.1.0'},{version:'2.0.4-beta.1',prerelease:true},{version:'2.0.3'}]
+ assert.deepEqual(pickReleaseNotes(notes,'2.0.2').map(x=>x.version),['2.0.3'])
+ assert.deepEqual(pickReleaseNotes(notes,'2.0.3-beta.1').map(x=>x.version),['2.0.4-beta.1','2.0.3'])
+ assert.deepEqual(pickReleaseNotes(notes,'2.1.0-beta.1').map(x=>x.version),['2.1.1-beta.1','2.1.0'])
+})

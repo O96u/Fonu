@@ -203,14 +203,19 @@ export function compareVersions(a:string,b:string):number {
   return 0
 }
 export function isPrerelease(version:string):boolean{return parseVersion(version).pre.length>0}
+// 2.0 (Nginx) and 2.1 (native Go) are maintained independently.
+function sameReleaseTrack(candidate:string,current:string):boolean{
+  const a=parseVersion(candidate).core,b=parseVersion(current).core
+  if(!b[0])return true
+  return a[0]===b[0]&&(b[0]!==2||a[1]===b[1])
+}
 export function releaseChannelNotes(all:ReleaseNote[],current:string):ReleaseNote[]{
-  return all.filter(item=>(!parseVersion(current).core[0]||parseVersion(item.version).core[0]===parseVersion(current).core[0])&&(isPrerelease(current)||(!item.prerelease&&!isPrerelease(item.version))))
+  return all.filter(item=>sameReleaseTrack(item.version,current)&&(isPrerelease(current)||(!item.prerelease&&!isPrerelease(item.version))))
     .sort((a,b)=>compareVersions(b.version,a.version))
 }
 export function isNewerVersion(latest:string,current:string):boolean{
   if(!latest||(!isPrerelease(current)&&isPrerelease(latest)))return false
-  const major=parseVersion(current).core[0]
-  if(major&&parseVersion(latest).core[0]!==major)return false
+  if(!sameReleaseTrack(latest,current))return false
   return compareVersions(latest,current)>0
 }
 
