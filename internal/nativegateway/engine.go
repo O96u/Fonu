@@ -1,6 +1,6 @@
-// Package nativegateway contains the native Go data plane. During the
-// migration, only an explicitly configured, token-protected loopback preview
-// uses it. It must not replace production listeners before parity is proven.
+// Package nativegateway contains the native Go data plane. The live gateway
+// is explicitly selected for development; the default remains Nginx until
+// compatibility and release gates are satisfied.
 package nativegateway
 
 import (
