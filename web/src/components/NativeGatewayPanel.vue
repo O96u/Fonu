@@ -27,7 +27,7 @@ onMounted(()=>void refresh())
   <n-spin :show="loading">
    <div v-if="status" class="native-grid">
     <div><small>生产反代</small><strong>{{status.production_engine==='go'?'Go Native':'Nginx'}}</strong></div>
-    <template v-if="status.production_engine==='go'"><div><small>原生监听</small><strong>{{status.live?.listeners??0}} 个</strong></div><div><small>配置版本</small><strong>{{status.live?.revision??0}}</strong></div><div><small>访问日志写入 / 失败</small><strong>{{status.access_completed??0}} / {{status.access_failed??0}}</strong></div></template>
+    <template v-if="status.production_engine==='go'"><div><small>原生监听</small><strong>{{status.live?.listeners??0}} 个</strong></div><div><small>TCP 连接数</small><strong>{{status.live?.connections??0}}</strong></div><div><small>部分检测 / 拒绝</small><strong>{{status.live_partial??0}} / {{status.live_partial_blocked??0}}</strong></div><div><small>配置版本</small><strong>{{status.live?.revision??0}}</strong></div><div><small>访问日志写入 / 失败</small><strong>{{status.access_completed??0}} / {{status.access_failed??0}}</strong></div></template>
     <div><small>测试监听</small><n-tag size="small" :type="status.state==='running'?'success':status.state==='error'?'error':'default'">{{status.state==='running'?'运行中':status.state==='error'?'启动失败':'未启用'}}</n-tag></div>
     <div><small>Coraza</small><strong>{{status.coraza_version}}</strong></div>
     <div><small>OWASP CRS</small><strong>{{status.crs_version}}</strong></div>

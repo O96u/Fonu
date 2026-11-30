@@ -44,7 +44,7 @@ func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []nginx.CertSou
  if opts.GlobalCustomMode!="auto"&&!globalCustom{if raw,e:=nginx.ReadGlobalCustom(s.cfg);e==nil&&strings.TrimSpace(raw)!=""&&strings.TrimSpace(raw)!=strings.TrimSpace(nginx.DefaultGlobalHTTPSnippet()){globalCustom=true}}
  var onAccess func(logstore.AccessEntry);if events!=nil&&s.nativeAccess!=nil{onAccess=s.nativeAccess.Write}
  candidate,report:=nativegateway.Compile(rules,nativegateway.CompileOptions{
-  OnDecision:nativegateway.RuleEventSink(events),OnAccess:onAccess,
+  OnDecision:nativegateway.RuleEventSink(events),OnAccess:onAccess,OnBytes:func(host string,port int,ip string,up,down int64){if events!=nil&&s.nativeBytes!=nil{s.nativeBytes(host,port,ip,up,down)}},
   WAFDefaultMode:mode,
   GlobalBlacklist:opts.GlobalIPBlacklist,GlobalWhitelist:opts.GlobalIPWhitelist,
   Trusted:trusted,TrustedHeader:header,China:china,GlobalCustom:globalCustom,
@@ -67,6 +67,7 @@ func(s *ProxyService) EnableNative(events *waflog.Store,accessPath string)error{
  s.live=nativegateway.NewDevelopmentManager(port);s.nativeEvents=events;s.nativeAccess=nativegateway.NewAccessLog(accessPath)
  return nil
 }
+func(s *ProxyService) SetNativeByteObserver(observer nativegateway.ByteObserver){s.nativeBytes=observer}
 func(s *ProxyService) IsNative()bool{return s.live!=nil}
 func(s *ProxyService) EngineStatus()(string,nativegateway.LiveStatus,uint64,uint64){
  if s.live==nil{return "nginx",nativegateway.LiveStatus{},0,0}

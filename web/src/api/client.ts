@@ -114,8 +114,8 @@ export interface GeoDatabaseInfo { ready:boolean; size:number; updated_at?:strin
 export interface GeoDatabaseStatus { ipv4:GeoDatabaseInfo; ipv6:GeoDatabaseInfo; updating:boolean }
 export interface WAFSummary {from:string;to:string;detect:number;block:number;preview:number;categories:{category:string;count:number}[];dropped:number}
 export interface NativeCompatibility {waf_off?:number;waf_detect?:number;waf_block?:number;rules:number;compatible:number;listeners:number;routes:number;low_ports:number[];issues:{rule_id:number;service:string;code:string;message:string}[];ready:boolean}
-export interface NativeLiveStatus {state:string;listeners:number;revision:number}
-export interface NativeGatewayStatus {live?:NativeLiveStatus;access_completed?:number;access_failed?:number;production_engine:string;state:'disabled'|'running'|'error';address?:string;mode:'off'|'detect'|'block';coraza_version:string;crs_version:string;error?:string;requests:number;matches:number;blocks:number;partial:number;dropped_events:number;body_limit:number}
+export interface NativeLiveStatus {state:string;listeners:number;revision:number;connections?:number}
+export interface NativeGatewayStatus {live?:NativeLiveStatus;live_partial?:number;live_partial_blocked?:number;access_completed?:number;access_failed?:number;production_engine:string;state:'disabled'|'running'|'error';address?:string;mode:'off'|'detect'|'block';coraza_version:string;crs_version:string;error?:string;requests:number;matches:number;blocks:number;partial:number;dropped_events:number;body_limit:number}
 export interface NativeGatewayTest {normal_status:number;detect_status:number;block_status:number;rule_ids:number[];detect_rule_ids:number[];passed:boolean}
 export const api = {
   getWAFSummary:()=>request<WAFSummary>('/api/waf/summary'),

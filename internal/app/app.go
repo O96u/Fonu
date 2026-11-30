@@ -159,7 +159,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
  native:=nativegateway.NewPreview(wafLogs)
  switch os.Getenv("FONU_PROXY_ENGINE"){
  case "","nginx":
- case "go":if err:=proxySvc.EnableNative(wafLogs,accessLogPath);err!=nil{conn.Close();return nil,err}
+ case "go":if err:=proxySvc.EnableNative(wafLogs,accessLogPath);err!=nil{conn.Close();return nil,err};trafficCollector.SetNativeLive();proxySvc.SetNativeByteObserver(trafficCollector.ObserveNativeBytes)
  default:conn.Close();return nil,fmt.Errorf("invalid FONU_PROXY_ENGINE")
  }
  handler := api.NewRouter(api.Deps{

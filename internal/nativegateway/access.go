@@ -46,9 +46,14 @@ func agent(s string)string{
  s=strings.Map(func(r rune)rune{if unicode.IsControl(r)||r=='"'{return '_'};return r},s)
  if len(s)>512{s=s[:512]};return s
 }
-type countedBody struct{io.ReadCloser;n atomic.Int64}
-func(b *countedBody)Read(p []byte)(int,error){n,e:=b.ReadCloser.Read(p);b.n.Add(int64(n));return n,e}
-type accessResponse struct{http.ResponseWriter;status int;n int64}
+// ByteObserver receives application bytes as they pass through the request.
+type ByteObserver func(host string,port int,ip string,up,down int64)
+type countedBody struct{io.ReadCloser;n atomic.Int64;observe func(int64,int64)}
+func(b *countedBody)Read(p []byte)(int,error){n,e:=b.ReadCloser.Read(p);b.n.Add(int64(n));if n>0&&b.observe!=nil{b.observe(int64(n),0)};return n,e}
+type accessResponse struct{http.ResponseWriter;status int;n atomic.Int64;wsUp atomic.Int64;observe func(int64,int64)}
+type countedSocket struct{net.Conn;response *accessResponse}
+func(c *countedSocket)Read(p []byte)(int,error){n,e:=c.Conn.Read(p);if n>0{c.response.wsUp.Add(int64(n));if c.response.observe!=nil{c.response.observe(int64(n),0)}};return n,e}
+func(c *countedSocket)Write(p []byte)(int,error){n,e:=c.Conn.Write(p);if n>0{c.response.n.Add(int64(n));if c.response.observe!=nil{c.response.observe(0,int64(n))}};return n,e}
 func(w *accessResponse)Unwrap()http.ResponseWriter{return w.ResponseWriter}
 func(w *accessResponse)WriteHeader(code int){
  if w.status!=0{return}
@@ -57,7 +62,7 @@ func(w *accessResponse)WriteHeader(code int){
 }
 func(w *accessResponse)Write(p []byte)(int,error){
  if w.status==0{w.WriteHeader(200)}
- n,e:=w.ResponseWriter.Write(p);w.n+=int64(n);return n,e
+ n,e:=w.ResponseWriter.Write(p);w.n.Add(int64(n));if n>0&&w.observe!=nil{w.observe(0,int64(n))};return n,e
 }
 func(w *accessResponse)FlushError()error{
  if w.status==0{w.WriteHeader(200)}
@@ -66,22 +71,26 @@ func(w *accessResponse)FlushError()error{
 func(w *accessResponse)Flush(){_ = w.FlushError()}
 func(w *accessResponse)Hijack()(net.Conn,*bufio.ReadWriter,error){
  c,b,e:=http.NewResponseController(w.ResponseWriter).Hijack()
- if e==nil&&w.status==0{w.status=101}
- return c,b,e
+ if e!=nil{return c,b,e}
+ if w.status==0{w.status=101}
+ return &countedSocket{Conn:c,response:w},b,nil
 }
-func accessHandler(next http.Handler,host string,port int,upstream string,client func(*http.Request)netip.Addr,sink func(logstore.AccessEntry))http.Handler{
- if sink==nil{return next}
+func accessHandler(next http.Handler,host string,port int,upstream string,client func(*http.Request)netip.Addr,sink func(logstore.AccessEntry),observer ByteObserver)http.Handler{
+ if sink==nil&&observer==nil{return next}
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   start:=time.Now()
   ip:=client(r).String()
-  rw:=&accessResponse{ResponseWriter:w}
+  var observe func(int64,int64)
+  if observer!=nil{observe=func(up,down int64){observer(host,port,ip,up,down)};observe(0,0)}
+  rw:=&accessResponse{ResponseWriter:w,observe:observe}
   var body *countedBody
-  if r.Body!=nil&&r.Body!=http.NoBody{body=&countedBody{ReadCloser:r.Body};r.Body=body}
+  if r.Body!=nil&&r.Body!=http.NoBody{body=&countedBody{ReadCloser:r.Body,observe:observe};r.Body=body}
   defer func(){
    // Do not log query strings, auth headers, cookies or bodies.
    status:=rw.status;if status==0{status=499}
-   up:=int64(0);if body!=nil{up=body.n.Load()}
-   sink(logstore.AccessEntry{Time:time.Now().Format(time.RFC3339),Domain:host,ServerPort:port,Method:r.Method,Path:r.URL.EscapedPath(),Status:status,ResponseTime:time.Since(start).Seconds(),ClientIP:ip,Upstream:upstream,RequestLength:up,BytesSent:rw.n,UserAgent:r.UserAgent()})
+   if sink==nil{return}
+   up:=rw.wsUp.Load();if body!=nil{up+=body.n.Load()}
+   sink(logstore.AccessEntry{Time:time.Now().Format(time.RFC3339),Domain:host,ServerPort:port,Method:r.Method,Path:r.URL.EscapedPath(),Status:status,ResponseTime:time.Since(start).Seconds(),ClientIP:ip,Upstream:upstream,RequestLength:up,BytesSent:rw.n.Load(),UserAgent:r.UserAgent()})
   }()
   next.ServeHTTP(rw,r)
  })

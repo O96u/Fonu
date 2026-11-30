@@ -59,6 +59,7 @@ const uptime=computed(()=>{const n=sample.value?.uptime_seconds;if(n==null)retur
  <template v-if="sample?.proxy_engine==='go'">
  <div class="runtime-host"><span>Go 原生网关</span><small>{{sample.native_live?.state==='running'?'运行中':sample.native_live?.state==='error'?'异常':'已停止'}}</small></div>
  <div class="runtime-pair"><span>监听入口</span><strong>{{sample.native_live?.listeners??'—'}}</strong></div>
+ <div class="runtime-pair"><span>TCP 连接数</span><strong>{{sample.native_live?.connections??0}}</strong></div>
  <div class="runtime-pair"><span>配置版本</span><strong>{{sample.native_live?.revision??'—'}}</strong></div>
  <div class="runtime-pair"><span>已记录请求 / 写入失败</span><strong>{{sample.access_completed??0}} / {{sample.access_failed??0}}</strong></div>
  <small class="runtime-note">资源已计入 Fonu 进程，无独立 Nginx worker。</small>

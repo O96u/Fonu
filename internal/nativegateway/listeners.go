@@ -20,6 +20,7 @@ type ListenerManager struct{
  mu sync.Mutex
  active atomic.Pointer[Snapshot]
  servers map[ListenerKey]*managedListener
+ retired map[*managedListener]struct{}
  bind func(ListenerKey)(net.Listener,error)
  guard func(http.Handler)http.Handler
  closed bool
@@ -30,10 +31,11 @@ type managedListener struct{
  ln *trackedListener
  plain *http.Server
  secure bool
+ stopping atomic.Bool
  done chan struct{}
 }
 func NewLoopbackManager(guard func(http.Handler)http.Handler)*ListenerManager{
- return &ListenerManager{servers:map[ListenerKey]*managedListener{},guard:guard,bind:func(k ListenerKey)(net.Listener,error){
+ return &ListenerManager{servers:map[ListenerKey]*managedListener{},retired:map[*managedListener]struct{}{},guard:guard,bind:func(k ListenerKey)(net.Listener,error){
   host:="127.0.0.1";if k.Network=="tcp6"{host="::1"}
   return net.Listen(k.Network,net.JoinHostPort(host,strconv.Itoa(k.Port)))
  }}
@@ -109,7 +111,7 @@ func(m *ListenerManager)Prepare(candidate *Snapshot)(commit,abort func(),err err
     go splitProtocols(s.ln,tlsSide,plainSide)
     go func(){_ = s.plain.Serve(plainSide)}()
     _ = s.server.ServeTLS(tlsSide,"","")
-    _ = s.plain.Close();s.ln.CloseAll()
+    _ = s.plain.Close();if !s.stopping.Load(){s.ln.CloseAll()}
    }else{_ = s.server.Serve(s.ln)}
   }(s)
  }
@@ -118,8 +120,9 @@ func(m *ListenerManager)Prepare(candidate *Snapshot)(commit,abort func(),err err
    delete(m.servers,k)
    // No new requests can route via the removed key after publication.
    // Gracefully finish ordinary active requests; bound shutdown duration.
+   s.stopping.Store(true);m.retired[s]=struct{}{}
    _ = s.ln.Close()
-   go drainListener(s)
+   go func(){drainListener(s);m.mu.Lock();delete(m.retired,s);m.mu.Unlock()}()
   }
  }
  })}
@@ -135,7 +138,9 @@ func(m *ListenerManager)Close()error{
  m.mu.Lock();defer m.mu.Unlock()
  m.closed=true;m.active.Store(nil)
  var err error
+ for s:=range m.retired{s.ln.CloseAll();_ = s.server.Close();if s.plain!=nil{_ = s.plain.Close()}}
  for k,s:=range m.servers{
+  s.stopping.Store(true)
   if s.plain!=nil{_ = s.plain.Close()}
   if e:=s.server.Close();e!=nil&&!errors.Is(e,net.ErrClosed){err=errors.Join(err,e)}
   s.ln.CloseAll()

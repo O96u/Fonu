@@ -45,6 +45,7 @@ type Collector struct {
 
 	mu    sync.RWMutex
 	hosts map[string]*hostState
+ nativeLive bool
  startOnce sync.Once
  done chan struct{}
 }
@@ -225,7 +226,7 @@ func (c *Collector) ingestEntry(entry logstore.AccessEntry, trackLive bool) {
 	st.uploadTotal += up
 	st.downloadTotal += down
 	if trackLive {
-		if up > 0 || down > 0 {
+		if !c.nativeLive && (up > 0 || down > 0) {
 			bucket:=now.Truncate(sampleBucket)
 			n:=len(st.samples)
 			if n>0&&st.samples[n-1].at.Equal(bucket){
@@ -397,4 +398,18 @@ func (c *Collector) ClientsForRule(rule proxy.Rule) []ClientConn {
 		return out[i].LastSeen > out[j].LastSeen
 	})
 	return out
+}
+
+func(c *Collector)SetNativeLive(){c.mu.Lock();defer c.mu.Unlock();c.nativeLive=true}
+func(c *Collector)ObserveNativeBytes(host string,port int,ip string,up,down int64){
+ if up<0||down<0{return}
+ c.mu.Lock();defer c.mu.Unlock()
+ if !c.nativeLive{return}
+ now:=time.Now();st:=c.ensureHost(EndpointKey(host,port))
+ if up>0||down>0{
+  bucket:=now.Truncate(sampleBucket);n:=len(st.samples)
+  if n>0&&st.samples[n-1].at.Equal(bucket){st.samples[n-1].up+=up;st.samples[n-1].down+=down}else{st.samples=append(st.samples,sample{at:bucket,up:up,down:down})}
+ }
+ if ip!=""&&ip!="-"&&ip!="invalid IP"{st.clients[ip]=now}
+ c.pruneHost(st,now)
 }

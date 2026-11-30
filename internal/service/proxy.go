@@ -33,6 +33,7 @@ type ProxyService struct {
 	nginx     *nginx.Manager
  live *nativegateway.ListenerManager
  nativeAccess *nativegateway.AccessLog
+ nativeBytes nativegateway.ByteObserver
  nativeEvents *waflog.Store
 	notify    *notify.Service
 }
