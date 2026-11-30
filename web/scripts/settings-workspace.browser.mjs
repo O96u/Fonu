@@ -35,7 +35,7 @@ try {
   }
   else if(url.pathname==='/api/settings/notify/history')data=Array.from({length:12},(_,i)=>({at:new Date(Date.UTC(2026,10,28,0,i)).toISOString(),event:i===1?'ddns_failure':'test',channel:i===1?'wecom_app':'telegram',state:i===1?'failed':'sent',detail:i===1?'通道未确认接收':'测试消息已获通道确认'}))
   else if(url.pathname==='/api/native-gateway/compatibility')data={rules:2,compatible:1,listeners:1,routes:1,low_ports:[],issues:[{rule_id:2,service:'Test service',code:'custom_rule',message:'历史手动规则需要转换'}],ready:false}
-  else if(url.pathname==='/api/native-gateway/status')data={production_engine:'go',state:'disabled',mode:'off',coraza_version:'3.8.1',crs_version:'4.25.0',requests:0,matches:0,blocks:0,partial:0,dropped_events:0,body_limit:131072}
+  else if(url.pathname==='/api/native-gateway/status')data={production_engine:'go',state:'disabled',mode:'off',coraza_version:'3.8.1',crs_version:'4.25.0',requests:0,matches:0,blocks:0,partial:0,dropped_events:0,body_limit:131072,live:{state:'running',listeners:1,revision:1,waf_engines:1,metrics:{waf_requests:10,waf_micros:25000,waf_overload:0}}}
   else if(url.pathname==='/api/native-gateway/self-test')data={normal_status:200,detect_status:200,block_status:403,rule_ids:[942100],detect_rule_ids:[942100],passed:true}
   else if(url.pathname==='/api/waf/profiles'){
    const profile={id:'default',name:'默认防护',disabled_files:[],paranoia:1,inbound_threshold:5,body_limit_kib:128,overflow:'reject',webdav:false,ban_hits:0,ban_window_seconds:120,ban_duration_seconds:3600}
@@ -167,7 +167,14 @@ try {
  await overview.getByTestId('waf-recent-events').getByText('最近 5 条 · 规则命中记录',{exact:true}).waitFor()
  assert.equal(await overview.getByRole('link',{name:'管理服务策略 →'}).count(),1)
  assert.ok(await overview.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'overview must not overflow')
+ await overview.getByText('网关运行中',{exact:true}).waitFor()
+ await overview.getByText('2.50 ms',{exact:true}).waitFor()
  await page.screenshot({path:'ui-screenshots/waf-overview-desktop.png',fullPage:true})
+ await page.setViewportSize({width:560,height:760})
+ await overview.getByTestId('waf-metric-matches').waitFor()
+ assert.ok(await overview.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'narrow overview must not overflow')
+ await page.screenshot({path:'ui-screenshots/waf-overview-narrow.png',fullPage:true})
+ await page.setViewportSize({width:1440,height:980})
  assert.equal(await page.getByRole('button',{name:'运行自检',exact:true}).count(),0)
  await page.getByTestId('settings-tab-services').click()
  await page.getByText('Test service',{exact:true}).waitFor()

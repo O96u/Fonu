@@ -78,8 +78,7 @@ onMounted(()=>void refresh())
    </n-spin>
   </FonuCard>
   <div class="waf-bottom">
-   <div class="waf-bottom-main">
-    <FonuCard title="服务防护覆盖" subtitle="按已保存配置计算 · 不含停用的服务">
+   <FonuCard title="服务防护覆盖" subtitle="按已保存配置计算 · 不含停用的服务">
      <template #header><router-link class="waf-link" :to="{name:'security',query:{tab:'services'}}">管理服务策略 →</router-link></template>
      <n-alert v-if="coverageError" type="warning" :bordered="false">{{coverageError}}</n-alert>
      <div v-if="coverage" class="coverage-panel" data-testid="waf-coverage">
@@ -92,11 +91,10 @@ onMounted(()=>void refresh())
       <p v-if="!coverage.total" class="coverage-hint">暂无启用的反向代理服务。</p>
      </div>
      <p v-else-if="!coverageError" class="coverage-hint">正在读取服务配置…</p>
-    </FonuCard>
-    <slot name="recent"/>
-   </div>
+   </FonuCard>
    <slot name="engine"/>
   </div>
+  <slot name="recent"/>
  </div>
 </template>
 <style scoped>
@@ -113,7 +111,7 @@ onMounted(()=>void refresh())
 .waf-summary-notes{border-top:1px solid var(--fonu-border);margin-top:12px;padding-top:8px}.waf-summary-notes p{margin:2px 0}
 .waf-link{font-size:12px;color:var(--fonu-brand-text);text-decoration:none}
 .period{margin:0 0 10px}.empty-analysis{min-height:200px;display:grid;place-items:center;color:var(--fonu-text-secondary);font-size:13px}
-.waf-bottom{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);gap:12px;align-items:start}.waf-bottom-main{display:grid;gap:12px;min-width:0}
+.waf-bottom{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);gap:12px;align-items:stretch}
 .coverage-panel{display:grid;gap:12px}.coverage-top,.coverage-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--fonu-text-secondary)}
 .coverage-top strong{font-size:24px;color:var(--fonu-text);font-variant-numeric:tabular-nums}.coverage-bar{display:flex;height:9px;border-radius:6px;overflow:hidden;background:var(--fonu-bg-muted)}.coverage-bar>span{height:100%;flex-shrink:0}
 .mode-block{background:var(--fonu-brand)}.mode-detect{background:#d97706}.mode-off{background:#94a3b8}
