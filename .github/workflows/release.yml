@@ -2,11 +2,11 @@ name: Release
 on:
   push:
     tags:
-      - 'v3.*'
+      - 'v2.1.*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Version tag (e.g. v2.0.1-beta.1, v2.0.1-rc.01, v2.0.1)'
+        description: 'Version tag (e.g. v2.1.0-beta.1, v2.1.0-rc.01, v2.1.0)'
         required: true
         type: string
       publish:
@@ -42,9 +42,9 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             tag="$INPUT_TAG"
             publish="$INPUT_PUBLISH"
-            [[ "$GITHUB_REF" == refs/heads/v3 ]] || { echo 'Select v3 as the source branch'; exit 1; }
+            [[ "$GITHUB_REF" == refs/heads/v2.1 ]] || { echo 'Select v2.1 as the source branch'; exit 1; }
           fi
-          [[ "$tag" == v3.* ]] || { echo "v3 only accepts v3.* tags"; exit 1; }
+          [[ "$tag" == v2.1.* ]] || { echo "v2.1 only accepts v2.1.* tags"; exit 1; }
           if [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
             prerelease=false
           elif [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-(beta|rc)[.][0-9]+$ ]]; then
@@ -53,6 +53,7 @@ jobs:
             echo "::error::Unsupported release tag: $tag (use vX.Y.Z, vX.Y.Z-beta.N or vX.Y.Z-rc.N)"
             exit 1
           fi
+          [[ "$publish" != true ]] || { echo "::error::v2.1 native gateway is not ready for release; use an unpublished test build"; exit 1; }
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
           echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -304,7 +305,7 @@ jobs:
           fi
           docker buildx imagetools create \
             -t "${IMAGE}:${VERSION}" \
-            -t "${IMAGE}:v3" \
+            -t "${IMAGE}:v2.1" \
             "${IMAGE}:${VERSION}-amd64" \
             "${IMAGE}:${VERSION}-arm64"
   publish:
@@ -314,7 +315,7 @@ jobs:
     permissions:
       contents: write
     env:
-      GH_TOKEN: ${{ secrets.V3_RELEASE_TOKEN || github.token }}
+      GH_TOKEN: ${{ secrets.V2_RELEASE_TOKEN || github.token }}
       VERSION: ${{ needs.setup.outputs.version }}
       PRERELEASE: ${{ needs.setup.outputs.prerelease }}
       TAG: ${{ needs.setup.outputs.tag }}
@@ -343,7 +344,7 @@ jobs:
           else
             [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || exit 1
             if ! gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$SOURCE_SHA"; then
-              echo "::error::Cannot create release tag. Configure V3_RELEASE_TOKEN with repository release/tag permissions, or create the tag at the verified SOURCE_SHA and retry the publish job."
+              echo "::error::Cannot create release tag. Configure V2_RELEASE_TOKEN with repository release/tag permissions, or create the tag at the verified SOURCE_SHA and retry the publish job."
               exit 1
             fi
           fi
