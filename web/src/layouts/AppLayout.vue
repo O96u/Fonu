@@ -317,7 +317,7 @@ async function loadNotifications(show:boolean) {
   notificationLoading.value=true; notificationError.value=false;
   try { const [status,certs]=await Promise.all([api.getStatus(),api.listCertificates()]);
     notificationRows.value=asList(certs).filter(c=>c.days_left<=30).map(c=>({title:c.domain,detail:c.days_left<0?'证书已过期':'证书剩余 '+c.days_left+' 天',route:'certificates'}));
-    if(status.nginx_status==='stopped') notificationRows.value.push({title:'Nginx 已停止',detail:'检查反向代理',route:'proxies'});
+    if(status.nginx_status==='stopped') notificationRows.value.push({title:'Go 网关已停止',detail:'检查反向代理',route:'proxies'});
   } catch {notificationError.value=true;} finally {notificationLoading.value=false;}
 }
 const activeKey = computed(() => {

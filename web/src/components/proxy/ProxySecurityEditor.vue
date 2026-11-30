@@ -1,6 +1,5 @@
 <template>
   <div class="security-section">
-              <div v-if="customNginx" class="security-header">当前规则采用手动 Nginx 配置，自动生成的安全策略需切换回自动生成模式后才会应用。</div>
               <div class="security-header">
                 <div class="security-header__row">
                   <div class="security-header__status">
@@ -34,7 +33,7 @@
                     <n-form-item label="防护模式">
                       <n-select :value="form.waf_mode" :options="wafOptions" @update:value="emit('patch',{waf_mode:$event as ProxySecurityDraft['waf_mode']})"/>
                     </n-form-item>
-                    <div class="security-option__hint">{{nativeEngine?'保存后随原生网关配置发布生效。建议先仅检测。':'Nginx 不执行 WAF；保存的配置将在原生网关启用后生效。'}}</div>
+                    <div class="security-option__hint">保存后随原生网关配置发布生效。建议先仅检测。</div>
                     <n-form-item label="大文件上传路径（每行一个精确路径）">
                       <ProxyDraftInput type="textarea" :rows="2" :value="form.waf_large_body_paths_text" @update:value="emit('patch',{waf_large_body_paths_text:$event})" placeholder="/api/upload"/>
                     </n-form-item>
@@ -217,8 +216,6 @@ defineProps<{
   activeSecurityFeatures: string[]
   securityExpanded: string[]
   hasPassword: boolean
-  customNginx?: boolean
-  nativeEngine?: boolean
 }>()
 const emit = defineEmits<{
   patch: [value: Partial<ProxySecurityDraft>]

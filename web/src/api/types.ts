@@ -726,38 +726,6 @@ export interface FRPSavePayload {
   tcp_proxies: FRPTCPProxy[]
 }
 
-export interface NginxBackupEntry {
-  name: string
-  created_at: string
-}
-
-export interface RuleNginxView {
-  mode: 'auto' | 'custom'
-  enabled: boolean
-  active: boolean
-  generated: string
-  content: string
-  backups: NginxBackupEntry[]
-}
-
-export interface GlobalNginxView {
-  mode: 'auto' | 'custom'
-  generated_framework: string
-  generated_snippet: string
-  content: string
-  backups: NginxBackupEntry[]
-}
-
-export interface NginxApplyStatus {
-  state: 'unknown' | 'applying' | 'failed' | 'saved' | 'reload_requested' | 'confirmed'
-  desired_revision?: string
-  last_requested_revision?: string
-  confirmed_revision?: string
-  history?: { state: string; revision?: string; created_at: string; unchanged?: boolean }[]
-  last_error?: string
-  updated_at?: string
-}
-
 export interface ProxyBusinessGroup { id: number; name: string }
 export interface ProxyBusinessState { groups: ProxyBusinessGroup[]; members: {rule_id:number;group_id:number}[] }
 export interface ProxyBusinessChange { action:'create'|'rename'|'delete'|'assign'|'reorder'; id?:number; name?:string; rule_ids?:number[]; ids?:number[] }

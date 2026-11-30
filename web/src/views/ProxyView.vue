@@ -8,7 +8,6 @@
       <n-button v-else type="primary" @click="openEntryCreate"><template #icon><n-icon :component="AddOutline" /></template>新建入口</n-button>
     </div>
   </header>
-  <NginxApplyBanner v-if="!nativeEngine" compact/>
 
   <LoadError v-if="loadError" :message="loadError" @retry="load" />
 
@@ -126,11 +125,10 @@
       </div>
 
       <div class="proxy-detail__tabbar">
-        <n-tabs :value="detailTab" role="tablist" aria-label="代理详情" type="line" animated @update:value="value=>switchDetailTab(value as 'overview' | 'diagnostics' | 'logs' | 'nginx')">
+        <n-tabs :value="detailTab" role="tablist" aria-label="代理详情" type="line" animated @update:value="value=>switchDetailTab(value as 'overview' | 'diagnostics' | 'logs')">
           <n-tab name="overview" role="tab" :aria-selected="detailTab==='overview'" tabindex="0" @keydown.enter.prevent="switchDetailTab('overview')" @keydown.space.prevent="switchDetailTab('overview')">概览</n-tab>
           <n-tab name="diagnostics" role="tab" :aria-selected="detailTab==='diagnostics'" tabindex="0" @keydown.enter.prevent="switchDetailTab('diagnostics')" @keydown.space.prevent="switchDetailTab('diagnostics')">运行诊断</n-tab>
           <n-tab name="logs" role="tab" :aria-selected="detailTab==='logs'" tabindex="0" @keydown.enter.prevent="switchDetailTab('logs')" @keydown.space.prevent="switchDetailTab('logs')">日志</n-tab>
-          <n-tab v-if="!nativeEngine" name="nginx" role="tab" :aria-selected="detailTab==='nginx'" tabindex="0" @keydown.enter.prevent="switchDetailTab('nginx')" @keydown.space.prevent="switchDetailTab('nginx')">Nginx</n-tab>
         </n-tabs>
       </div>
 
@@ -170,27 +168,6 @@
               />
         </div>
 
-        <div v-show="detailTab === 'nginx'" class="proxy-detail__pane proxy-detail__pane--nginx">
-            <n-alert v-if="!nginxEnabled" type="warning" :bordered="false" class="nginx-pane-alert">
-              规则已停用，以下配置不会写入 Nginx。
-            </n-alert>
-            <n-alert
-              v-if="nginxServerMode === 'custom'"
-              type="info"
-              :bordered="false"
-              class="nginx-pane-alert"
-            >
-              当前为手动编辑配置。如需修改，请使用右上角「编辑」。
-            </n-alert>
-            <n-spin :show="nginxLoading" class="nginx-editor-spin">
-              <NginxCodeEditor
-                :model-value="detailNginxText"
-                embedded
-                readonly
-                placeholder="server { ... }"
-              />
-            </n-spin>
-        </div>
       </div>
     </div>
   </n-drawer>
@@ -227,20 +204,19 @@
     <template #footer><n-button :disabled="deleteBusy" @click="deleteTarget=null">取消</n-button><n-button type="error" :loading="deleteBusy" @click="deleteRule">确认删除</n-button></template>
   </ProxyEditorFrame>
 
-  <ProxyEditorFrame :show="showModal" :title="modalTitle" :subtitle="editing?'规则 #'+editing.id+' · 独立配置':copySource?'复制后为全新独立规则':'每个域名创建独立代理规则'" :icon="copySource?CopyOutline:editing?CreateOutline:AddOutline" :busy="saving||nginxSaving" wide @close="closeModal">
+  <ProxyEditorFrame :show="showModal" :title="modalTitle" :subtitle="editing?'规则 #'+editing.id+' · 独立配置':copySource?'复制后为全新独立规则':'每个域名创建独立代理规则'" :icon="copySource?CopyOutline:editing?CreateOutline:AddOutline" :busy="saving" wide @close="closeModal">
     <template #navigation>
       <n-tabs :value="formTab" role="tablist" aria-label="代理配置" type="line" animated @update:value="value=>switchFormTab(value as EditorTab)">
-        <n-tab v-for="tab in editorTabs" :key="tab.key" :name="tab.key" role="tab" :aria-selected="formTab===tab.key" :tabindex="saving||nginxSaving?-1:0" :disabled="saving||nginxSaving" @keydown.enter.prevent="switchFormTab(tab.key)" @keydown.space.prevent="switchFormTab(tab.key)">{{tab.label}}<span v-if="tab.key==='nginx'&&nginxDirty" class="editor-dirty-dot" aria-hidden="true"/></n-tab>
+        <n-tab v-for="tab in editorTabs" :key="tab.key" :name="tab.key" role="tab" :aria-selected="formTab===tab.key" :tabindex="saving?-1:0" :disabled="saving" @keydown.enter.prevent="switchFormTab(tab.key)" @keydown.space.prevent="switchFormTab(tab.key)">{{tab.label}}</n-tab>
       </n-tabs>
     </template>
     <ProxyBasicEditor v-show="formTab==='basic'" :certificates="editorCertificates" :certificates-loading="editorCertificatesLoading" :certificates-error="editorCertificatesError" :form="form" :business-group="draftBusinessGroup" :business-options="editorBusinessOptions" :copy-source="copySource" :ddns-hosts-loading="ddnsHostsLoading" :host-select-options="hostSelectOptions" :filter-ddns-host-option="filterDdnsHostOption" @patch="patchBasicDraft" @business="draftBusinessGroup=$event" @load-hosts="loadDdnsHostOptions"/>
-    <ProxySecurityEditor v-if="formTab==='security'" :key="editorSession" :form="form" :active-security-features="activeSecurityFeatures" v-model:security-expanded="securityExpanded" :has-password="!!editing?.security?.basic_auth?.has_password" @patch="Object.assign(form,$event)" @preset="applySecurityPreset" @settings="openTrustSettings" :custom-nginx="editing?.nginx_mode==='custom'" :native-engine="nativeEngine"/>
-    <ProxyNginxEditor v-if="formTab==='nginx'" :editing="!!editing" :nginx-edit-mode="nginxEditMode" :nginx-server-mode="nginxServerMode" :nginx-draft="nginxDraft" :nginx-dirty="nginxDirty" :nginx-saving="nginxSaving" :nginx-loading="nginxLoading" :nginx-backups="nginxBackups" :rule-dirty="ruleDraftDirty" @basic="switchFormTab('basic')" @mode="setNginxEditMode" @save="saveRuleNginx" @rollback="rollbackRuleNginx()" @reset="resetRuleNginxAuto" @update:nginx-draft="nginxDraft=$event;onNginxDraftInput()"/>
+    <ProxySecurityEditor v-if="formTab==='security'" :key="editorSession" :form="form" :active-security-features="activeSecurityFeatures" v-model:security-expanded="securityExpanded" :has-password="!!editing?.security?.basic_auth?.has_password" @patch="Object.assign(form,$event)" @preset="applySecurityPreset" @settings="openTrustSettings" />
     <n-alert v-if="saveError" type="error" :bordered="false" class="editor-save-error">{{saveError}}</n-alert>
     <template #footer>
-      <span class="editor-footer-info">{{formTab==='nginx'?'Nginx 文本独立保存，配置发布失败会回滚':ruleDraftDirty?'有未保存的配置':'配置保存后自动发布'}}</span>
-      <n-button :disabled="saving||nginxSaving" @click="closeModal">取消</n-button>
-      <n-button v-if="formTab!=='nginx'" type="primary" :loading="saving" :disabled="nginxSaving" @click="save">{{editing?'保存配置':copySource?'创建副本':'创建代理'}}</n-button>
+      <span class="editor-footer-info">{{ruleDraftDirty?'有未保存的配置':'配置保存后自动发布'}}</span>
+      <n-button :disabled="saving" @click="closeModal">取消</n-button>
+      <n-button type="primary" :loading="saving" @click="save">{{editing?'保存配置':copySource?'创建副本':'创建代理'}}</n-button>
       <n-button v-else-if="ruleDraftDirty" type="primary" :loading="saving" @click="save">保存规则配置</n-button>
     </template>
   </ProxyEditorFrame>
@@ -282,7 +258,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, h, nextTick, onMounted, onUnmounted, reactive, ref, watch, type Component, type VNode } from 'vue'
+import { computed, h, nextTick, onMounted, onUnmounted, reactive, ref, watch, type Component, type VNode } from 'vue'
 import Sortable from 'sortablejs'
 import {useRouter} from 'vue-router'
 import {
@@ -333,7 +309,6 @@ import FonuCard from '../components/FonuCard.vue'
 import ProxyAccessLogBox from '../components/ProxyAccessLogBox.vue'
 
 import LoadError from '../components/LoadError.vue'
- import NginxApplyBanner from '../components/NginxApplyBanner.vue'
 import ProxyStats from '../components/ProxyStats.vue'
 import ProxyServiceWorkspace from '../components/proxy/ProxyServiceWorkspace.vue'
 import ServiceFavicon from '../components/ServiceFavicon.vue'
@@ -343,7 +318,6 @@ import ProxyDiscovery from '../components/proxy/ProxyDiscovery.vue'
 import ProxySecurityEditor from '../components/proxy/ProxySecurityEditor.vue'
 import ProxyBasicEditor from '../components/proxy/ProxyBasicEditor.vue'
 import ProxyEditorFrame from '../components/proxy/ProxyEditorFrame.vue'
-import ProxyNginxEditor from '../components/proxy/ProxyNginxEditor.vue'
 import ProxyOverviewPanel from '../components/proxy/ProxyOverviewPanel.vue'
 import ProxyDiagnosticsPanel from '../components/proxy/ProxyDiagnosticsPanel.vue'
 import ProxyEntryGroupCard from '../components/proxy/ProxyEntryGroup.vue'
@@ -518,14 +492,11 @@ const deleteBusy=ref(false)
 const deleteError=ref('')
 const discoveryError=ref('')
 const discoveryScanned=ref(false)
-type EditorTab='basic'|'security'|'nginx'
-const nativeEngine=ref(true)
-const editorTabs=computed<{key:EditorTab;label:string}[]>(()=>[{key:'basic',label:'基础配置'},{key:'security',label:'安全设置'},...(!nativeEngine.value?[{key:'nginx' as const,label:'Nginx'}]:[])])
+type EditorTab='basic'|'security'
+const editorTabs:{key:EditorTab;label:string}[]=[{key:'basic',label:'基础配置'},{key:'security',label:'安全设置'}]
 const formTab=ref<EditorTab>('basic')
 const saveError=ref('')
 const draftBaseline=ref('')
-const nginxLoadedFor=ref<number|null>(null)
-let editorRequest=0
 const editorSession=ref(0)
 const securityExpanded = ref<string[]>(['ip'])
 const editing = ref<ProxyRule | null>(null)
@@ -551,17 +522,7 @@ watch(layoutRef, el => {
 }, { flush: 'post' })
 const selectedRuleId = ref<number | null>(null)
 const showDetailPanel = ref(false)
-const detailTab = ref<'overview' | 'diagnostics' | 'logs' | 'nginx'>('overview')
-const nginxLoading = ref(false)
-const nginxSaving = ref(false)
-const nginxEditMode = ref<'auto' | 'custom'>('auto')
-const nginxServerMode = ref<'auto' | 'custom'>('auto')
-const nginxGenerated = ref('')
-const nginxDraft = ref('')
-const nginxDirty = ref(false)
-const nginxEnabled = ref(true)
-const nginxBackups = ref<{ name: string; created_at: string }[]>([])
-let nginxRefreshTimer: ReturnType<typeof setTimeout> | null = null
+const detailTab = ref<'overview' | 'diagnostics' | 'logs'>('overview')
 const { lines: logLines, state: logStreamState, start: startLogStream, stop: stopLogStream, clear: clearStreamLines } = useProxyLogStream()
 const logBox = ref<InstanceType<typeof ProxyAccessLogBox> | null>(null)
 const logBoxFullscreen = ref<InstanceType<typeof ProxyAccessLogBox> | null>(null)
@@ -632,8 +593,8 @@ function patchBasicDraft(patch:Partial<typeof form>){
 function openTrustSettings(){window.open(router.resolve({name:'settings',query:{tab:'security'}}).href,'_blank','noopener,noreferrer')}
 function serializeRuleDraft(){return JSON.stringify({form,entry:formEntryId.value,group:draftBusinessGroup.value})}
 const ruleDraftDirty=computed(()=>draftBaseline.value!==''&&serializeRuleDraft()!==draftBaseline.value)
-function initializeEditor(){++editorRequest;editorSession.value++;nginxLoadedFor.value=null;nginxDirty.value=false;nginxDraft.value='';nginxGenerated.value='';nginxLoading.value=false;nginxBackups.value=[];saveError.value='';draftBaseline.value=serializeRuleDraft()}
-function finishEditor(){++editorRequest;showModal.value=false;form.basic_auth_password='';nginxLoadedFor.value=null;nginxDirty.value=false;draftBaseline.value='';copySource.value=null;saveError.value=''}
+function initializeEditor(){editorSession.value++;saveError.value='';draftBaseline.value=serializeRuleDraft()}
+function finishEditor(){showModal.value=false;form.basic_auth_password='';draftBaseline.value='';copySource.value=null;saveError.value=''}
 
 const reordering = ref(false)
 const togglingRuleId = ref<number | null>(null)
@@ -722,7 +683,7 @@ function entryGroupTraffic(group: ProxyEntryGroup) {
 
 const activeSecurityFeatures = computed(() => {
   const tags: string[] = []
-  if(form.waf_mode==='detect'||form.waf_mode==='block')tags.push(nativeEngine.value?'WAF':'WAF（待生效）')
+  if(form.waf_mode==='detect'||form.waf_mode==='block')tags.push('WAF')
   if (form.ip_blacklist_mode) tags.push('黑名单')
   if (form.ip_whitelist_mode) tags.push('白名单')
   if (form.china_only) tags.push('大陆 IP')
@@ -755,9 +716,6 @@ function syncSecurityExpanded() {
 const selectedRule = computed(() => rules.value.find((r) => r.id === selectedRuleId.value) ?? null)
 const selectedTraffic = computed(() =>
   selectedRule.value ? trafficByRule.value[selectedRule.value.id] : undefined,
-)
-const detailNginxText = computed(() =>
-  nginxServerMode.value === 'custom' ? nginxDraft.value : nginxGenerated.value,
 )
 
 function securityFeatureLabels(rule: ProxyRule): string[] {
@@ -1118,217 +1076,31 @@ watch(filteredRules, (list) => {
   }
 })
 
-function openDetail(rule: ProxyRule, tab: 'overview' | 'diagnostics' | 'logs' | 'nginx' = 'overview') {
+function openDetail(rule: ProxyRule, tab: 'overview' | 'diagnostics' | 'logs' = 'overview') {
   selectedRuleId.value = rule.id
-  if(nativeEngine.value&&tab==='nginx')tab='overview'
   detailTab.value = tab
   showDetailPanel.value = true
   clearRateHistory()
-  if (tab === 'nginx') {
-    void loadRuleNginxPreview()
-  }
 }
-
-function confirmDiscardNginxDraft(): Promise<boolean> {
-  if (!nginxDirty.value || nginxEditMode.value !== 'custom') {
-    return Promise.resolve(true)
-  }
-  return new Promise((resolve) => {
-    dialog.warning({
-      title: '未保存的 Nginx 配置',
-      content: '当前手动编辑尚未保存，确定放弃更改吗？',
-      positiveText: '放弃更改',
-      negativeText: '继续编辑',
-      onPositiveClick: () => resolve(true),
-      onNegativeClick: () => resolve(false),
-      onClose: () => resolve(false),
-    })
-  })
+function switchDetailTab(tab: 'overview' | 'diagnostics' | 'logs') {
+  if (tab !== detailTab.value) detailTab.value = tab
 }
-
-async function switchDetailTab(tab: 'overview' | 'diagnostics' | 'logs' | 'nginx') {
-  if (tab === detailTab.value || (nativeEngine.value&&tab==='nginx')) return
-  detailTab.value = tab
-  if (tab === 'nginx') {
-    await loadRuleNginxPreview()
-  }
-}
-
-async function switchFormTab(tab:EditorTab) {
-  if(tab===formTab.value||saving.value||nginxSaving.value||(nativeEngine.value&&tab==='nginx'))return
-  formTab.value=tab
-  if(tab==='nginx'&&editing.value&&nginxLoadedFor.value!==editing.value.id)await loadRuleNginxForEdit(editing.value.id)
+function switchFormTab(tab:EditorTab) {
+  if(!saving.value)formTab.value=tab
 }
 function closeModal(){
-  if(saving.value||nginxSaving.value)return
-  if(ruleDraftDirty.value||nginxDirty.value){
-    dialog.warning({title:'放弃未保存的配置？',content:'当前表单或 Nginx 文本尚未保存，关闭后将丢失。',positiveText:'放弃更改',negativeText:'继续编辑',onPositiveClick:finishEditor})
+  if(saving.value)return
+  if(ruleDraftDirty.value){
+    dialog.warning({title:'放弃未保存的配置？',content:'当前表单尚未保存，关闭后将丢失。',positiveText:'放弃更改',negativeText:'继续编辑',onPositiveClick:finishEditor})
   }else finishEditor()
 }
 
-let detailRequest=0
-async function loadRuleNginxPreview() {
-  const rule = selectedRule.value
-  if (!rule||!showDetailPanel.value||showModal.value) return
-  const request=++detailRequest
-  nginxLoading.value = true
-  try {
-    const view = await api.getProxyNginx(rule.id)
-    if(request!==detailRequest||!showDetailPanel.value||selectedRuleId.value!==rule.id||showModal.value)return
-    nginxServerMode.value = view.mode
-    nginxGenerated.value = view.generated
-    nginxEnabled.value = view.enabled
-    nginxDraft.value = view.mode === 'custom' ? view.content : view.generated
-  } catch (error) {
-    if(request===detailRequest&&showDetailPanel.value)message.error(error instanceof Error ? error.message : '加载 Nginx 配置失败')
-  } finally {
-    if(request===detailRequest&&!showModal.value)nginxLoading.value = false
-  }
-}
-
-async function loadRuleNginxForEdit(ruleId: number) {
-  const request=++editorRequest
-  nginxLoading.value = true
-  try {
-    const view = await api.getProxyNginx(ruleId)
-    if(request!==editorRequest||editing.value?.id!==ruleId||!showModal.value)return
-    nginxLoadedFor.value=ruleId
-    nginxServerMode.value = view.mode
-    nginxEditMode.value = view.mode
-    nginxGenerated.value = view.generated
-    nginxEnabled.value = view.enabled
-    nginxBackups.value = view.backups ?? []
-    if (view.mode === 'auto') {
-      nginxDraft.value = view.generated
-      nginxDirty.value = false
-    } else if (!nginxDirty.value) {
-      nginxDraft.value = view.content
-    }
-  } catch (error) {
-    if(request===editorRequest)message.error(error instanceof Error ? error.message : '加载 Nginx 配置失败')
-  } finally {
-    if(request===editorRequest)nginxLoading.value = false
-  }
-}
-
-function scheduleNginxRefresh() {
-  if (detailTab.value !== 'nginx' || showDetailPanel.value === false) return
-  if (nginxRefreshTimer) clearTimeout(nginxRefreshTimer)
-  nginxRefreshTimer = setTimeout(() => {
-    void loadRuleNginxPreview()
-  }, 300)
-}
-
-async function setNginxEditMode(mode: 'auto' | 'custom') {
-  if (mode === nginxEditMode.value||nginxSaving.value||nginxLoading.value) return
-  if(mode==='auto'&&nginxDirty.value&&!(await confirmDiscardNginxDraft()))return
-  if (mode === 'custom' && nginxEditMode.value === 'auto') {
-    nginxDraft.value = nginxGenerated.value
-    nginxDirty.value = nginxServerMode.value !== 'custom'
-  }
-  if (mode === 'auto') {
-    nginxDraft.value = nginxGenerated.value
-    nginxDirty.value = false
-  }
-  nginxEditMode.value = mode
-}
-
-function onNginxDraftInput() {
-  if (nginxEditMode.value === 'custom') {
-    nginxDirty.value = true
-  }
-}
-
-async function saveRuleNginx() {
-  const ruleId = editing.value?.id
-  if (!ruleId||nginxSaving.value||nginxLoading.value) return
-  if(ruleDraftDirty.value){message.warning('请先保存规则配置，再编辑 Nginx 文本');return}
-  nginxSaving.value = true
-  try {
-    const view = await api.saveProxyNginx(ruleId, {
-      mode: 'custom',
-      content: nginxDraft.value,
-    })
-    nginxServerMode.value = view.mode
-    nginxEditMode.value = view.mode
-    nginxGenerated.value = view.generated
-    nginxDraft.value = view.content
-    nginxBackups.value = view.backups ?? []
-    nginxDirty.value = false
-    message.success('Nginx 配置已保存')
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '保存失败')
-  } finally {
-    nginxSaving.value = false
-  }
-}
-
-async function rollbackRuleNginx(backup?: string) {
-  const ruleId = editing.value?.id
-  if (!ruleId||nginxSaving.value||nginxLoading.value||ruleDraftDirty.value) return
-  if(!(await confirmDiscardNginxDraft()))return
-  nginxSaving.value = true
-  try {
-    const view = await api.rollbackProxyNginx(ruleId, backup)
-    nginxServerMode.value = view.mode
-    nginxEditMode.value = view.mode
-    nginxGenerated.value = view.generated
-    nginxDraft.value = view.content
-    nginxBackups.value = view.backups ?? []
-    nginxDirty.value = false
-    message.success('已回滚到上一版本')
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '回滚失败')
-  } finally {
-    nginxSaving.value = false
-  }
-}
-
-function resetRuleNginxAuto() {
-  if(nginxSaving.value||nginxLoading.value||ruleDraftDirty.value)return
-  dialog.warning({
-    title: '恢复自动生成',
-    content: '将切回自动生成模式，手动保存的配置文件仍保留在备份中。',
-    positiveText: '确认',
-    negativeText: '取消',
-    onPositiveClick: async () => {
-      const ruleId = editing.value?.id
-      if (!ruleId) return
-      nginxSaving.value = true
-      try {
-        const view = await api.saveProxyNginx(ruleId, { mode: 'auto' })
-        nginxServerMode.value = view.mode
-        nginxEditMode.value = view.mode
-        nginxGenerated.value = view.generated
-        nginxDraft.value = view.generated
-        nginxBackups.value = view.backups ?? []
-        nginxDirty.value = false
-        message.success('已恢复自动生成')
-      } catch (error) {
-        message.error(error instanceof Error ? error.message : '操作失败')
-      } finally {
-        nginxSaving.value = false
-      }
-    },
-  })
-}
-
 function closeDetail() {
-  ++detailRequest
-  if(nginxRefreshTimer){clearTimeout(nginxRefreshTimer);nginxRefreshTimer=null}
   logFullscreen.value = false
   showDetailPanel.value = false
   detailTab.value = 'overview'
   clearRateHistory()
 }
-
-watch(selectedRule, () => scheduleNginxRefresh(), { deep: true })
-
-watch([showDetailPanel, selectedRuleId, detailTab], async ([visible, id, tab], [, , prevTab]) => {
-  if (visible && id && tab === 'nginx' && prevTab !== 'nginx') {
-    await loadRuleNginxPreview()
-  }
-})
 
 watch(selectedRuleId, (id, prev) => {
   if (id !== prev) clearRateHistory()
@@ -1816,7 +1588,6 @@ async function loadDefaults() {
   }
 }
 
-const NginxCodeEditor = defineAsyncComponent(() => import('../components/NginxCodeEditor.vue'))
 
 async function load() {
   loading.value = true
@@ -2019,7 +1790,7 @@ function openDuplicate(rule: ProxyRule) {
   showModal.value = true
 }
 
-function openEdit(rule: ProxyRule, tab: 'basic' | 'security' | 'nginx' = 'basic') {
+function openEdit(rule: ProxyRule, tab: 'basic' | 'security' = 'basic') {
   copySource.value=null
   draftBusinessGroup.value=ruleBusinessGroup(rule.id)
   closeDetail()
@@ -2047,20 +1818,10 @@ function openEdit(rule: ProxyRule, tab: 'basic' | 'security' | 'nginx' = 'basic'
   })
   loadSecurityToForm(rule)
   syncSecurityExpanded()
-  if (tab === 'nginx') {
-    formTab.value = 'nginx'
-  } else if (tab === 'security') {
-    formTab.value = 'security'
-  } else {
-    formTab.value = 'basic'
-  }
+  formTab.value = tab
   initializeEditor()
   void loadDdnsHostOptions()
   showModal.value = true
-  if (tab === 'nginx') {
-    nginxDirty.value = false
-    void loadRuleNginxForEdit(rule.id)
-  }
 }
 
 let rowSortables: Sortable[] = []
@@ -2231,10 +1992,9 @@ function payloadForSingleHost(base: ProxySavePayload, host: string): ProxySavePa
 }
 
 async function save() {
-  if(saving.value||nginxSaving.value)return
+  if(saving.value)return
   saveError.value=''
-  if(nginxDirty.value&&!(await confirmDiscardNginxDraft()))return
-  if(saving.value||nginxSaving.value)return
+  if(saving.value)return
   saving.value = true
   try {
     const basePayload = buildPayload()
@@ -2307,7 +2067,6 @@ async function deleteRule(){
 }
 
 onMounted(async () => {
-  try{nativeEngine.value=(await api.nativeGatewayStatus()).production_engine==='go'}catch{nativeEngine.value=true}
   await loadDefaults()
   await load()
   if(!viewAlive)return
@@ -2316,8 +2075,6 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   viewAlive=false
-  ++editorRequest;++detailRequest
-  if(nginxRefreshTimer)clearTimeout(nginxRefreshTimer)
   layoutObserver?.disconnect()
   sortableGeneration++
   destroyRowSortable()

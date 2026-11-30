@@ -29,8 +29,6 @@ import type {
   ProxyRule,
   ProxySavePayload,
   ProxyTraffic,
-  GlobalNginxView,
-  RuleNginxView,
   SettingsMap,
   SystemLogEntry,
   NotifyTestPayload,
@@ -62,8 +60,8 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs = REQUEST_
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw new Error(
         path.startsWith('/api/backup/') ? '备份操作超时，请检查备份列表或系统日志' : timeoutMs > REQUEST_TIMEOUT_MS
-          ? '证书操作超时，请稍后在证书列表查看状态，或在「日志 → 实时日志」查看 Nginx 输出'
-          : '请求超时，请检查 Fonu 服务或 Nginx 状态',
+          ? '证书操作超时，请稍后在证书列表查看状态，或在「日志 → 实时日志」查看运行日志'
+          : '请求超时，请检查 Fonu 服务或原生网关状态',
       )
     }
     throw error
@@ -154,9 +152,8 @@ export const api = {
 
   getStatus: () => request<DashboardStatus>('/api/status'),
   getPublicIP: (refresh=false) => request<{public_ipv4:string;public_ipv6:string;checked_at:string}>(`/api/public-ip${refresh?'?refresh=1':''}`),
-  getRuntime: (signal?:AbortSignal) => request<{proxy_engine?:string;native_live?:NativeLiveStatus;access_completed?:number;access_failed?:number;uptime_seconds:number;rss_bytes?:number;heap_bytes:number;goroutines:number;host_cpu_total?:number;host_cpu_idle?:number;host_memory_total?:number;host_memory_available?:number;versions?:Record<string,string>;processes?:Record<string,{running:boolean;rss_bytes:number;processes:{pid:number;start:number;ticks:number;rss_bytes:number;fd_count?:number}[]}>;nginx_apply?:import('./types').NginxApplyStatus;nginx_errors?:string[]}>('/api/runtime',{signal}),
+  getRuntime: (signal?:AbortSignal) => request<{proxy_engine?:string;native_live?:NativeLiveStatus;access_completed?:number;access_failed?:number;uptime_seconds:number;rss_bytes?:number;heap_bytes:number;goroutines:number;host_cpu_total?:number;host_cpu_idle?:number;host_memory_total?:number;host_memory_available?:number;versions?:Record<string,string>;processes?:Record<string,{running:boolean;rss_bytes:number;processes:{pid:number;start:number;ticks:number;rss_bytes:number;fd_count?:number}[]}>}>('/api/runtime',{signal}),
   getNotifyHistory: (signal?:AbortSignal) => request<{at:string;event:string;channel:string;state:string;detail:string}[]>('/api/settings/notify/history',{signal}),
-  getNginxApplyStatus: () => request<import('./types').NginxApplyStatus>('/api/nginx/apply-status'),
   getAwarenessLive: (range: AwarenessRange = 'today') => {
     const q = range && range !== 'today' ? `?range=${encodeURIComponent(range)}` : ''
     return request<AwarenessLiveSnapshot>(`/api/awareness/live${q}`)
@@ -203,14 +200,6 @@ export const api = {
   getProxyDiagnostics: (id:number,signal?:AbortSignal) => request<import('./types').ProxyDiagnostic[]>(`/api/proxies/${id}/diagnostics`,{signal}),
   runProxyDiagnostic: (id:number,signal?:AbortSignal) => request<import('./types').ProxyDiagnostic>(`/api/proxies/${id}/diagnostics`,{method:'POST',signal}),
   getProxyClients: (id: number,signal?:AbortSignal) => request<ProxyClientConn[]>(`/api/proxies/${id}/clients`,{signal}),
-  getProxyNginx: (id: number) => request<RuleNginxView>(`/api/proxies/${id}/nginx`),
-  saveProxyNginx: (id: number, payload: { mode: 'auto' | 'custom'; content?: string }) =>
-    request<RuleNginxView>(`/api/proxies/${id}/nginx`, { method: 'PUT', body: JSON.stringify(payload) }),
-  rollbackProxyNginx: (id: number, backup?: string) =>
-    request<RuleNginxView>(`/api/proxies/${id}/nginx/rollback`, {
-      method: 'POST',
-      body: JSON.stringify(backup ? { backup } : {}),
-    }),
 
   listDDNS: () => request<DDNSConfig[]>('/api/ddns'),
   listDDNSLite: () => request<DDNSConfig[]>('/api/ddns?lite=1'),
@@ -416,14 +405,6 @@ export const api = {
   getSettings: () => request<SettingsMap>('/api/settings'),
   saveSettings: (payload: SettingsMap) =>
     request<SettingsMap>('/api/settings', { method: 'PUT', body: JSON.stringify(payload) }),
-  getGlobalNginx: () => request<GlobalNginxView>('/api/settings/nginx/global'),
-  saveGlobalNginx: (payload: { mode: 'auto' | 'custom'; content?: string }) =>
-    request<GlobalNginxView>('/api/settings/nginx/global', { method: 'PUT', body: JSON.stringify(payload) }),
-  rollbackGlobalNginx: (backup?: string) =>
-    request<GlobalNginxView>('/api/settings/nginx/global/rollback', {
-      method: 'POST',
-      body: JSON.stringify(backup ? { backup } : {}),
-    }),
   getChinaCIDRStatus: () => request<ChinaCIDRStatus>('/api/settings/china-cidr'),
   refreshChinaCIDR: () =>
     request<ChinaCIDRStatus>('/api/settings/china-cidr/refresh', { method: 'POST' }),

@@ -532,7 +532,7 @@
           <button type="button" class="data-action-card" :disabled="exporting" @click="exportBackup">
             <n-icon :component="DownloadOutline" class="data-action-card__icon" />
             <div class="data-action-card__title">导出配置</div>
-            <div class="data-action-card__hint">下载数据库、证书、密钥与 Nginx 配置</div>
+            <div class="data-action-card__hint">下载数据库、证书、密钥与历史配置</div>
           </button>
           <n-upload
             class="data-upload"
@@ -554,82 +554,7 @@
         </div>
         <n-alert type="warning" :bordered="false" class="backup-warning">备份包含账号数据和敏感凭据，请妥善保管，不要上传到不受信任的服务。</n-alert><p class="field-hint data-note">恢复前会先确认。完成后会退出登录，请使用备份中的账号重新登录。</p>
       </FonuCard><LocalBackups :disabled="restoring||exporting" @restore="restoreLocal"/></div>
-        <div v-else-if="settingsTab==='advanced'" class="settings-grid settings-grid--single"><FonuCard v-if="nativeEngine" title="Go 原生网关" subtitle="原生配置由反代规则与安全设置统一管理"><NativeGatewayPanel/></FonuCard><FonuCard v-else title="Nginx 全局配置" subtitle="http 块内自定义片段"><div v-if="nginxLoadError" class="settings-load-error"><span>{{ nginxLoadError }}</span><n-button size="small" @click="loadGlobalNginx">重试</n-button></div><n-spin :show="nginxLoading"><fieldset :disabled="!nginxLoaded || globalNginxSaving" class="settings-content">
-        <NginxApplyBanner/>
-        <p class="field-hint">
-          仅作用于 <code>http {}</code> 内部、各反代 <code>server {}</code> 之前。单条规则的 server 块请在反代详情 → Nginx 中编辑。
-        </p>
-        <details class="nginx-framework">
-          <summary>查看自动生成的框架说明</summary>
-          <NginxCodeEditor
-            :model-value="globalNginxFramework"
-            readonly
-            min-height="240px"
-            class="nginx-framework__editor"
-          />
-        </details>
-        <div class="log-panel-head global-nginx-head">
-          <div class="nginx-mode-toggle">
-            <n-button
-              size="small"
-              :type="globalNginxEditMode === 'auto' ? 'primary' : 'default'"
-              @click="setGlobalNginxEditMode('auto')"
-            >
-              自动生成
-            </n-button>
-            <n-button
-              size="small"
-              :type="globalNginxEditMode === 'custom' ? 'primary' : 'default'"
-              @click="setGlobalNginxEditMode('custom')"
-            >
-              手动编辑
-            </n-button>
-          </div>
-          <div class="log-panel-actions"><n-select v-if="globalNginxEditMode==='custom' && globalNginxBackups.length" v-model:value="selectedNginxBackup" :options="globalNginxBackups.map(item=>({label:formatDate(item.created_at)+' · '+item.name,value:item.name}))" placeholder="选择历史版本" clearable size="small" style="width:230px" />
-            <n-button
-              v-if="globalNginxEditMode === 'custom'"
-              size="small"
-              type="primary"
-              :loading="globalNginxSaving"
-              :disabled="!globalNginxDirty"
-              @click="saveGlobalNginx"
-            >
-              保存配置
-            </n-button>
-            <n-button
-              v-if="globalNginxEditMode === 'custom' && globalNginxBackups.length > 0"
-              size="small"
-              :loading="globalNginxSaving"
-              @click="confirmNginxRollback()"
-            >
-              回滚
-            </n-button>
-            <n-button
-              v-if="globalNginxEditMode === 'custom' && globalNginxServerMode === 'custom'"
-              size="small"
-              :loading="globalNginxSaving"
-              @click="resetGlobalNginxAuto"
-            >
-              恢复自动生成
-            </n-button>
-          </div>
-        </div>
-        <NginxCodeEditor
-          v-model="globalNginxDraft"
-          class="nginx-editor global-nginx-editor"
-          :readonly="globalNginxEditMode === 'auto'"
-          min-height="280px"
-          placeholder="# 在此添加 http 块内的自定义指令&#10;# 例如：gzip on;"
-          @update:model-value="onGlobalNginxDraftInput"
-        />
-        <p class="global-nginx-upload-hint field-hint">
-          上传大小默认 50M。如需针对单条规则单独设置，请到对应反代 → 编辑 → Nginx 中修改
-          <code>client_max_body_size</code>。
-        </p>
-        <n-alert type="warning" :bordered="false" class="global-nginx-warn">
-          手动配置会影响所有反向代理。保存前请确认指令有效；如需恢复，可选择自动生成或历史版本。
-        </n-alert></fieldset></n-spin>
-      </FonuCard></div>
+        <div v-else-if="settingsTab==='advanced'" class="settings-grid settings-grid--single"><FonuCard title="Go 原生网关" subtitle="原生配置由反代规则与安全设置统一管理"><NativeGatewayPanel/></FonuCard></div>
         <div v-else class="settings-grid settings-grid--single"><SettingsVersionCard /></div>
       </fieldset>
       <div v-if="currentCanSave" class="save-bar" data-testid="settings-save-bar">
@@ -802,7 +727,6 @@ import {
 import { api, type GeoDatabaseStatus } from '../api/client'
 import type {
   ChinaCIDRStatus,
-  GlobalNginxView,
   NotifyEmailConfig,
   NotifyTelegramConfig,
   NotifyTestPayload,
@@ -818,8 +742,6 @@ import NativeGatewayPanel from '../components/NativeGatewayPanel.vue'
 import NotifyHistory from '../components/NotifyHistory.vue'
 import LocalBackups from '../components/LocalBackups.vue'
 import SettingsVersionCard from '../components/SettingsVersionCard.vue'
-import NginxCodeEditor from '../components/NginxCodeEditor.vue'
-import NginxApplyBanner from '../components/NginxApplyBanner.vue'
 import LoadError from '../components/LoadError.vue'
 import PageHeader from '../components/PageHeader.vue'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -853,14 +775,13 @@ const categories = [
  {key:'acme',label:'ACME 证书',icon:LockClosedOutline,description:'自动续签、DNS 验证及 CA 凭据'},
  {key:'logs',label:'日志与统计',icon:StatsChartOutline,description:'数据保留、访问统计与 IP 数据'},
  {key:'backup',label:'备份与恢复',icon:ServerOutline,description:'系统配置导出与恢复'},
- {key:'advanced',label:'高级配置',icon:CodeSlashOutline,description:'全局 Nginx 配置及历史回滚'},
+ {key:'advanced',label:'高级配置',icon:CodeSlashOutline,description:'原生网关运行与兼容性检查'},
  {key:'version',label:'更新日志',icon:InformationCircleOutline,description:'当前版本、发布说明与版本更新'},
 ] as const
 type SettingsGroup='general'|'security'|'notify'|'acme'|'logs'
 const saveGroups:SettingsGroup[]=['general','security','notify','acme','logs']
 const SETTINGS_TAB_NAMES = new Set<string>([...categories.map(c=>c.key),'version'])
 const activeProvider=ref('')
-const selectedNginxBackup=ref<string|null>(null)
 const savedSettings=ref<Record<string,string>>({})
 const baseline=ref<Partial<Record<SettingsGroup,Record<string,string>>>>({})
 const initialized=ref(false)
@@ -897,7 +818,7 @@ const categoryDescription=computed(()=>categories.find(c=>c.key===settingsTab.va
 const currentCanSave=computed(()=>saveGroups.includes(settingsTab.value as SettingsGroup))
 const dirtyGroups=computed<Record<string,boolean>>(()=>Object.fromEntries(saveGroups.map(group=>[group,initialized.value && JSON.stringify(groupPayload(group))!==JSON.stringify(baseline.value[group]) ])))
 const currentDirty=computed(()=>Boolean(dirtyGroups.value[settingsTab.value]))
-const anyDirty=computed(()=>Object.values(dirtyGroups.value).some(Boolean)||globalNginxDirty.value||usernameChanged.value||!!usernameForm.password||!!passwordForm.old_password||!!passwordForm.new_password||!!passwordForm.confirm_password)
+const anyDirty=computed(()=>Object.values(dirtyGroups.value).some(Boolean)||usernameChanged.value||!!usernameForm.password||!!passwordForm.old_password||!!passwordForm.new_password||!!passwordForm.confirm_password)
 function switchTab(tab:string){if(saving.value||restoring.value)return;settingsTab.value=tab;void router.replace({name:'settings',query:{...route.query,tab}})}
 const notifyType = ref<NotifyType>('')
 const selectedNotifyType=ref<NotifyType>('webhook')
@@ -990,7 +911,6 @@ const localBackupKeep=ref<number|null>(7)
 const certThreshold = ref(30)
 const logRetention = ref(30)
 const wafRetention = ref(30)
-const nativeEngine=ref(true)
 const wafDefaultMode=ref('off')
 const wafModeOptions=[{label:'关闭',value:'off'},{label:'仅检测',value:'detect'},{label:'检测并拦截',value:'block'}]
 const analyticsRetention = ref(30)
@@ -1097,22 +1017,6 @@ const refreshingCIDR = ref(false)
 const chinaCIDR = ref<ChinaCIDRStatus>({ entry_count_v4: 0, entry_count_v6: 0 })
 let chinaCIDRPollTimer: ReturnType<typeof setInterval> | undefined
 let chinaCIDRLoading=false
-
-const globalNginxFramework = ref('')
-const globalNginxGeneratedSnippet = ref('')
-const globalNginxDraft = ref('')
-const globalNginxEditMode = ref<'auto' | 'custom'>('auto')
-const globalNginxServerMode = ref<'auto' | 'custom'>('auto')
-const nginxLoaded=ref(false),nginxLoading=ref(false),nginxLoadError=ref('')
-const globalNginxDirty = ref(false)
-const globalNginxSaving = ref(false)
-const globalNginxBackups = ref<{ name: string; created_at: string }[]>([])
-
-const globalNginxCustomHint = `# 在此添加 http 块内的自定义指令
-# 上传大小限制（全局默认 50M，单条规则可在 server 块覆盖）
-client_max_body_size 50m;
-# 例如：gzip on;
-`
 
 const chinaCIDRBadgeKind = computed((): StatusKind => {
   if (refreshingCIDR.value || chinaCIDR.value.updating) return 'warning'
@@ -1275,94 +1179,6 @@ function buildGlobalWhitelistJSON() {
     .map((l) => l.trim())
     .filter(Boolean)
   return JSON.stringify(stripDefaultIPList(DEFAULT_PRIVATE_CIDRS, list))
-}
-
-function applyGlobalNginxView(view: GlobalNginxView) {
-  globalNginxFramework.value = view.generated_framework
-  globalNginxGeneratedSnippet.value = view.generated_snippet || globalNginxCustomHint
-  globalNginxServerMode.value = view.mode
-  globalNginxEditMode.value = view.mode
-  globalNginxBackups.value = view.backups ?? []
-  selectedNginxBackup.value = null
-  globalNginxDraft.value =
-    view.mode === 'auto' ? globalNginxGeneratedSnippet.value : view.content || globalNginxCustomHint
-  globalNginxDirty.value = false
-}
-
-async function loadGlobalNginx() {
-  if(nginxLoading.value||globalNginxDirty.value)return
-  nginxLoading.value=true;nginxLoadError.value=''
-  try{applyGlobalNginxView(await api.getGlobalNginx());nginxLoaded.value=true}
-  catch(error){nginxLoadError.value=error instanceof Error?error.message:'读取 Nginx 配置失败'}
-  finally{nginxLoading.value=false}
-}
-
-function setGlobalNginxEditMode(mode: 'auto' | 'custom') {
-  if (mode === globalNginxEditMode.value) return
-  if (mode === 'custom') {
-    if (!globalNginxDraft.value.trim() || globalNginxDraft.value === globalNginxGeneratedSnippet.value) {
-      globalNginxDraft.value = globalNginxCustomHint
-      globalNginxDirty.value = globalNginxServerMode.value !== 'custom'
-    } else {
-      globalNginxDirty.value = globalNginxServerMode.value !== 'custom'
-    }
-  } else {
-    globalNginxDraft.value = globalNginxGeneratedSnippet.value
-    globalNginxDirty.value = false
-  }
-  globalNginxEditMode.value = mode
-}
-
-function onGlobalNginxDraftInput() {
-  if (globalNginxEditMode.value === 'custom') {
-    globalNginxDirty.value = true
-  }
-}
-
-async function saveGlobalNginx() {
-  if(!nginxLoaded.value||globalNginxSaving.value)return
-  globalNginxSaving.value = true
-  try {
-    applyGlobalNginxView(await api.saveGlobalNginx({
-      mode: 'custom',
-      content: globalNginxDraft.value,
-    }))
-    message.success('全局 Nginx 配置已保存')
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '保存失败')
-  } finally {
-    globalNginxSaving.value = false
-  }
-}
-
-function confirmNginxRollback(){
-  if(globalNginxSaving.value)return
-  dialog.warning({title:'回滚 Nginx 配置',content:'将恢复所选历史版本（未选择时恢复上一版本），并重新应用 Nginx。',positiveText:'确认回滚',negativeText:'取消',onPositiveClick:()=>rollbackGlobalNginx(selectedNginxBackup.value||undefined)})
-}
-async function rollbackGlobalNginx(backup?: string) {
-  if(!nginxLoaded.value||globalNginxSaving.value)return
-  globalNginxSaving.value = true
-  try {
-    applyGlobalNginxView(await api.rollbackGlobalNginx(backup))
-    message.success('已回滚到上一版本')
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '回滚失败')
-  } finally {
-    globalNginxSaving.value = false
-  }
-}
-
-async function resetGlobalNginxAuto() {
-  if(!nginxLoaded.value||globalNginxSaving.value)return
-  globalNginxSaving.value = true
-  try {
-    applyGlobalNginxView(await api.saveGlobalNginx({ mode: 'auto' }))
-    message.success('已恢复自动生成')
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '操作失败')
-  } finally {
-    globalNginxSaving.value = false
-  }
 }
 
 async function loadChinaCIDRStatus() {
@@ -1865,7 +1681,7 @@ function restoreRequest({ file, onFinish, onError }: UploadCustomRequestOptions)
   if(!/\.(tar\.gz|tgz)$/i.test(raw.name)||raw.size===0||raw.size>511*1024*1024){message.warning('请选择非空的 tar.gz / tgz 备份文件（最大 511 MiB）');onError();return}
   dialog.warning({
     title: '恢复配置',
-    content: '文件：'+raw.name+'（'+(raw.size/1024/1024).toFixed(2)+' MiB）。将校验备份并覆盖当前数据库、证书和 Nginx 配置，完成后需要重新登录。',
+    content: '文件：'+raw.name+'（'+(raw.size/1024/1024).toFixed(2)+' MiB）。将校验备份并覆盖当前数据库、证书和历史配置，完成后需要重新登录。',
     positiveText: '恢复',
     negativeText: '取消',
     onNegativeClick: () => {
@@ -1912,10 +1728,6 @@ async function loadCategory(tab:string){
  if(disposed||!initialized.value)return
  if(tab==='logs'){void loadChinaCIDRStatus();void loadGeoDB()}
  else stopChinaCIDRPoll()
- if(tab==='advanced'){
-  try{nativeEngine.value=(await api.nativeGatewayStatus()).production_engine==='go'}catch{nativeEngine.value=true}
-  if(!nativeEngine.value&&!nginxLoaded.value)void loadGlobalNginx()
- }
  if(tab==='account'&&!adminLoaded&&!adminLoading){
   adminLoading=true
   try{await loadAdminUsername();adminLoaded=true}
