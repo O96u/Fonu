@@ -14,3 +14,12 @@ test('stable ignores beta and beta can upgrade to stable',()=>{
  assert.deepEqual(pickReleaseNotes(notes,'2.0.1').map(x=>x.version),['2.0.1','2.0.0'])
  assert.equal(pickReleaseNotes(notes,'2.0.2-beta.2')[0].version,'2.0.2-beta.3')
 })
+
+test('parallel major versions never trigger cross-major updates',()=>{
+ assert.equal(isNewerVersion('3.0.0','2.0.2'),false)
+ assert.equal(isNewerVersion('3.0.0-beta.1','2.0.2-beta.3'),false)
+ assert.equal(isNewerVersion('2.9.0','3.0.0-beta.1'),false)
+ const notes=[{version:'3.0.0'},{version:'3.0.1-beta.1',prerelease:true},{version:'2.0.3'},{version:'2.0.4-beta.1',prerelease:true}]
+ assert.deepEqual(pickReleaseNotes(notes,'2.0.2').map(x=>x.version),['2.0.3'])
+ assert.deepEqual(pickReleaseNotes(notes,'3.0.0-beta.1').map(x=>x.version),['3.0.1-beta.1','3.0.0'])
+})

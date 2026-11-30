@@ -40,7 +40,6 @@ import (
 	"github.com/fonu/fonu/internal/service"
 	"github.com/fonu/fonu/internal/settings"
 	"github.com/fonu/fonu/internal/traffic"
- "github.com/fonu/fonu/internal/waflog"
 )
 
 type App struct {
@@ -152,8 +151,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		awareness.EnrichEventsGeo(events, ipLocateSvc)
 	})
 
-	wafLogs:=waflog.New(conn,settingsStore)
- handler := api.NewRouter(api.Deps{
+	handler := api.NewRouter(api.Deps{
 		Config:     cfg,
 		Logger:     logger,
 		Auth:       authSvc,
@@ -171,7 +169,6 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		Traffic:    trafficCollector,
 		Analytics:  analyticsSvc,
 		Ingest:     ingestSvc,
- WAFLogs: wafLogs,
 		IPLocate:   ipLocateSvc,
 		StaticFS:   staticFS,
 		StartedAt:  startedAt,
@@ -258,8 +255,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	trafficCollector.Start(ctx)
 	ingestSvc.Start(ctx)
  workers:=&sync.WaitGroup{}
- workers.Add(4)
- go func(){defer workers.Done();wafLogs.Run(ctx)}()
+ workers.Add(3)
  go func(){defer workers.Done();ipLocateSvc.RunRemote(ctx)}()
 	go func() {
  defer workers.Done()

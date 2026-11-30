@@ -11,7 +11,6 @@ import (
  "github.com/fonu/fonu/internal/awareness"
  "github.com/fonu/fonu/internal/logstore"
  "github.com/fonu/fonu/internal/proxy"
- "github.com/fonu/fonu/internal/waflog"
 )
 
 var historySources=[]string{"system","access","nginx","frp"}
@@ -71,9 +70,6 @@ func (h *LogsHandler) Summary(w http.ResponseWriter,r *http.Request){
   })
   if err!=nil{result.Sources[source]=logCount{Error:"统计未完成，请刷新重试"}}else{result.Sources[source]=logCount{Count:count}}
  }
- if h.waf!=nil{
-  count,err:=h.waf.Count(ctx);if err!=nil{result.Sources["waf"]=logCount{Error:"WAF 日志统计失败"}}else{result.Sources["waf"]=logCount{Count:count}}
- }else{result.Sources["waf"]=logCount{Error:"WAF 日志存储未初始化"}}
  result.UpdatedAt=time.Now()
  h.historyMu.Lock();h.historySummary=result;h.historyMu.Unlock()
  writeJSON(w,http.StatusOK,result)
@@ -81,7 +77,7 @@ func (h *LogsHandler) Summary(w http.ResponseWriter,r *http.Request){
 func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")
  q:=r.URL.Query();source:=q.Get("source");path:=h.historyPath(source)
- if path==""&&source!="waf"{writeError(r,w,http.StatusBadRequest,"未知日志类型");return}
+ if path==""{writeError(r,w,http.StatusBadRequest,"未知日志类型");return}
  offset,limit:=queryInt(r,"offset",0),queryInt(r,"limit",20)
  maxLimit:=100
  if q.Get("export")=="1"{maxLimit=10000}
@@ -95,16 +91,6 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
  if len(kw)>512||len(svc)>256||len(ip)>128{writeError(r,w,http.StatusBadRequest,"筛选条件过长");return}
  ctx,cancel:=context.WithTimeout(r.Context(),25*time.Second);defer cancel()
  if !h.acquireHistory(ctx){writeError(r,w,http.StatusServiceUnavailable,"日志查询繁忙，请重试");return};defer func(){<-h.historyGate}()
- if source=="waf"{
-  if h.waf==nil{writeError(r,w,http.StatusServiceUnavailable,"WAF 日志存储未初始化");return}
-  if kind!=""&&kind!="block"&&kind!="detect"{writeError(r,w,http.StatusBadRequest,"无效 WAF 事件类型");return}
-  rows,more,err:=h.waf.Query(ctx,waflog.Filter{From:from,To:to,Snapshot:snapshot,Keyword:kw,Service:svc,IP:ip,Action:kind,Offset:offset,Limit:limit})
-  if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取 WAF 日志失败");return}
-  result:=historyPage{Rows:make([]any,0,len(rows)),HasMore:more,Offset:offset,Limit:limit}
-  cache:=map[string]string{}
-  for _,row:=range rows{if h.geo!=nil&&q.Get("export")!="1"{row.Geo=h.geo.LookupCached(row.ClientIP,cache)};result.Rows=append(result.Rows,row)}
-  writeJSON(w,http.StatusOK,result);return
- }
  var bindings proxy.BindingIndex
  if source=="access"&&h.proxySvc!=nil{if rules,err:=h.proxySvc.List(ctx);err==nil{bindings=proxy.BuildBindingIndex(rules)}}
  result:=historyPage{Rows:make([]any,0,limit),Offset:offset,Limit:limit}
