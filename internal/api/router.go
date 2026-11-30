@@ -47,6 +47,9 @@ func NewRouter(deps Deps) http.Handler {
 	protect("POST /api/auth/password", r.authHandler.ChangePassword)
 	protect("POST /api/auth/username", r.authHandler.ChangeUsername)
 	protect("GET /api/status", r.statusHandler.Get)
+ if deps.WAFLogs!=nil{
+  protect("GET /api/waf/summary",func(w http.ResponseWriter,r *http.Request){result,err:=deps.WAFLogs.Summary24h(r.Context());if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取 WAF 统计失败");return};writeJSON(w,http.StatusOK,result)})
+ }
  if deps.NativeGateway!=nil{
   protect("GET /api/native-gateway/compatibility",func(w http.ResponseWriter,r *http.Request){result,err:=deps.Proxy.NativeCompatibility(r.Context());if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取原生网关迁移配置失败");return};writeJSON(w,http.StatusOK,result)})
   protect("GET /api/native-gateway/status",func(w http.ResponseWriter,r *http.Request){writeJSON(w,http.StatusOK,deps.NativeGateway.Status())})

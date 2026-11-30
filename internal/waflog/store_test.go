@@ -36,3 +36,19 @@ func TestPreviewEventsAreExplicitlyMarked(t *testing.T){
  got:=<-s.queue
  if got.ServiceID!=0||got.Service!="原生网关测试"||got.Score!=-1{t.Fatalf("%+v",got)}
 }
+
+func TestSummarySeparatesPreview(t *testing.T){
+ ctx:=context.Background()
+ conn,err:=db.Open(filepath.Join(t.TempDir(),"waf.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
+ s:=New(conn,settings.NewStore(conn))
+ for _,action:=range []string{"detect","block"}{
+  if !s.Record(Event{ServiceID:1,ClientIP:"192.0.2.1",RuleIDs:[]int{942100,942200},Category:"sql_injection",Action:action,Score:-1}){t.Fatal("event rejected")}
+ }
+ if !s.RecordPreview(Event{ClientIP:"127.0.0.1",RuleIDs:[]int{942100},Action:"block",Category:"sql_injection"}){t.Fatal("preview rejected")}
+ events:=[]Event{<-s.queue,<-s.queue,<-s.queue}
+ old:=events[0];old.Time=time.Now().Add(-48*time.Hour);events=append(events,old)
+ if err=s.flush(ctx,events);err!=nil{t.Fatal(err)}
+ result,err:=s.Summary24h(ctx)
+ if err!=nil||result.Detect!=1||result.Block!=1||result.Preview!=1||len(result.Categories)!=1||result.Categories[0].Count!=2{t.Fatalf("%+v %v",result,err)}
+}

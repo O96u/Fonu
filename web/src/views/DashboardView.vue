@@ -82,12 +82,14 @@
     <FonuCard title="最近访问 · 30 条"><template #header><router-link class="text-link" :to="{name:'logs',query:{tab:'access'}}">查看全部 →</router-link></template><n-data-table v-if="awarenessEvents.length" :columns="awarenessEventColumns" :data="awarenessEvents" :bordered="false" :max-height="awarenessTableScrollHeight" size="small"/><EmptyState v-else title="暂无访问记录" description="当前统计范围内没有访问记录。"/></FonuCard>
   </template>
   <template v-else>
+    <FonuCard title="WAF 安全事件"><WAFSummaryPanel/></FonuCard>
     <AnalyticsAnomalySection v-if="analyticsOverview?.anomaly" :data="analyticsOverview"/>
     <EmptyState v-else title="正在读取安全分析" description="安全统计加载完成后将显示异常分析。"/>
   </template>
 </div>
 </template>
 <script setup lang="ts">
+import WAFSummaryPanel from "../components/WAFSummaryPanel.vue"
 import { computed, defineAsyncComponent, h, onActivated, onDeactivated, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { NAlert, NDataTable, NIcon, NSpin, NTag, useMessage, type DataTableColumns } from 'naive-ui'
 import {

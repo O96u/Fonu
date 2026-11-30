@@ -67,7 +67,7 @@ func(s *Store) record(e Event,preview bool)bool{
  ids:=make([]int,0,len(e.RuleIDs));seen:=map[int]bool{}
  for _,id:=range e.RuleIDs{if id>0&&!seen[id]{ids=append(ids,id);seen[id]=true}}
  if len(ids)==0{return false};e.RuleIDs=ids
- if e.Score<0&&!preview{e.Score=0};if e.Paranoia<1||e.Paranoia>4{e.Paranoia=1}
+ if e.Score< -1{e.Score=-1};if e.Paranoia<1||e.Paranoia>4{e.Paranoia=1}
  if e.DurationMS<0||e.DurationMS>60000||e.DurationMS!=e.DurationMS{e.DurationMS=0}
  select{case s.queue<-e:return true;default:s.dropped.Add(1);return false}
 }
@@ -142,4 +142,42 @@ func(s *Store) Query(ctx context.Context,f Filter)([]Event,bool,error){
   if len(out)==f.Limit{return out,true,nil};out=append(out,e)
  }
  return out,false,rows.Err()
+}
+
+// Summary24h counts request events, not individual rule hits. Preview traffic
+// is separate and never contributes to the production attack distribution.
+type CategoryCount struct{
+ Category string `json:"category"`
+ Count int `json:"count"`
+}
+type Summary struct{
+ From time.Time `json:"from"`
+ To time.Time `json:"to"`
+ Detect int `json:"detect"`
+ Block int `json:"block"`
+ Preview int `json:"preview"`
+ Categories []CategoryCount `json:"categories"`
+ Dropped uint64 `json:"dropped"`
+}
+func(s *Store) Summary24h(ctx context.Context)(Summary,error){
+ now:=time.Now().UTC()
+ from:=now.Add(-24*time.Hour)
+ if c:=time.UnixMilli(s.cutoff(ctx));c.After(from){from=c}
+ result:=Summary{From:from,To:now,Categories:[]CategoryCount{},Dropped:s.Dropped()}
+ rows,err:=s.db.QueryContext(ctx,`SELECT service_id=0,action,category,COUNT(*) FROM waf_events WHERE at_ms>=? AND at_ms<=? GROUP BY service_id=0,action,category`,from.UnixMilli(),now.UnixMilli())
+ if err!=nil{return result,err};defer rows.Close()
+ categories:=map[string]int{}
+ for rows.Next(){
+  var preview bool;var action,category string;var n int
+  if err=rows.Scan(&preview,&action,&category,&n);err!=nil{return result,err}
+  if preview{result.Preview+=n;continue}
+  if action=="block"{result.Block+=n}else{result.Detect+=n}
+  categories[category]+=n
+ }
+ if err=rows.Err();err!=nil{return result,err}
+ // Fixed category order avoids random visual jumps on refresh.
+ for _,k:=range []string{"sql_injection","xss","path_traversal","rce","protocol","scanner","other"}{
+  if n:=categories[k];n>0{result.Categories=append(result.Categories,CategoryCount{k,n})}
+ }
+ return result,nil
 }
