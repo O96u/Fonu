@@ -6,6 +6,7 @@ import (
  "crypto/tls"
  "fmt"
  "net"
+ "net/netip"
  "strconv"
  "github.com/fonu/fonu/internal/proxy"
  "github.com/fonu/fonu/internal/logstore"
@@ -75,14 +76,17 @@ func(s *ProxyService) EngineStatus()(string,nativegateway.LiveStatus,uint64,uint
  if s.nativeAccess==nil{return "go",s.live.Status(),0,0};return "go",s.live.Status(),s.nativeAccess.Completed(),s.nativeAccess.Failures()
 }
 func(s *ProxyService) CloseNative()error{if s.live==nil{return nil};err:=s.live.Close();if s.nativeAccess!=nil{_ = s.nativeAccess.Close()};return err}
-func readNativeChina(path string)([]string,error){
+func readNativeChina(path string)([]string,error){return readChinaCIDRs(path,false)}
+func readChinaCIDRs(path string,legacy bool)([]string,error){
  f,err:=os.Open(path);if os.IsNotExist(err){return nil,nil};if err!=nil{return nil,err};defer f.Close()
  var out []string
  scanner:=bufio.NewScanner(f)
  for scanner.Scan(){
   line:=strings.TrimSpace(scanner.Text());if line==""||strings.HasPrefix(line,"#"){continue}
-  fields:=strings.Fields(line);if len(fields)!=2||fields[1]!="1;"{return nil,fmt.Errorf("invalid China CIDR data")}
-  out=append(out,fields[0]);if len(out)>200000{return nil,fmt.Errorf("China CIDR limit exceeded")}
+  fields:=strings.Fields(line)
+  if legacy {if len(fields)!=2||fields[1]!="1;"{return nil,fmt.Errorf("invalid legacy China CIDR data")}}else if len(fields)!=1{return nil,fmt.Errorf("invalid native China CIDR data")}
+  prefix,err:=netip.ParsePrefix(fields[0]);if err!=nil{return nil,fmt.Errorf("invalid China CIDR: %w",err)}
+  out=append(out,prefix.Masked().String());if len(out)>200000{return nil,fmt.Errorf("China CIDR limit exceeded")}
  }
  return out,scanner.Err()
 }

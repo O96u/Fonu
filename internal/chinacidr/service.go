@@ -240,7 +240,7 @@ func buildCIDRFile(v4Lines, v6Lines []string) (string, int, int, error) {
 		if cidrTo4(cidr) == nil {
 			continue
 		}
-		b.WriteString(cidr + " 1;\n")
+		b.WriteString(cidr + "\n")
 		v4Count++
 	}
 	for _, line := range v6Lines {
@@ -251,7 +251,7 @@ func buildCIDRFile(v4Lines, v6Lines []string) (string, int, int, error) {
 		if cidrTo4(cidr) != nil {
 			continue
 		}
-		b.WriteString(cidr + " 1;\n")
+		b.WriteString(cidr + "\n")
 		v6Count++
 	}
 	if v4Count < 100 {

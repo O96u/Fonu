@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+ "strings"
 
 	"github.com/fonu/fonu/internal/legacyconfig"
 )
@@ -21,7 +22,8 @@ type proxyJournal struct {
 	CIDR *cidrSnapshot `json:"cidr,omitempty"`
 }
 
-func(s *ProxyService) journalPath()string{return filepath.Join(s.cfg.LegacyConfigDir(),"pending-publication.json")}
+func(s *ProxyService) journalPath()string{return filepath.Join(s.cfg.GatewayDir(),"pending-publication.json")}
+func(s *ProxyService) legacyJournalPath()string{return filepath.Join(s.cfg.LegacyConfigDir(),"pending-publication.json")}
 
 type cidrSnapshot struct {
 	Exists bool `json:"exists"`
@@ -52,8 +54,10 @@ func(s *ProxyService) clearProxyJournal()error{
 }
 
 func(s *ProxyService) restoreJournalFiles(j proxyJournal) error {
+ return s.restoreJournalFilesAt(j,s.cfg.ChinaCIDRPath())
+}
+func(s *ProxyService) restoreJournalFilesAt(j proxyJournal,path string) error {
 	if j.CIDR!=nil {
-		path:=s.cfg.ChinaCIDRPath()
 		if j.CIDR.Exists {
 			tmp,err:=writeCIDRTemp(filepath.Dir(path),j.CIDR.Body)
 			if err!=nil{return err}
@@ -71,9 +75,20 @@ func(s *ProxyService) abortProxyJournal(j proxyJournal,cause error)error{
 
 // The token is committed in the same transaction as rule/global mode changes.
 func(s *ProxyService) recoverPendingLocked(ctx context.Context)error{
-	data,err:=os.ReadFile(s.journalPath())
-	if os.IsNotExist(err){return nil}
-	if err!=nil{return err}
+ data,err:=os.ReadFile(s.journalPath())
+ if err!=nil&&!os.IsNotExist(err){return err}
+ legacy,oldErr:=os.ReadFile(s.legacyJournalPath())
+ if oldErr!=nil&&!os.IsNotExist(oldErr){return oldErr}
+ if err==nil&&oldErr==nil{return fmt.Errorf("同时存在新旧配置恢复记录，请先恢复升级备份")}
+ if oldErr==nil{
+  if err:=s.recoverPendingAt(ctx,legacy,s.legacyJournalPath(),s.cfg.LegacyChinaCIDRPath());err!=nil{return err}
+ }else if err==nil{
+  if err:=s.recoverPendingAt(ctx,data,s.journalPath(),s.cfg.ChinaCIDRPath());err!=nil{return err}
+ }
+ return s.migrateLegacyCIDRLocked()
+}
+func(s *ProxyService) recoverPendingAt(ctx context.Context,data []byte,journalPath,cidrPath string)error{
+ var err error
 	var j proxyJournal
 	if err=json.Unmarshal(data,&j);err!=nil{return fmt.Errorf("配置恢复记录损坏：%w",err)}
 	if len(j.Token)!=32{return fmt.Errorf("无效的配置恢复记录")}
@@ -81,7 +96,19 @@ func(s *ProxyService) recoverPendingLocked(ctx context.Context)error{
 	err=s.db.QueryRowContext(ctx,"SELECT token FROM proxy_publication_commit WHERE id=1").Scan(&committed)
 	if err!=nil&&!errors.Is(err,sql.ErrNoRows){return err}
 	if committed!=j.Token{
-		if err:=s.restoreJournalFiles(j);err!=nil{return err}
+		if err:=s.restoreJournalFilesAt(j,cidrPath);err!=nil{return err}
 	}
-	return s.clearProxyJournal()
+ return os.Remove(journalPath)
+}
+
+// Legacy source is retained for rollback. The native file always takes
+// precedence. New installations never create or depend on the old directory.
+func(s *ProxyService) migrateLegacyCIDRLocked()error{
+ if _,err:=os.Stat(s.cfg.ChinaCIDRPath());err==nil{return nil}else if !os.IsNotExist(err){return err}
+ if _,err:=os.Stat(s.cfg.LegacyChinaCIDRPath());os.IsNotExist(err){return nil}else if err!=nil{return err}
+ cidrs,err:=readChinaCIDRs(s.cfg.LegacyChinaCIDRPath(),true);if err!=nil{return err}
+ if err=os.MkdirAll(s.cfg.GatewayDir(),0755);err!=nil{return err}
+ body:=strings.Join(cidrs,"\n")+"\n"
+ tmp,err:=writeCIDRTemp(s.cfg.GatewayDir(),[]byte(body));if err!=nil{return err};defer os.Remove(tmp)
+ return os.Rename(tmp,s.cfg.ChinaCIDRPath())
 }

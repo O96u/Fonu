@@ -70,7 +70,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	if err := os.MkdirAll(cfg.DataDir, 0755); err != nil { return nil, err }
 	explicitKey:=cfg.SessionSecret
 	if err := backup.ApplyPending(cfg.DataDir,explicitKey); err != nil { return nil, err }
-	for _, dir := range []string{cfg.LegacyConfigDir(), cfg.LogsDir(), cfg.CertsDir(), cfg.FrpDir()} {
+	for _, dir := range []string{cfg.GatewayDir(), cfg.LogsDir(), cfg.CertsDir(), cfg.FrpDir()} {
 		if err := os.MkdirAll(dir, 0755); err != nil { return nil, err }
 	}
 
@@ -115,8 +115,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		return nil, fmt.Errorf("migrate certificate deployment credentials: %w", err)
 	}
 
-	// Legacy storage is retained for certificate selection, CIDR and
- // interrupted-publication recovery.
+	// Historical storage is accessed only by upgrade recovery.
 
 	proxySvc := service.NewProxyService(cfg, conn, proxyStore, certStore, settingsStore)
 	chinaCIDRSvc := chinacidr.New(cfg, settingsStore, logger.With("module", "CHINA_CIDR"))
@@ -154,9 +153,6 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	wafLogs:=waflog.New(conn,settingsStore)
  native:=nativegateway.NewPreview(wafLogs)
  // v2.1 has one production engine.
- if engine:=os.Getenv("FONU_PROXY_ENGINE");engine!=""&&engine!="go"{
-  conn.Close();return nil,fmt.Errorf("v2.1 requires the native Go gateway; remove FONU_PROXY_ENGINE=%s",engine)
- }
  if err:=proxySvc.EnableNative(wafLogs,accessLogPath);err!=nil{conn.Close();return nil,err}
  trafficCollector.SetNativeLive()
  proxySvc.SetNativeByteObserver(trafficCollector.ObserveNativeBytes)

@@ -40,6 +40,8 @@ func TestRestoreStagesDatabaseUntilNextStart(t *testing.T) {
 	if err := os.WriteFile(live, []byte("still-here"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err:=os.MkdirAll(filepath.Join(dataDir,"gateway"),0700);err!=nil{t.Fatal(err)}
+	if err:=os.WriteFile(filepath.Join(dataDir,"gateway","china_cidr.txt"),[]byte("stale"),0600);err!=nil{t.Fatal(err)}
 	archive := filepath.Join(t.TempDir(), "backup.tar.gz")
 	if err := writeArchive(archive, map[string][]byte{
 		"fonu.db":        payload,
@@ -70,6 +72,7 @@ func TestRestoreStagesDatabaseUntilNextStart(t *testing.T) {
 	if err := ApplyPending(dataDir); err != nil {
 		t.Fatal(err)
 	}
+	if _,err:=os.Stat(filepath.Join(dataDir,"gateway"));!os.IsNotExist(err){t.Fatal("old backup retained stale native gateway state")}
 	if err := db.QuickCheck(live); err != nil {
 		t.Fatal(err)
 	}

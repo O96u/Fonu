@@ -70,7 +70,8 @@ func(s *Service) exportLocked(ctx context.Context)(string,error){
 		"fonu.db",
 		secret.KeyFileName,
 		"certs",
-		"nginx",
+		"gateway",
+		"nginx", // upgrade archive only
 	}
 	for _, entry := range entries {
 		var err error
@@ -224,6 +225,8 @@ func allowedEntry(name string) bool {
 	case name == "fonu.db" || name == secret.KeyFileName:
 		return true
 	case name == "certs" || strings.HasPrefix(name, "certs/"):
+		return true
+	case name == "gateway" || strings.HasPrefix(name, "gateway/"):
 		return true
 	case name == "nginx" || strings.HasPrefix(name, "nginx/"):
 		return true

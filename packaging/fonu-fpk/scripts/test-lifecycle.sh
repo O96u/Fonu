@@ -11,6 +11,9 @@ mkdir -p "$TRIM_APPDEST/ui"
 printf '%s\n' '{".url":{"fonu.Application":{"port":"6893"}}}' > "$TRIM_APPDEST/ui/config"
 cmd="$(cd "$(dirname "${BASH_SOURCE[0]}")/../cmd" && pwd)"
 bash "$cmd/install_callback"
+test -d "$TRIM_PKGVAR/gateway"
+test ! -e "$TRIM_PKGVAR/nginx"
+test ! -e "$TRIM_PKGVAR/cache"
 test "$(stat -c %a "$TRIM_PKGETC/fonu.env")" = 600
 test "$(stat -c %a "$TRIM_PKGVAR/admin.bootstrap")" = 600
 grep -q '^FONU_ADMIN_PORT=16893$' "$TRIM_PKGETC/fonu.env"
@@ -39,6 +42,7 @@ sleep 60 &
 foreign=$!
 trap 'kill "$foreign" 2>/dev/null || true; rm -rf "$root"' EXIT
 printf '%s\n' "$foreign" > "$TRIM_PKGVAR/fonu.pid"
+mkdir -p "$TRIM_PKGVAR/nginx"
 printf '%s\n' "$foreign" > "$TRIM_PKGVAR/nginx/nginx.pid"
 printf '%s\n' "$foreign" > "$TRIM_PKGVAR/frp/frpc.pid"
 if bash "$cmd/main" status; then echo "foreign PID accepted" >&2; exit 1; fi

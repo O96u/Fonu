@@ -77,12 +77,19 @@ func (c Config) CertsDir() string {
 	return c.DataDir + "/certs"
 }
 
-func (c Config) ChinaCIDRPath() string {
-	return c.LegacyConfigDir() + "/china_cidr.conf"
+// GatewayDir is the runtime data directory for the native reverse proxy.
+func (c Config) GatewayDir() string {
+ return filepath.Join(c.DataDir,"gateway")
 }
-
+func (c Config) ChinaCIDRPath() string {
+ return filepath.Join(c.GatewayDir(),"china_cidr.txt")
+}
 func (c Config) ChinaCIDRTempPath() string {
-	return c.LegacyConfigDir() + "/china_cidr.conf.tmp"
+ return filepath.Join(c.GatewayDir(),"china_cidr.txt.tmp")
+}
+// LegacyChinaCIDRPath is read only during upgrade or historical journal recovery.
+func (c Config) LegacyChinaCIDRPath() string {
+ return filepath.Join(c.LegacyConfigDir(),"china_cidr.conf")
 }
 
 func (c Config) FrpDir() string {

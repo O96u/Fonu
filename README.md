@@ -1,7 +1,7 @@
 <p align="center"><img src="web/src/assets/brand/logo.png" alt="Fonu" width="96" /></p>
 <h1 align="center">Fonu</h1>
 <p align="center"><strong>让 NAS 访问更简单</strong></p>
-<p align="center">面向飞牛 fnOS 的 Nginx 反向代理与 FRP 内网穿透管理工具</p>
+<p align="center">面向飞牛 fnOS 的 Go 原生反向代理与 FRP 内网穿透管理工具</p>
 
 <p align="center">
   <a href="https://github.com/O96u/Fonu/releases"><img src="https://img.shields.io/github/v/release/O96u/Fonu?include_prereleases&style=flat-square&label=Release" alt="Release" /></a>
@@ -11,7 +11,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="GPL-3.0" /></a>
 </p>
 
-Fonu 是一款面向飞牛 fnOS 的轻量级 Nginx 反向代理管理应用，支持 FRP 内网穿透。通过可视化配置，将 NAS、影音服务、容器及其他内网应用映射至自有域名，实现便捷的 HTTP/HTTPS 访问。内置独立 Nginx，不修改飞牛系统 Nginx。 同时集成 DDNS、HTTPS 证书管理、访问与安全分析、消息通知及备份恢复。
+Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用，支持 FRP 内网穿透。通过可视化配置，将 NAS、影音服务、容器及其他内网应用映射至自有域名，实现便捷的 HTTP/HTTPS 访问。内置 Go 原生网关与 Coraza + OWASP CRS，无需额外反代进程。 同时集成 DDNS、HTTPS 证书管理、访问与安全分析、消息通知及备份恢复。
 
 ## 功能特性
 
@@ -25,7 +25,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Nginx 反向代理管理应用，�
     <tr><td width="120">证&#8288;书&#8288;管&#8288;理</td><td>ACME 申请、导入、自动续签、本地与 SSH/SFTP 部署</td></tr>
     <tr><td width="120">反&#8288;向&#8288;代&#8288;理</td><td>HTTP/HTTPS、多域名、多端口、服务分组、发现服务、访问控制、流量统计</td></tr>
     <tr><td width="120">内&#8288;网&#8288;穿&#8288;透</td><td>FRP Web 网关、TCP/UDP 隧道、连接诊断</td></tr>
-    <tr><td width="120">日&#8288;志&#8288;中&#8288;心</td><td>系统、访问、Nginx、FRP 日志，实时查看、筛选和导出</td></tr>
+    <tr><td width="120">日&#8288;志&#8288;中&#8288;心</td><td>系统、访问、WAF、FRP 日志，实时查看、筛选和导出</td></tr>
     <tr><td width="120">系&#8288;统&#8288;设&#8288;置</td><td>主题、账户安全、日志统计、备份恢复；邮件、Webhook、Telegram、企业微信、飞书通知</td></tr>
   </tbody>
 </table>
@@ -57,7 +57,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Nginx 反向代理管理应用，�
 | --- | --- |
 | 后端 | Go 1.27、标准库 HTTP、SQLite（modernc.org/sqlite） |
 | 前端 | Vue 3.5、TypeScript 5.9、Vite 6、Naive UI 2、ECharts 6、CodeMirror 6 |
-| 反向代理 | Nginx（FPK 内置 1.30 系列；Docker 使用发行版软件包） |
+| 反向代理 | Go 标准库反代 + Coraza / OWASP CRS |
 | 证书 | go-acme/lego v4（ACME）、SFTP |
 | 内网穿透 | FRP 0.72 系列 |
 | 构建与部署 | Node.js 22、pnpm 10、GitHub Actions、fnOS FPK、Docker（amd64 / arm64） |
@@ -89,8 +89,8 @@ docker run -d \
   --init \
   --security-opt no-new-privileges:true \
   -v ./data:/data \
-  -e FONU_NGINX_HTTP_PORT=18080 \
-  -e FONU_NGINX_HTTPS_PORT=9443 \
+  -e FONU_PROXY_HTTP_PORT=18080 \
+  -e FONU_PROXY_HTTPS_PORT=9443 \
   muxui/fonu:latest
 ```
 
@@ -112,13 +112,13 @@ docker run -d \
 | --- | --- |
 | `FONU_LISTEN` | 管理后台监听地址，默认 `:6893` |
 | `FONU_DATA_DIR` | 数据目录，Docker 默认 `/data` |
-| `FONU_NGINX_HTTP_PORT` / `FONU_NGINX_HTTPS_PORT` | 新规则默认 HTTP/HTTPS 端口 |
+| `FONU_PROXY_HTTP_PORT` / `FONU_PROXY_HTTPS_PORT` | 新规则默认 HTTP/HTTPS 端口 |
 | `FONU_SESSION_SECRET` | 可选自定义加密密钥；不设置时自动生成，已有实例保留原值 |
 | `FONU_TLS_CERT_FILE` / `FONU_TLS_KEY_FILE` | 管理后台 HTTPS 证书链及私钥路径 |
 
 ## 本地开发
 
-推荐 Linux / WSL2 环境，准备 Go 1.27（以 go.mod 为准）、Node.js 22、pnpm 10、Nginx；测试 FRP 时另需 frpc。
+推荐 Linux / WSL2 环境，准备 Go 1.27（以 go.mod 为准）、Node.js 22、pnpm 10；测试 FRP 时另需 frpc。
 
 ```bash
 git clone -b v2 https://github.com/O96u/Fonu.git
@@ -136,7 +136,7 @@ cp -a web/dist/. cmd/fonu/web/dist/
 
 ```bash
 FONU_DATA_DIR="$PWD/.data-dev" FONU_LISTEN=127.0.0.1:6893 \
-  FONU_NGINX_HTTP_PORT=18080 FONU_NGINX_HTTPS_PORT=9443 \
+  FONU_PROXY_HTTP_PORT=18080 FONU_PROXY_HTTPS_PORT=9443 \
   go run ./cmd/fonu
 ```
 

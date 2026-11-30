@@ -1,25 +1,23 @@
 # Fonu 飞牛 fnOS 原生 FPK
 
-Fonu 是一款面向飞牛 fnOS 的轻量级 Nginx 反向代理管理应用，支持 FRP 内网穿透。通过可视化配置，将 NAS、影音服务、容器及其他内网应用映射至自有域名，实现便捷的 HTTP/HTTPS 访问。内置独立 Nginx，不修改飞牛系统 Nginx。 集成 DDNS、证书自动续签与部署、访问和安全分析、日志、通知及本地备份。无公网 IP 时可配合自备 frps 服务端进行内网穿透。
+Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理与 WAF 管理应用，支持 FRP 内网穿透。通过可视化配置，将 NAS、影音服务、容器及其他内网应用映射至自有域名，实现便捷的 HTTP/HTTPS 访问。内置 Go 原生网关及 Coraza + OWASP CRS，不修改飞牛系统配置。 集成 DDNS、证书自动续签与部署、访问和安全分析、日志、通知及本地备份。无公网 IP 时可配合自备 frps 服务端进行内网穿透。
 
-原生 FPK 内置 `fonu`（Go + Vue 管理端）、独立 `Nginx` 和 `frpc`，不修改飞牛系统 Nginx。安装后目录遵循飞牛约定：
+原生 FPK 内置 `fonu`（Go 原生网关 + Vue 管理端）和 `frpc`。安装后目录遵循飞牛约定：
 
 ```
 /var/apps/fonu/
-  target/Nginx     编译进去的 nginx（TRIM_APPDEST）
   target/fonu      管理端
   target/frpc
   var/             运行数据、PID、cache（TRIM_PKGVAR）
-  shares/etc/      nginx 默认 conf / modules
+  shares/etc/      可选共享配置
 ```
 
-nginx 使用当前 **stable 1.30.x**（1.28/1.29 已停止维护），configure 路径与官方 Nginx FPK 相同，仅把应用名换成 `fonu`。
 
 模板与脚本在 Git 仓库中；**`.cache/`、`packaging/dist/`** 不提交。
 
 ## 构建
 
-[`scripts/build-fpk.sh`](scripts/build-fpk.sh) 在 Ubuntu 24.04 / 24.04-arm 上原生编译 nginx，再打出两个包：`fonu_<version>_<arch>.fpk`（应用用户）和 `fonu_<version>_<arch>_root.fpk`（root）。只要其中一个时设置 `FPK_VARIANT=package` 或 `FPK_VARIANT=root`。
+[`scripts/build-fpk.sh`](scripts/build-fpk.sh) 在 Ubuntu 24.04 / 24.04-arm 上构建 Go 网关，再打出两个包：`fonu_<version>_<arch>.fpk`（应用用户）和 `fonu_<version>_<arch>_root.fpk`（root）。只要其中一个时设置 `FPK_VARIANT=package` 或 `FPK_VARIANT=root`。
 
 | 方式 | 说明 |
 |------|------|
@@ -38,7 +36,7 @@ nginx 使用当前 **stable 1.30.x**（1.28/1.29 已停止维护），configure 
 | `fonu_<version>_<arch>.fpk` | `run-as: package`，用户和组都是 `fonu` | Fonu | 默认包。可以提交飞牛应用中心。 |
 | `fonu_<version>_<arch>_root.fpk` | `run-as: root`，仍会创建用户 `fonu` | Fonu Root | **不上架飞牛商店。** 第三方 root 包无法在应用中心发布，只放在 GitHub Release，由用户自行下载安装。 |
 
-普通包下，管理端、Nginx 和 frpc 都以用户 `fonu` 运行。要映射证书或读写其他文件夹，在 **应用设置 → 访问权限** 里授权，不要把目标写成 `/etc` 或飞牛系统证书目录。
+普通包下，管理端、Go 网关和 frpc 都以用户 `fonu` 运行。要映射证书或读写其他文件夹，在 **应用设置 → 访问权限** 里授权，不要把目标写成 `/etc` 或飞牛系统证书目录。
 
 root 包下，这些进程以 root 运行，因此可以写普通用户写不进的系统路径，也可以监听 1024 以下的端口。Web 管理端和反代一旦被攻破，影响的是整台 NAS。没有必须写系统目录或占 80/443 的需求时，用普通包。
 
@@ -62,30 +60,30 @@ Docker 把数据放在 volume 的 `/data`（飞牛上常见为 **`/vol1/@appdata
 
 | 现象 | 原因 | 处理 |
 |------|------|------|
-| Nginx 报 `mime.types` / `/etc/nginx/...` | 旧数据里生成的 `nginx.conf` 或 `fonu.env` 仍带 Docker 的 `FONU_NGINX_MIME_TYPES=/etc/nginx/mime.types` | 删掉 `fonu.env` 里该行；重启应用后在「反向代理」里点一次保存以重生成配置（或删除 `var/nginx/nginx.conf` 后重启） |
+| 原生网关启动失败 | 监听端口冲突、证书缺失或历史手动配置未转换 | 查看 `var/logs/app.log`；旧版本手动配置请先备份并转换为结构化规则，不要盲目删除旧数据 |
 | DDNS「凭据无法解密」 | FPK 在 `etc/session_secret` 生成了新密钥，与 Docker 里加密 Token 用的 `FONU_SESSION_SECRET` 不一致 | **二选一**：在 DDNS 里重新保存各服务商 API Token；或把 Docker 用的 `FONU_SESSION_SECRET` 写入 `/var/apps/fonu/etc/session_secret`（或 `fonu.env`）后重启 |
 | 通知 Telegram/SMTP 报「未配置」 | 同上，Bot Token 等也在库里加密保存 | 在 **系统设置 → 通知** 重新保存 Token，或对齐 `session_secret` |
-| 设置页 **备份导入**（tar.gz） | 只恢复 `fonu.db` / `certs` / `nginx`，**不含** `etc/session_secret` | 导入后仍需 **重填 DDNS/通知密钥** 或写入 Docker 的 `FONU_SESSION_SECRET` |
-| `/vol1/@appshare/fonu` 为空 | 正常：共享目录只用于可选的 `etc` / `www` / `certs`，数据库与 nginx 配置在 **`var/`** | 迁移时把 Docker volume **整包复制到 `var/`**，不要指望出现在应用文件里 |
+| 设置页 **备份导入**（tar.gz） | 只恢复 `fonu.db` / `certs` / `gateway`（兼容旧备份），**不含** `etc/session_secret` | 导入后仍需 **重填 DDNS/通知密钥** 或写入 Docker 的 `FONU_SESSION_SECRET` |
+| `/vol1/@appshare/fonu` 为空 | 正常：共享目录只用于可选的 `etc` / `www` / `certs`，数据库与网关数据在 **`var/`** | 迁移时把 Docker volume **整包复制到 `var/`**，不要指望出现在应用文件里 |
 
 推荐步骤（SSH）：
 
 1. 停掉 Docker 版 Fonu，安装/启用 FPK。
-2. 将原 Docker volume 内容复制到 `/var/apps/fonu/var/`（保留 `fonu.db`、`certs/`、`nginx/` 等）。
+2. 将原 Docker volume 内容复制到 `/var/apps/fonu/var/`（保留 `fonu.db`、`certs/`、`gateway/` 以及历史升级数据等）。
 3. 若需保留 DDNS/通知里已存的密文：把原 `FONU_SESSION_SECRET` 写入 `/var/apps/fonu/etc/session_secret`（600 权限）。
-4. 确认 `/var/apps/fonu/etc/fonu.env` **没有** `FONU_DATA_DIR=...@appdata...` 和 `FONU_NGINX_MIME_TYPES=/etc/nginx/...`（有则删掉对应行）。
-5. 应用中心重启 Fonu；管理端打开反向代理任意保存一次，或查看 `var/logs/app.log` 无 Nginx 错误后再测 DDNS。
+4. 确认 `/var/apps/fonu/etc/fonu.env` **没有** `FONU_DATA_DIR=...@appdata...` （有则删掉该行）；旧反代环境变量不再用于生成配置。
+5. 应用中心重启 Fonu；管理端打开反向代理任意保存一次，或查看 `var/logs/app.log` 无网关启动错误后再测 DDNS。
 
 ## 数据与日志位置
 
 | 内容 | 位置 |
 |------|------|
 | 应用文件共享（etc / www / certs） | 文件管理器 → **应用文件 / fonu/** |
-| 数据库、证书、Nginx 配置、程序日志 | **`/var/apps/fonu/var/`**（`TRIM_PKGVAR`，不在应用文件里） |
+| 数据库、证书、网关数据、程序日志 | **`/var/apps/fonu/var/`**（`TRIM_PKGVAR`，不在应用文件里） |
 | 启动脚本日志 | `/var/apps/fonu/var/fonu.log` |
 | 后台「日志中心」来源 | `/var/apps/fonu/var/logs/app.log` 等 |
 | IP 归属离线库 | **`/var/apps/fonu/var/geo/ip2region_v4.xdb`**（FPK 安装包内置副本，首次启动复制；缺失时可联网下载） |
-| 反代访问日志（感知 / 拦截 / 归属） | **`/var/apps/fonu/var/logs/access.log`**（需 Nginx 反代已启用并产生访问） |
+| 反代访问日志（感知 / 拦截 / 归属） | **`/var/apps/fonu/var/logs/access.log`**（需原生网关已运行并产生访问） |
 
 ## 动态感知、拦截记录与 IP 归属（v1.3.0+）
 
@@ -93,13 +91,13 @@ Docker 把数据放在 volume 的 `/data`（飞牛上常见为 **`/vol1/@appdata
 
 | 能力 | 说明 |
 |------|------|
-| **启用 UA / 完整感知** | 在 **反向代理** 中任意规则点一次 **保存**，以重生成 Nginx 配置并写入 `User-Agent` 字段；仅升级未保存过时，旧日志行可能无 UA |
-| **拦截记录** | 日志中心 → 访问类型 **拦截**，或首页 KPI/漏斗跳转；「拦截原因」为根据状态码/路径等的 **启发式文案**，不是 Nginx 规则名 |
+| **UA / 完整感知** | Go 原生网关直接记录 User-Agent；历史记录可能不含此字段 |
+| **拦截记录** | 日志中心 → 访问类型 **拦截**，或首页 KPI/漏斗跳转；「拦截原因」为根据状态码/路径等的 **启发式文案**，不是 WAF 实际规则命中；实际命中请看 WAF 日志 |
 | **IP 归属地** | 依赖 `var/geo/ip2region_v4.xdb`（IPv4 离线库）。**FPK** 在 `target/fonu` 同级的应用目录附带 `geo/ip2region_v4.xdb`，启动时复制到 `var/geo/`；Docker/本地若无文件，会在 `{数据目录}/geo/` **自动下载**（需能访问 GitHub 或镜像） |
 | **手动放置离线库** | 将上游 `ip2region_v4.xdb` 放到 **`/var/apps/fonu/var/geo/ip2region_v4.xdb`**（体积应 ≥ 1MB），重启 Fonu |
 | **精度与缓存** | 中国多数显示到 **省 · 市 · 运营商**，一般不到区县；首页访问统计约 **3 秒** 缓存；拦截列表仍扫描 access.log 尾部约 **8000 行** |
 
-若首页感知为空：确认反代端口有真实访问、Nginx 进程正常，并查看 `var/logs/app.log` 是否有 `IPLOCATE` 或 Nginx 相关错误。
+若首页感知为空：确认反代端口有真实访问、Go 网关正常，并查看 `var/logs/app.log` 是否有 `IPLOCATE` 或 网关相关错误。
 
 ## 证书映射：用户操作指南（飞牛 FPK）
 
@@ -130,7 +128,7 @@ Docker 把数据放在 volume 的 `/data`（飞牛上常见为 **`/vol1/@appdata
    Fonu 会在该目录下再建 **域名子目录**（如 `wildcard.muxui.com/`），里面是 `fullchain.pem` / `privkey.pem`。
 6. 在 **文件管理 → 应用文件 → fonu → certs** 下查看是否出现对应文件夹。
 
-**重载命令**：FPK 内置 Nginx 一般 **留空** 即可（反代已读 `var/certs`）。不要填 Docker 的 `docker exec …`。
+**重载命令**：内置原生网关自动读取证书并发布新配置；外部部署命令仅用于目标应用，无需配置反代重载。
 
 ### 方式 B：映射到其他文件夹（例如自建的 `/vol1/1000/my-certs`）
 

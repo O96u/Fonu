@@ -49,7 +49,7 @@ func syncMove(m restoreMove) error {
 }
 
 func validRestoreMove(dir string,m restoreMove) bool {
-	for _,name := range []string{"fonu.db-wal","fonu.db-shm","fonu.db","certs","nginx",secret.KeyFileName} {
+	for _,name := range []string{"fonu.db-wal","fonu.db-shm","fonu.db","certs","gateway","nginx",secret.KeyFileName} {
 		live := filepath.Join(dir,name)
 		if m.From == live && m.To == filepath.Join(dir,restoreRollbackName,name) { return true }
 		if m.To == live && m.From == filepath.Join(dir,pendingDirName,name) { return true }
@@ -111,11 +111,11 @@ func swapRestoreFiles(dir,pending string,rename func(string,string) error) (err 
 		if err := rename(from,to); err != nil { return err }
 		return syncMove(m)
 	}
-	for _,name := range []string{"fonu.db-wal","fonu.db-shm","fonu.db","certs","nginx",secret.KeyFileName} {
+	for _,name := range []string{"fonu.db-wal","fonu.db-shm","fonu.db","certs","gateway","nginx",secret.KeyFileName} {
 		src,live := filepath.Join(pending,name),filepath.Join(dir,name)
 		staged,err := moveExists(src); if err != nil { return err }
 		sidecar := name=="fonu.db-wal" || name=="fonu.db-shm"
-		if !staged && !sidecar { continue }
+		if !staged && !sidecar && name!="gateway" && name!="nginx" { continue }
 		exists,err := moveExists(live); if err != nil { return err }
 		if exists { if err := move(live,filepath.Join(rollback,name)); err != nil { return err } }
 		if staged && !sidecar { if err := move(src,live); err != nil { return err } }
