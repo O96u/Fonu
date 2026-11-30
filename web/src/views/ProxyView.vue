@@ -699,7 +699,8 @@ const activeSecurityFeatures = computed(() => {
   tags.push(wafModeLabel(resolveWAFMode(form.waf_mode,globalWAFMode.value)))
   if (form.ip_blacklist_mode) tags.push('黑名单')
   if (form.ip_whitelist_mode) tags.push('白名单')
-  if (form.china_only) tags.push('大陆 IP')
+  if (form.china_only||form.region_policy.mode==='china') tags.push('大陆 IP')
+  if (form.region_policy.mode==='allow'||form.region_policy.mode==='deny')tags.push('省市限制')
   if (form.basic_auth_enabled) tags.push('Auth')
   if (form.rate_limit_enabled) tags.push('限流')
   if (form.conn_limit_enabled) tags.push('连接限制')
@@ -713,7 +714,7 @@ function syncSecurityExpanded() {
   if (
     form.ip_blacklist_mode ||
     form.ip_whitelist_mode ||
-    form.china_only
+    form.china_only || form.region_policy.mode!=='inherit'
   ) {
     expanded.add('ip')
   }
@@ -736,7 +737,8 @@ function securityFeatureLabels(rule: ProxyRule): string[] {
   const tags: string[] = [rule.enabled?wafModeLabel(resolveWAFMode(sec.waf_mode,globalWAFMode.value)):'服务停用']
   if ((sec.ip_blacklist?.length ?? 0) > 0) tags.push('黑名单')
   if (sec.ip_whitelist_mode) tags.push('白名单')
-  if (sec.china_only) tags.push('大陆 IP')
+  if (sec.china_only||sec.region_policy?.mode==='china') tags.push('大陆 IP')
+  if (sec.region_policy?.mode==='allow'||sec.region_policy?.mode==='deny')tags.push('省市限制')
   if (sec.basic_auth?.enabled) tags.push('Auth')
   if (sec.rate_limit?.enabled) tags.push('限流')
   if (sec.conn_limit?.enabled) tags.push('连接限制')
@@ -1648,7 +1650,8 @@ function securityTags(rule: ProxyRule): string[] {
   const tags: string[] = [rule.enabled?wafModeLabel(resolveWAFMode(sec.waf_mode,globalWAFMode.value)):'服务停用']
   if (sec.basic_auth?.enabled) tags.push('Auth')
   if ((sec.ip_blacklist?.length ?? 0) > 0 || sec.ip_whitelist_mode) tags.push('IP')
-  if (sec.china_only) tags.push('CN')
+  if (sec.china_only||sec.region_policy?.mode==='china') tags.push('CN')
+  if (sec.region_policy?.mode==='allow'||sec.region_policy?.mode==='deny')tags.push('省市')
   if (sec.rate_limit?.enabled || sec.conn_limit?.enabled) tags.push('Limit')
   if(sec.block_sensitive_paths || sec.max_body_mb || sec.allowed_methods?.length) tags.push('防护')
   if(sec.safe_headers || sec.security_headers) tags.push('响应头')

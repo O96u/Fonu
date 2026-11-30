@@ -16,7 +16,7 @@ const baseline=JSON.stringify(form),original=buildSecurityPayload(form),dirty=co
 const expanded=ref(props.section==='waf'?['waf']:['ip','auth','traffic'])
 const saving=ref(false),error=ref('')
 const dialog=useDialog(),message=useMessage(),router=useRouter()
-const features=computed(()=>[wafModeLabel(resolveWAFMode(form.waf_mode,props.globalMode)),...(form.china_only?['仅大陆']:[]),...(form.ip_blacklist_mode?['黑名单']:[]),...(form.ip_whitelist_mode?['白名单']:[]),...(form.basic_auth_enabled?['认证']:[]),...(form.rate_limit_enabled?['限流']:[]),...(form.conn_limit_enabled?['并发限制']:[])])
+const features=computed(()=>[wafModeLabel(resolveWAFMode(form.waf_mode,props.globalMode)),...(form.china_only||form.region_policy.mode==='china'?['仅大陆']:[]),...(['allow','deny'].includes(form.region_policy.mode)?['省市限制']:[]),...(form.ip_blacklist_mode?['黑名单']:[]),...(form.ip_whitelist_mode?['白名单']:[]),...(form.basic_auth_enabled?['认证']:[]),...(form.rate_limit_enabled?['限流']:[]),...(form.conn_limit_enabled?['并发限制']:[])])
 function close(){if(saving.value)return;if(dirty.value)dialog.warning({title:'放弃未保存的配置？',content:'关闭后将丢失当前草稿。',positiveText:'放弃更改',negativeText:'继续编辑',onPositiveClick:()=>emit('close')});else emit('close')}
 function preset(){if(!form.rate_limit_enabled){form.rate_limit_enabled=true;form.rate_limit_rate=10;form.rate_limit_burst=20}expanded.value=['traffic']}
 async function save(){

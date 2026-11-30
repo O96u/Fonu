@@ -5,8 +5,8 @@ import ServiceSecurityDialog from './ServiceSecurityDialog.vue'
 import {resolveWAFMode} from '../composables/proxy/securityDraft'
 import { NAlert, NButton, NCheckbox, NInput, NSelect, NSpin, NTag, useDialog, useMessage } from 'naive-ui'
 import { api, asList } from '../api/client'
-import type { ProxyRule, WAFMode, WAFProfileState } from '../api/types'
-const props=defineProps<{globalMode:string;draftMode?:string;rulesOnly?:boolean;parentBusy?:boolean}>()
+import type { ProxyRule, WAFMode, WAFProfileState, RegionPolicy } from '../api/types'
+const props=defineProps<{globalMode:string;draftMode?:string;rulesOnly?:boolean;parentBusy?:boolean;globalRegion?:RegionPolicy}>()
 const emit=defineEmits<{busy:[value:boolean]}>()
 const router=useRouter(),route=useRoute()
 const editing=ref<ProxyRule|null>(null),editSection=ref<'waf'|'access'>('waf')
@@ -23,10 +23,13 @@ const inherited=(rule:ProxyRule)=>!rule.security?.waf_mode||rule.security.waf_mo
 const effective=(rule:ProxyRule)=>resolveWAFMode(rule.security?.waf_mode,props.globalMode)
 const affectedCount=computed(()=>rows.value.filter(r=>r.enabled&&inherited(r)).length)
 const protectedCount=computed(()=>rows.value.filter(r=>r.enabled&&['detect','block'].includes(effective(r))).length)
-const visibleRows=computed(()=>{const q=query.value.trim().toLowerCase();return rows.value.filter(r=>(filter.value==='all'||(filter.value.startsWith('profile:')&&(r.security?.waf_profile_id||profiles.value?.config?.default_id)===filter.value.slice(8))||(filter.value==='region'&&r.security?.china_only)||(filter.value==='disabled'&&!r.enabled)||(r.enabled&&effective(r)===filter.value))&&(!q||((r.name||'')+' '+r.domain+' '+r.listen_port).toLowerCase().includes(q)))})
+function regionMode(r:ProxyRule){const mode=r.security?.region_policy?.mode;return !mode||mode==='inherit'?props.globalRegion?.mode||'off':mode}
+function hasRegion(r:ProxyRule){return !!r.security?.china_only||['china','allow','deny'].includes(regionMode(r))}
+function regionLabel(r:ProxyRule){const mode=regionMode(r);return mode==='allow'||mode==='deny'?'省市限制':'仅大陆'}
+const visibleRows=computed(()=>{const q=query.value.trim().toLowerCase();return rows.value.filter(r=>(filter.value==='all'||(filter.value.startsWith('profile:')&&(r.security?.waf_profile_id||profiles.value?.config?.default_id)===filter.value.slice(8))||(filter.value==='region'&&hasRegion(r))||(filter.value==='disabled'&&!r.enabled)||(r.enabled&&effective(r)===filter.value))&&(!q||((r.name||'')+' '+r.domain+' '+r.listen_port).toLowerCase().includes(q)))})
 const baseFilterOptions=[{label:'全部服务',value:'all'},{label:'仅检测',value:'detect'},{label:'检测并拦截',value:'block'},{label:'WAF 关闭',value:'off'},{label:'地域受限',value:'region'},{label:'服务停用',value:'disabled'}]
 const filterOptions=computed(()=>[...baseFilterOptions,...(profiles.value?.config?.profiles||[]).map(p=>({label:'规则组 · '+p.name,value:'profile:'+p.id}))])
-const counts=computed(()=>({detect:rows.value.filter(r=>r.enabled&&effective(r)==='detect').length,block:rows.value.filter(r=>r.enabled&&effective(r)==='block').length,region:rows.value.filter(r=>r.enabled&&r.security?.china_only).length}))
+const counts=computed(()=>({detect:rows.value.filter(r=>r.enabled&&effective(r)==='detect').length,block:rows.value.filter(r=>r.enabled&&effective(r)==='block').length,region:rows.value.filter(r=>r.enabled&&hasRegion(r)).length}))
 const profileName=(r:ProxyRule)=>{const id=r.security?.waf_profile_id||profiles.value?.config?.default_id;return (profiles.value?.config?.profiles?.find(p=>p.id===id)?.name||id||'规则组未确认')+(!r.security?.waf_profile_id?' · 继承':'')}
 const allVisible=computed(()=>visibleRows.value.length>0&&visibleRows.value.every(r=>selected.value.includes(r.id)))
 const someVisible=computed(()=>visibleRows.value.some(r=>selected.value.includes(r.id))&&!allVisible.value)
@@ -78,7 +81,7 @@ function events(rule:ProxyRule){void router.push({name:'logs',query:{tab:'waf',s
     <template v-if="!rulesOnly">
       <div class="service-mode"><n-tag size="small" :type="!rule.enabled?'default':effective(rule)==='block'?'success':effective(rule)==='detect'?'warning':'default'">{{rule.enabled?(modes[effective(rule)]||'未知'):'服务停用'}}</n-tag><small>{{inherited(rule)?'继承全局':'独立配置'}}</small></div>
       <div class="service-profile"><strong>{{profileName(rule)}}</strong><small>例外 {{rule.security?.waf_exceptions?.length||0}} · 上传 {{rule.security?.waf_large_body_paths?.length||0}}</small></div>
-      <div class="service-tags"><n-tag v-if="rule.security?.china_only" size="small" type="warning" :bordered="false">仅大陆</n-tag><n-tag v-if="rule.security?.ip_blacklist?.length||rule.security?.ip_whitelist_mode" size="small" :bordered="false">IP 控制</n-tag><n-tag v-if="rule.security?.basic_auth?.enabled" size="small" :bordered="false">认证</n-tag><n-tag v-if="rule.security?.rate_limit?.enabled" size="small" :bordered="false">限流</n-tag><n-tag v-if="rule.security?.conn_limit?.enabled" size="small" :bordered="false">并发</n-tag><small v-if="!rule.security?.china_only&&!rule.security?.ip_blacklist?.length&&!rule.security?.ip_whitelist_mode&&!rule.security?.basic_auth?.enabled&&!rule.security?.rate_limit?.enabled&&!rule.security?.conn_limit?.enabled">—</small></div>
+      <div class="service-tags"><n-tag v-if="hasRegion(rule)" size="small" type="warning" :bordered="false">{{regionLabel(rule)}}</n-tag><n-tag v-if="rule.security?.ip_blacklist?.length||rule.security?.ip_whitelist_mode" size="small" :bordered="false">IP 控制</n-tag><n-tag v-if="rule.security?.basic_auth?.enabled" size="small" :bordered="false">认证</n-tag><n-tag v-if="rule.security?.rate_limit?.enabled" size="small" :bordered="false">限流</n-tag><n-tag v-if="rule.security?.conn_limit?.enabled" size="small" :bordered="false">并发</n-tag><small v-if="!hasRegion(rule)&&!rule.security?.ip_blacklist?.length&&!rule.security?.ip_whitelist_mode&&!rule.security?.basic_auth?.enabled&&!rule.security?.rate_limit?.enabled&&!rule.security?.conn_limit?.enabled">—</small></div>
     </template>
     <div v-else class="service-info"><small>规则例外 {{rule.security?.waf_exceptions?.length||0}} 条 · 上传路径 {{rule.security?.waf_large_body_paths?.length||0}} 条</small><small v-for="e in rule.security?.waf_exceptions||[]" :key="e.path+' '+e.rule_id">{{e.path}} · {{e.rule_id}}</small><small v-for="path in rule.security?.waf_large_body_paths||[]" :key="path">上传：{{path}}</small></div>
     <div class="service-links"><n-button size="small" text type="primary" :disabled="saving||parentBusy" @click="edit(rule,'waf')">编辑 WAF</n-button><n-button v-if="!rulesOnly" size="small" text :disabled="saving||parentBusy" @click="edit(rule,'access')">访问控制</n-button><n-button v-if="!rulesOnly" size="small" text @click="events(rule)">安全事件</n-button></div>

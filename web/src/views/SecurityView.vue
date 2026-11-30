@@ -28,7 +28,7 @@
             </div>
             <p class="field-hint waf-mode-hint">{{wafDefaultMode==='off'?'不执行 CRS 检测。':wafDefaultMode==='detect'?'记录规则命中，不因 WAF 拦截请求。':'检测并拒绝命中阻断条件的请求。'}} IP 黑白名单、地域限制、认证、限流及请求大小限制不受此模式影响。</p>
           </FonuCard>
-          <FonuCard title="服务防护策略"><SecurityServicePanel :global-mode="savedSettings.waf_default_mode || 'off'" :draft-mode="wafDefaultMode" :parent-busy="saving" @busy="servicePolicyBusy=$event"/></FonuCard>
+          <FonuCard title="服务防护策略"><SecurityServicePanel :global-region="savedGlobalRegion" :global-mode="savedSettings.waf_default_mode || 'off'" :draft-mode="wafDefaultMode" :parent-busy="saving" @busy="servicePolicyBusy=$event"/></FonuCard>
         </div>
         <div v-else-if="settingsTab==='access'" class="waf-access-grid"><FonuCard title="可信代理" subtitle="真实客户端 IP">
         <div class="security-form proxy-security-form">
@@ -198,6 +198,7 @@ const globalIPBlacklistText = ref('')
 const globalIPWhitelistText = ref('')
 const chinaCIDRHours = ref(24)
 const globalRegionPolicy=ref<RegionPolicy>({mode:'off',regions:[]})
+const savedGlobalRegion=computed<RegionPolicy>(()=>{try{return JSON.parse(savedSettings.value.global_region_policy_json||'{"mode":"off"}')}catch{return {mode:'off'}}})
 const cidrSources=[
  {label:'自动选择（推荐）',value:'auto',v4:'',v6:''},
  {label:'EdgeOne 境内镜像',value:'mainland',v4:'https://china-operator-ip.yfgao.com/china.txt',v6:'https://china-operator-ip.yfgao.com/china6.txt'},
