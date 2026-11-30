@@ -233,12 +233,7 @@ const nginxNotRunningForAwareness = computed(
 
 const awarenessNginxWarning = computed((): string | null => {
   if (!nginxNotRunningForAwareness.value) return null
-  if(status.value?.proxy_engine==='go')return 'Go 原生网关未正常运行，请检查系统设置中的网关状态。'
-  const bin = status.value?.nginx_bin?.trim() || 'nginx'
-  if (status.value?.proxy_engine!=='go' && status.value?.nginx_available === false) {
-    return `未找到 Nginx 可执行文件（${bin}）。本地开发请安装 nginx 或设置 FONU_NGINX_BIN；配置仍可保存，但不会产生 access.log，动态感知与「最近访问」将为空。`
-  }
-  return 'Nginx 尚未运行。请在「反向代理」保存规则以启动进程，再通过反代端口（默认 18080 / 9443）产生访问后，动态感知才会有数据。'
+  return 'Go 原生网关未正常运行，请检查系统设置中的网关状态。'
 })
 
 const awarenessPeriodLabel = computed(() => {
