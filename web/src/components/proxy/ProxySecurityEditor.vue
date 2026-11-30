@@ -34,7 +34,7 @@
                     <n-form-item label="防护模式">
                       <n-select :value="form.waf_mode" :options="wafOptions" @update:value="emit('patch',{waf_mode:$event as ProxySecurityDraft['waf_mode']})"/>
                     </n-form-item>
-                    <div class="security-option__hint">开发阶段：配置已保存，但生产 Nginx 不执行 WAF；原生网关启用后才生效。</div>
+                    <div class="security-option__hint">{{nativeEngine?'保存后随原生网关配置发布生效。建议先仅检测。':'Nginx 不执行 WAF；保存的配置将在原生网关启用后生效。'}}</div>
                     <n-form-item label="规则例外（每行：精确路径 规则 ID）">
                       <ProxyDraftInput type="textarea" :rows="3" :value="form.waf_exceptions_text" @update:value="emit('patch',{waf_exceptions_text:$event})" placeholder="/api/example 942100"/>
                     </n-form-item>
@@ -214,6 +214,7 @@ defineProps<{
   securityExpanded: string[]
   hasPassword: boolean
   customNginx?: boolean
+  nativeEngine?: boolean
 }>()
 const emit = defineEmits<{
   patch: [value: Partial<ProxySecurityDraft>]

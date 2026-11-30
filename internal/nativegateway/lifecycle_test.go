@@ -84,3 +84,23 @@ func TestUnknownLengthStreamingBodyLimit(t *testing.T){
   if w.Code!=tc.status{t.Fatalf("%d: got %d expected %d",tc.n,w.Code,tc.status)}
  }
 }
+
+func TestPreparedPublicationAbortKeepsOldSnapshot(t *testing.T){
+ m:=NewLoopbackManager(func(h http.Handler)http.Handler{return h});defer m.Close()
+ old:=&Snapshot{listeners:map[ListenerKey]*listener{}}
+ if err:=m.Apply(old);err!=nil{t.Fatal(err)}
+ next:=&Snapshot{listeners:map[ListenerKey]*listener{}}
+ publish,abort,err:=m.Prepare(next);if err!=nil{t.Fatal(err)}
+ if m.active.Load()!=old{t.Fatal("candidate prematurely activated")}
+ abort();publish()
+ if m.active.Load()!=old||m.Status().Revision!=1{t.Fatal("aborted publication changed live state")}
+ publish,abort,err=m.Prepare(next);if err!=nil{t.Fatal(err)}
+ publish();abort()
+ if m.active.Load()!=next||m.Status().Revision!=2{t.Fatal("commit did not activate")}
+}
+func TestNativeManagerReservesAdminPort(t *testing.T){
+ m:=NewDevelopmentManager(6893);defer m.Close()
+ candidate:=&Snapshot{listeners:map[ListenerKey]*listener{{Network:"tcp4",Port:6893}:{routes:map[string]route{}}}}
+ if err:=m.Apply(candidate);err==nil{t.Fatal("admin port accepted")}
+ if m.active.Load()!=nil{t.Fatal("failed publication activated")}
+}

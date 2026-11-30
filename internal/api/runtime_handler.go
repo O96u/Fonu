@@ -39,7 +39,7 @@ func (h *StatusHandler) Runtime(w http.ResponseWriter, r *http.Request) {
  processes["nginx"]=readProcessGroup(h.cfg.NginxPIDFile,h.cfg.NginxBin,true)
  processes["frpc"]=readProcessGroup(h.cfg.FrpPIDFile,h.cfg.FrpcBin,false)
  out["processes"]=processes
- if h.proxySvc!=nil{out["nginx_apply"]=h.proxySvc.NginxApplyStatus()}
+ if h.proxySvc!=nil{engine,live,completed,failed:=h.proxySvc.EngineStatus();out["proxy_engine"]=engine;out["native_live"]=live;out["access_completed"]=completed;out["access_failed"]=failed;if engine=="nginx"{out["nginx_apply"]=h.proxySvc.NginxApplyStatus()}}
  if lines,err:=logstore.TailLines(filepath.Join(h.cfg.LogsDir(),"error.log"),5);err==nil{
   for i,line:=range lines{if len(line)>2048{lines[i]=line[:2048]+"…"}}
   out["nginx_errors"]=lines

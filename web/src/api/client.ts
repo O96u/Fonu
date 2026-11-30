@@ -114,7 +114,8 @@ export interface GeoDatabaseInfo { ready:boolean; size:number; updated_at?:strin
 export interface GeoDatabaseStatus { ipv4:GeoDatabaseInfo; ipv6:GeoDatabaseInfo; updating:boolean }
 export interface WAFSummary {from:string;to:string;detect:number;block:number;preview:number;categories:{category:string;count:number}[];dropped:number}
 export interface NativeCompatibility {waf_off?:number;waf_detect?:number;waf_block?:number;rules:number;compatible:number;listeners:number;routes:number;low_ports:number[];issues:{rule_id:number;service:string;code:string;message:string}[];ready:boolean}
-export interface NativeGatewayStatus {production_engine:string;state:'disabled'|'running'|'error';address?:string;mode:'off'|'detect'|'block';coraza_version:string;crs_version:string;error?:string;requests:number;matches:number;blocks:number;partial:number;dropped_events:number;body_limit:number}
+export interface NativeLiveStatus {state:string;listeners:number;revision:number}
+export interface NativeGatewayStatus {live?:NativeLiveStatus;access_completed?:number;access_failed?:number;production_engine:string;state:'disabled'|'running'|'error';address?:string;mode:'off'|'detect'|'block';coraza_version:string;crs_version:string;error?:string;requests:number;matches:number;blocks:number;partial:number;dropped_events:number;body_limit:number}
 export interface NativeGatewayTest {normal_status:number;detect_status:number;block_status:number;rule_ids:number[];detect_rule_ids:number[];passed:boolean}
 export const api = {
   getWAFSummary:()=>request<WAFSummary>('/api/waf/summary'),
@@ -153,7 +154,7 @@ export const api = {
 
   getStatus: () => request<DashboardStatus>('/api/status'),
   getPublicIP: (refresh=false) => request<{public_ipv4:string;public_ipv6:string;checked_at:string}>(`/api/public-ip${refresh?'?refresh=1':''}`),
-  getRuntime: (signal?:AbortSignal) => request<{uptime_seconds:number;rss_bytes?:number;heap_bytes:number;goroutines:number;host_cpu_total?:number;host_cpu_idle?:number;host_memory_total?:number;host_memory_available?:number;versions?:Record<string,string>;processes?:Record<string,{running:boolean;rss_bytes:number;processes:{pid:number;start:number;ticks:number;rss_bytes:number;fd_count?:number}[]}>;nginx_apply?:import('./types').NginxApplyStatus;nginx_errors?:string[]}>('/api/runtime',{signal}),
+  getRuntime: (signal?:AbortSignal) => request<{proxy_engine?:string;native_live?:NativeLiveStatus;access_completed?:number;access_failed?:number;uptime_seconds:number;rss_bytes?:number;heap_bytes:number;goroutines:number;host_cpu_total?:number;host_cpu_idle?:number;host_memory_total?:number;host_memory_available?:number;versions?:Record<string,string>;processes?:Record<string,{running:boolean;rss_bytes:number;processes:{pid:number;start:number;ticks:number;rss_bytes:number;fd_count?:number}[]}>;nginx_apply?:import('./types').NginxApplyStatus;nginx_errors?:string[]}>('/api/runtime',{signal}),
   getNotifyHistory: (signal?:AbortSignal) => request<{at:string;event:string;channel:string;state:string;detail:string}[]>('/api/settings/notify/history',{signal}),
   getNginxApplyStatus: () => request<import('./types').NginxApplyStatus>('/api/nginx/apply-status'),
   getAwarenessLive: (range: AwarenessRange = 'today') => {

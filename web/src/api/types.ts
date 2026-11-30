@@ -325,6 +325,7 @@ export interface AwarenessLiveSnapshot {
 }
 
 export interface DashboardStatus {
+  proxy_engine?: 'nginx'|'go'
   public_ipv4: string
   public_ipv6: string
   public_ip_source?: 'ddns' | 'detect' | 'mixed' | 'none'

@@ -22,11 +22,12 @@ onMounted(()=>void refresh())
 </script>
 <template>
  <div class="native-panel">
-  <n-alert type="info" :bordered="false">开发阶段：生产反代仍由 Nginx 处理。Go 原生网关只允许独立、受令牌保护的本机测试监听；目前不能为生产服务开启 WAF。</n-alert>
+  <n-alert type="info" :bordered="false">{{status?.production_engine==='go'?'Go 网关开发模式已启用，已保存的服务配置参与原生发布。尚未完成生产兼容性验证。':'默认仍使用 Nginx；开发环境可通过启动参数选择原生网关。Nginx 不执行 Coraza 防护。'}}</n-alert>
   <div class="native-head"><strong>原生网关与 WAF</strong><n-button size="small" :loading="loading" @click="refresh">刷新状态</n-button></div>
   <n-spin :show="loading">
    <div v-if="status" class="native-grid">
-    <div><small>生产反代</small><strong>{{status.production_engine==='nginx'?'Nginx':status.production_engine}}</strong></div>
+    <div><small>生产反代</small><strong>{{status.production_engine==='go'?'Go Native':'Nginx'}}</strong></div>
+    <template v-if="status.production_engine==='go'"><div><small>原生监听</small><strong>{{status.live?.listeners??0}} 个</strong></div><div><small>配置版本</small><strong>{{status.live?.revision??0}}</strong></div><div><small>访问日志写入 / 失败</small><strong>{{status.access_completed??0}} / {{status.access_failed??0}}</strong></div></template>
     <div><small>测试监听</small><n-tag size="small" :type="status.state==='running'?'success':status.state==='error'?'error':'default'">{{status.state==='running'?'运行中':status.state==='error'?'启动失败':'未启用'}}</n-tag></div>
     <div><small>Coraza</small><strong>{{status.coraza_version}}</strong></div>
     <div><small>OWASP CRS</small><strong>{{status.crs_version}}</strong></div>
@@ -43,7 +44,7 @@ onMounted(()=>void refresh())
   <div class="native-head"><div><strong>现有反代配置迁移检查</strong><p class="native-hint">只读取已保存的规则、证书及 IP 策略，不切换监听或修改配置。</p></div><n-button size="small" :loading="scanning" @click="scan">检查兼容性</n-button></div>
   <template v-if="compatibility">
    <n-alert :type="compatibility.ready?'success':'warning'" :bordered="false">{{compatibility.compatible}} / {{compatibility.rules}} 个服务通过当前阶段检查 · {{compatibility.listeners}} 个监听 · {{compatibility.routes}} 个路由。通过检查不代表已经允许切换生产网关。</n-alert>
-   <p class="native-hint">候选 WAF：关闭 {{compatibility.waf_off??0}} · 仅检测 {{compatibility.waf_detect??0}} · 拦截 {{compatibility.waf_block??0}}（尚未生效）</p>
+   <p class="native-hint">候选 WAF：关闭 {{compatibility.waf_off??0}} · 仅检测 {{compatibility.waf_detect??0}} · 拦截 {{compatibility.waf_block??0}}（已保存配置的候选检查）</p>
    <p v-if="compatibility.low_ports.length" class="native-hint">低端口权限需验证：{{compatibility.low_ports.join(', ')}}</p>
    <div v-for="(issue,i) in compatibility.issues" :key="i" class="native-issue"><strong>{{issue.service|| (issue.rule_id?'规则 #'+issue.rule_id:'全局配置')}}</strong><span>{{issue.message}}</span></div>
   </template>
@@ -53,7 +54,7 @@ onMounted(()=>void refresh())
    正常请求 {{result.normal_status}} · 仅检测 {{result.detect_status}} · 拦截 {{result.block_status}}
    <p>仅检测命中：{{result.detect_rule_ids?.join(', ')||'—'}}</p><p>拦截命中：{{result.rule_ids?.join(', ')||'—'}}</p>
   </n-alert>
-  <p class="native-hint">当前候选配置已接入按 IP 限流、并发请求限制及流式请求体限额。生产监听切换、长连接回收和规则例外仍待验证。</p>
+  <p class="native-hint">当前候选配置已接入按 IP 限流、并发请求限制及流式请求体限额。原生监听已可通过启动参数进行开发测试；长连接回收、大文件及协议兼容性仍待完整验证。</p>
  </div>
 </template>
 <style scoped>

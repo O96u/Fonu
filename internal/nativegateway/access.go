@@ -11,6 +11,7 @@ import (
  "time"
  "unicode"
  "sync/atomic"
+ "sync"
 
  "github.com/fonu/fonu/internal/logstore"
  "gopkg.in/natefinch/lumberjack.v2"
@@ -20,16 +21,19 @@ import (
 // notifications and traffic aggregation consume it without a second producer.
 type AccessLog struct{
  writer io.WriteCloser
+ mu sync.Mutex
+ closed bool
  failed atomic.Uint64
  completed atomic.Uint64
 }
 func NewAccessLog(path string)*AccessLog{
  return &AccessLog{writer:&lumberjack.Logger{Filename:path,MaxSize:20,Compress:true}}
 }
-func(a *AccessLog)Close()error{return a.writer.Close()}
+func(a *AccessLog)Close()error{a.mu.Lock();defer a.mu.Unlock();if a.closed{return nil};a.closed=true;return a.writer.Close()}
 func(a *AccessLog)Failures()uint64{return a.failed.Load()}
 func(a *AccessLog)Completed()uint64{return a.completed.Load()}
 func(a *AccessLog)Write(e logstore.AccessEntry){
+ a.mu.Lock();defer a.mu.Unlock();if a.closed{a.failed.Add(1);return}
  if _,err:=fmt.Fprintf(a.writer,"%s %s %d %s %s %d %.6f %s %s %d %d \"%s\"\n",
  e.Time,token(e.Domain),e.ServerPort,token(e.Method),token(e.Path),e.Status,e.ResponseTime,token(e.ClientIP),token(e.Upstream),e.RequestLength,e.BytesSent,agent(e.UserAgent));err!=nil{a.failed.Add(1);return}
  a.completed.Add(1)

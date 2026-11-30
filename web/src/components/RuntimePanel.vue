@@ -56,17 +56,24 @@ const uptime=computed(()=>{const n=sample.value?.uptime_seconds;if(n==null)retur
  <div class="runtime-pair"><span>Fonu / Go 版本</span><strong>{{sample?.versions?.fonu || "—"}} / {{sample?.versions?.go || "—"}}</strong></div>
  <div class="runtime-pair"><span>Fonu CPU · 整机占比</span><strong>{{percent(processCPU.fonu??null)}}</strong></div>
  <div class="runtime-pair"><span>Goroutine / FD</span><strong>{{sample?.goroutines??"—"}} / {{sample?.processes?.fonu?.processes[0]?.fd_count??"—"}}</strong></div>
- <template v-for="name in ['nginx','frpc']" :key="name">
+ <template v-if="sample?.proxy_engine==='go'">
+ <div class="runtime-host"><span>Go 原生网关</span><small>{{sample.native_live?.state==='running'?'运行中':sample.native_live?.state==='error'?'异常':'已停止'}}</small></div>
+ <div class="runtime-pair"><span>监听入口</span><strong>{{sample.native_live?.listeners??'—'}}</strong></div>
+ <div class="runtime-pair"><span>配置版本</span><strong>{{sample.native_live?.revision??'—'}}</strong></div>
+ <div class="runtime-pair"><span>已记录请求 / 写入失败</span><strong>{{sample.access_completed??0}} / {{sample.access_failed??0}}</strong></div>
+ <small class="runtime-note">资源已计入 Fonu 进程，无独立 Nginx worker。</small>
+ </template>
+ <template v-for="name in sample?.proxy_engine==='go'?['frpc']:['nginx','frpc']" :key="name">
  <div class="runtime-host"><span>{{name==='nginx'?'Nginx':'FRP'}}</span><small>{{sample?.processes?.[name]?.running?'运行中':sample?'未检测到':'读取中'}}</small></div>
  <div class="runtime-pair"><span>版本</span><strong>{{sample?.versions?.[name]||"—"}}</strong></div>
  <div class="runtime-pair"><span>CPU / RSS 合计</span><strong>{{percent(processCPU[name]??null)}} / {{sample?.processes?.[name]?.running?mb(sample?.processes?.[name]?.rss_bytes):"—"}}</strong></div>
  <div class="runtime-pair"><span>进程数</span><strong>{{sample?.processes?.[name]?.processes.length??"—"}}</strong></div>
  </template>
- <details class="runtime-details"><summary>Nginx 发布与错误日志</summary><div class="runtime-pair"><span>配置状态</span><strong>{{sample?.nginx_apply?.state||"—"}}</strong></div><small>{{sample?.nginx_apply?.updated_at||"暂无发布记录"}}</small><p v-if="sample?.nginx_apply?.last_error" class="runtime-log">{{sample.nginx_apply.last_error}}</p><p v-for="(line,i) in sample?.nginx_errors??[]" :key="i" class="runtime-log">{{line}}</p><router-link :to="{name:'logs',query:{tab:'error'}}">查看完整日志 →</router-link></details>
+ <details v-if="sample?.proxy_engine!=='go'" class="runtime-details"><summary>Nginx 发布与错误日志</summary><div class="runtime-pair"><span>配置状态</span><strong>{{sample?.nginx_apply?.state||"—"}}</strong></div><small>{{sample?.nginx_apply?.updated_at||"暂无发布记录"}}</small><p v-if="sample?.nginx_apply?.last_error" class="runtime-log">{{sample.nginx_apply.last_error}}</p><p v-for="(line,i) in sample?.nginx_errors??[]" :key="i" class="runtime-log">{{line}}</p><router-link :to="{name:'logs',query:{tab:'error'}}">查看完整日志 →</router-link></details>
  <div class="runtime-host"><span>NAS 系统资源</span><small>15 秒采样</small></div>
  <div class="runtime-pair"><span>CPU</span><strong>{{percent(cpu)}}</strong></div><div class="runtime-track"><i :style="{width:(cpu??0)+'%'}"/></div>
  <div class="runtime-pair"><span>内存</span><strong>{{percent(hostMemory)}}</strong></div><div class="runtime-track"><i :style="{width:(hostMemory??0)+'%'}"/></div>
- <small class="runtime-note">CPU 为整机占比；Nginx RSS 合计可能重复计入共享内存。</small>
+ <small class="runtime-note">CPU 为整机占比。{{sample?.proxy_engine==='go'?'原生网关资源计入 Fonu。':'Nginx RSS 合计可能重复计入共享内存。'}}</small>
 </FonuCard>
 </template>
 <style scoped>

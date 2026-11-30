@@ -130,7 +130,7 @@
           <n-tab name="overview" role="tab" :aria-selected="detailTab==='overview'" tabindex="0" @keydown.enter.prevent="switchDetailTab('overview')" @keydown.space.prevent="switchDetailTab('overview')">概览</n-tab>
           <n-tab name="diagnostics" role="tab" :aria-selected="detailTab==='diagnostics'" tabindex="0" @keydown.enter.prevent="switchDetailTab('diagnostics')" @keydown.space.prevent="switchDetailTab('diagnostics')">运行诊断</n-tab>
           <n-tab name="logs" role="tab" :aria-selected="detailTab==='logs'" tabindex="0" @keydown.enter.prevent="switchDetailTab('logs')" @keydown.space.prevent="switchDetailTab('logs')">日志</n-tab>
-          <n-tab name="nginx" role="tab" :aria-selected="detailTab==='nginx'" tabindex="0" @keydown.enter.prevent="switchDetailTab('nginx')" @keydown.space.prevent="switchDetailTab('nginx')">Nginx</n-tab>
+          <n-tab v-if="!nativeEngine" name="nginx" role="tab" :aria-selected="detailTab==='nginx'" tabindex="0" @keydown.enter.prevent="switchDetailTab('nginx')" @keydown.space.prevent="switchDetailTab('nginx')">Nginx</n-tab>
         </n-tabs>
       </div>
 
@@ -234,7 +234,7 @@
       </n-tabs>
     </template>
     <ProxyBasicEditor v-show="formTab==='basic'" :certificates="editorCertificates" :certificates-loading="editorCertificatesLoading" :certificates-error="editorCertificatesError" :form="form" :business-group="draftBusinessGroup" :business-options="editorBusinessOptions" :copy-source="copySource" :ddns-hosts-loading="ddnsHostsLoading" :host-select-options="hostSelectOptions" :filter-ddns-host-option="filterDdnsHostOption" @patch="patchBasicDraft" @business="draftBusinessGroup=$event" @load-hosts="loadDdnsHostOptions"/>
-    <ProxySecurityEditor v-if="formTab==='security'" :key="editorSession" :form="form" :active-security-features="activeSecurityFeatures" v-model:security-expanded="securityExpanded" :has-password="!!editing?.security?.basic_auth?.has_password" @patch="Object.assign(form,$event)" @preset="applySecurityPreset" @settings="openTrustSettings" :custom-nginx="editing?.nginx_mode==='custom'"/>
+    <ProxySecurityEditor v-if="formTab==='security'" :key="editorSession" :form="form" :active-security-features="activeSecurityFeatures" v-model:security-expanded="securityExpanded" :has-password="!!editing?.security?.basic_auth?.has_password" @patch="Object.assign(form,$event)" @preset="applySecurityPreset" @settings="openTrustSettings" :custom-nginx="editing?.nginx_mode==='custom'" :native-engine="nativeEngine"/>
     <ProxyNginxEditor v-if="formTab==='nginx'" :editing="!!editing" :nginx-edit-mode="nginxEditMode" :nginx-server-mode="nginxServerMode" :nginx-draft="nginxDraft" :nginx-dirty="nginxDirty" :nginx-saving="nginxSaving" :nginx-loading="nginxLoading" :nginx-backups="nginxBackups" :rule-dirty="ruleDraftDirty" @basic="switchFormTab('basic')" @mode="setNginxEditMode" @save="saveRuleNginx" @rollback="rollbackRuleNginx()" @reset="resetRuleNginxAuto" @update:nginx-draft="nginxDraft=$event;onNginxDraftInput()"/>
     <n-alert v-if="saveError" type="error" :bordered="false" class="editor-save-error">{{saveError}}</n-alert>
     <template #footer>
@@ -519,7 +519,8 @@ const deleteError=ref('')
 const discoveryError=ref('')
 const discoveryScanned=ref(false)
 type EditorTab='basic'|'security'|'nginx'
-const editorTabs:{key:EditorTab;label:string}[]=[{key:'basic',label:'基础配置'},{key:'security',label:'安全设置'},{key:'nginx',label:'Nginx'}]
+const nativeEngine=ref(false)
+const editorTabs=computed<{key:EditorTab;label:string}[]>(()=>[{key:'basic',label:'基础配置'},{key:'security',label:'安全设置'},...(!nativeEngine.value?[{key:'nginx' as const,label:'Nginx'}]:[])])
 const formTab=ref<EditorTab>('basic')
 const saveError=ref('')
 const draftBaseline=ref('')
@@ -721,7 +722,7 @@ function entryGroupTraffic(group: ProxyEntryGroup) {
 
 const activeSecurityFeatures = computed(() => {
   const tags: string[] = []
-  if(form.waf_mode==='detect'||form.waf_mode==='block')tags.push('WAF（待生效）')
+  if(form.waf_mode==='detect'||form.waf_mode==='block')tags.push(nativeEngine.value?'WAF':'WAF（待生效）')
   if (form.ip_blacklist_mode) tags.push('黑名单')
   if (form.ip_whitelist_mode) tags.push('白名单')
   if (form.china_only) tags.push('大陆 IP')
@@ -1119,6 +1120,7 @@ watch(filteredRules, (list) => {
 
 function openDetail(rule: ProxyRule, tab: 'overview' | 'diagnostics' | 'logs' | 'nginx' = 'overview') {
   selectedRuleId.value = rule.id
+  if(nativeEngine.value&&tab==='nginx')tab='overview'
   detailTab.value = tab
   showDetailPanel.value = true
   clearRateHistory()
@@ -1145,7 +1147,7 @@ function confirmDiscardNginxDraft(): Promise<boolean> {
 }
 
 async function switchDetailTab(tab: 'overview' | 'diagnostics' | 'logs' | 'nginx') {
-  if (tab === detailTab.value) return
+  if (tab === detailTab.value || (nativeEngine.value&&tab==='nginx')) return
   detailTab.value = tab
   if (tab === 'nginx') {
     await loadRuleNginxPreview()
@@ -1153,7 +1155,7 @@ async function switchDetailTab(tab: 'overview' | 'diagnostics' | 'logs' | 'nginx
 }
 
 async function switchFormTab(tab:EditorTab) {
-  if(tab===formTab.value||saving.value||nginxSaving.value)return
+  if(tab===formTab.value||saving.value||nginxSaving.value||(nativeEngine.value&&tab==='nginx'))return
   formTab.value=tab
   if(tab==='nginx'&&editing.value&&nginxLoadedFor.value!==editing.value.id)await loadRuleNginxForEdit(editing.value.id)
 }
@@ -2303,6 +2305,7 @@ async function deleteRule(){
 }
 
 onMounted(async () => {
+  try{nativeEngine.value=(await api.nativeGatewayStatus()).production_engine==='go'}catch{nativeEngine.value=false}
   await loadDefaults()
   await load()
   if(!viewAlive)return

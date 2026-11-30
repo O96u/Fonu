@@ -113,7 +113,7 @@
           </n-button>
         </div>
       </FonuCard></div>
-        <div v-else-if="settingsTab==='security'" class="settings-grid settings-grid--single"><FonuCard title="Web 应用防火墙（WAF）" subtitle="Coraza 与 OWASP CRS"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">全局默认防护模式</span><n-select v-model:value="wafDefaultMode" :options="wafModeOptions" class="settings-field__input"/></div><p class="field-hint">默认关闭；服务可独立覆盖。当前仅保存原生网关候选配置，生产 Nginx 尚不执行 WAF。建议迁移后先仅检测。</p></div><NativeGatewayPanel/></div></FonuCard><FonuCard title="全局访问控制" subtitle="全局 IP 策略与真实客户端 IP">
+        <div v-else-if="settingsTab==='security'" class="settings-grid settings-grid--single"><FonuCard title="Web 应用防火墙（WAF）" subtitle="Coraza 与 OWASP CRS"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">全局默认防护模式</span><n-select v-model:value="wafDefaultMode" :options="wafModeOptions" class="settings-field__input"/></div><p class="field-hint">默认关闭；服务可独立覆盖。Go 网关启用时保存后生效，Nginx 不执行 WAF。建议先仅检测。</p></div><NativeGatewayPanel/></div></FonuCard><FonuCard title="全局访问控制" subtitle="全局 IP 策略与真实客户端 IP">
         <div class="security-form proxy-security-form">
           <p class="field-hint proxy-security-form__intro">
             IP 黑白名单、仅中国大陆等策略依赖正确识别客户端 IP。若域名经 CDN/多层反代，请在此配置信任代理。
@@ -554,7 +554,7 @@
         </div>
         <n-alert type="warning" :bordered="false" class="backup-warning">备份包含账号数据和敏感凭据，请妥善保管，不要上传到不受信任的服务。</n-alert><p class="field-hint data-note">恢复前会先确认。完成后会退出登录，请使用备份中的账号重新登录。</p>
       </FonuCard><LocalBackups :disabled="restoring||exporting" @restore="restoreLocal"/></div>
-        <div v-else-if="settingsTab==='advanced'" class="settings-grid settings-grid--single"><FonuCard title="Nginx 全局配置" subtitle="http 块内自定义片段"><div v-if="nginxLoadError" class="settings-load-error"><span>{{ nginxLoadError }}</span><n-button size="small" @click="loadGlobalNginx">重试</n-button></div><n-spin :show="nginxLoading"><fieldset :disabled="!nginxLoaded || globalNginxSaving" class="settings-content">
+        <div v-else-if="settingsTab==='advanced'" class="settings-grid settings-grid--single"><FonuCard v-if="nativeEngine" title="Go 原生网关" subtitle="原生配置由反代规则与安全设置统一管理"><NativeGatewayPanel/></FonuCard><FonuCard v-else title="Nginx 全局配置" subtitle="http 块内自定义片段"><div v-if="nginxLoadError" class="settings-load-error"><span>{{ nginxLoadError }}</span><n-button size="small" @click="loadGlobalNginx">重试</n-button></div><n-spin :show="nginxLoading"><fieldset :disabled="!nginxLoaded || globalNginxSaving" class="settings-content">
         <NginxApplyBanner/>
         <p class="field-hint">
           仅作用于 <code>http {}</code> 内部、各反代 <code>server {}</code> 之前。单条规则的 server 块请在反代详情 → Nginx 中编辑。
@@ -990,6 +990,7 @@ const localBackupKeep=ref<number|null>(7)
 const certThreshold = ref(30)
 const logRetention = ref(30)
 const wafRetention = ref(30)
+const nativeEngine=ref(false)
 const wafDefaultMode=ref('off')
 const wafModeOptions=[{label:'关闭',value:'off'},{label:'仅检测',value:'detect'},{label:'检测并拦截',value:'block'}]
 const analyticsRetention = ref(30)
@@ -1911,7 +1912,10 @@ async function loadCategory(tab:string){
  if(disposed||!initialized.value)return
  if(tab==='logs'){void loadChinaCIDRStatus();void loadGeoDB()}
  else stopChinaCIDRPoll()
- if(tab==='advanced'&&!nginxLoaded.value)void loadGlobalNginx()
+ if(tab==='advanced'){
+  try{nativeEngine.value=(await api.nativeGatewayStatus()).production_engine==='go'}catch{nativeEngine.value=false}
+  if(!nativeEngine.value&&!nginxLoaded.value)void loadGlobalNginx()
+ }
  if(tab==='account'&&!adminLoaded&&!adminLoading){
   adminLoading=true
   try{await loadAdminUsername();adminLoaded=true}

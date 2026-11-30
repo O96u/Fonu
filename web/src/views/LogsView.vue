@@ -39,7 +39,7 @@
         <p v-if="tab==='access' && current.kind" class="filter-note">拦截及扫描类型由日志字段推断，不代表已确认命中的具体规则。</p>
         <p v-if="current.range==='custom'" class="filter-note">自定义时间按当前浏览器时区输入，列表按 Fonu 设置的时区显示。</p>
       </div>
-      <p v-if="tab==='waf'" class="filter-note">当前生产反代仍使用 Nginx。原生网关测试监听的真实规则命中标记为「原生网关测试」；自检不写入此日志。</p>
+      <p v-if="tab==='waf'" class="filter-note">仅 Go 原生网关执行 WAF。独立测试监听的真实命中标记为「原生网关测试」；自检不写入日志。</p>
       <div v-if="error" class="log-error"><span>{{ error }}</span><n-button size="small" @click="loadHistory">重试</n-button></div>
       <div v-if="loading && !activeRows.length" class="log-loading"><n-spin size="small" /> 正在读取日志…</div>
       <template v-if="activeRows.length">

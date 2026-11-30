@@ -25,7 +25,7 @@ onMounted(()=>void refresh())
    <div v-if="summary?.categories.length" class="waf-categories">
     <div v-for="item in summary.categories" :key="item.category"><span>{{names[item.category]||item.category}}</span><div class="waf-track"><div :style="{width:(item.count/Math.max(1,summary.detect+summary.block)*100)+'%'}"/></div><strong>{{item.count}}</strong></div>
    </div>
-   <p v-if="summary && !summary.categories.length" class="waf-note">暂无生产 WAF 事件。当前生产反代仍为 Nginx，开发测试不计入生产统计。</p>
+   <p v-if="summary && !summary.categories.length" class="waf-note">暂无实际服务 WAF 事件。仅原生网关执行 WAF；独立测试监听事件不计入服务统计。</p>
    <p v-if="summary?.dropped" class="waf-note">本进程累计丢弃事件 {{summary.dropped}} 条（包含测试），统计可能不完整。</p>
   </n-spin>
  </div>

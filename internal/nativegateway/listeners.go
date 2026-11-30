@@ -13,8 +13,8 @@ import (
  "time"
 )
 
-// ListenerManager owns a candidate data plane. It is intentionally not wired
-// to production startup yet. A single snapshot swap publishes all routes and
+// ListenerManager owns the selected native data plane. A single snapshot
+// swap publishes all routes and
 // TLS certificates only after every new socket has been reserved.
 type ListenerManager struct{
  mu sync.Mutex

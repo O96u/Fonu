@@ -32,11 +32,11 @@
           <p v-else class="stat-desc">还没有 HTTPS 证书</p>
         </StatCard>
 
-        <StatCard label="Nginx" tone="teal">
+        <StatCard :label="status?.proxy_engine==='go'?'Go 网关':'Nginx'" tone="teal">
           <template #icon><n-icon :component="GitNetworkOutline" /></template>
           <template #extra><StatusBadge :value="status?.nginx_status" /></template>
           <template #value>{{ nginxRunningLabel }}</template>
-          <p class="stat-desc">反代进程</p>
+          <p class="stat-desc">{{status?.proxy_engine==='go'?'内置反代引擎':'反代进程'}}</p>
         </StatCard>
       </div>
     </n-spin></FonuCard>
@@ -154,7 +154,7 @@ const awarenessTableScrollHeight = 520
 const notices = computed(() => {
   const rows: {title:string;detail:string;route:string}[] = []
   for (const cert of certificates.value.filter(c => c.days_left <= 30)) rows.push({title:cert.domain,detail:cert.days_left < 0 ? '证书已过期' : '证书剩余 '+cert.days_left+' 天',route:'certificates'})
-  if (status.value?.nginx_status === 'stopped') rows.push({title:'Nginx 已停止',detail:'检查反向代理配置与运行状态',route:'proxies'})
+  if (status.value?.nginx_status === 'stopped') rows.push({title:status.value?.proxy_engine==='go'?'Go 网关已停止':'Nginx 已停止',detail:'检查反向代理配置与运行状态',route:'proxies'})
   return rows
 })
 
@@ -233,6 +233,7 @@ const nginxNotRunningForAwareness = computed(
 
 const awarenessNginxWarning = computed((): string | null => {
   if (!nginxNotRunningForAwareness.value) return null
+  if(status.value?.proxy_engine==='go')return 'Go 原生网关未正常运行，请检查系统设置中的网关状态。'
   const bin = status.value?.nginx_bin?.trim() || 'nginx'
   if (status.value?.nginx_available === false) {
     return `未找到 Nginx 可执行文件（${bin}）。本地开发请安装 nginx 或设置 FONU_NGINX_BIN；配置仍可保存，但不会产生 access.log，动态感知与「最近访问」将为空。`
