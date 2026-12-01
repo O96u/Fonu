@@ -65,6 +65,7 @@ func ValidateWAFProfiles(s proxy.WAFProfiles) error {
 			seen[name]=true
 		}
 		if len(seen)>=len(allowed){return fmt.Errorf("至少保留一个请求检测规则文件")}
+		if _,err:=customProfileDirectives(p,catalog,true);err!=nil{return err}
 	}
 	return nil
 }
@@ -83,6 +84,9 @@ func CheckWAFProfiles(s proxy.WAFProfiles) error{
 	if err:=ValidateWAFProfiles(s);err!=nil{return err}
 	for _,p:=range s.Profiles{
 		if _,err:=newProfileEngine(Detect,nil,nil,p);err!=nil{return fmt.Errorf("规则组 %s 编译失败：%w",p.Name,err)}
+		all:=p;all.CustomRules=append([]proxy.CustomWAFRule(nil),p.CustomRules...);hasDisabled:=false
+		for i:=range all.CustomRules{if !all.CustomRules[i].Enabled{hasDisabled=true;all.CustomRules[i].Enabled=true}}
+		if hasDisabled{if _,err:=newProfileEngine(Detect,nil,nil,all);err!=nil{return fmt.Errorf("规则组 %s 停用的自定义规则编译失败：%w",p.Name,err)}}
 	}
 	return nil
 }
@@ -106,5 +110,7 @@ func profileDirectives(p proxy.WAFProfile)(string,error){
 	for _,f:=range catalog{
 		if disabled[f.Name]{fmt.Fprintf(&b,"SecRuleRemoveById %d-%d\n",f.Group*1000,f.Group*1000+999)}
 	}
+	custom,err:=customProfileDirectives(p,catalog,false);if err!=nil{return "",err}
+	b.WriteString(custom)
 	return b.String(),nil
 }

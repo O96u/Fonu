@@ -52,7 +52,7 @@ try {
   else if(url.pathname==='/api/waf/profiles'){
    const profile={id:'default',name:'默认防护',disabled_files:[],paranoia:1,inbound_threshold:5,body_limit_kib:128,overflow:'reject',webdav:false,ban_hits:0,ban_window_seconds:120,ban_duration_seconds:3600}
    const payload=route.request().method()==='PUT'?route.request().postDataJSON():null
-   if(payload){assert.equal(payload.revision,'test-revision');assert.equal(payload.config.profiles.length,2);assert.equal(payload.config.profiles[1].body_limit_kib,11264);assert.equal(payload.config.profiles[1].overflow,'reject')}
+   if(payload){assert.equal(payload.revision,'test-revision');assert.equal(payload.config.profiles.length,2);assert.equal(payload.config.profiles[1].body_limit_kib,11264);assert.equal(payload.config.profiles[1].overflow,'reject');assert.equal(payload.config.profiles[1].custom_rules[0].name,'local.conf');assert.equal(payload.config.profiles[1].custom_rules[0].enabled,true)}
    data={config:payload?.config||{default_id:'default',profiles:[profile]},revision:payload?'next-revision':'test-revision',can_rollback:!!payload,files:[{name:'REQUEST-901-INITIALIZATION.conf',group:901,size:100,locked:true,active:true},{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',group:942,size:200,locked:false,active:true},{name:'REQUEST-941-APPLICATION-ATTACK-XSS.conf',group:941,size:200,locked:false,active:true},{name:'RESPONSE-951-DATA-LEAKAGES-SQL.conf',group:951,size:200,locked:true,active:false}],crs_version:'4.25.0'}
   }
   else if(url.pathname==='/api/waf/bans')data=[]
@@ -184,6 +184,15 @@ try {
  await page.locator('[aria-label="规则组预设"]').click()
  await page.locator('.n-base-select-option').filter({hasText:/^图床与文件上传$/}).click()
  await page.getByRole('button',{name:'添加规则组',exact:true}).click()
+ const customFile=page.getByRole('dialog').locator('input[type=file][aria-label="自定义规则文件"]')
+ await customFile.setInputFiles({name:'invalid.txt',mimeType:'text/plain',buffer:Buffer.from('not a rule')})
+ assert.equal(await page.getByRole('button',{name:'下载 invalid.txt',exact:true}).count(),0)
+ const customContent="SecRule REQUEST_URI \"@streq /fonu-test\" \"id:100001,phase:1,deny,status:403,log,msg:'Fonu test'\""
+ await customFile.setInputFiles({name:'local.conf',mimeType:'text/plain',buffer:Buffer.from(customContent)})
+ await page.getByRole('switch',{name:'启用 local.conf',exact:true}).waitFor()
+ await page.getByRole('switch',{name:'启用 local.conf',exact:true}).click()
+ assert.equal(await page.getByRole('switch',{name:'启用 local.conf',exact:true}).getAttribute('aria-checked'),'false')
+ await page.getByRole('switch',{name:'启用 local.conf',exact:true}).click()
  await page.getByRole('dialog').getByRole('button',{name:'保存规则组',exact:true}).click()
  await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/waf/profiles'&&r.request().method()==='PUT'&&r.status()===200),page.getByRole('button',{name:'确认应用',exact:true}).click()])
  await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent?.trim()==='恢复上一版本'&&!b.disabled))

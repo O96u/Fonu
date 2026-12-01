@@ -4,16 +4,28 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 const MaxWAFBodyKiB = 16 * 1024
 const WAFProfileKey = "waf_profiles_json"
 const WAFProfilePreviousKey = "waf_profiles_previous_json"
 var wafProfileID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,40}$`)
 
+const MaxCustomWAFFileBytes = 16 * 1024
+const MaxCustomWAFTotalBytes = 64 * 1024
+const MaxCustomWAFFiles = 8
+
+type CustomWAFRule struct {
+ Name string `json:"name"`
+ Content string `json:"content"`
+ Enabled bool `json:"enabled"`
+}
+
 type WAFProfile struct {
 	ID string `json:"id"`
 	Name string `json:"name"`
 	DisabledFiles []string `json:"disabled_files"`
+	CustomRules []CustomWAFRule `json:"custom_rules,omitempty"`
 	Paranoia int `json:"paranoia"`
 	InboundThreshold int `json:"inbound_threshold"`
 	BodyLimitKiB int `json:"body_limit_kib"`
@@ -45,6 +57,7 @@ func (s WAFProfiles) Resolve(id string) (WAFProfile,error) {
 func (s WAFProfiles) Validate() error {
 	if len(s.Profiles)<1||len(s.Profiles)>8 {return fmt.Errorf("规则组数量必须为 1–8")}
 	seen:=map[string]bool{}
+	totalCustom:=0
 	for _,p:=range s.Profiles {
 		if p.ID==""||ValidateWAFProfileID(p.ID)!=nil||seen[p.ID] {return fmt.Errorf("规则组 ID 无效或重复")}
 		seen[p.ID]=true
@@ -52,6 +65,12 @@ func (s WAFProfiles) Validate() error {
 		if p.Paranoia<1||p.Paranoia>4||p.InboundThreshold<1||p.InboundThreshold>20 {return fmt.Errorf("防护等级或入站阈值超出范围")}
 		if p.BodyLimitKiB<16||p.BodyLimitKiB>MaxWAFBodyKiB {return fmt.Errorf("请求体检测上限必须为 16–%d KiB",MaxWAFBodyKiB)}
 		if p.Overflow!="reject"&&p.Overflow!="partial" {return fmt.Errorf("超限处理策略无效")}
+		if len(p.CustomRules)>MaxCustomWAFFiles{return fmt.Errorf("每个规则组最多 %d 个自定义文件",MaxCustomWAFFiles)}
+		for _,file:=range p.CustomRules{
+			if len(file.Content)==0||len(file.Content)>MaxCustomWAFFileBytes||!utf8.ValidString(file.Content){return fmt.Errorf("自定义规则文件必须是 1–16 KiB 范围内的有效 UTF-8 文本")}
+			totalCustom+=len(file.Content)
+			if totalCustom>MaxCustomWAFTotalBytes{return fmt.Errorf("所有规则组自定义文件合计不得超过 64 KiB")}
+		}
 		if len(p.DisabledFiles)>32 {return fmt.Errorf("规则文件数量超限")}
 		if p.BanHits<0||p.BanHits>100||p.BanHits==1||p.BanWindowSeconds<10||p.BanWindowSeconds>3600||p.BanDurationSeconds<60||p.BanDurationSeconds>86400 {return fmt.Errorf("自动封禁配置无效")}
 	}

@@ -33,7 +33,7 @@ func(h *ProxyHandler) SaveWAFProfiles(w http.ResponseWriter,r *http.Request){
 		Revision string `json:"revision"`
 		Rollback bool `json:"rollback"`
 	}
-	dec:=json.NewDecoder(http.MaxBytesReader(w,r.Body,128*1024))
+	dec:=json.NewDecoder(http.MaxBytesReader(w,r.Body,512*1024))
 	dec.DisallowUnknownFields()
 	if err:=dec.Decode(&req);err!=nil{writeError(r,w,http.StatusBadRequest,"规则组请求格式无效");return}
 	state,err:=h.svc.SaveWAFProfiles(r.Context(),req.Config,req.Revision,req.Rollback)

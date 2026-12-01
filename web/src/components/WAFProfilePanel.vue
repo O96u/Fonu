@@ -28,6 +28,29 @@ const bodyMax=16*1024
 const bodyValue=computed(()=> (active.value?.body_limit_kib||16)/(bodyUnit.value==='MiB'?1024:1))
 function updateBody(v:number|null){if(v!==null&&active.value){const k=Math.round(v*(bodyUnit.value==='MiB'?1024:1));if(k>=16&&k<=bodyMax)active.value.body_limit_kib=k}}
 const downloading=ref<string[]>([])
+const customInput=ref<HTMLInputElement|null>(null)
+const importing=ref(false)
+const customBytes=(value:string)=>new TextEncoder().encode(value).byteLength
+const customFiles=computed(()=>active.value?.custom_rules||[])
+async function importCustom(event:Event){
+ const input=event.target as HTMLInputElement,file=input.files?.[0],group=active.value
+ input.value=''
+ if(!file||!group||saving.value||importing.value)return
+ if(!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,94}\.conf$/i.test(file.name)||file.size<1||file.size>16*1024){message.error('请选择有效的 .conf 文件（英文文件名，最大 16 KiB）');return}
+ if((group.custom_rules?.length||0)>=8){message.error('每个规则组最多导入 8 个文件');return}
+ if([...state.value?.files||[],...group.custom_rules||[]].some(f=>f.name.toLowerCase()===file.name.toLowerCase())){message.error('规则文件名已存在');return}
+ importing.value=true
+ try{
+  const content=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())
+  if(active.value!==group)return
+  const total=draft.value?.profiles.reduce((sum,p)=>sum+(p.custom_rules||[]).reduce((n,f)=>n+customBytes(f.content),0),0)||0
+  if(total+customBytes(content)>64*1024)throw Error('全部规则组自定义文件合计不得超过 64 KiB')
+  group.custom_rules=[...(group.custom_rules||[]),{name:file.name,content,enabled:true}]
+  message.success('已导入草稿，保存时校验并编译')
+ }catch(e){message.error(e instanceof Error?e.message:'文件读取失败')}finally{importing.value=false}
+}
+function removeCustom(name:string){if(!active.value)return;active.value.custom_rules=(active.value.custom_rules||[]).filter(f=>f.name!==name);if(!active.value.custom_rules.length)delete active.value.custom_rules}
+function downloadCustom(file:{name:string;content:string}){const url=URL.createObjectURL(new Blob([file.content],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function fileSize(bytes:number){return (bytes/1024).toFixed(1)+' KiB'}
 async function downloadRule(name:string){if(downloading.value.includes(name))return;downloading.value=[...downloading.value,name];try{await api.downloadWAFRule(name)}catch(e){message.error(e instanceof Error?e.message:'下载规则失败')}finally{downloading.value=downloading.value.filter(n=>n!==name)}}
 function formatSize(k:number){return k>=1024?Number((k/1024).toFixed(3))+' MiB':k+' KiB'}
@@ -71,7 +94,7 @@ function toggle(name:string,enabled:boolean){
 }
 function numberField(key:'inbound_threshold'|'body_limit_kib'|'ban_hits'|'ban_window_seconds'|'ban_duration_seconds',value:number|null){if(active.value&&value!==null)active.value[key]=value}
 function confirmSave(rollback=false){
- if(!state.value||!draft.value||saving.value)return
+ if(!state.value||!draft.value||saving.value||importing.value)return
  const payload=clone(draft.value),revision=state.value.revision
  dialog.warning({title:rollback?'恢复上一个规则组版本？':'应用规则组配置？',content:rollback?'如果旧版本缺少当前服务正在使用的组，恢复会被拒绝。':'会影响继承或绑定这些组的服务；关闭规则、提高阈值或部分检测可能降低防护。编译失败会保留原配置。',positiveText:rollback?'确认恢复':'确认应用',negativeText:'取消',onPositiveClick:async()=>{
   if(saving.value)return false
@@ -103,9 +126,13 @@ onMounted(()=>void load())
     </section></div><div class="profile-row"><strong>系统防护规则 <FieldHelp title="系统防护规则" description="核心规则由系统管理。可选攻击检测至少保留一项；关闭规则会降低防护。"/></strong><n-button size="small" @click="active.disabled_files=[]">全部启用</n-button></div><p class="profile-hint">{{enabledCount}} / {{optionalFiles.length}} 项可选防护已启用</p><div class="profile-filters"><n-input v-model:value="ruleQuery" placeholder="搜索防护名称、编号" clearable/><n-select v-model:value="ruleFilter" :options="filterOptions"/></div>
     <div class="profile-rule-list">
       <p v-if="!visibleGroups.length" class="profile-hint profile-empty">没有匹配的防护规则</p>
-      <section v-for="[category,files] in visibleGroups" :key="category" class="rule-category"><h4>{{category}}</h4><div v-for="file in files" :key="file.name" class="profile-rule"><div><strong>{{names[file.group]||'其他规则 '+file.group}}</strong><small>{{file.name}} · {{fileSize(file.size)}}</small></div><div class="rule-actions"><n-button size="tiny" quaternary :loading="downloading.includes(file.name)" :aria-label="'下载 '+file.name" @click="downloadRule(file.name)">下载</n-button><n-switch size="small" :value="!active.disabled_files?.includes(file.name)" :disabled="enabledCount<=1&&!active.disabled_files?.includes(file.name)" :aria-label="file.name" @update:value="toggle(file.name,$event)"/></div></div></section>
+      <section v-for="[category,files] in visibleGroups" :key="category" class="rule-category"><h4>{{category}}</h4><div v-for="file in files" :key="file.name" class="profile-rule"><div><strong>{{names[file.group]||'其他规则 '+file.group}}</strong><div class="rule-file-meta"><small>{{file.name}} · {{fileSize(file.size)}}</small><n-button size="tiny" text type="primary" :loading="downloading.includes(file.name)" :aria-label="'下载 '+file.name" @click="downloadRule(file.name)">下载</n-button></div></div><div class="rule-actions"><n-switch size="small" :value="!active.disabled_files?.includes(file.name)" :disabled="enabledCount<=1&&!active.disabled_files?.includes(file.name)" :aria-label="file.name" @update:value="toggle(file.name,$event)"/></div></div></section>
     </div>
-    <details class="core-details"><summary>核心规则（系统管理）</summary><div v-for="file in coreFiles" :key="file.name" class="profile-rule"><div><strong>{{names[file.group]||file.group}}</strong><small>{{file.name}} · {{fileSize(file.size)}}</small></div><div class="rule-actions"><n-button size="tiny" quaternary :loading="downloading.includes(file.name)" :aria-label="'下载 '+file.name" @click="downloadRule(file.name)">下载</n-button><n-tag size="small">系统管理</n-tag></div></div><p class="profile-hint">当前版本仅检测请求，暂不支持响应体检测。</p></details>
+    <details class="core-details"><summary>核心规则（系统管理）</summary><div v-for="file in coreFiles" :key="file.name" class="profile-rule"><div><strong>{{names[file.group]||file.group}}</strong><div class="rule-file-meta"><small>{{file.name}} · {{fileSize(file.size)}}</small><n-button size="tiny" text type="primary" :loading="downloading.includes(file.name)" :aria-label="'下载 '+file.name" @click="downloadRule(file.name)">下载</n-button></div></div><div class="rule-actions"><n-tag size="small">系统管理</n-tag></div></div><p class="profile-hint">当前版本仅检测请求，暂不支持响应体检测。</p></details>
+    <section class="custom-rules"><div class="profile-row custom-rule-head"><strong>自定义规则 <FieldHelp title="自定义规则" description="仅支持 UTF-8 .conf 文件中的单行请求 SecRule。ID 100000–199999，phase 1/2，deny/pass、msg 及有限检测动作。禁止 Include、外部文件和修改引擎的指令。保存时编译，失败保留旧配置；仅对绑定本规则组的服务生效。"/></strong><small>{{customFiles.length}} / 8</small><input ref="customInput" type="file" accept=".conf" aria-label="自定义规则文件" class="custom-file-input" @change="importCustom"/><n-button size="small" :loading="importing" :disabled="saving||customFiles.length>=8" @click="customInput?.click()">导入规则</n-button></div>
+    <p class="profile-hint">仅支持 .conf 文件，单文件最大 16 KiB；导入后保存规则组才生效。仅支持受限的请求检测语法。</p>
+    <p v-if="!customFiles.length" class="profile-hint profile-empty">暂无自定义规则</p>
+    <div v-for="file in customFiles" :key="file.name" class="profile-rule"><div><strong>{{file.name}}</strong><div class="rule-file-meta"><small>{{fileSize(customBytes(file.content))}}</small><n-button size="tiny" text type="primary" :aria-label="'下载 '+file.name" @click="downloadCustom(file)">下载</n-button></div></div><div class="rule-actions"><n-switch v-model:value="file.enabled" size="small" :aria-label="'启用 '+file.name"/><n-button size="tiny" quaternary type="error" :aria-label="'移除 '+file.name" @click="removeCustom(file.name)">移除</n-button></div></div></section>
     </div><template #footer><n-button :disabled="draft.profiles.length<=1||activeId===draft.default_id||!!linked(activeId)" @click="remove();closeEditor()">删除组</n-button><n-button @click="closeEditor">返回列表（保留草稿）</n-button><n-button type="primary" :disabled="!dirty" :loading="saving" @click="confirmSave()">保存规则组</n-button></template></ProxyEditorFrame><div class="profile-row profile-actions"><span>{{dirty?'有未保存修改':'配置已保存'}}</span><n-button :disabled="!dirty" @click="state&&apply(state);closeEditor()">取消修改</n-button><n-button :disabled="!state?.can_rollback||dirty" @click="confirmSave(true)">恢复上一版本</n-button><n-button type="primary" :disabled="!dirty" :loading="saving" @click="confirmSave()">保存规则组</n-button></div>
    </fieldset>
   </n-spin>
@@ -119,4 +146,5 @@ onMounted(()=>void load())
 .profile-editor .profile-sections{display:grid;grid-template-columns:minmax(0,1fr);gap:0}.profile-editor .profile-section{border:0;border-radius:0;border-bottom:1px solid var(--fonu-border);padding:14px 0;gap:12px}.profile-editor .profile-section:first-child{padding-top:0}.profile-editor .profile-section .profile-row>span{flex:1;min-width:0}.profile-editor .profile-section .profile-select{width:230px;max-width:100%}.profile-editor .profile-section h4{font-size:14px}.profile-editor .profile-rule-list{border:0;border-radius:0;padding:0}.level-help{margin:9px 0}.level-help p{margin:2px 0;color:var(--fonu-text-secondary)}@container(max-width:420px){.profile-editor .profile-section .profile-row{flex-wrap:wrap}.profile-editor .profile-section .profile-row>span{min-width:120px}.profile-editor .profile-section .profile-select{width:100%}}
 .body-size-control{display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:8px;width:230px;max-width:100%}.rule-category{padding:8px 0;border-bottom:1px solid var(--fonu-border)}.rule-category h4{margin:4px 0;font-size:12px;color:var(--fonu-text-secondary)}.rule-category:last-child{border-bottom:0}.core-details{border-top:1px solid var(--fonu-border);padding-top:12px}.core-details summary{cursor:pointer;font-size:13px;color:var(--fonu-text-secondary)}@container(max-width:420px){.body-size-control{width:100%}}
 .profile-rule>div.rule-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-shrink:0}.profile-rule small{overflow-wrap:anywhere}@container(max-width:420px){.profile-rule>div.rule-actions{gap:5px}}
+.rule-file-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}.rule-file-meta small{overflow-wrap:anywhere}.custom-rules{border-top:1px solid var(--fonu-border);padding-top:12px}.custom-rule-head{justify-content:space-between}.custom-rule-head>strong{flex:1;min-width:0}.custom-file-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}.custom-rule-head small{margin-left:auto}
 </style>
