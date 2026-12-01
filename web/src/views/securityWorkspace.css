@@ -12,16 +12,11 @@
 .waf-default-label strong{font-size:14px}
 .waf-default-label .field-hint,.waf-mode-hint{margin:4px 0 0}
 .waf-mode-hint{padding-top:8px;border-top:1px solid var(--fonu-border);line-height:1.6}
-.waf-access-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px}
-.waf-ip-card{grid-column:1/-1}
-.waf-region-card{grid-column:2}
+.waf-access-grid{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:12px}
+.waf-access-row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-width:0}
+.waf-access-row>div{min-width:0}.waf-access-row strong{font-size:14px}.waf-access-row .field-hint{margin:4px 0 0}.waf-access-row :deep(.n-switch){flex-shrink:0}
 .waf-access-grid .ip-policy-grid{margin-top:0}
 .waf-access-grid .proxy-security-form{gap:10px}
 .waf-access-grid .china-cidr-panel{padding:12px}
-@container(max-width:780px){.waf-access-grid{grid-template-columns:minmax(0,1fr)}.waf-ip-card,.waf-region-card{grid-column:auto;grid-row:auto}}
 @container(max-width:560px){.waf-workspace .settings-navigation{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:4px}.waf-workspace .settings-nav-item{flex-direction:column;min-width:0;padding:5px 2px;font-size:11px;gap:3px;min-height:48px}.waf-default-row{grid-template-columns:minmax(0,1fr)}}
 
-/* Source names are longer than numeric settings. Avoid truncating presets. */
-.waf-region-card .cidr-source-select{width:240px;max-width:100%}
-@media(max-width:640px){.waf-region-card .cidr-source-select{width:100%}}
-@container(max-width:520px){.waf-region-card .settings-field__row:has(.cidr-source-select){flex-direction:column;align-items:stretch;gap:8px}.waf-region-card .cidr-source-select{width:100%}}

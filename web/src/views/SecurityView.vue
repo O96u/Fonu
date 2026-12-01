@@ -30,25 +30,18 @@
           </FonuCard>
           <FonuCard title="服务防护策略"><SecurityServicePanel :global-region="savedGlobalRegion" :global-mode="savedSettings.waf_default_mode || 'off'" :draft-mode="wafDefaultMode" :parent-busy="saving" @busy="servicePolicyBusy=$event"/></FonuCard>
         </div>
-        <div v-else-if="settingsTab==='access'" class="waf-access-grid"><FonuCard title="可信代理" subtitle="真实客户端 IP">
+        <div v-else-if="settingsTab==='access'" class="waf-access-grid"><FonuCard title="可信代理" data-testid="trusted-proxy-card">
         <div class="security-form proxy-security-form">
-          <p class="field-hint proxy-security-form__intro">
-            仅在 CDN 或多层 HTTP 代理场景配置，确保访问控制识别真实客户端 IP。
-          </p>
-          <div class="form-switch-row">
-            <div class="form-switch-row__text">
-              <div class="form-switch-row__label">启用信任代理</div>
-              <div class="form-switch-row__hint">仅在 Fonu 前方存在可信 HTTP 代理时开启</div>
-            </div>
-            <n-switch v-model:value="trustedProxyEnabled" />
+          <div class="waf-access-row">
+            <div><strong>启用可信代理 <FieldHelp title="可信代理" description="仅在 Fonu 前方有可信 CDN 或 HTTP 代理时开启。Cloudflare 灰云、DDNS 或直接公网访问保持关闭；橙云选择 Cloudflare，自建代理只填写实际连接 Fonu 的代理 IP，不信任整个公网或不受控制的内网段。"/></strong><p class="field-hint">直连、DDNS 和 Cloudflare 灰云无需开启。</p></div>
+            <n-switch v-model:value="trustedProxyEnabled" aria-label="启用可信代理"/>
           </div>
-          <n-alert type="info" :bordered="false">直接公网访问、DDNS 或 Cloudflare 灰云保持关闭。橙云选择 Cloudflare；自建代理仅填写实际连接 Fonu 的代理 IP。不要信任整个公网或不受控制的内网段。</n-alert>
           <div v-if="trustedProxyEnabled" class="settings-fields settings-fields--compact">
             <div class="settings-field">
               <div class="settings-field__label">预设</div>
               <n-select v-model:value="trustedProxyPreset" :options="trustedProxyPresets" />
             </div>
-            <p v-if="trustedProxyPreset==='cloudflare'" class="field-hint">自动使用 Cloudflare 预置 IP 段及 CF-Connecting-IP 请求头。仅信任来自这些代理的请求头。</p>
+            <p v-if="trustedProxyPreset==='cloudflare'" class="field-hint">仅信任 Cloudflare IP 段及其真实 IP 请求头。</p>
             <template v-if="trustedProxyPreset === 'custom'">
               <div class="settings-field">
                 <div class="settings-field__label">信任 CIDR（每行一个）</div>
@@ -62,7 +55,7 @@
           </div>
         </div>
       </FonuCard>
-<FonuCard title="地域访问控制" class="waf-region-card" subtitle="默认关闭 · 适用于继承全局的服务"><div class="settings-fields"><RegionPolicyEditor v-model:value="globalRegionPolicy"/><p class="field-hint">地域访问控制在 WAF 之前执行，黑名单优先；内网与 IP 白名单仅豁免地域判断。</p><router-link :to="{name:'settings',query:{tab:'logs'}}">管理 IP 数据</router-link></div></FonuCard>
+<FonuCard title="地域访问控制" class="waf-region-card" data-testid="global-region-card" subtitle="适用于继承全局的服务"><RegionPolicyEditor v-model:value="globalRegionPolicy"/></FonuCard>
       <FonuCard title="全局 IP 名单" class="waf-ip-card"><div class="ip-policy-grid">
             <div class="settings-field ip-policy-field">
               <div class="settings-field__label">全局 IP 黑名单</div>
