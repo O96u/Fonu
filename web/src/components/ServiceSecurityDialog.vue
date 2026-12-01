@@ -36,11 +36,10 @@ async function save(){
 function canNavigate(){if(saving.value)return false;if(!dirty.value)return true;return new Promise<boolean>(resolve=>dialog.warning({title:'放弃未保存的服务策略？',content:'离开后将丢失草稿。',positiveText:'放弃',negativeText:'继续编辑',onPositiveClick:()=>resolve(true),onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))}
 onBeforeRouteLeave(canNavigate)
 onBeforeRouteUpdate(canNavigate)
-function settings(){window.open(router.resolve({name:'security',query:{tab:'access'}}).href,'_blank','noopener,noreferrer')}
 </script>
 <template>
  <ProxyEditorFrame :show="true" :title="section==='waf'?'编辑 WAF 策略':'编辑访问控制'" :subtitle="(rule.name||rule.domain)+' · '+rule.domain+':'+rule.listen_port" :icon="ShieldCheckmarkOutline" :busy="saving" @close="close">
-  <ProxySecurityEditor :section="section" :global-mode="globalMode" :form="form" :active-security-features="features" v-model:security-expanded="expanded" :has-password="!!rule.security?.basic_auth?.has_password" @patch="Object.assign(form,$event)" @preset="preset" @settings="settings"/>
+  <ProxySecurityEditor :section="section" :global-mode="globalMode" :form="form" :active-security-features="features" v-model:security-expanded="expanded" :has-password="!!rule.security?.basic_auth?.has_password" @patch="Object.assign(form,$event)" @preset="preset"/>
   <n-alert v-if="error" type="error">{{error}}</n-alert>
   <template #footer><span style="margin-right:auto;font-size:12px">{{dirty?'有未保存的配置':'仅修改当前分类'}}</span><n-button :disabled="saving" @click="close">取消</n-button><n-button type="primary" :disabled="!dirty" :loading="saving" @click="save">保存配置</n-button></template>
  </ProxyEditorFrame>

@@ -219,7 +219,7 @@
       </n-tabs>
     </template>
     <ProxyBasicEditor v-show="formTab==='basic'" :certificates="editorCertificates" :certificates-loading="editorCertificatesLoading" :certificates-error="editorCertificatesError" :form="form" :business-group="draftBusinessGroup" :business-options="editorBusinessOptions" :copy-source="copySource" :ddns-hosts-loading="ddnsHostsLoading" :host-select-options="hostSelectOptions" :filter-ddns-host-option="filterDdnsHostOption" @patch="patchBasicDraft" @business="draftBusinessGroup=$event" @load-hosts="loadDdnsHostOptions"/>
-    <ProxySecurityEditor v-if="formTab!=='basic'" :event-rule-ids="wafEventRules" :section="formTab" :global-mode="globalWAFMode" :key="editorSession" :form="form" :active-security-features="activeSecurityFeatures" v-model:security-expanded="securityExpanded" :has-password="!!editing?.security?.basic_auth?.has_password" @patch="Object.assign(form,$event)" @preset="applySecurityPreset" @settings="openTrustSettings" />
+    <ProxySecurityEditor v-if="formTab!=='basic'" :event-rule-ids="wafEventRules" :section="formTab" :global-mode="globalWAFMode" :key="editorSession" :form="form" :active-security-features="activeSecurityFeatures" v-model:security-expanded="securityExpanded" :has-password="!!editing?.security?.basic_auth?.has_password" @patch="Object.assign(form,$event)" @preset="applySecurityPreset" />
     <n-alert v-if="saveError" type="error" :bordered="false" class="editor-save-error">{{saveError}}</n-alert>
     <template #footer>
       <span class="editor-footer-info">{{ruleDraftDirty?'有未保存的配置':'配置保存后自动发布'}}</span>
@@ -608,7 +608,6 @@ function patchBasicDraft(patch:Partial<typeof form>){
   if(changeProtocol&&standardPort)form.listen_port=defaultListenPort(form.https_enabled)
   if(patch.https_enabled===false)form.http_redirect=false
 }
-function openTrustSettings(){window.open(router.resolve({name:'security',query:{tab:'access'}}).href,'_blank','noopener,noreferrer')}
 function serializeRuleDraft(){return JSON.stringify({form,entry:formEntryId.value,group:draftBusinessGroup.value})}
 const ruleDraftDirty=computed(()=>draftBaseline.value!==''&&serializeRuleDraft()!==draftBaseline.value)
 function initializeEditor(){editorSession.value++;saveError.value='';draftBaseline.value=serializeRuleDraft()}

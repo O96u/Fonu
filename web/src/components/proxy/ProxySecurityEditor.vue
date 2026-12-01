@@ -23,7 +23,7 @@
                   </n-button>
                 </div>
                 <p class="security-header__note" v-if="section==='access'">
-                  IP 策略依赖正确的客户端 IP；<n-button text type="primary" size="tiny" @click="emit('settings')">信任代理设置（新窗口）</n-button>。主动配置的白名单豁免地域限制、WAF 拦截和自动封禁；黑名单、认证及限流仍优先执行。
+                  IP 策略依赖正确的客户端 IP。主动配置的白名单豁免地域限制、WAF 拦截和自动封禁；黑名单、认证及限流仍优先执行。
                 </p>
               </div>
 
@@ -229,7 +229,6 @@ const emit = defineEmits<{
   patch: [value: Partial<ProxySecurityDraft>]
   'update:securityExpanded': [value: string[]]
   preset: []
-  settings: []
 }>()
 const advancedOpen=ref(!!props.eventRuleIds?.length||props.form.waf_exceptions.length>0||!!props.form.waf_large_body_paths_text.trim())
 watch(()=>props.eventRuleIds,ids=>{if(ids?.length)advancedOpen.value=true})

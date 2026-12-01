@@ -20,3 +20,9 @@
 .waf-access-grid .china-cidr-panel{padding:12px}
 @container(max-width:560px){.waf-workspace .settings-navigation{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:4px}.waf-workspace .settings-nav-item{flex-direction:column;min-width:0;padding:5px 2px;font-size:11px;gap:3px;min-height:48px}.waf-default-row{grid-template-columns:minmax(0,1fr)}}
 
+
+/* Keep equal list heights and move shared policy controls out of the columns. */
+.waf-ip-card .ip-policy-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;align-items:start}
+.waf-ip-card .ip-policy-field__input :deep(.n-input__textarea-el){height:112px;min-height:112px;max-height:112px}
+.ip-policy-footer{grid-column:1/-1;border-top:1px solid var(--fonu-border);padding-top:12px;display:grid;gap:6px;min-width:0}.ip-policy-mode{display:grid;grid-template-columns:136px minmax(0,320px);align-items:center;gap:12px}.ip-policy-mode .settings-field__label{margin:0}.ip-policy-footer .field-hint{margin:0}.ip-policy-warning{color:var(--fonu-warning)}
+@container(max-width:560px){.waf-ip-card .ip-policy-grid,.ip-policy-mode{grid-template-columns:minmax(0,1fr)}.ip-policy-mode{gap:6px}}
