@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [v3.0.0-beta.16]
+
+- [完整发布说明](docs/releases/v3.0.0-beta.16.md)
+- WAF 规则组按攻击类型分类，隐藏核心文件及未启用出站规则，移除嵌套滚动。
+- WAF 请求体检测上限提高到 16 MiB，支持 KiB / MiB 切换及图床、WebDAV 预设。
+- 明确区分网关上传限制和 WAF 检测上限，统一服务 WAF 与地域、白名单设置布局。
+
 ## [v3.0.0-beta.11]
 
 - [完整发布说明](docs/releases/v3.0.0-beta.11.md)
