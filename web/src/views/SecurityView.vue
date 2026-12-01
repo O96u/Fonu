@@ -74,6 +74,7 @@
               <div class="ip-policy-field__input">
                 <n-input
                   v-model:value="globalIPWhitelistText"
+                  :input-props="{'aria-label':'全局 IP 白名单'}"
                   type="textarea"
                   :rows="6"
                   placeholder="203.0.113.10&#10;203.0.113.0/24"

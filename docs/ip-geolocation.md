@@ -87,7 +87,7 @@ CIDR 默认源为 [APNIC delegated extended](https://ftp.apnic.net/stats/apnic/d
 
 地域策略保存、数据源切换或更新时预生成允许 CIDR；网关仅使用不可变内存网段快照匹配，不逐请求读取 XDB 或访问外部 API。候选规则编译、监听准备与持久化成功后才切换；失败保留旧规则。内置库按地址族独立更新，自定义快照整体更新。已有启用策略依赖区县或运营商能力时，可能拒绝数据源降级。
 
-黑名单优先；内网及 IP 白名单仅豁免地域判断，不绕过服务白名单模式或其他安全策略。真实客户端 IP 必须通过可信代理配置正确识别。地域归属只是估计，不是用户物理位置，不能代替身份验证。行政区划选项参考 [Administrative-divisions-of-China](https://github.com/modood/Administrative-divisions-of-China)（WTFPL v2），不代表数据源覆盖率。
+黑名单优先；系统内置私网范围仅豁免地域判断；beta.14 开发线中主动配置的全局与服务 IP 白名单同时豁免 WAF 阻断及自动封禁，不绕过服务的仅允许白名单访问模式、认证、限流等独立策略。详见 [IP 白名单与 WAF](waf-whitelist.md)。真实客户端 IP 必须通过可信代理配置正确识别。地域归属只是估计，不是用户物理位置，不能代替身份验证。行政区划选项参考 [Administrative-divisions-of-China](https://github.com/modood/Administrative-divisions-of-China)（WTFPL v2），不代表数据源覆盖率。
 
 ## 4. 仅归属地查询 API（可选）
 

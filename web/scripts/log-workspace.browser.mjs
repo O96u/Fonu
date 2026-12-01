@@ -36,7 +36,8 @@ try {
  else if(url.pathname==='/api/logs/summary')data={sources:{system:{count:42},access:{count:1286},frp:{count:86},waf:{count:1}},updated_at:rows[0].time}
  else if(url.pathname==='/api/logs/history'){
   const source=url.searchParams.get('source'),offset=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||20)
-  let matching=source==='waf'?[{id:1,time:rows[0].time,service_id:7,service:'Media',domain:'media.example.com',port:443,client_ip:'192.0.2.2',method:'GET',rule_ids:[942100],category:'sql_injection',action:'block',score:5,paranoia:1,duration_ms:1.2}]:source==='access'?rows.filter(r=>!url.searchParams.get('ip')||r.client_ip===url.searchParams.get('ip')):source==='system'?[{time:rows[0].time,level:'INFO',module:'SYSTEM',message:'Fonu started'}]:['2026-11-26 14:09:31 [I] [client] login success']
+  let matching=source==='waf'?[{id:1,time:rows[0].time,service_id:7,service:'Media',domain:'media.example.com',port:443,client_ip:'192.0.2.2',method:'GET',rule_ids:[942100],category:'sql_injection',action:'block',score:5,paranoia:1,duration_ms:1.2},{id:2,time:rows[0].time,service_id:7,service:'Media',domain:'media.example.com',port:443,client_ip:'192.0.2.3',method:'GET',rule_ids:[942290],category:'sql_injection',action:'whitelist',score:-1,paranoia:1,duration_ms:1.2}]:source==='access'?rows.filter(r=>!url.searchParams.get('ip')||r.client_ip===url.searchParams.get('ip')):source==='system'?[{time:rows[0].time,level:'INFO',module:'SYSTEM',message:'Fonu started'}]:['2026-11-26 14:09:31 [I] [client] login success']
+  if(source==='waf'&&url.searchParams.get('kind'))matching=matching.filter(r=>r.action===url.searchParams.get('kind'))
   if(url.searchParams.get('keyword'))matching=matching.filter(r=>JSON.stringify(r).includes(url.searchParams.get('keyword')))
   data={rows:matching.slice(offset,offset+limit),has_more:matching.length>offset+limit,offset,limit}
  }
@@ -94,6 +95,7 @@ try {
  await page.getByTestId('log-source-frp').click()
  await page.getByText('login success',{exact:true}).waitFor()
  await page.getByTestId('log-source-waf').click()
+ await page.locator('.log-table tbody tr').filter({hasText:'942290'}).getByText('白名单放行',{exact:true}).waitFor()
  await page.locator('.log-table tbody tr').filter({hasText:'942100'}).click()
  await page.getByTestId('log-detail-fields').getByText('PL1',{exact:true}).waitFor()
  await page.keyboard.press('Escape')

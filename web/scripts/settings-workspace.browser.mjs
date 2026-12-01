@@ -54,9 +54,9 @@ try {
    data={config:payload?.config||{default_id:'default',profiles:[profile]},revision:payload?'next-revision':'test-revision',can_rollback:!!payload,files:[{name:'REQUEST-901-INITIALIZATION.conf',group:901,size:100,locked:true,active:true},{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',group:942,size:200,locked:false,active:true}],crs_version:'4.25.0'}
   }
   else if(url.pathname==='/api/waf/bans')data=[]
-  else if(url.pathname==='/api/waf/summary')data={from:'2026-11-30T00:00:00Z',to:'2026-12-01T00:00:00Z',detect:2,block:1,preview:0,categories:[{category:'other',count:3}],trend:[{from:'2026-11-30T00:00:00Z',detect:2,block:1}],dropped:0}
+  else if(url.pathname==='/api/waf/summary')data={from:'2026-11-30T00:00:00Z',to:'2026-12-01T00:00:00Z',detect:2,block:1,whitelist:4,preview:0,categories:[{category:'other',count:3}],trend:[{from:'2026-11-30T00:00:00Z',detect:2,block:1,whitelist:4}],dropped:0}
   else if(url.pathname==='/api/proxies')data=[{id:7,name:'Test service',domain:'example.test',listen_port:18080,enabled:true,security:{waf_mode:'inherit'}}]
-  else if(url.pathname==='/api/waf/services/mode'){const body=route.request().postDataJSON();assert.deepEqual(body,{ids:[7],mode:'inherit'});data=[{id:7,name:'Test service',domain:'example.test',listen_port:18080,enabled:true,security:{waf_mode:'inherit'}}]}
+  else if(url.pathname==='/api/waf/services/mode'){const body=route.request().postDataJSON();if(body.ip_whitelist){assert.deepEqual(body,{ids:[7],ip_whitelist:['192.0.2.1'],ip_whitelist_waf:'detect'})}else{assert.deepEqual(body,{ids:[7],mode:'inherit'})};data=[{id:7,name:'Test service',domain:'example.test',listen_port:18080,enabled:true,security:{waf_mode:'inherit',ip_whitelist:body.ip_whitelist,ip_whitelist_waf:body.ip_whitelist_waf}}]}
   else if(url.pathname==='/api/logs/summary')data={sources:{waf:{count:0}},updated_at:''}
   else if(url.pathname==='/api/logs/history')data={rows:[],has_more:false}
   else if(url.pathname==='/api/settings/china-cidr')data={entry_count_v4:0,entry_count_v6:0}
@@ -132,6 +132,15 @@ try {
  await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/settings'&&r.request().method()==='PUT'&&r.status()===200),save.click()])
  assert.deepEqual(JSON.parse(writes.at(-1).global_region_policy_json),{mode:'allow',regions:[{province:'浙江',city:'杭州市'}]})
  await page.getByTestId('settings-save-bar').waitFor({state:'hidden'})
+ const globalWhite=page.getByRole('textbox',{name:'全局 IP 白名单',exact:true})
+ assert.equal(await globalWhite.inputValue(),'')
+ await globalWhite.fill('192.0.2.1')
+ await page.locator('[aria-label="全局白名单 WAF 处理方式"]').click()
+ await page.locator('.n-base-select-option').filter({hasText:'完全跳过检测'}).click()
+ await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/settings'&&r.request().method()==='PUT'&&r.status()===200),save.click()])
+ assert.deepEqual(JSON.parse(writes.at(-1).global_ip_whitelist),['192.0.2.1'])
+ assert.equal(writes.at(-1).global_ip_whitelist_waf,'off')
+ await page.getByTestId('settings-save-bar').waitFor({state:'hidden'})
  await page.getByTestId('settings-tab-rules').click()
  await page.getByText('规则组管理',{exact:true}).waitFor()
  await page.getByRole('button',{name:'编辑规则组',exact:true}).first().click()
@@ -179,6 +188,16 @@ try {
  await page.getByRole('button',{name:'批量应用',exact:true}).click()
  await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/waf/services/mode'&&r.status()===200),page.getByRole('button',{name:'确认更新',exact:true}).click()])
  await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent?.trim()==='批量应用'&&b.disabled))
+ await page.getByRole('checkbox',{name:'选择 Test service'}).click()
+ await page.locator('.batch-whitelist summary').click()
+ await page.locator('[aria-label="批量白名单操作"]').click()
+ await page.locator('.n-base-select-option').filter({hasText:'替换服务白名单'}).click()
+ await page.locator('.batch-whitelist textarea').fill('192.0.2.1')
+ await page.locator('[aria-label="批量白名单 WAF 方式"]').click()
+ await page.locator('.n-base-select-option').filter({hasText:'仅检测，不拦截'}).click()
+ await page.getByRole('button',{name:'批量应用',exact:true}).click()
+ await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/waf/services/mode'&&r.status()===200),page.getByRole('button',{name:'确认更新',exact:true}).click()])
+ await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent?.trim()==='批量应用'&&b.disabled))
  await page.getByRole('button',{name:'编辑 WAF',exact:true}).click()
  await page.getByRole('dialog',{name:'编辑 WAF 策略'}).getByText('防护规则组',{exact:true}).waitFor()
  await page.getByRole('dialog',{name:'编辑 WAF 策略'}).locator('summary').filter({hasText:'高级兼容与误拦截处理'}).click()
@@ -194,6 +213,7 @@ try {
  await page.getByTestId('waf-category-chart').locator('canvas').first().waitFor()
  const overview=page.getByTestId('waf-overview')
  await overview.getByTestId('waf-metric-matches').getByText('3',{exact:true}).waitFor()
+ await overview.getByTestId('waf-metric-whitelist').getByText('4',{exact:true}).waitFor()
  await overview.getByTestId('waf-metric-coverage').getByText('0 / 1',{exact:true}).waitFor()
  await overview.getByTestId('waf-coverage').waitFor()
  await overview.getByTestId('waf-recent-events').getByText('最近 5 条 · 规则命中记录',{exact:true}).waitFor()
