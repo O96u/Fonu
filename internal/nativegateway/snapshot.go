@@ -70,6 +70,7 @@ type Snapshot struct {
  engines map[string]*Engine
  bans map[int64]*wafBanState
  regionPolicies,regionCIDRsV4,regionCIDRsV6 int
+ regionSets map[string]prefixes
  accessSink func(logstore.AccessEntry)
  accessClient func(*http.Request)netip.Addr
 }
@@ -279,6 +280,7 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
  }
  report.Listeners=len(snap.listeners);report.Ready=len(report.Issues)==0
  if !report.Ready{snap.retire();return nil,report}
+ snap.regionSets=opts.compiledRegionSets
  snap.regionPolicies=len(opts.compiledRegionSets)
  for _,set:=range opts.compiledRegionSets{for prefix:=range set{if prefix.Addr().Is4(){snap.regionCIDRsV4++}else{snap.regionCIDRsV6++}}}
  return snap,report

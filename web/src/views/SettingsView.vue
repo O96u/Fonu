@@ -354,7 +354,7 @@
                 <n-radio value="custom">CIDR 网段模式</n-radio>
               </n-radio-group>
             </div>
-            <div v-if="providerMode==='custom'" class="geo-section-row"><span class="settings-field__label">CIDR 数据来源</span><n-select data-testid="cidr-source-kind" v-model:value="providerKind" :disabled="geoProviderBusy" :options="[{label:'APNIC 大陆登记网段（国家级）',value:'apnic'},{label:'自定义地域快照',value:providerKind===''?'':'snapshot'},{label:'本地 JSON / CIDR 文件',value:providerKind==='local_cidr'?'local_cidr':'local'}]"/></div>
+            <div v-if="providerMode==='custom'" class="geo-section-row"><span class="settings-field__label">CIDR 数据来源</span><n-select data-testid="cidr-source-kind" v-model:value="providerKind" :disabled="geoProviderBusy" :options="[{label:'APNIC 大陆登记网段（国家级）',value:'apnic'},{label:'自定义地域快照',value:'snapshot'},...(providerStatus?.mode==='custom'&&!providerStatus.kind?[{label:'自定义地域快照（兼容旧配置）',value:''}]:[]),{label:'本地 JSON / CIDR 文件',value:providerKind==='local_cidr'?'local_cidr':'local'}]"/></div>
             <div v-if="providerMode==='custom'" class="geo-section-row"><span class="settings-field__label">地址族</span><n-checkbox v-model:checked="providerIPv4" :disabled="geoProviderBusy">IPv4</n-checkbox><n-checkbox v-model:checked="providerIPv6" :disabled="geoProviderBusy">IPv6</n-checkbox></div>
             <p v-if="providerMode==='custom'&&providerKind==='apnic'" class="field-hint">APNIC 登记地区不等于实际地理位置，仅支持国家级大陆网段限制，不支持省市区县或运营商。</p>
             <div v-if="providerMode==='custom'&&(providerKind==='local'||providerKind==='local_cidr')" class="settings-field"><div class="settings-field__label">本地 CIDR 文件</div><input type="file" accept=".json,.txt,.cidr" :disabled="geoProviderBusy" @change="selectCIDRFile"/><p class="field-hint">JSON 地域快照或每行一个明确属于中国大陆的 CIDR；纯文本只提供国家级数据。文件更新需重新导入。</p></div>
@@ -379,7 +379,7 @@
                 <small v-if="providerStatus?.error" class="geo-error">{{providerStatus.error}}</small>
               </div>
               <div class="geo-actions">
-                <n-button v-if="providerMode==='custom'" size="small" :loading="providerTesting" :disabled="geoProviderBusy||!providerValid" @click="testProvider">测试连接</n-button>
+                <n-button size="small" :loading="providerTesting" :disabled="geoProviderBusy||!providerValid||!providerStatus" @click="testProvider">{{providerMode==='builtin'?'预览规则':'测试连接'}}</n-button>
                 <n-button v-if="providerDirty" size="small" :disabled="geoProviderBusy" @click="discardProvider">取消</n-button>
                 <n-button size="small" type="primary" :loading="providerSaving" :disabled="geoProviderBusy||!providerDirty||!providerValid" @click="saveProvider">保存并应用数据源</n-button>
               </div>
@@ -827,7 +827,7 @@ const providerStatus=ref<GeoProviderStatus|null>(null)
 const providerMode=ref<'builtin'|'custom'>('builtin')
 const providerKind=ref<NonNullable<GeoProviderInput['kind']>>('')
 const providerIPv4=ref(true),providerIPv6=ref(true),cidrFile=ref<File|null>(null)
-function changeProviderMode(value:string|number|boolean){if(value!=='builtin'&&value!=='custom')return;providerMode.value=value;if(value==='custom'&&providerStatus.value?.mode!=='custom'){providerKind.value='apnic';providerIPv4.value=true;providerIPv6.value=true}}
+function changeProviderMode(value:string|number|boolean){if(value!=='builtin'&&value!=='custom')return;providerMode.value=value;if(value==='custom'&&providerStatus.value?.mode!=='custom'){providerKind.value='apnic';providerIPv4.value=true;providerIPv6.value=false}}
 const providerValid=computed(()=>providerMode.value==='builtin'||((providerIPv4.value||providerIPv6.value)&&(providerKind.value==='apnic'||(providerKind.value.startsWith('local')?!!cidrFile.value:!!providerURL.value.trim()))))
 function selectCIDRFile(e:Event){cidrFile.value=(e.target as HTMLInputElement).files?.[0]||null;providerTest.value=''}
 const inspectIP=ref(''),inspectResult=ref(''),inspectingIP=ref(false),xdbBusy=ref(false)
@@ -853,12 +853,13 @@ const providerDirty=computed(()=>{
 function discardProvider(){if(providerStatus.value&&!geoProviderBusy.value){applyProvider(providerStatus.value);providerTest.value=''}}
 function updateProviderStatus(st:GeoProviderStatus){if(providerDirty.value)providerStatus.value=st;else applyProvider(st)}
 watch([providerMode,providerKind,providerIPv4,providerIPv6,providerURL,providerToken,providerClearToken,providerTimeout,providerHours],()=>{providerTest.value=''})
+watch(providerKind,kind=>{if(!kind.startsWith('local'))cidrFile.value=null})
 watch(providerURL,()=>{if(providerURL.value.trim()!==providerStatus.value?.url)providerClearToken.value=false})
 function applyProvider(st:GeoProviderStatus){providerStatus.value=st;providerMode.value=st.mode;providerKind.value=st.kind||'';providerIPv4.value=st.ipv4_enabled??true;providerIPv6.value=st.ipv6_enabled??true;cidrFile.value=null;providerURL.value=st.url||'';providerTimeout.value=st.timeout_seconds;providerHours.value=st.update_hours;providerToken.value='';providerClearToken.value=false}
 async function testProvider(){
  if(geoProviderBusy.value)return
  providerTesting.value=true;providerTest.value=''
- try{const st=providerKind.value.startsWith('local')&&cidrFile.value?await api.importGeoCIDR(cidrFile.value,providerIPv4.value,providerIPv6.value,true):await api.testGeoProvider(providerInput());providerTest.value='校验成功：IPv4 '+st.ipv4+' 段，IPv6 '+st.ipv6+' 段；区县 '+(st.district_v4||st.district_v6?'可用':'不可用')+(st.preview?'；规则网段 IPv4 '+st.preview.previous_ipv4+' → '+st.preview.ipv4+'，IPv6 '+st.preview.previous_ipv6+' → '+st.preview.ipv6:'')+'；未应用。'}
+ try{const st=providerMode.value==='custom'&&providerKind.value.startsWith('local')&&cidrFile.value?await api.importGeoCIDR(cidrFile.value,providerIPv4.value,providerIPv6.value,true):await api.testGeoProvider({...providerInput(),mode:providerMode.value});providerTest.value='校验成功：'+(providerMode.value==='builtin'?'XDB 规则编译通过':'IPv4 '+st.ipv4+' 段，IPv6 '+st.ipv6+' 段')+'；区县 '+(st.district_v4||st.district_v6?'可用':'不可用')+(st.preview?'；规则网段 IPv4 '+st.preview.previous_ipv4+' → '+st.preview.ipv4+'（新增 '+(st.preview.added_ipv4??0)+' / 移除 '+(st.preview.removed_ipv4??0)+'），IPv6 '+st.preview.previous_ipv6+' → '+st.preview.ipv6+'（新增 '+(st.preview.added_ipv6??0)+' / 移除 '+(st.preview.removed_ipv6??0)+'）':'')+'；未应用。'}
  catch(e){providerTest.value=e instanceof Error?e.message:'连接失败'}finally{providerTesting.value=false}
 }
 async function saveProvider(){

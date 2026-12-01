@@ -169,3 +169,18 @@ func(m *ListenerManager)Close()error{
  }
  return err
 }
+
+// RegionPrefixChanges compares immutable compiled sets by policy. Counts are
+// prefix additions/removals, not exact address-space changes.
+func(m *ListenerManager) RegionPrefixChanges(candidate *Snapshot)(added4,removed4,added6,removed6 int){
+ var old,next map[string]prefixes
+ if s:=m.active.Load();s!=nil{old=s.regionSets}
+ if candidate!=nil{next=candidate.regionSets}
+ for policy,set:=range next{
+  for p:=range set{if _,ok:=old[policy][p];!ok{if p.Addr().Is4(){added4++}else{added6++}}}
+ }
+ for policy,set:=range old{
+  for p:=range set{if _,ok:=next[policy][p];!ok{if p.Addr().Is4(){removed4++}else{removed6++}}}
+ }
+ return
+}

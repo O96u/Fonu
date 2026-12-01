@@ -114,7 +114,7 @@ export interface DDNSNetworkConfig {
 
 export interface GeoDatabaseInfo { ready:boolean; size:number; updated_at?:string; source?:'official'|'custom'|'remote'; format?:string; province?:boolean; city?:boolean; district?:boolean; isp?:boolean; selection_error?:string }
 export interface GeoProviderInput {kind?:''|'snapshot'|'apnic'|'local'|'local_cidr';ipv4_enabled?:boolean;ipv6_enabled?:boolean;url:string;token:string;clear_token:boolean;timeout_seconds:number;update_hours:number}
-export interface GeoProviderStatus {kind?:GeoProviderInput['kind'];ipv4_enabled?:boolean;ipv6_enabled?:boolean;country_only?:boolean;preview?:{policies:number;ipv4:number;ipv6:number;previous_ipv4:number;previous_ipv6:number};history?:{version:string;updated_at:string;ipv4:number;ipv6:number;kind?:string}[];mode:'builtin'|'custom';url?:string;has_token:boolean;timeout_seconds:number;update_hours:number;version?:string;updated_at?:string;ipv4:number;ipv6:number;district_v4:boolean;district_v6:boolean;isp_v4:boolean;isp_v6:boolean;error?:string}
+export interface GeoProviderStatus {kind?:GeoProviderInput['kind'];ipv4_enabled?:boolean;ipv6_enabled?:boolean;country_only?:boolean;preview?:{policies:number;ipv4:number;ipv6:number;previous_ipv4:number;previous_ipv6:number;added_ipv4?:number;removed_ipv4?:number;added_ipv6?:number;removed_ipv6?:number};history?:{version:string;updated_at:string;ipv4:number;ipv6:number;kind?:string}[];mode:'builtin'|'custom';url?:string;has_token:boolean;timeout_seconds:number;update_hours:number;version?:string;updated_at?:string;ipv4:number;ipv6:number;district_v4:boolean;district_v6:boolean;isp_v4:boolean;isp_v6:boolean;error?:string}
 export interface GeoPolicyStatus { state?:string; revision?:number; region_policies?:number; region_cidrs_v4?:number; region_cidrs_v6?:number; published_at?:string }
 export interface GeoDatabaseStatus { ipv4:GeoDatabaseInfo; ipv6:GeoDatabaseInfo; updating:boolean }
 export interface WAFSummary {from:string;to:string;detect:number;block:number;preview:number;categories:{category:string;count:number}[];trend?:{from:string;detect:number;block:number}[];dropped:number}
@@ -134,7 +134,7 @@ export const api = {
   nativeGatewayStatus:()=>request<NativeGatewayStatus>('/api/native-gateway/status'),
   nativeGatewaySelfTest:()=>request<NativeGatewayTest>('/api/native-gateway/self-test',{method:'POST'},60_000),
   getGeoProvider: () => request<GeoProviderStatus>('/api/settings/geo/provider'),
-  testGeoProvider: (input:GeoProviderInput) => request<GeoProviderStatus>('/api/settings/geo/provider/test',{method:'POST',body:JSON.stringify(input)},300_000),
+  testGeoProvider: (input:GeoProviderInput&{mode?:'builtin'|'custom'}) => request<GeoProviderStatus>('/api/settings/geo/provider/test',{method:'POST',body:JSON.stringify(input)},300_000),
   saveGeoProvider: (input:GeoProviderInput&{mode:'builtin'|'custom'}) => request<GeoProviderStatus>('/api/settings/geo/provider',{method:'PUT',body:JSON.stringify(input)},300_000),
   importGeoCIDR: (file:File,ipv4:boolean,ipv6:boolean,preview=false) => request<GeoProviderStatus>('/api/settings/geo/provider/local?'+new URLSearchParams({ipv4:String(ipv4),ipv6:String(ipv6),preview:preview?'1':'0'}),{method:'POST',body:file,headers:{'Content-Type':'application/octet-stream'}},300_000),
   getXDBStatus: () => request<GeoDatabaseStatus>('/api/settings/geo/xdb/status'),

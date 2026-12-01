@@ -155,10 +155,16 @@ func NewRouter(deps Deps) http.Handler {
         })
         protect("GET /api/settings/geo/provider",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Cache-Control","no-store");writeJSON(w,http.StatusOK,deps.IPLocate.DatasetStatus())})
         protect("POST /api/settings/geo/provider/test",func(w http.ResponseWriter,r *http.Request){
-          var c iplocate.DatasetConfig
+          var in struct{Mode string `json:"mode"`;iplocate.DatasetConfig}
           r.Body=http.MaxBytesReader(w,r.Body,16384)
-          if json.NewDecoder(r.Body).Decode(&c)!=nil{writeError(r,w,http.StatusBadRequest,"无效服务配置");return}
-          data,err:=deps.IPLocate.FetchDataset(r.Context(),c);if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}
+          if json.NewDecoder(r.Body).Decode(&in)!=nil{writeError(r,w,http.StatusBadRequest,"无效服务配置");return}
+          if in.Mode=="builtin"{
+           if deps.Proxy==nil{writeError(r,w,http.StatusServiceUnavailable,"网关未初始化");return}
+           preview,err:=deps.Proxy.PreviewGeoProvider(r.Context(),nil);if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}
+           db:=deps.IPLocate.XDBStatus();st:=iplocate.DatasetStatus{Mode:"builtin",IPv4Enabled:db.IPv4.Ready,IPv6Enabled:db.IPv6.Ready,ProvinceV4:db.IPv4.Province,ProvinceV6:db.IPv6.Province,CityV4:db.IPv4.City,CityV6:db.IPv6.City,DistrictV4:db.IPv4.District,DistrictV6:db.IPv6.District,ISPV4:db.IPv4.ISP,ISPV6:db.IPv6.ISP,Preview:&preview};writeJSON(w,http.StatusOK,st);return
+          }
+          if in.Mode!=""&&in.Mode!="custom"{writeError(r,w,http.StatusBadRequest,"无效 IP 数据模式");return}
+          data,err:=deps.IPLocate.FetchDataset(r.Context(),in.DatasetConfig);if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}
           st:=data.Status();if deps.Proxy!=nil{preview,err:=deps.Proxy.PreviewGeoProvider(r.Context(),data);if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return};st.Preview=&preview}
           writeJSON(w,http.StatusOK,st)
         })

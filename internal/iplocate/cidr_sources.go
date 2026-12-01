@@ -35,10 +35,24 @@ type DatasetPreview struct {
  IPv6 int `json:"ipv6"`
  PreviousIPv4 int `json:"previous_ipv4"`
  PreviousIPv6 int `json:"previous_ipv6"`
+ AddedIPv4 int `json:"added_ipv4"`
+ RemovedIPv4 int `json:"removed_ipv4"`
+ AddedIPv6 int `json:"added_ipv6"`
+ RemovedIPv6 int `json:"removed_ipv6"`
 }
 func datasetFamilyEnabled(c DatasetConfig,i int)bool{v:=c.IPv4;if i==1{v=c.IPv6};return v==nil||*v}
 func(d *RemoteDataset) CountryOnly()bool{return d.file.Config.Kind=="apnic"||d.file.Config.Kind=="local_cidr"}
 func(d *RemoteDataset) UsesLegacyLookup()bool{return d.file.Config.Kind==""}
+func(d *RemoteDataset) SupportsPolicyFamily(p proxy.RegionPolicy,v6 bool)bool{
+ i:=0;if v6{i=1}
+ if len(d.ranges[i])==0{return false}
+ if p.Mode!="allow"&&p.Mode!="deny"{return true}
+ if !d.province[i]{return false}
+ for _,r:=range p.Regions{
+  if (r.City!=""&&!d.city[i])||(r.District!=""&&!d.district[i])||(r.ISP!=""&&!d.isp[i]){return false}
+ }
+ return true
+}
 func(d *RemoteDataset) ValidatePolicy(p proxy.RegionPolicy)error{
  // Old snapshots retain their original fail-closed semantics on upgrade.
  if d.UsesLegacyLookup()|| (p.Mode!="allow"&&p.Mode!="deny"){return nil}

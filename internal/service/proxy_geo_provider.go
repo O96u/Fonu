@@ -44,8 +44,8 @@ func(s *ProxyService) PreviewGeoProvider(ctx context.Context,next *iplocate.Remo
  s.applyMu.Lock();defer s.applyMu.Unlock()
  if s.geo==nil||s.live==nil{return iplocate.DatasetPreview{},fmt.Errorf("网关未初始化")}
  candidate,err:=s.prepareRemoteDatasetLocked(ctx,next);if err!=nil{return iplocate.DatasetPreview{},err};defer candidate.Discard()
- before:=s.live.Status();policies,v4,v6:=candidate.RegionCounts()
- return iplocate.DatasetPreview{Policies:policies,IPv4:v4,IPv6:v6,PreviousIPv4:before.RegionCIDRsV4,PreviousIPv6:before.RegionCIDRsV6},nil
+ before:=s.live.Status();policies,v4,v6:=candidate.RegionCounts();added4,removed4,added6,removed6:=s.live.RegionPrefixChanges(candidate)
+ return iplocate.DatasetPreview{Policies:policies,IPv4:v4,IPv6:v6,PreviousIPv4:before.RegionCIDRsV4,PreviousIPv6:before.RegionCIDRsV6,AddedIPv4:added4,RemovedIPv4:removed4,AddedIPv6:added6,RemovedIPv6:removed6},nil
 }
 func(s *ProxyService) prepareRemoteDatasetLocked(ctx context.Context,next *iplocate.RemoteDataset)(*nativegateway.Snapshot,error){
  rules,err:=s.store.ListEnabled(ctx);if err!=nil{return nil,err}
@@ -57,6 +57,7 @@ func(s *ProxyService) prepareRemoteDatasetLocked(ctx context.Context,next *iploc
  if next!=nil{st=next.Status()}else{st.DistrictV4=sources[0].SupportsDistrict();st.DistrictV6=sources[1].SupportsDistrict();st.ISPV4=sources[0].Path!="";st.ISPV6=sources[1].Path!=""}
  // Do not silently remove capabilities on an active district policy.
  check:=func(p proxy.RegionPolicy)error{
+  if next!=nil&&!next.UsesLegacyLookup(){return next.ValidatePolicy(p)}
   if p.NeedsDistrict()&&((old.DistrictV4&&!st.DistrictV4)||(old.DistrictV6&&!st.DistrictV6)||(!st.DistrictV4&&!st.DistrictV6)){return fmt.Errorf("已有地域策略依赖区县数据，请先调整策略")}
   if p.Mode=="china"||p.Mode=="allow"||p.Mode=="deny"{
    if next!=nil{if err:=next.ValidatePolicy(p);err!=nil{return err}}
@@ -65,7 +66,7 @@ func(s *ProxyService) prepareRemoteDatasetLocked(ctx context.Context,next *iploc
   return nil
  }
  if err=check(opts.GlobalRegion);err!=nil{return nil,err}
- for _,r:=range rules{p:=proxy.EffectiveRegionPolicy(r.Security.RegionPolicy,opts.GlobalRegion,r.Security.ChinaOnly);if err=check(p);err!=nil{return nil,err};if p.Mode=="china"||p.Mode=="allow"||p.Mode=="deny"{if next!=nil&&((r.ListenIPv4&&st.IPv4==0)||(r.ListenIPv6&&st.IPv6==0)){return nil,fmt.Errorf("已启用地域策略的服务 %d 缺少监听地址族的 CIDR 数据",r.ID)};if next==nil&&((r.ListenIPv4&&sources[0].Path=="")||(r.ListenIPv6&&sources[1].Path=="")){return nil,fmt.Errorf("请先准备服务 %d 所需地址族的 XDB 数据",r.ID)}}}
+ for _,r:=range rules{p:=proxy.EffectiveRegionPolicy(r.Security.RegionPolicy,opts.GlobalRegion,r.Security.ChinaOnly);if err=check(p);err!=nil{return nil,err};if p.Mode=="china"||p.Mode=="allow"||p.Mode=="deny"{if next!=nil&&((r.ListenIPv4&&st.IPv4==0)||(r.ListenIPv6&&st.IPv6==0)){return nil,fmt.Errorf("已启用地域策略的服务 %d 缺少监听地址族的 CIDR 数据",r.ID)};if next!=nil&&!next.UsesLegacyLookup()&&((r.ListenIPv4&&!next.SupportsPolicyFamily(p,false))||(r.ListenIPv6&&!next.SupportsPolicyFamily(p,true))){return nil,fmt.Errorf("服务 %d 所需地址族缺少地域策略依赖的字段",r.ID)};if next==nil&&((r.ListenIPv4&&sources[0].Path=="")||(r.ListenIPv6&&sources[1].Path=="")){return nil,fmt.Errorf("请先准备服务 %d 所需地址族的 XDB 数据",r.ID)}}}
  mode,err:=s.nativeMode(ctx);if err!=nil{return nil,err}
  candidate,err:=s.compileForPublication(rules,certs,opts,mode);if err!=nil{return nil,err}
  return candidate,nil

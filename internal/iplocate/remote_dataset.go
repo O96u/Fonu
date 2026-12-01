@@ -130,7 +130,7 @@ func validateDataset(file datasetFile)(*RemoteDataset,error){
  if strings.TrimSpace(file.Data.Version)==""||len(file.Data.Version)>128||len(file.Data.Rows)==0||len(file.Data.Rows)>maxDatasetRows{return nil,fmt.Errorf("数据版本或网段数量无效")}
  d:=&RemoteDataset{file:file}
  // Digest includes data, not just the version supplied by the remote service.
- raw,err:=json.Marshal(file.Data);if err!=nil{return nil,err};d.revision=fmt.Sprintf("remote:%x",sha256.Sum256(raw))
+ raw,err:=json.Marshal(file.Data);if err!=nil{return nil,err};if int64(len(raw))>maxDatasetBytes{return nil,fmt.Errorf("CIDR 快照超过保存大小限制")};d.revision=fmt.Sprintf("remote:%x",sha256.Sum256(raw))
  for _,row:=range file.Data.Rows{
   p,err:=netip.ParsePrefix(row.CIDR);if err!=nil||p!=p.Masked()||p.Addr().Is4In6(){return nil,fmt.Errorf("存在无效或未对齐的 CIDR")}
   for _,field:=range []string{row.Country,row.Province,row.City,row.District,row.ISP}{if len(field)>128||strings.ContainsAny(field,"\r\n"){return nil,fmt.Errorf("地域字段无效")}}
@@ -168,6 +168,7 @@ func(d *RemoteDataset) Generate(ctx context.Context,p proxy.RegionPolicy)([]neti
  needsISP:=false;for _,r:=range p.Regions{if r.ISP!=""{needsISP=true}}
  for i,rows:=range d.ranges{
   if (p.NeedsDistrict()&&!d.district[i])||(needsISP&&!d.isp[i]){continue}
+  if !d.UsesLegacyLookup()&&!d.SupportsPolicyFamily(p,i==1){continue}
   for _,row:=range rows{
    if err:=ctx.Err();err!=nil{return nil,err}
    r:=row.region
@@ -178,7 +179,7 @@ func(d *RemoteDataset) Generate(ctx context.Context,p proxy.RegionPolicy)([]neti
 }
 func(d *RemoteDataset) Status()DatasetStatus{
  c:=d.file.Config
- return DatasetStatus{Mode:"custom",Kind:c.Kind,IPv4Enabled:datasetFamilyEnabled(c,0),IPv6Enabled:datasetFamilyEnabled(c,1),ProvinceV4:d.province[0],ProvinceV6:d.province[1],CityV4:d.city[0],CityV6:d.city[1],CountryOnly:d.CountryOnly(),History:append([]DatasetHistory(nil),d.file.History...),URL:c.URL,HasToken:c.Token!="",TimeoutSeconds:c.TimeoutSeconds,UpdateHours:c.UpdateHours,Version:d.file.Data.Version,UpdatedAt:d.file.UpdatedAt.Format(time.RFC3339),IPv4:len(d.ranges[0]),IPv6:len(d.ranges[1]),DistrictV4:d.district[0],DistrictV6:d.district[1],ISPV4:d.isp[0],ISPV6:d.isp[1]}
+ return DatasetStatus{Mode:"custom",Kind:c.Kind,IPv4Enabled:len(d.ranges[0])>0,IPv6Enabled:len(d.ranges[1])>0,ProvinceV4:d.province[0],ProvinceV6:d.province[1],CityV4:d.city[0],CityV6:d.city[1],CountryOnly:d.CountryOnly(),History:append([]DatasetHistory(nil),d.file.History...),URL:c.URL,HasToken:c.Token!="",TimeoutSeconds:c.TimeoutSeconds,UpdateHours:c.UpdateHours,Version:d.file.Data.Version,UpdatedAt:d.file.UpdatedAt.Format(time.RFC3339),IPv4:len(d.ranges[0]),IPv6:len(d.ranges[1]),DistrictV4:d.district[0],DistrictV6:d.district[1],ISPV4:d.isp[0],ISPV6:d.isp[1]}
 }
 func(s *Service) DatasetStatus()DatasetStatus{
  if d:=s.RemoteDataset();d!=nil{return d.Status()}
