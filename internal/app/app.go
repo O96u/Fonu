@@ -201,7 +201,6 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
           // Ensure loads the installed databases at startup; do not race it
           // with an unnecessary download on the scheduler's first invocation.
           if firstGeoRefresh{firstGeoRefresh=false;return nil}
-          if data:=ipLocateSvc.RemoteDataset();data!=nil&&data.UsesLegacyLookup(){return nil}
           result,err:=ipLocateSvc.RefreshDatabase(ctx);if err!=nil{return err}
           if result.IPv4Error!=""||result.IPv6Error!=""{return fmt.Errorf("%s %s",result.IPv4Error,result.IPv6Error)}
           return nil
@@ -253,9 +252,8 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	trafficCollector.Start(ctx)
 	ingestSvc.Start(ctx)
  workers:=&sync.WaitGroup{}
- workers.Add(4)
+ workers.Add(3)
  go func(){defer workers.Done();wafLogs.Run(ctx)}()
- go func(){defer workers.Done();ipLocateSvc.RunRemote(ctx)}()
 	go func() {
  defer workers.Done()
 		if err := ipLocateSvc.Ensure(ctx); err != nil {

@@ -38,7 +38,7 @@ func TestRemoteDatasetValidationAndPersistence(t *testing.T){
  info,err:=os.Stat(s.datasetPath());if err!=nil||info.Mode().Perm()!=0600{t.Fatal("snapshot permissions")}
  fail=true
  if _,err=s.FetchDataset(context.Background(),DatasetConfig{URL:server.URL});err==nil{t.Fatal("failed update accepted")}
- restarted:=New(cfg);if restarted.RemoteDataset()==nil||restarted.LocalRegion("192.0.2.1").District!="武侯区"{t.Fatal("last good snapshot lost")}
+ restarted:=New(cfg);if restarted.RemoteDataset()==nil||restarted.RemoteDataset().Lookup("192.0.2.1").District!="武侯区"{t.Fatal("last good snapshot lost")}
  if err=restarted.CommitRemoteDataset(nil);err!=nil{t.Fatal(err)}
  if New(cfg).RemoteDataset()!=nil{t.Fatal("builtin reset failed")}
 }

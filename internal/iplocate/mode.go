@@ -7,7 +7,6 @@ import (
  "strings"
  "time"
 
- "github.com/fonu/fonu/internal/settings"
 )
 
 type RemoteOptions struct {
@@ -22,22 +21,8 @@ type remoteCacheEntry struct { region Region; until time.Time }
 func(s *Service) Options()RemoteOptions{
  s.remoteMu.Lock();defer s.remoteMu.Unlock()
  if time.Now().Before(s.optionsUntil){return s.remoteOptions}
- opt:=RemoteOptions{Fallback:true}
- if s.RemoteDatasetError()!=""{s.remoteOptions=opt;s.optionsUntil=time.Now().Add(2*time.Second);return opt}
- if data:=s.RemoteDataset();data!=nil&&data.UsesLegacyLookup(){
-  opt.LocalRevision=data.Revision()
-  if opt!=s.remoteOptions{s.remoteCache=nil;s.remotePending=nil}
-  s.remoteOptions=opt;s.optionsUntil=time.Now().Add(2*time.Second);return opt
- }
- if s.settings!=nil{
-  ctx,cancel:=context.WithTimeout(context.Background(),time.Second);defer cancel()
-  mode,e1:=s.settings.Get(ctx,settings.KeyAnalyticsGeoMode)
-  endpoint,e2:=s.settings.Get(ctx,settings.KeyAnalyticsGeoRemoteURL)
-  fallback,e3:=s.settings.GetBool(ctx,settings.KeyAnalyticsGeoRemoteFallback)
-  if e1!=nil||e2!=nil||e3!=nil{return s.remoteOptions}
-  opt.Enabled=mode=="api";opt.URL=strings.TrimSpace(endpoint);opt.Fallback=fallback
- }
- if !opt.Enabled{opt.LocalRevision=s.localRevision()}
+ // All visitor attribution uses local XDB. Old API settings are ignored.
+ opt:=RemoteOptions{Fallback:true,LocalRevision:s.localRevision()}
  if opt!=s.remoteOptions{
   s.remoteCache=nil;s.remotePending=nil
  }
@@ -79,6 +64,7 @@ func(s *Service) rememberRemote(opt RemoteOptions,ips []string,found map[string]
 }
 func(s *Service) ResolveRemoteBatch(ctx context.Context,opt RemoteOptions,ips []string)map[string]Region{
  found:=map[string]Region{}
+ if !s.Options().Enabled{return found}
  var missing []string
  for _,ip:=range ips{
   if reg,ok:=s.RemoteCached(opt,ip);ok{if reg.Label!=""{found[ip]=reg}}else if IsPublicIP(ip){missing=append(missing,ip)}

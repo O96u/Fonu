@@ -115,8 +115,6 @@ func (s *Service) download(ctx context.Context,url,dest string,v6 bool) error {
 }
 
 func (s *Service) Ready() bool {
- if data:=s.RemoteDataset();data!=nil&&data.UsesLegacyLookup(){return true}
- if s.RemoteDatasetError()!=""{return false}
 	s.mu.RLock();defer s.mu.RUnlock()
 	return s.v4!=nil||s.v6!=nil
 }
