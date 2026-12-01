@@ -4,11 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [v3.0.0-beta.18]
+
+- [完整发布说明](docs/releases/v3.0.0-beta.18.md)
+
 - 网关请求体上限支持 MB/GB 单位切换，原有保存值和实际限制保持不变；新增大文件传输预设及扩展协议兼容说明。
 
 - WAF 日志记录实际 CRS 评分、拦截阈值、脱敏命中详情及同请求访问日志关联，兼容旧记录。
 - 防护总览增加已完成检测、命中率、评分阈值及拦截条件统计，修复覆盖卡片拉伸和窄屏布局。
 - 支持按规则 ID 精确筛选及二次确认清空 WAF 事件；不改变防护规则、例外及自动封禁策略。
+
+- 清理部署及 FPK 默认反代端口选项，统一 Docker 镜像部署文档，v3 测试版仍仅发布 FPK。
 
 ## [v3.0.0-beta.17]
 
