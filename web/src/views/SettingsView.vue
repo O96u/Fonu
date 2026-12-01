@@ -344,23 +344,37 @@
         </div>
       </FonuCard>
       <div class="geo-workspace" data-testid="geo-workspace">
-        <FonuCard title="IP 数据" class="geo-source-card" data-testid="geo-provider">
+        <FonuCard title="IP 归属地查询" subtitle="仅用于日志、地图和统计，不改变地域访问限制" class="geo-lookup-card" data-testid="geo-lookup-card">
+          <p v-if="providerStatus?.mode==='custom'&&!providerStatus.kind" class="geo-result">使用当前自定义数据快照，无需额外查询服务。</p>
+          <div v-else class="geo-lookup-content">
+            <div class="geo-section-row geo-config-row"><div class="form-switch-row__text"><div class="form-switch-row__label">自定义批量查询 <FieldHelp title="归属地查询 API" description="兼容 ip-api 批量接口，仅用于日志和统计，不参与地域防护。公网访客 IP 会发送到所配置的服务。使用底部保存设置生效；旧版兼容快照继续使用原有查询行为；新 CIDR 模式与归属地查询独立。"/></div><div class="form-switch-row__hint">关闭时使用内置 ip2region XDB</div></div>
+              <n-switch v-model:value="analyticsGeoRemote" :disabled="!providerStatus" aria-label="自定义批量查询"/>
+            </div>
+            <div v-if="analyticsGeoRemote" class="geo-lookup-fields">
+              <div class="settings-field"><div class="settings-field__label">批量查询地址</div><div class="geo-inline-input"><n-input v-model:value="analyticsGeoRemoteURL" placeholder="http://192.168.1.100:8080/batch" :input-props="{'aria-label':'批量查询地址'}"/><n-button :loading="geoTesting" :disabled="!analyticsGeoRemoteURL.trim()" @click="testGeoConnection">测试查询</n-button></div></div>
+              <div class="geo-section-row"><span class="settings-field__label">失败时回退本地</span><n-switch v-model:value="analyticsGeoFallback" aria-label="失败时回退本地"/></div>
+              <p class="field-hint">公网访客 IP 会发送到该服务，请使用可信接口。</p>
+              <p v-if="geoTestResult" class="geo-result" aria-live="polite">{{geoTestResult}}</p>
+            </div>
+          </div>
+        </FonuCard>
+        <FonuCard title="地域防护数据" subtitle="生成访问控制使用的 CIDR 网段，与归属地查询独立" class="geo-source-card" data-testid="geo-provider">
           <template #header><StatusBadge v-if="providerDirty" kind="warning" text="未应用修改"/></template>
           <div class="geo-source-form">
-            <div class="geo-section-row">
-              <span class="settings-field__label">地域防护数据模式 <FieldHelp title="IP 数据来源" description="XDB 和 CIDR 共用内存网段匹配引擎。切换或更新先编译再发布，失败保留原数据与策略。CIDR 不要求开启 IPv6。"/></span>
+            <div class="geo-section-row geo-config-row">
+              <span class="settings-field__label">数据模式 <FieldHelp title="地域防护数据" description="XDB 从本地内置库生成地域网段；CIDR 从服务取得网段。两者使用相同的本地内存匹配引擎，失败保留原规则。归属地查询可以独立选择。"/></span>
               <n-radio-group :value="providerMode" @update:value="changeProviderMode" class="geo-source-options" :disabled="geoProviderBusy||!providerStatus">
                 <n-radio value="builtin">XDB 数据库模式（默认）</n-radio>
                 <n-radio value="custom">CIDR 网段模式</n-radio>
               </n-radio-group>
             </div>
-            <div v-if="providerMode==='custom'" class="geo-section-row"><span class="settings-field__label">CIDR 数据来源</span><n-select data-testid="cidr-source-kind" v-model:value="providerKind" :disabled="geoProviderBusy" :options="[{label:'APNIC 大陆登记网段（国家级）',value:'apnic'},{label:'自定义地域快照',value:'snapshot'},...(providerStatus?.mode==='custom'&&!providerStatus.kind?[{label:'自定义地域快照（兼容旧配置）',value:''}]:[]),{label:'本地 JSON / CIDR 文件',value:providerKind==='local_cidr'?'local_cidr':'local'}]"/></div>
-            <div v-if="providerMode==='custom'" class="geo-section-row"><span class="settings-field__label">地址族</span><n-checkbox v-model:checked="providerIPv4" :disabled="geoProviderBusy">IPv4</n-checkbox><n-checkbox v-model:checked="providerIPv6" :disabled="geoProviderBusy">IPv6</n-checkbox></div>
+            <div v-if="providerMode==='custom'" class="geo-section-row geo-config-row"><span class="settings-field__label">CIDR 数据来源</span><n-select class="geo-config-control" data-testid="cidr-source-kind" v-model:value="providerKind" :disabled="geoProviderBusy" :options="cidrSourceOptions"/></div>
+            <div v-if="providerMode==='custom'" class="geo-section-row geo-config-row"><span class="settings-field__label">地址族</span><div class="geo-family-options"><n-checkbox v-model:checked="providerIPv4" :disabled="geoProviderBusy||providerKind.startsWith('local')">IPv4</n-checkbox><n-checkbox v-model:checked="providerIPv6" :disabled="geoProviderBusy||providerKind.startsWith('local')">IPv6</n-checkbox></div></div>
             <p v-if="providerMode==='custom'&&providerKind==='apnic'" class="field-hint">APNIC 登记地区不等于实际地理位置，仅支持国家级大陆网段限制，不支持省市区县或运营商。</p>
-            <div v-if="providerMode==='custom'&&(providerKind==='local'||providerKind==='local_cidr')" class="settings-field"><div class="settings-field__label">本地 CIDR 文件</div><input type="file" accept=".json,.txt,.cidr" :disabled="geoProviderBusy" @change="selectCIDRFile"/><p class="field-hint">JSON 地域快照或每行一个明确属于中国大陆的 CIDR；纯文本只提供国家级数据。文件更新需重新导入。</p></div>
+            <p v-if="providerMode==='custom'&&providerKind.startsWith('local')" class="field-hint">当前为此前保存的本地数据，仅保留现有规则。请选择在线 CIDR 服务或 XDB 以更换来源，不再提供文件导入。</p>
             <div v-if="providerMode==='custom'&&(providerKind===''||providerKind==='snapshot')" class="geo-custom-fields" data-testid="geo-custom-fields">
               <div class="settings-field">
-                <div class="settings-field__label">服务地址 <FieldHelp title="自定义数据协议" description="GET JSON 地域 CIDR 快照，包含 version 与 rows，不发送访客 IP。仅使用可信服务，建议 HTTPS。"><a href="https://github.com/O96u/Fonu/blob/v3/docs/ip-geolocation.md" target="_blank" rel="noopener noreferrer">接口说明</a></FieldHelp></div>
+                <div class="settings-field__label">服务地址 <FieldHelp title="自定义 CIDR 服务" description="当前版本使用 GET JSON 完整地域快照协议，包含 version 与 rows，不发送访客 IP。仅使用可信服务，建议 HTTPS。"/></div>
                 <n-input v-model:value="providerURL" :disabled="geoProviderBusy" placeholder="http://192.168.1.100:8080/regions" :input-props="{'aria-label':'IP 数据服务地址'}"/>
               </div>
               <div class="settings-field">
@@ -370,7 +384,7 @@
               <div class="settings-field"><div class="settings-field__label">请求超时（秒）</div><n-input-number v-model:value="providerTimeout" :min="5" :max="120" :disabled="geoProviderBusy" class="geo-number"/></div>
               <div class="settings-field"><div class="settings-field__label">更新周期（小时）</div><n-input-number v-model:value="providerHours" :min="1" :max="168" :disabled="geoProviderBusy" class="geo-number"/></div>
             </div>
-            <div v-if="providerMode==='custom'&&providerKind==='apnic'" class="settings-field"><div class="settings-field__label">更新周期（小时）</div><n-input-number v-model:value="providerHours" :min="1" :max="168" :disabled="geoProviderBusy" class="geo-number"/></div>
+            <div v-if="providerMode==='custom'&&providerKind==='apnic'" class="geo-section-row geo-config-row"><div class="settings-field__label">更新周期（小时）</div><n-input-number v-model:value="providerHours" :min="1" :max="168" :disabled="geoProviderBusy" class="geo-number"/></div>
             <div class="geo-source-footer">
               <div class="geo-active-source">
                 <strong v-if="providerStatus">当前生效：{{providerStatus.mode==='custom'?(providerStatus.kind==='apnic'?'APNIC CIDR':providerStatus.kind==='local'||providerStatus.kind==='local_cidr'?'本地 CIDR':'自定义服务'):'内置 ip2region'}}</strong>
@@ -412,25 +426,8 @@
             <div class="geo-policy-meta"><span>网关版本 {{geoPolicy.revision}}</span><span v-if="geoPolicy.published_at">发布于 {{formatDate(geoPolicy.published_at)}}</span></div>
           </template>
           <p v-else class="field-hint">尚未读取有效规则状态。</p>
-          <router-link class="geo-link" :to="{name:'security',query:{tab:'access'}}">配置全局地域策略</router-link>
         </FonuCard>
-        <FonuCard title="XDB 数据库管理" class="geo-status-card"><GeoXDBPanel :busy="geoProviderBusy" @busy="xdbBusy=$event" @changed="loadGeoDB" /></FonuCard>
-        <FonuCard title="网段查询与更新记录" class="geo-status-card"><div class="geo-inline-input"><n-input v-model:value="inspectIP" placeholder="输入 IPv4 或 IPv6" /><n-button :loading="inspectingIP" :disabled="!inspectIP.trim()||geoProviderBusy" @click="inspectGeoIP">查询</n-button></div><p v-if="inspectResult" class="geo-result">{{inspectResult}}</p><template v-if="geoHistory.length"><div v-for="(item,i) in geoHistory" :key="i" class="geo-policy-meta"><span>{{formatDate(item.at)}} · {{geoHistoryLabel(item)}}</span><span>{{item.success?'成功':'失败（保留原数据）'}}</span></div></template><template v-else-if="providerStatus?.history?.length"><div v-for="(item,i) in providerStatus.history" :key="i" class="geo-policy-meta"><span>{{formatDate(item.updated_at)}} · {{item.version}}</span><span>IPv4 {{item.ipv4}} 段 / IPv6 {{item.ipv6}} 段</span></div></template><p v-else class="field-hint">暂无 IP 数据更新记录。</p></FonuCard>
-        <FonuCard title="归属地查询" class="geo-lookup-card" data-testid="geo-lookup-card">
-          <p v-if="providerStatus?.mode==='custom'&&!providerStatus.kind" class="geo-result">使用当前自定义数据快照，无需额外查询服务。</p>
-          <div v-else class="geo-lookup-content">
-            <div class="form-switch-row">
-              <div class="form-switch-row__text"><div class="form-switch-row__label">自定义批量查询 <FieldHelp title="归属地查询 API" description="兼容 ip-api 批量接口，仅用于日志和统计，不参与地域防护。公网访客 IP 会发送到所配置的服务。使用底部保存设置生效；旧版兼容快照继续使用原有查询行为；新 CIDR 模式与归属地查询独立。"/></div><div class="form-switch-row__hint">仅查询归属地，不参与地域防护</div></div>
-              <n-switch v-model:value="analyticsGeoRemote" :disabled="!providerStatus" aria-label="自定义批量查询"/>
-            </div>
-            <div v-if="analyticsGeoRemote" class="geo-lookup-fields">
-              <div class="settings-field"><div class="settings-field__label">批量查询地址</div><div class="geo-inline-input"><n-input v-model:value="analyticsGeoRemoteURL" placeholder="http://192.168.1.100:8080/batch" :input-props="{'aria-label':'批量查询地址'}"/><n-button :loading="geoTesting" :disabled="!analyticsGeoRemoteURL.trim()" @click="testGeoConnection">测试查询</n-button></div></div>
-              <div class="geo-section-row"><span class="settings-field__label">失败时回退本地</span><n-switch v-model:value="analyticsGeoFallback" aria-label="失败时回退本地"/></div>
-              <p class="field-hint">公网访客 IP 会发送到该服务，请使用可信接口。</p>
-              <p v-if="geoTestResult" class="geo-result" aria-live="polite">{{geoTestResult}}</p>
-            </div>
-          </div>
-        </FonuCard>
+        <FonuCard title="数据自检" class="geo-tools-card"><div class="geo-section-row geo-config-row"><span class="settings-field__label">IP 与网段查询</span><div class="geo-inline-input geo-query-control"><n-input v-model:value="inspectIP" placeholder="输入 IPv4 或 IPv6" /><n-button :loading="inspectingIP" :disabled="!inspectIP.trim()||geoProviderBusy" @click="inspectGeoIP">查询</n-button></div></div><p v-if="inspectResult" class="geo-result">{{inspectResult}}</p><details class="geo-history"><summary>更新记录 <span>{{geoHistory.length||providerStatus?.history?.length||0}} 条</span></summary><template v-if="geoHistory.length"><div v-for="(item,i) in geoHistory" :key="i" class="geo-policy-meta"><span>{{formatDate(item.at)}} · {{geoHistoryLabel(item)}}</span><span>{{item.success?'成功':'失败（保留原数据）'}}</span></div></template><template v-else-if="providerStatus?.history?.length"><div v-for="(item,i) in providerStatus.history" :key="i" class="geo-policy-meta"><span>{{formatDate(item.updated_at)}} · {{item.version}}</span><span>IPv4 {{item.ipv4}} 段 / IPv6 {{item.ipv6}} 段</span></div></template><p v-else class="field-hint">暂无 IP 数据更新记录。</p></details></FonuCard>
       </div>
       </div>
         <div v-else-if="settingsTab==='backup'" class="settings-grid settings-grid--single"><FonuCard title="备份与恢复" subtitle="导出系统配置或恢复已有备份">
@@ -630,7 +627,6 @@ import {
   SunnyOutline,
   SettingsOutline, ShieldCheckmarkOutline, NotificationsOutline, LockClosedOutline, StatsChartOutline, ServerOutline, InformationCircleOutline,
 } from '@vicons/ionicons5'
-import GeoXDBPanel from '../components/GeoXDBPanel.vue'
 import { api, type GeoDatabaseStatus, type GeoPolicyStatus, type GeoProviderStatus, type GeoProviderInput } from '../api/client'
 import type {
   NotifyEmailConfig,
@@ -829,11 +825,11 @@ async function loadGeoHistory(){try{const rows=await api.getGeoHistory();geoHist
 function geoHistoryLabel(item:{source:string;family?:string;action:string}){const sources:Record<string,string>={xdb:"XDB",apnic:"APNIC CIDR",remote:"自定义 CIDR",snapshot:"自定义 CIDR",local:"本地 CIDR",local_cidr:"本地 CIDR","legacy-cidr":"兼容 CIDR",cidr:"CIDR"};const actions:Record<string,string>={apply:"应用",refresh:"更新",import:"导入",download:"下载",restore:"恢复"};return [sources[item.source]||"CIDR",item.family,actions[item.action]||item.action].filter(Boolean).join(" · ")}
 const providerMode=ref<'builtin'|'custom'>('builtin')
 const providerKind=ref<NonNullable<GeoProviderInput['kind']>>('')
-const providerIPv4=ref(true),providerIPv6=ref(true),cidrFile=ref<File|null>(null)
-function changeProviderMode(value:string|number|boolean){if(value!=='builtin'&&value!=='custom')return;providerMode.value=value;if(value==='custom'&&providerStatus.value?.mode!=='custom'){providerKind.value='apnic';providerIPv4.value=true;providerIPv6.value=false}}
-const providerValid=computed(()=>providerMode.value==='builtin'||((providerIPv4.value||providerIPv6.value)&&(providerKind.value==='apnic'||(providerKind.value.startsWith('local')?!!cidrFile.value:!!providerURL.value.trim()))))
-function selectCIDRFile(e:Event){cidrFile.value=(e.target as HTMLInputElement).files?.[0]||null;providerTest.value=''}
-const inspectIP=ref(''),inspectResult=ref(''),inspectingIP=ref(false),xdbBusy=ref(false)
+const providerIPv4=ref(true),providerIPv6=ref(true)
+const cidrSourceOptions=computed(()=>[{label:'自定义地域快照',value:'snapshot'},{label:'APNIC（仅大陆登记网段）',value:'apnic'},...(providerStatus.value?.mode==='custom'&&!providerStatus.value.kind?[{label:'自定义地域快照（兼容旧配置）',value:''}]:[]),...(providerStatus.value?.kind?.startsWith('local')?[{label:'已保存的本地数据（不再导入）',value:providerStatus.value.kind,disabled:true}]:[])])
+function changeProviderMode(value:string|number|boolean){if(value!=='builtin'&&value!=='custom')return;providerMode.value=value;if(value==='custom'&&providerStatus.value?.mode!=='custom'){providerKind.value='snapshot';providerIPv4.value=true;providerIPv6.value=false}}
+const providerValid=computed(()=>providerMode.value==='builtin'||((providerIPv4.value||providerIPv6.value)&&(providerKind.value==='apnic'||(!providerKind.value.startsWith('local')&&!!providerURL.value.trim()))))
+const inspectIP=ref(''),inspectResult=ref(''),inspectingIP=ref(false)
 async function inspectGeoIP(){inspectingIP.value=true;try{const out=await api.inspectGeoIP(inspectIP.value.trim());inspectResult.value=[out.label||'未知归属',out.mode==='cidr'?(out.cidr?'命中 '+out.cidr:'未命中当前 CIDR'):'XDB 查询',out.region].filter(Boolean).join(' · ')}catch(e){inspectResult.value=e instanceof Error?e.message:'查询失败'}finally{inspectingIP.value=false}}
 const providerURL=ref('')
 const providerToken=ref('')
@@ -843,7 +839,7 @@ const providerHours=ref(24)
 const providerTesting=ref(false)
 const providerSaving=ref(false)
 const providerTest=ref('')
-const geoProviderBusy=computed(()=>providerTesting.value||providerSaving.value||refreshingGeoDB.value||xdbBusy.value)
+const geoProviderBusy=computed(()=>providerTesting.value||providerSaving.value||refreshingGeoDB.value)
 function providerInput():GeoProviderInput{return {kind:providerKind.value,ipv4_enabled:providerIPv4.value,ipv6_enabled:providerIPv6.value,url:providerURL.value.trim(),token:providerToken.value,clear_token:providerClearToken.value&&providerURL.value.trim()===providerStatus.value?.url,timeout_seconds:providerTimeout.value||30,update_hours:providerHours.value||24}}
 const providerDirty=computed(()=>{
  const st=providerStatus.value
@@ -851,24 +847,23 @@ const providerDirty=computed(()=>{
  if(providerMode.value!==st.mode)return true
  if(providerMode.value==='builtin')return false
  const input=providerInput()
- return !!cidrFile.value||input.kind!==(st.kind||'')||input.ipv4_enabled!==(st.ipv4_enabled??true)||input.ipv6_enabled!==(st.ipv6_enabled??true)||(providerKind.value!=='apnic'&&input.url!==(st.url||''))||!!input.token||input.clear_token||input.timeout_seconds!==st.timeout_seconds||input.update_hours!==st.update_hours
+ return input.kind!==(st.kind||'')||input.ipv4_enabled!==(st.ipv4_enabled??true)||input.ipv6_enabled!==(st.ipv6_enabled??true)||(providerKind.value!=='apnic'&&input.url!==(st.url||''))||!!input.token||input.clear_token||input.timeout_seconds!==st.timeout_seconds||input.update_hours!==st.update_hours
 })
 function discardProvider(){if(providerStatus.value&&!geoProviderBusy.value){applyProvider(providerStatus.value);providerTest.value=''}}
 function updateProviderStatus(st:GeoProviderStatus){if(providerDirty.value)providerStatus.value=st;else applyProvider(st)}
 watch([providerMode,providerKind,providerIPv4,providerIPv6,providerURL,providerToken,providerClearToken,providerTimeout,providerHours],()=>{providerTest.value=''})
-watch(providerKind,kind=>{if(!kind.startsWith('local'))cidrFile.value=null})
 watch(providerURL,()=>{if(providerURL.value.trim()!==providerStatus.value?.url)providerClearToken.value=false})
-function applyProvider(st:GeoProviderStatus){providerStatus.value=st;providerMode.value=st.mode;providerKind.value=st.kind||'';providerIPv4.value=st.ipv4_enabled??true;providerIPv6.value=st.ipv6_enabled??true;cidrFile.value=null;providerURL.value=st.url||'';providerTimeout.value=st.timeout_seconds;providerHours.value=st.update_hours;providerToken.value='';providerClearToken.value=false}
+function applyProvider(st:GeoProviderStatus){providerStatus.value=st;providerMode.value=st.mode;providerKind.value=st.kind||'';providerIPv4.value=st.ipv4_enabled??true;providerIPv6.value=st.ipv6_enabled??true;providerURL.value=st.url||'';providerTimeout.value=st.timeout_seconds;providerHours.value=st.update_hours;providerToken.value='';providerClearToken.value=false}
 async function testProvider(){
  if(geoProviderBusy.value)return
  providerTesting.value=true;providerTest.value=''
- try{const st=providerMode.value==='custom'&&providerKind.value.startsWith('local')&&cidrFile.value?await api.importGeoCIDR(cidrFile.value,providerIPv4.value,providerIPv6.value,true):await api.testGeoProvider({...providerInput(),mode:providerMode.value});providerTest.value='校验成功：'+(providerMode.value==='builtin'?'XDB 规则编译通过':'IPv4 '+st.ipv4+' 段，IPv6 '+st.ipv6+' 段')+'；区县 '+(st.district_v4||st.district_v6?'可用':'不可用')+(st.preview?'；规则网段 IPv4 '+st.preview.previous_ipv4+' → '+st.preview.ipv4+'（新增 '+(st.preview.added_ipv4??0)+' / 移除 '+(st.preview.removed_ipv4??0)+'），IPv6 '+st.preview.previous_ipv6+' → '+st.preview.ipv6+'（新增 '+(st.preview.added_ipv6??0)+' / 移除 '+(st.preview.removed_ipv6??0)+'）':'')+'；未应用。'}
+ try{const st=await api.testGeoProvider({...providerInput(),mode:providerMode.value});providerTest.value='校验成功：'+(providerMode.value==='builtin'?'XDB 规则编译通过':'IPv4 '+st.ipv4+' 段，IPv6 '+st.ipv6+' 段')+'；区县 '+(st.district_v4||st.district_v6?'可用':'不可用')+(st.preview?'；规则网段 IPv4 '+st.preview.previous_ipv4+' → '+st.preview.ipv4+'（新增 '+(st.preview.added_ipv4??0)+' / 移除 '+(st.preview.removed_ipv4??0)+'），IPv6 '+st.preview.previous_ipv6+' → '+st.preview.ipv6+'（新增 '+(st.preview.added_ipv6??0)+' / 移除 '+(st.preview.removed_ipv6??0)+'）':'')+'；未应用。'}
  catch(e){providerTest.value=e instanceof Error?e.message:'连接失败'}finally{providerTesting.value=false}
 }
 async function saveProvider(){
- if(geoProviderBusy.value||!providerDirty.value)return
+ if(geoProviderBusy.value||!providerDirty.value||!providerValid.value)return
  providerSaving.value=true;providerTest.value=''
- try{applyProvider(providerMode.value==='custom'&&providerKind.value.startsWith('local')&&cidrFile.value?await api.importGeoCIDR(cidrFile.value,providerIPv4.value,providerIPv6.value):await api.saveGeoProvider({mode:providerMode.value,...providerInput()}));await loadGeoDB();message.success('IP 数据源已应用')}
+ try{applyProvider(await api.saveGeoProvider({mode:providerMode.value,...providerInput()}));await loadGeoDB();message.success('IP 数据源已应用')}
  catch(e){providerTest.value=e instanceof Error?e.message:'应用失败';message.error(providerTest.value)}
  finally{providerSaving.value=false;void loadGeoHistory()}
 }
