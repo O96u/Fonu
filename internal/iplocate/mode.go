@@ -24,7 +24,7 @@ func(s *Service) Options()RemoteOptions{
  if time.Now().Before(s.optionsUntil){return s.remoteOptions}
  opt:=RemoteOptions{Fallback:true}
  if s.RemoteDatasetError()!=""{s.remoteOptions=opt;s.optionsUntil=time.Now().Add(2*time.Second);return opt}
- if data:=s.RemoteDataset();data!=nil{
+ if data:=s.RemoteDataset();data!=nil&&data.UsesLegacyLookup(){
   opt.LocalRevision=data.Revision()
   if opt!=s.remoteOptions{s.remoteCache=nil;s.remotePending=nil}
   s.remoteOptions=opt;s.optionsUntil=time.Now().Add(2*time.Second);return opt

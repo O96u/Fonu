@@ -201,7 +201,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
           // Ensure loads the installed databases at startup; do not race it
           // with an unnecessary download on the scheduler's first invocation.
           if firstGeoRefresh{firstGeoRefresh=false;return nil}
-          if ipLocateSvc.RemoteDataset()!=nil{return nil}
+          if data:=ipLocateSvc.RemoteDataset();data!=nil&&data.UsesLegacyLookup(){return nil}
           result,err:=ipLocateSvc.RefreshDatabase(ctx);if err!=nil{return err}
           if result.IPv4Error!=""||result.IPv6Error!=""{return fmt.Errorf("%s %s",result.IPv4Error,result.IPv6Error)}
           return nil
