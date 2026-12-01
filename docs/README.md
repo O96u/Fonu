@@ -1,6 +1,6 @@
 # Fonu 文档
 
-本目录保留现行 v3 使用说明、双版本维护规范和版本发布记录。v3.0.0-beta.10 为测试版本；实际安装包与发布状态以 [GitHub Releases](https://github.com/O96u/Fonu/releases) 为准。
+本目录保留现行 v3 使用说明、双版本维护规范和版本发布记录。v3 为 Go 原生反向代理重构测试线，不建议普通用户更新；日常使用请选择 [v2 正式版](https://github.com/O96u/Fonu/releases/latest)。实际安装包与发布状态以 [GitHub Releases](https://github.com/O96u/Fonu/releases) 为准。
 
 ## 使用与升级
 
@@ -10,6 +10,7 @@
 | [IP 数据与地域访问控制](ip-geolocation.md) | 默认数据源、自定义服务协议、区县及运营商策略 |
 | [访问日志与统计](access-logging.md) | SQLite 采集、实时日志、历史文件、保留周期与排查 |
 | [beta.10 发布说明](releases/v3.0.0-beta.10.md) | 本轮重构、测试范围和已知限制 |
+| [UI 界面规范](ui-guidelines.md) | 设置布局、详情帮助及交互规范 |
 | [双版本维护](maintenance-branches.md) | 分支、CI、Beta/RC 发布及版本隔离 |
 
 ## 版本发布记录

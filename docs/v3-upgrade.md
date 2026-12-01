@@ -1,6 +1,6 @@
 # v3 升级与数据兼容
 
-v3 使用 Go 原生反代、Coraza + OWASP CRS 和 FRP，不生成或执行旧反代配置。v3.0.0-beta.10 为测试版，不建议作为关键业务的唯一生产环境。
+v3 使用 Go 原生反代、Coraza + OWASP CRS 和 FRP，不生成或执行旧反代配置。v3 是 Go 原生反向代理重构版本，目前处于 Beta 测试阶段，非正式版，不建议普通用户更新。日常使用请继续使用 [v2 正式版](https://github.com/O96u/Fonu/releases/latest)。以下升级步骤仅供测试用户参考。
 
 ## 1. 升级前备份
 

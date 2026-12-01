@@ -1,7 +1,7 @@
 <p align="center"><img src="web/src/assets/brand/logo.png" alt="Fonu" width="96" /></p>
 <h1 align="center">Fonu</h1>
 <p align="center"><strong>让 NAS 访问更简单</strong></p>
-<p align="center">面向飞牛 fnOS 的 Go 原生网关、WAF 与 FRP 管理工具</p>
+<p align="center">面向飞牛 fnOS 的 Go 原生反向代理工具</p>
 
 <p align="center">
   <a href="https://github.com/O96u/Fonu/releases"><img src="https://img.shields.io/github/v/release/O96u/Fonu?include_prereleases&style=flat-square&label=Release" alt="Release" /></a>
@@ -13,7 +13,8 @@
 
 Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用，支持 FRP 内网穿透。通过可视化配置，将 NAS、影音服务、容器及其他内网应用映射至自有域名，实现便捷的 HTTP/HTTPS 访问。内置 Go 原生网关与 Coraza + OWASP CRS，无需额外反代进程。 同时集成 DDNS、HTTPS 证书管理、访问与安全分析、消息通知及备份恢复。
 
-> 当前分支为 v3 原生网关测试线。v2 稳定版继续独立维护；测试版升级前请完整备份数据，详见 Release 说明。
+> **版本提醒：v3 是基于 Go 原生反向代理重新构建的版本，目前仍处于 Beta 测试阶段，非正式版，不建议普通用户更新。**
+> 日常使用请继续安装或保留 [v2 正式版](https://github.com/O96u/Fonu/releases/latest)。如需体验 v3，请先完整备份，在独立测试环境使用，避免直接替换生产服务。
 
 ## 功能特性
 
@@ -71,7 +72,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用�
 
 ### 飞牛 fnOS（推荐）
 
-从 [Releases](https://github.com/O96u/Fonu/releases) 下载与 NAS 架构一致的 FPK，在飞牛应用中心手动安装。
+普通用户请从 [正式版 Release](https://github.com/O96u/Fonu/releases/latest) 下载 FPK。仅测试用户从 [Releases](https://github.com/O96u/Fonu/releases) 选择 v3 Beta，按 NAS 架构在飞牛应用中心手动安装。
 
 | 文件 | 适用场景 |
 | --- | --- |

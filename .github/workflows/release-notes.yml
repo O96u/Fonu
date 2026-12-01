@@ -1,0 +1,39 @@
+name: Sync v3 release notes
+on:
+  push:
+    branches: [v3]
+    paths: ['docs/releases/v3.*.md']
+permissions:
+  contents: write
+concurrency:
+  group: v3-release-notes
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BEFORE: ${{ github.event.before }}
+      AFTER: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Update existing prerelease notes only
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only --diff-filter=AM "$BEFORE" "$AFTER" -- docs/releases/ | while IFS= read -r file; do
+            [[ "$file" =~ ^docs/releases/(v3\.[0-9]+\.[0-9]+-(beta|rc)\.[0-9]+)\.md$ ]] || continue
+            tag="${BASH_REMATCH[1]}"
+            if ! current=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isPrerelease,isDraft,body); then
+              echo "$tag is not published; skip"
+              continue
+            fi
+            [[ "$(jq -r '.isPrerelease and (.isDraft|not)' <<< "$current")" == true ]] || continue
+            test -s "$file"
+            if [[ "$(jq -r .body <<< "$current")" == "$(cat "$file")" ]]; then continue; fi
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file "$file"
+            echo "Updated notes for $tag (assets and tag unchanged)"
+          done

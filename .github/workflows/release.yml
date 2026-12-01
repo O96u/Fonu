@@ -357,7 +357,16 @@ jobs:
             flags+=(--latest=false)
           fi
           test -s "docs/releases/$tag.md"
-          flags+=(--notes-file "docs/releases/$tag.md")
+          notes="docs/releases/$tag.md"
+          if [[ "$tag" == v3.* && "$PRERELEASE" == true ]]; then
+            notes="$(mktemp)"
+            if ! grep -Fq '**版本提醒：v3 是基于 Go 原生反向代理重新构建的版本' "docs/releases/$tag.md"; then
+              cat docs/v3-release-notice.md > "$notes"
+              printf '\n\n' >> "$notes"
+            fi
+            cat "docs/releases/$tag.md" >> "$notes"
+          fi
+          flags+=(--notes-file "$notes")
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "::error::Release $tag already exists; refusing to overwrite its assets"
             exit 1

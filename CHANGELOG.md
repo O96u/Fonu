@@ -122,7 +122,7 @@ All notable changes to this project will be documented in this file.
 
 ## [v3.0.0-beta.1]
 
-> 这是架构大版本升级的首个 Beta，不是正式版。原 v2.1 开发线调整为 v3.0；v2.0.x 继续维护 Nginx 稳定版，不会自动升级至 v3。建议在独立测试环境使用，勿直接替换关键生产服务。
+> 这是架构大版本升级的首个 Beta，不是正式版。v2.0.x 继续维护 Nginx 稳定版，不会自动升级至 v3。建议在独立测试环境使用，勿直接替换关键生产服务。
 
 ## 核心变更：Go 原生反代
 
@@ -202,7 +202,7 @@ All notable changes to this project will be documented in this file.
 
 ### 版本边界
 
-- 本版继续采用 Nginx 反代与现有 IP 访问控制，不包含 Coraza / OWASP CRS WAF；原生 Go 网关及 WAF 另在 v2.1 开发。
+- 本版继续采用 Nginx 反代与现有 IP 访问控制，不包含 Coraza / OWASP CRS WAF；Go 原生反代及 WAF 在 v3 测试线独立开发。
 - 百度云真实账户、不同网络环境下的 DDNS 通知与 FPK 真机体验仍欢迎反馈。
 
 ## [v2.0.1] - 2026-11-28
