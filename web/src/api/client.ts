@@ -125,6 +125,15 @@ export interface NativeGatewayTest {normal_status:number;detect_status:number;bl
 export const api = {
   getWAFSummary:(serviceId?:number)=>request<WAFSummary>('/api/waf/summary'+(serviceId?`?service_id=${serviceId}`:'')),
   getWAFProfiles:()=>request<WAFProfileState>('/api/waf/profiles'),
+  async downloadWAFRule(name:string) {
+    const response=await fetch('/api/waf/rules/'+encodeURIComponent(name)+'/download',{credentials:'include'})
+    if(!response.ok)throw new Error('下载规则文件失败')
+    const url=URL.createObjectURL(await response.blob())
+    const link=document.createElement('a')
+    link.href=url;link.download=name;document.body.appendChild(link)
+    link.click();link.remove()
+    window.setTimeout(()=>URL.revokeObjectURL(url),1000)
+  },
   saveWAFProfiles:(config:WAFProfiles,revision:string,rollback=false)=>request<WAFProfileState>('/api/waf/profiles',{method:'PUT',body:JSON.stringify({config,revision,rollback})},120_000),
   getWAFBans:()=>request<WAFBan[]>('/api/waf/bans'),
   releaseWAFBan:(service_id:number,ip:string)=>request<{released:boolean}>('/api/waf/bans/release',{method:'POST',body:JSON.stringify({service_id,ip})}),

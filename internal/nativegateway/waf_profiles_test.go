@@ -125,3 +125,15 @@ func TestUploadProfileElevenMiB(t *testing.T) {
  profiles.Profiles[0].BodyLimitKiB=proxy.MaxWAFBodyKiB+1
  if ValidateWAFProfiles(profiles)==nil{t.Fatal("accepted excessive inspection limit")}
 }
+
+func TestReadRuleFileUsesEmbeddedCatalog(t *testing.T) {
+	files, err := RuleCatalog()
+	if err != nil { t.Fatal(err) }
+	for _, file := range files {
+		data, err := ReadRuleFile(file.Name)
+		if err != nil || int64(len(data)) != file.Size { t.Fatalf("%s size=%d want=%d err=%v", file.Name, len(data), file.Size, err) }
+	}
+	for _, name := range []string{"../crs-setup.conf.example", "@owasp_crs/REQUEST-901-INITIALIZATION.conf", "missing.conf", ""} {
+		if _, err := ReadRuleFile(name); err == nil { t.Fatalf("accepted non-catalogued path %q", name) }
+	}
+}

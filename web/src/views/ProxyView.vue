@@ -23,7 +23,7 @@
     <ProxyServiceWorkspace v-model:presentation="presentation" v-model:port-layout="portLayout" :entry-count="entryGroups.length" :rules="rules" :entries="entries" :traffic="trafficByRule" :business="business" :loading="loading" :group-busy="businessBusy || !!businessError" :reordering="reordering" :toggling-id="togglingRuleId" :rule-name="ruleName" :rule-hosts="ruleHosts" :security-tags="securityTags" :access-url="hostAccessUrl" @refresh="refreshAll" @create="openQuickCreate" @detail="openDetail" @edit="openEdit" @duplicate="openDuplicate" @delete="confirmDelete" @toggle="toggleRuleEnabled"  :change-business="changeBusiness" @select-group="activeBusinessGroup=$event" @copy-link="copyAccessUrl" @reorder="persistRuleOrder">
       <template #port-content>
         <div ref="layoutRef" class="proxy-layout port-workspace">
-          <div class="port-workspace__note"><span>按监听端口及协议分组 · 入口独立于业务分组</span><span>删除入口会删除其关联规则</span></div>
+          <div class="port-workspace__note"><span>按监听端口及协议分组 · 入口独立于业务分组</span><span>多规则入口请逐条删除独立规则</span></div>
           <FonuCard flush class="proxy-panel" title="监听入口">
             <template #header><span class="proxy-result-count">{{ filteredRules.length }} / {{ rules.length }} 条规则 · {{ visibleEntryGroups.length }} / {{ entryGroups.length }} 个入口</span></template>
         <ProxyToolbar
@@ -57,6 +57,7 @@
               v-for="group in visibleEntryGroups"
               :key="group.key"
               :group="group"
+              :can-delete="canDeleteEntry(group)"
               :collapsed="isEntryCollapsed(group.key)"
               :card="portLayout==='card'"
               :sortable="canReorderEntries"
@@ -927,17 +928,25 @@ function duplicateEntry(group: ProxyEntryGroup) {
   message.info('将连同该入口下的全部规则一起复制，请确认监听端口')
 }
 
+function canDeleteEntry(group: ProxyEntryGroup) {
+  if (!group.entryId) return false
+  const full = entryGroups.value.find(item => item.entryId === group.entryId)
+  return !!full && full.rules.length <= 1
+}
+
 function confirmDeleteEntry(group: ProxyEntryGroup) {
-  if (!group.entryId) return
-  const title = entryGroupDisplayName(group)
+  if (!group.entryId || !canDeleteEntry(group)) return
+  const full = entryGroups.value.find(item => item.entryId === group.entryId)!
+  const title = entryGroupDisplayName(full)
   dialog.error({
     title: `确定删除入口「${title}」？`,
-    content: `将删除该入口下的 ${group.rules.length} 条规则，相关域名将停止反向代理。`,
+    content: full.rules.length ? `将删除该入口及唯一关联规则，相关域名将停止反向代理。` : `将删除空入口，不影响其他代理规则。`,
     positiveText: '删除',
     negativeText: '取消',
     positiveButtonProps: { type: 'error' },
-    onPositiveClick: () =>
-      api
+    onPositiveClick: () => {
+      if (!canDeleteEntry(group)) { message.warning('入口包含多条规则，请先逐条删除独立规则'); return false }
+      return api
         .deleteProxyEntry(group.entryId!)
         .then(async () => {
           message.success('入口已删除')
@@ -952,7 +961,8 @@ function confirmDeleteEntry(group: ProxyEntryGroup) {
             message.error(msg)
             return false
           }
-        }),
+        })
+    },
   })
 }
 

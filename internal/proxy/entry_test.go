@@ -182,3 +182,32 @@ func TestEditRuleListenerKeepsOtherRulesIndependent(t *testing.T) {
 	moved, err = store.Update(ctx, one.ID, UpdateInput{HTTPSEnabled: &http})
 	if err != nil || moved.HTTPSEnabled { t.Fatalf("sole rule should support protocol edit: %+v %v", moved, err) }
 }
+
+func TestDeleteEntryProtectsMultipleRules(t *testing.T) {
+	ctx := context.Background()
+	conn, err := db.Open(filepath.Join(t.TempDir(), "fonu.db"))
+	if err != nil { t.Fatal(err) }
+	defer conn.Close()
+	if err := db.Migrate(ctx, conn, filepath.Join("..", "..", "migrations")); err != nil { t.Fatal(err) }
+	store := NewStore(conn)
+	entry, err := store.CreateEntry(ctx, EntryCreateInput{ListenPort: 8443, ListenIPv4: true})
+	if err != nil { t.Fatal(err) }
+	in := CreateInput{EntryID: &entry.ID, Upstream: "http://127.0.0.1:8080", Hosts: []string{"one.example.com"}, ListenPort: 8443, ListenIPv4: true, Enabled: true}
+	one, err := store.Create(ctx, in)
+	if err != nil { t.Fatal(err) }
+	in.Hosts = []string{"two.example.com"}
+	in.Enabled = false
+	two, err := store.Create(ctx, in)
+	if err != nil { t.Fatal(err) }
+	if err := store.DeleteEntry(ctx, entry.ID); err == nil { t.Fatal("multi-rule entry deletion accepted") }
+	for _, id := range []int64{one.ID, two.ID} {
+		if _, err := store.Get(ctx, id); err != nil { t.Fatalf("rule %d lost: %v", id, err) }
+	}
+	if err := store.Delete(ctx, two.ID); err != nil { t.Fatal(err) }
+	if err := store.DeleteEntry(ctx, entry.ID); err != nil { t.Fatal(err) }
+	if _, err := store.Get(ctx, one.ID); err == nil { t.Fatal("sole rule was not deleted") }
+	if _, err := store.GetEntry(ctx, entry.ID); err == nil { t.Fatal("entry was not deleted") }
+	empty, err := store.CreateEntry(ctx, EntryCreateInput{ListenPort: 8444, ListenIPv4: true})
+	if err != nil { t.Fatal(err) }
+	if err := store.DeleteEntry(ctx, empty.ID); err != nil { t.Fatal(err) }
+}

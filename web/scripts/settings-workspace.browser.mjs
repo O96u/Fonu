@@ -48,6 +48,7 @@ try {
   else if(url.pathname==='/api/native-gateway/compatibility')data={rules:2,compatible:1,listeners:1,routes:1,low_ports:[],issues:[{rule_id:2,service:'Test service',code:'custom_rule',message:'历史手动规则需要转换'}],ready:false}
   else if(url.pathname==='/api/native-gateway/status')data={production_engine:'go',state:'disabled',mode:'off',coraza_version:'3.8.1',crs_version:'4.25.0',requests:0,matches:0,blocks:0,partial:0,dropped_events:0,body_limit:131072,live:{state:'running',listeners:1,revision:1,waf_engines:1,metrics:{waf_requests:10,waf_micros:25000,waf_overload:0}}}
   else if(url.pathname==='/api/native-gateway/self-test')data={normal_status:200,detect_status:200,block_status:403,rule_ids:[942100],detect_rule_ids:[942100],passed:true}
+  else if(url.pathname==='/api/waf/rules/REQUEST-942-APPLICATION-ATTACK-SQLI.conf/download')return route.fulfill({status:200,headers:{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="REQUEST-942-APPLICATION-ATTACK-SQLI.conf"'},body:'# fixture CRS rule\n'})
   else if(url.pathname==='/api/waf/profiles'){
    const profile={id:'default',name:'默认防护',disabled_files:[],paranoia:1,inbound_threshold:5,body_limit_kib:128,overflow:'reject',webdav:false,ban_hits:0,ban_window_seconds:120,ban_duration_seconds:3600}
    const payload=route.request().method()==='PUT'?route.request().postDataJSON():null
@@ -153,13 +154,16 @@ try {
  await page.getByText('规则组管理',{exact:true}).waitFor()
  await page.getByRole('button',{name:'编辑规则组',exact:true}).first().click()
  await page.getByRole('switch',{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',exact:true}).waitFor()
- assert.equal(await page.getByText('REQUEST-942-APPLICATION-ATTACK-SQLI.conf',{exact:true}).isVisible(),false)
- await page.getByText('核心规则与文件详情',{exact:true}).click()
- await page.getByText('REQUEST-901-INITIALIZATION.conf',{exact:true}).waitFor()
- await page.getByText('核心规则与文件详情',{exact:true}).click()
+ await page.getByText('REQUEST-942-APPLICATION-ATTACK-SQLI.conf · 0.2 KiB',{exact:true}).waitFor()
+ const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'下载 REQUEST-942-APPLICATION-ATTACK-SQLI.conf',exact:true}).click()])
+ assert.equal(download.suggestedFilename(),'REQUEST-942-APPLICATION-ATTACK-SQLI.conf')
+ assert.equal(await download.failure(),null)
+ await page.getByText('核心规则（系统管理）',{exact:true}).click()
+ await page.getByText(/REQUEST-901-INITIALIZATION\.conf ·/).waitFor()
+ await page.getByText('核心规则（系统管理）',{exact:true}).click()
  assert.equal(await page.getByText('RESPONSE-951-DATA-LEAKAGES-SQL.conf',{exact:true}).count(),0)
  assert.equal(await page.locator('.profile-rule-list').evaluate(el=>getComputedStyle(el).overflowY),'visible')
- assert.equal(await page.getByRole('button',{name:/^(查看|下载) REQUEST-/}).count(),0)
+ assert.equal(await page.locator('.profile-rule-list').getByRole('button',{name:/^下载 REQUEST-/}).count(),2)
  const ruleSwitch=page.getByRole('switch',{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',exact:true})
  assert.equal(await ruleSwitch.getAttribute('aria-checked'),'true')
  await ruleSwitch.click()

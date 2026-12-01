@@ -41,6 +41,18 @@ func RuleCatalog() ([]RuleFile,error) {
 	return out,nil
 }
 
+// ReadRuleFile returns only exact, catalogued embedded CRS files, never arbitrary paths.
+func ReadRuleFile(name string) ([]byte, error) {
+	catalog, err := RuleCatalog()
+	if err != nil { return nil, err }
+	for _, file := range catalog {
+		if file.Name == name {
+			return fs.ReadFile(coreruleset.FS, "@owasp_crs/"+file.Name)
+		}
+	}
+	return nil, fs.ErrNotExist
+}
+
 func ValidateWAFProfiles(s proxy.WAFProfiles) error {
 	if err:=s.Validate();err!=nil{return err}
 	catalog,err:=RuleCatalog();if err!=nil{return err}

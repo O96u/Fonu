@@ -198,8 +198,18 @@ func (s *Store) UpdateEntry(ctx context.Context, id int64, in EntryUpdateInput) 
 }
 
 func (s *Store) DeleteEntry(ctx context.Context, id int64) error {
-	if _, err := s.GetEntry(ctx, id); err != nil {
-		return err
+	// Count and delete in one transaction, including direct store callers.
+	if s.tx == nil {
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil { return err }
+		defer tx.Rollback()
+		if err = NewStoreWithTx(tx).DeleteEntry(ctx, id); err != nil { return err }
+		return tx.Commit()
+	}
+	entry, err := s.GetEntry(ctx, id)
+	if err != nil { return err }
+	if entry.RuleCount > 1 {
+		return fmt.Errorf("入口包含多条规则，请先逐条删除独立规则")
 	}
 	if _, err := s.querier().ExecContext(ctx, `DELETE FROM proxy_rules WHERE entry_id = ?`, id); err != nil {
 		return err

@@ -131,7 +131,7 @@
                       </template>
                       复制
                     </n-tooltip>
-                    <n-tooltip trigger="hover">
+                    <n-tooltip v-if="canDelete" trigger="hover">
                       <template #trigger>
                         <n-button
                           size="small"
@@ -159,7 +159,7 @@ import {AddOutline,ArrowDownOutline,ArrowUpOutline,ChevronDownOutline,ChevronFor
 import {entryGroupDisplayName,type ProxyEntryGroup} from '../../utils/proxyEntries'
 import ProxyCardTraffic from './ProxyCardTraffic.vue'
 import {formatRateIdle} from '../../utils/format'
-defineProps<{group:ProxyEntryGroup;collapsed:boolean;card?:boolean;sortable:boolean;preview:string;traffic:{connections:number;uploadRate:number;downloadRate:number;upload:number;download:number}}>()
+defineProps<{group:ProxyEntryGroup;canDelete:boolean;collapsed:boolean;card?:boolean;sortable:boolean;preview:string;traffic:{connections:number;uploadRate:number;downloadRate:number;upload:number;download:number}}>()
 const emit=defineEmits<{toggle:[];create:[];discover:[];edit:[];duplicate:[];delete:[]}>()
 </script>
 <style scoped>
