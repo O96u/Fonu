@@ -73,7 +73,7 @@ func parseAPNICDataset(ctx context.Context,body []byte)(DatasetPayload,error){
   if err:=ctx.Err();err!=nil{return DatasetPayload{},err}
   line:=strings.TrimSpace(scanner.Text());if line==""||strings.HasPrefix(line,"#"){continue}
   f:=strings.Split(line,"|")
-  if len(f)>=7&&f[0]=="2"&&f[1]=="apnic"{out.Version="apnic-"+f[2];continue}
+  if len(f)>=7&&(f[0]=="2"||f[0]=="2.3")&&f[1]=="apnic"{out.Version="apnic-"+f[2];continue}
   if len(f)<7||f[0]!="apnic"||f[1]!="CN"||(f[2]!="ipv4"&&f[2]!="ipv6")||(f[6]!="allocated"&&f[6]!="assigned"){continue}
   a,err:=netip.ParseAddr(f[3]);if err!=nil||a.Is4In6()||a.Zone()!=""{return DatasetPayload{},fmt.Errorf("APNIC 地址无效")}
   n,err:=strconv.ParseUint(f[4],10,64);if err!=nil{return DatasetPayload{},fmt.Errorf("APNIC 网段长度无效")}

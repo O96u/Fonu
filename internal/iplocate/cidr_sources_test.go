@@ -1,6 +1,7 @@
 package iplocate
 import (
  "context"
+ "fmt"
  "strings"
  "testing"
  "github.com/fonu/fonu/internal/config"
@@ -26,4 +27,22 @@ func TestLocalCIDRRejectsEmptyFamilyAndDefaultRoute(t *testing.T){
  if _,err:=ReadLocalCIDR(ctx,strings.NewReader("0.0.0.0/0"),"true","false");err==nil{t.Fatal("default route accepted")}
  c,err:=ReadLocalCIDR(ctx,strings.NewReader("192.0.2.0/24"),"true","true");if err!=nil{t.Fatal(err)}
  s:=New(config.Config{DataDir:t.TempDir()});if _,err=s.FetchDataset(ctx,c);err==nil{t.Fatal("missing selected IPv6 accepted")}
+}
+
+func TestAPNICDelegatedExtendedVersions(t *testing.T){
+ for _,v:=range []string{"2","2.3"}{
+  var b strings.Builder
+  fmt.Fprintf(&b,"%s|apnic|20261201|203|19830101|20261201|+1000\n",v)
+  for i:=0;i<100;i++{
+   fmt.Fprintf(&b,"apnic|CN|ipv4|10.0.%d.0|3|20260101|allocated|opaque\n",i)
+   fmt.Fprintf(&b,"apnic|CN|ipv6|2001:db8:%x::|48|20260101|assigned|opaque\n",i)
+  }
+  b.WriteString("apnic|HK|ipv4|192.0.2.0|256|20260101|allocated|opaque\n")
+  b.WriteString("apnic|CN|ipv4|198.51.100.0|256|20260101|reserved|opaque\n")
+  d,err:=parseAPNICDataset(context.Background(),[]byte(b.String()))
+  if err!=nil{t.Fatal(err)}
+  if d.Version!="apnic-20261201"||len(d.Rows)!=300{t.Fatalf("unexpected version/count %s %d",d.Version,len(d.Rows))}
+  for _,r:=range d.Rows{if r.Country!="中国"||r.Province!=""||r.CIDR=="192.0.2.0/24"||r.CIDR=="198.51.100.0/24"{t.Fatalf("invalid row %+v",r)}}
+ }
+ if _,err:=parseAPNICDataset(context.Background(),[]byte("2.3|apnic|20261201|100|19830101|20261201|+1000\n"));err==nil{t.Fatal("incomplete APNIC data accepted")}
 }

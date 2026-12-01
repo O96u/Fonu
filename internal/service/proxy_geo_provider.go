@@ -60,13 +60,13 @@ func(s *ProxyService) prepareRemoteDatasetLocked(ctx context.Context,next *iploc
   if next!=nil&&!next.UsesLegacyLookup(){return next.ValidatePolicy(p)}
   if p.NeedsDistrict()&&((old.DistrictV4&&!st.DistrictV4)||(old.DistrictV6&&!st.DistrictV6)||(!st.DistrictV4&&!st.DistrictV6)){return fmt.Errorf("已有地域策略依赖区县数据，请先调整策略")}
   if p.Mode=="china"||p.Mode=="allow"||p.Mode=="deny"{
-   if next!=nil{if err:=next.ValidatePolicy(p);err!=nil{return err}}
+   if next!=nil{if err:=next.ValidatePolicy(p);err!=nil{return err};if next.UsesLegacyLookup()&&old.Mode=="custom"&&((old.IPv4>0&&st.IPv4==0)||(old.IPv6>0&&st.IPv6==0)){return fmt.Errorf("更新后的旧版数据源缺少原有地址族")}}
    for _,r:=range p.Regions{if r.ISP!=""&&((old.ISPV4&&!st.ISPV4)||(old.ISPV6&&!st.ISPV6)||(!st.ISPV4&&!st.ISPV6)){return fmt.Errorf("已有地域策略依赖运营商数据，请先调整策略")}}
   }
   return nil
  }
  if err=check(opts.GlobalRegion);err!=nil{return nil,err}
- for _,r:=range rules{p:=proxy.EffectiveRegionPolicy(r.Security.RegionPolicy,opts.GlobalRegion,r.Security.ChinaOnly);if err=check(p);err!=nil{return nil,err};if p.Mode=="china"||p.Mode=="allow"||p.Mode=="deny"{if next!=nil&&((r.ListenIPv4&&st.IPv4==0)||(r.ListenIPv6&&st.IPv6==0)){return nil,fmt.Errorf("已启用地域策略的服务 %d 缺少监听地址族的 CIDR 数据",r.ID)};if next!=nil&&!next.UsesLegacyLookup()&&((r.ListenIPv4&&!next.SupportsPolicyFamily(p,false))||(r.ListenIPv6&&!next.SupportsPolicyFamily(p,true))){return nil,fmt.Errorf("服务 %d 所需地址族缺少地域策略依赖的字段",r.ID)};if next==nil&&((r.ListenIPv4&&sources[0].Path=="")||(r.ListenIPv6&&sources[1].Path=="")){return nil,fmt.Errorf("请先准备服务 %d 所需地址族的 XDB 数据",r.ID)}}}
+ for _,r:=range rules{p:=proxy.EffectiveRegionPolicy(r.Security.RegionPolicy,opts.GlobalRegion,r.Security.ChinaOnly);if err=check(p);err!=nil{return nil,err};if p.Mode=="china"||p.Mode=="allow"||p.Mode=="deny"{if next!=nil&&!next.UsesLegacyLookup()&&((r.ListenIPv4&&st.IPv4==0)||(r.ListenIPv6&&st.IPv6==0)){return nil,fmt.Errorf("已启用地域策略的服务 %d 缺少监听地址族的 CIDR 数据",r.ID)};if next!=nil&&!next.UsesLegacyLookup()&&((r.ListenIPv4&&!next.SupportsPolicyFamily(p,false))||(r.ListenIPv6&&!next.SupportsPolicyFamily(p,true))){return nil,fmt.Errorf("服务 %d 所需地址族缺少地域策略依赖的字段",r.ID)};if next==nil&&((r.ListenIPv4&&sources[0].Path=="")||(r.ListenIPv6&&sources[1].Path=="")){return nil,fmt.Errorf("请先准备服务 %d 所需地址族的 XDB 数据",r.ID)}}}
  mode,err:=s.nativeMode(ctx);if err!=nil{return nil,err}
  candidate,err:=s.compileForPublication(rules,certs,opts,mode);if err!=nil{return nil,err}
  return candidate,nil
