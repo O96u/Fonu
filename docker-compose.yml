@@ -1,9 +1,9 @@
-# v3 测试版，需等待对应 Docker 镜像发布后使用。
-# docker compose up -d
+# 通用 Docker 部署配置。当前 latest 为 v2；v3 暂不提供 Docker 镜像。
+# v3 正式镜像发布后仍使用 muxui/fonu:latest。
 services:
   fonu:
-    image: muxui/fonu:${FONU_VERSION:-v3-beta}
-    container_name: fonu-v3-test
+    image: muxui/fonu:latest
+    container_name: fonu
     restart: unless-stopped
     init: true
     stop_grace_period: 30s
@@ -11,10 +11,10 @@ services:
       - no-new-privileges:true
     network_mode: host
     volumes:
-      - fonu-v3-test-data:/data
+      - fonu-data:/data
     environment:
       FONU_DATA_DIR: /data
       FONU_LISTEN: "${FONU_LISTEN:-:6893}"
 
 volumes:
-  fonu-v3-test-data:
+  fonu-data:

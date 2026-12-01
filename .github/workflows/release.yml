@@ -213,7 +213,7 @@ jobs:
           if-no-files-found: error
   docker:
     needs: [setup, test, security, fpk]
-    if: needs.setup.outputs.publish == 'true'
+    if: needs.setup.outputs.prerelease == 'false' && needs.setup.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -271,7 +271,7 @@ jobs:
 
   docker-manifest:
     needs: [setup, docker]
-    if: needs.setup.outputs.publish == 'true'
+    if: needs.setup.outputs.prerelease == 'false' && needs.setup.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -300,14 +300,9 @@ jobs:
             echo "DOCKERHUB_USERNAME secret is not set" >&2
             exit 1
           fi
-          case "$VERSION" in
-            *-beta.*) channel=v3-beta ;;
-            *-rc.*) channel=v3-rc ;;
-            *) channel=v3 ;;
-          esac
           docker buildx imagetools create \
             -t "${IMAGE}:${VERSION}" \
-            -t "${IMAGE}:${channel}" \
+            -t "${IMAGE}:v3" \
             "${IMAGE}:${VERSION}-amd64" \
             "${IMAGE}:${VERSION}-arm64"
   publish:
@@ -315,7 +310,7 @@ jobs:
       group: publish-v3
       cancel-in-progress: false
     needs: [setup, test, security, fpk, docker-manifest]
-    if: ${{ always() && needs.setup.result == 'success' && needs.setup.outputs.publish == 'true' && needs.test.result == 'success' && needs.security.result == 'success' && needs.fpk.result == 'success' && needs.docker-manifest.result == 'success' }}
+    if: ${{ always() && needs.setup.result == 'success' && needs.setup.outputs.publish == 'true' && needs.test.result == 'success' && needs.security.result == 'success' && needs.fpk.result == 'success' && (needs.setup.outputs.prerelease == 'true' || needs.docker-manifest.result == 'success') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

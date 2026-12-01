@@ -85,17 +85,17 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用�
 
 ### Docker 部署
 
-> v3 为测试版。Docker 测试镜像从启用镜像发布流程后的首个成功发布版本开始提供；beta.17 等此前版本未发布 Docker 镜像。请先查看 [镜像标签](https://hub.docker.com/r/muxui/fonu/tags) 确认可用。不要使用 v2 的 `latest` 标签部署 v3。
+> **v3 目前仅提供 FPK 测试版，暂不提供 Docker 镜像。** `muxui/fonu:latest` 当前仍是 v2 正式版；现阶段 Docker 安装请参照 [v2 Docker 部署文档](https://github.com/O96u/Fonu/blob/v2/docs/docker-deployment.md)。以下为 v3 后续正式开放 Docker 部署时使用的配置，镜像地址保持不变。请勿将 v3 测试数据交给当前 v2 镜像。
 
 #### Docker Compose（推荐）
 
-将仓库根目录的 `docker-compose.yml` 保存到 NAS 或 Linux 的独立目录：
+将下列内容保存为 `docker-compose.yml`，也可使用仓库根目录的 [docker-compose.yml](docker-compose.yml)。
 
 ```yaml
 services:
   fonu:
-    image: muxui/fonu:${FONU_VERSION:-v3-beta}
-    container_name: fonu-v3-test
+    image: muxui/fonu:latest
+    container_name: fonu
     restart: unless-stopped
     init: true
     stop_grace_period: 30s
@@ -103,13 +103,13 @@ services:
       - no-new-privileges:true
     network_mode: host
     volumes:
-      - fonu-v3-test-data:/data
+      - fonu-data:/data
     environment:
       FONU_DATA_DIR: /data
       FONU_LISTEN: "${FONU_LISTEN:-:6893}"
 
 volumes:
-  fonu-v3-test-data:
+  fonu-data:
 ```
 
 ```bash
@@ -120,19 +120,23 @@ docker compose up -d
 #### Docker Run
 
 ```bash
-docker run -d --name fonu-v3-test \
-  --network host --restart unless-stopped --init \
-  --stop-timeout 30 --security-opt no-new-privileges:true \
-  -v fonu-v3-test-data:/data \
-  -e FONU_DATA_DIR=/data -e FONU_LISTEN=:6893 \
-  muxui/fonu:v3-beta
+docker run -d \
+  --name fonu \
+  --network host \
+  --restart unless-stopped \
+  --init \
+  --stop-timeout 30 \
+  --security-opt no-new-privileges:true \
+  -v fonu-data:/data \
+  -e FONU_LISTEN=:6893 \
+  muxui/fonu:latest
 ```
 
-两种方式任选其一。访问 `http://<NAS-IP>:6893` 初始化管理员，反代端口在管理后台按服务设置。升级前请备份完整数据目录，保留原数据卷，不执行 `docker compose down -v`。
+两种方式任选其一。访问 `http://<NAS-IP>:6893` 初始化管理员，反代端口在管理后台按服务配置。更新时保留原数据目录、卷、Compose 项目名及自定义配置，不执行 `docker compose down -v`。
 
-加密密钥无需手工配置：全新实例首次启动时自动生成 32 字节安全随机密钥，保存至持久化数据目录的 `.secret_key` 文件。重启或重建容器时继续使用原密钥，请随数据目录一并备份。旧实例若曾显式设置 `FONU_SESSION_SECRET`，升级时仍须通过自定义 Compose 配置传入原值，以免已有加密凭据无法解密；后端保留此兼容入口。
+加密密钥由程序自动生成并持久化。旧实例如曾显式设置密钥，升级时继续使用原值以免已有加密凭据无法解密。
 
-完整的镜像标签、NAS 部署、更新及回滚说明见 [Docker 部署文档](docs/docker-deployment.md)。
+完整部署、更新及备份说明见 [Docker 部署文档](docs/docker-deployment.md)。
 
 ## 常用环境变量
 
