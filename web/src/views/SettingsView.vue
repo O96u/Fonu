@@ -826,7 +826,7 @@ const geoDBResult = ref('')
 const providerStatus=ref<GeoProviderStatus|null>(null)
 const geoHistory=ref<{source:string;family?:string;action:string;success:boolean;at:string}[]>([])
 async function loadGeoHistory(){try{const rows=await api.getGeoHistory();geoHistory.value=Array.isArray(rows)?rows:[]}catch{}}
-function geoHistoryLabel(item:{source:string;family?:string;action:string}){const sources:Record<string,string>={xdb:"XDB",apnic:"APNIC CIDR",remote:"自定义 CIDR",local:"本地 CIDR",local_cidr:"本地 CIDR","legacy-cidr":"兼容 CIDR",cidr:"CIDR"};const actions:Record<string,string>={apply:"应用",refresh:"更新",import:"导入",download:"下载",restore:"恢复"};return [sources[item.source]||"CIDR",item.family,actions[item.action]||item.action].filter(Boolean).join(" · ")}
+function geoHistoryLabel(item:{source:string;family?:string;action:string}){const sources:Record<string,string>={xdb:"XDB",apnic:"APNIC CIDR",remote:"自定义 CIDR",snapshot:"自定义 CIDR",local:"本地 CIDR",local_cidr:"本地 CIDR","legacy-cidr":"兼容 CIDR",cidr:"CIDR"};const actions:Record<string,string>={apply:"应用",refresh:"更新",import:"导入",download:"下载",restore:"恢复"};return [sources[item.source]||"CIDR",item.family,actions[item.action]||item.action].filter(Boolean).join(" · ")}
 const providerMode=ref<'builtin'|'custom'>('builtin')
 const providerKind=ref<NonNullable<GeoProviderInput['kind']>>('')
 const providerIPv4=ref(true),providerIPv6=ref(true),cidrFile=ref<File|null>(null)

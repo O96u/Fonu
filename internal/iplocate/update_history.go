@@ -34,7 +34,7 @@ func(s *Service) GeoUpdateHistory()[]GeoUpdateEvent{
 // Keep history independent from the active data snapshot. History failures must
 // not invalidate a successful publication. No URLs, credentials or raw errors.
 func(s *Service) RecordGeoUpdate(source,family,action string,success bool){
- switch source{case "xdb","apnic","remote","local","local_cidr","legacy-cidr":default:source="cidr"}
+ switch source{case "xdb","apnic","snapshot","remote","local","local_cidr","legacy-cidr":default:source="cidr"}
  s.historyMu.Lock();defer s.historyMu.Unlock()
  rows:=append([]GeoUpdateEvent{{Source:source,Family:family,Action:action,Success:success,At:time.Now().UTC().Format(time.RFC3339)}},s.readGeoHistory()...)
  if len(rows)>maxGeoHistory{rows=rows[:maxGeoHistory]}

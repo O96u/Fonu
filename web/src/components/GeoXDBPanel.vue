@@ -20,7 +20,7 @@ async function run(action:'file'|'url'|'restore'){
   else if(action==='restore')await api.restoreXDB(family.value)
   else return
   result.value='已校验并应用 XDB';file.value=null;await load();emit('changed')
- }catch(e){failed.value=true;result.value=e instanceof Error?e.message:'XDB 操作失败'}finally{working.value=false;emit('busy',false)}
+ }catch(e){failed.value=true;result.value=e instanceof Error?e.message:'XDB 操作失败'}finally{working.value=false;emit('busy',false);if(failed.value)emit('changed')}
 }
 onMounted(load)
 </script>
