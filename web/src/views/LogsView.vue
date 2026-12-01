@@ -60,8 +60,8 @@
     <n-drawer-content title="日志详情" closable>
       <template v-if="detail">
         <div class="detail-fields" data-testid="log-detail-fields"><div v-for="field in detail.fields" :key="field.label"><span>{{ field.label }}</span><strong>{{ field.value || '—' }}</strong></div></div>
-        <h4>{{ detail.rawLabel }}</h4><pre class="fonu-log-console detail-console">{{ detail.raw }}</pre>
-        <div class="detail-actions"><n-button size="small" @click="copyDetail">复制记录</n-button><n-button v-if="detail.ip" size="small" type="primary" secondary @click="filterDetailIP">筛选此 IP</n-button><n-button v-if="detail.access" size="small" type="warning" secondary :loading="blacklistBusy" :disabled="!detail.access.client_ip" @click="manageBlacklist(detail.access)">{{blacklistLabel(detail.access, true)}}</n-button><template v-if="detail.waf&&detail.waf.service_id>0"><n-button size="small" type="warning" secondary :loading="blacklistBusy" @click="manageWAFBlacklist(detail.waf)">当前服务黑名单</n-button><n-button size="small" @click="editWAFEvent(detail.waf)">处理误拦截</n-button></template></div>
+        <p v-if="detail.waf" class="detail-waf-note">规则命中仅表示检测到可疑特征，不代表攻击已确认。949110 为评分评估规则，不是独立攻击。</p><h4>{{ detail.rawLabel }}</h4><pre ref="detailRawEl" tabindex="0" class="fonu-log-console detail-console">{{ detail.raw }}</pre>
+        <div class="detail-actions"><n-button size="small" @click="copyDetail">复制记录</n-button><n-button size="small" @click="selectDetail">选择记录</n-button><n-button v-if="detail.ip" size="small" type="primary" secondary @click="filterDetailIP">筛选此 IP</n-button><n-button v-if="detail.access" size="small" type="warning" secondary :loading="blacklistBusy" :disabled="!detail.access.client_ip" @click="manageBlacklist(detail.access)">{{blacklistLabel(detail.access, true)}}</n-button><template v-if="detail.waf&&detail.waf.service_id>0"><n-button size="small" type="warning" secondary :loading="blacklistBusy" @click="manageWAFBlacklist(detail.waf)">当前服务黑名单</n-button><n-button size="small" @click="editWAFEvent(detail.waf)">处理误拦截</n-button></template></div>
       </template>
     </n-drawer-content>
   </n-drawer>
@@ -475,12 +475,13 @@ const wafColumns:DataTableColumns<WAFEvent>=[
  {title:'时间',key:'time',width:158,render:row=>logTimeCell(row.time)},
  {title:'服务',key:'service',width:130,render:row=>h('span',{title:row.domain},row.service||row.domain)},
  {title:'来源 IP',key:'client_ip',width:160,render:row=>h('div',[h('div',row.client_ip),h('small',{class:'text-muted'},displayGeoLabel(row.geo||''))])},
- {title:'攻击类型',key:'category',width:104,render:row=>wafCategory(row.category)},
+ {title:'命中类型',key:'category',width:104,render:row=>wafCategory(row.category)},
  {title:'规则 ID',key:'rule_ids',width:100,render:row=>row.rule_ids.join(', ')+(row.partial?' · 部分检测':'')},
  {title:'结果',key:'action',width:96,render:row=>h(NTag,{size:'small',type:row.action==='block'?'error':row.action==='whitelist'?'success':'warning',bordered:false},()=>row.action==='block'?'已拦截':row.action==='whitelist'?'白名单放行':'仅检测')},
  {title:'评分',key:'score',width:66,render:row=>row.score<0?'—':String(row.score)}
 ]
 const showDetail = ref(false)
+const detailRawEl=ref<HTMLElement|null>(null)
 const detail = ref<{ fields: {label:string;value:string}[]; raw:string; rawLabel:string; ip?:string; access?:AccessLogEntry; waf?:WAFEvent } | null>(null)
 function detailRowProps(kind: LogTab, row: unknown) {
   const open = () => openDetail(kind, row)
@@ -495,7 +496,7 @@ function openDetail(kind: LogTab, row: unknown) {
     add('访问时间', formatLogTime(r.time,{timeZone:logTimeZone.value}));add('服务',resolveAccessServiceLabel(r,proxyBindingIndex.value));add('域名',r.domain);add('端口',r.server_port);add('请求方法',r.method);add('路径',r.path);add('客户端 IP',r.client_ip);add('归属地',r.geo ? displayGeoLabel(r.geo) : '');add('HTTP 状态',r.status);add(r.status===101?'连接持续时间':'请求总耗时',formatAccessDuration(r.response_time));add('上游',r.upstream);add('User-Agent',r.user_agent);add('请求字节',r.request_length);add('响应字节',r.bytes_sent);add(r.policy_reason?'拦截原因':'拦截原因（推测）',r.block_reason);ip=r.client_ip
   } else if(kind==='waf'){
     const r=row as WAFEvent
-    add('时间',formatLogTime(r.time,{timeZone:logTimeZone.value}));add('服务',r.service);add('域名',r.domain);add('端口',r.port);add('来源 IP',r.client_ip);add('归属地',displayGeoLabel(r.geo||''));add('请求方法',r.method);add('攻击类型',wafCategory(r.category));add('规则 ID',r.rule_ids.join(', '));add('结果',r.action==='block'?'已拦截':r.action==='whitelist'?'白名单放行':'仅检测');add('异常评分',r.score<0?'—':r.score);add('防护等级','PL'+r.paranoia);add('检测耗时',r.duration_ms+' ms');add('请求体检测',r.partial?'部分检测':'未标记超限');ip=r.client_ip;rawLabel='结构化事件（不含原始请求内容）'
+    add('时间',formatLogTime(r.time,{timeZone:logTimeZone.value}));add('服务',r.service);add('域名',r.domain);add('端口',r.port);add('来源 IP',r.client_ip);add('归属地',displayGeoLabel(r.geo||''));add('请求方法',r.method);add('命中类型',wafCategory(r.category));add('规则 ID',r.rule_ids.join(', '));add('结果',r.action==='block'?'已拦截':r.action==='whitelist'?'白名单放行':'仅检测');add('异常评分',r.score<0?'未采集':r.score);add('防护等级','PL'+r.paranoia);add('检测耗时',r.duration_ms+' ms');add('请求体检测',r.partial?'部分检测':'未标记超限');ip=r.client_ip;rawLabel='结构化事件（不含原始请求内容）'
   } else if (kind === 'system') {
     const r = displaySystemLog(row as SystemLogEntry)
     add('时间',formatLogTime(r.time,{timeZone:logTimeZone.value}));add('级别',r.displayLevel);add('模块',r.displayModule);add('消息',r.message)
@@ -505,10 +506,23 @@ function openDetail(kind: LogTab, row: unknown) {
   }
   detail.value={fields,raw,rawLabel,ip,access:kind==='access'?row as AccessLogEntry:undefined,waf:kind==='waf'?row as WAFEvent:undefined};showDetail.value=true
 }
+function selectDetail() {
+  const el=detailRawEl.value, selection=window.getSelection()
+  if(!el||!selection)return
+  el.focus({preventScroll:true})
+  const range=document.createRange()
+  range.selectNodeContents(el)
+  selection.removeAllRanges()
+  selection.addRange(range)
+}
 async function copyDetail() {
   if (!detail.value) return
-  if (await copyToClipboard(detail.value.raw)) message.success('已复制记录')
-  else message.error('复制失败')
+  if (await copyToClipboard(detail.value.raw,detailRawEl.value?.parentElement)) {
+    message.success('已提交复制，请粘贴确认')
+  } else {
+    selectDetail()
+    message.warning('自动复制不可用，已选中记录，请按 Ctrl/Cmd+C 手动复制')
+  }
 }
 function filterDetailIP() {
   if (!detail.value?.ip) return
@@ -789,7 +803,8 @@ async function manageBlacklist(row:AccessLogEntry){
 .detail-fields > div { display:grid; grid-template-columns:105px minmax(0,1fr); gap:12px; padding:10px 0; border-bottom:1px solid var(--fonu-border); font-size:13px; }
 .detail-fields span { color:var(--fonu-text-secondary); }
 .detail-fields strong { font-weight:500; overflow-wrap:anywhere; }
-.detail-console { padding:12px; max-height:260px; margin:0; }
+.detail-console { padding:12px; max-height:260px; margin:0; user-select:text; cursor:text; }
+.detail-waf-note{font-size:12px;line-height:1.6;color:var(--fonu-text-secondary);margin:10px 0;}
 .detail-actions { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
 @container(max-width:840px) { .log-source-grid {grid-template-columns:repeat(3,minmax(0,1fr))} }
 @container(max-width:680px) { .log-source-grid {grid-template-columns:repeat(2,minmax(0,1fr))} .log-source{padding:10px} .logs-card :deep(.n-tabs-nav){padding-inline:12px} }

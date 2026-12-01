@@ -13,6 +13,7 @@ try {
  await mkdir('ui-screenshots',{recursive:true})
  browser=await chromium.launch({headless:true})
  page=await browser.newPage({viewport:{width:1440,height:980}})
+ await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:base})
  const errors=[]
  page.on('pageerror',err=>errors.push(err.message))
  const blocked={global:false,rule:false};const changes=[]
@@ -98,6 +99,21 @@ try {
  await page.locator('.log-table tbody tr').filter({hasText:'942290'}).getByText('白名单放行',{exact:true}).waitFor()
  await page.locator('.log-table tbody tr').filter({hasText:'942100'}).click()
  await page.getByTestId('log-detail-fields').getByText('PL1',{exact:true}).waitFor()
+ await page.getByTestId('log-detail-fields').getByText('命中类型',{exact:true}).waitFor()
+ const raw=await page.locator('.detail-console').textContent()
+ await page.getByRole('button',{name:'复制记录',exact:true}).click()
+ await page.waitForFunction(expected=>navigator.clipboard.readText().then(t=>t===expected),raw)
+ await page.getByRole('button',{name:'选择记录',exact:true}).click()
+ assert.equal(await page.evaluate(()=>window.getSelection()?.toString()),raw)
+ await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined}))
+ await page.getByRole('button',{name:'复制记录',exact:true}).click()
+ // Fallback must select inside the drawer. Simulate an unavailable legacy API
+ // and verify that the actual log text remains selected for manual copying.
+ await page.evaluate(()=>{document.execCommand=()=>false})
+ await page.getByRole('button',{name:'复制记录',exact:true}).click()
+ await page.getByText('自动复制不可用，已选中记录，请按 Ctrl/Cmd+C 手动复制',{exact:true}).waitFor()
+ assert.equal(await page.evaluate(()=>window.getSelection()?.toString()),raw)
+ await page.evaluate(()=>{delete navigator.clipboard;delete document.execCommand})
  await page.keyboard.press('Escape')
  await page.getByTestId('log-source-system').click()
  await page.getByText('Fonu started',{exact:true}).waitFor()
