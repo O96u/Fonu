@@ -17,9 +17,9 @@
       </div>
     </div>
     <div class="service-target"><span :title="rule.upstream">{{ rule.upstream }}</span><small>{{ rule.listen_port }} · {{ rule.https_enabled?'HTTPS':'HTTP' }} · {{ rule.listen_ipv4?'IPv4':'' }}{{ rule.listen_ipv4&&rule.listen_ipv6?'/':'' }}{{ rule.listen_ipv6?'IPv6':'' }}</small></div>
-    <button type="button" class="service-visitors" title="近期访问 IP 数（非实时 TCP 连接数）" @click="emit('detail')"><n-icon :component="PeopleOutline"/><span>{{ traffic?.connections??'—' }}</span></button>
-    <div class="service-rate"><span>↑ {{ traffic?formatRate(traffic.upload_rate):'—' }}</span><span>↓ {{ traffic?formatRate(traffic.download_rate):'—' }}</span></div>
-    <div class="service-total"><span>↑ {{ traffic?formatBytes(traffic.upload_total):'—' }}</span><span>↓ {{ traffic?formatBytes(traffic.download_total):'—' }}</span></div>
+    <button type="button" class="service-visitors" title="近期访问 IP 数（非实时 TCP 连接数）" @click="emit('detail')"><n-icon :component="PeopleOutline"/><span v-if="card">近期 IP</span><span>{{ traffic?.connections??'—' }}</span></button>
+    <div class="service-rate"><small v-if="card" class="card-metric-label">实时流量</small><span>↑ {{ traffic?formatRate(traffic.upload_rate):'—' }}</span><span>↓ {{ traffic?formatRate(traffic.download_rate):'—' }}</span></div>
+    <div class="service-total"><small v-if="card" class="card-metric-label">累计流量</small><span>↑ {{ traffic?formatBytes(traffic.upload_total):'—' }}</span><span>↓ {{ traffic?formatBytes(traffic.download_total):'—' }}</span></div>
     <div class="service-security" :title="tags.map(tag=>securityLabel(tag)).join(' · ') || '未设置安全策略'">
       <span v-for="tag in visibleTags" :key="tag" class="security-chip" :class="'security-chip--'+tagTone(tag)">{{securityLabel(tag)}}</span>
       <span v-if="tags.length>visibleTags.length" class="security-chip security-chip--more">+{{tags.length-visibleTags.length}}</span>
@@ -43,7 +43,7 @@ import {formatBytes,formatRate} from '../../utils/format'
 import ServiceFavicon from '../ServiceFavicon.vue'
 const props=defineProps<{rule:ProxyRule;name:string;hosts:string[];tags:string[];traffic?:ProxyTraffic;child?:boolean;card?:boolean;busy:boolean;toggleLocked:boolean;groups:ProxyBusinessGroup[];groupId:number;accessUrl:(r:ProxyRule,h:string)=>string}>()
 const emit=defineEmits<{detail:[];edit:[];duplicate:[];delete:[];toggle:[value:boolean];assign:[id:number];'copy-link':[url:string]}>()
-const visibleTags=computed(()=>props.card?props.tags:props.tags.slice(0,2))
+const visibleTags=computed(()=>props.tags.slice(0,props.card?3:2))
 function securityLabel(tag:string){return ({Auth:"认证",CN:"大陆 IP",IP:"IP 控制",Limit:"限流"} as Record<string,string>)[tag]||tag}
 function tagTone(tag:string){return tag==="WAF 拦截"?"protect":tag==="WAF 仅检测"?"access":tag==="WAF 关闭"||tag==="WAF 未确认"||tag==="服务停用"?"more":tag==="Auth"?"auth":tag==="CN"||tag==="IP"?"access":tag==="Limit"?"traffic":"protect"}
 const menu=computed<DropdownOption[]>(()=>[{label:'移至未分组',key:'group:0',disabled:props.groupId===0},...props.groups.map(g=>({label:'移至 '+g.name,key:'group:'+g.id,disabled:g.id===props.groupId})),{type:'divider',key:'divider'},{label:()=>h('span',{style:{color:'var(--fonu-error)'}},'删除规则'),key:'delete'}])
@@ -102,4 +102,18 @@ function selectAction(key:string|number){if(key==='delete')emit('delete');else i
  .service-row:not(.service-row--card) .service-identity :deep(.service-favicon){width:26px;height:26px}
  .service-row:not(.service-row--card) .service-identity{gap:5px}
 }
+/* Compact card: all cells have explicit placement, with no auto-grid
+   row expansion or ambiguous rate/total labels. */
+.service-row--card{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto;grid-template-areas:"identity status" "target target" "visitors security" "rate total" "actions actions";gap:7px 10px;padding:10px 12px;min-height:0;align-content:start}
+.service-row--card .service-identity{grid-area:identity;min-height:36px;grid-column:1/-1;padding-right:50px}
+.service-row--card .service-status{grid-area:status;justify-self:end;margin-top:2px;z-index:1}
+.service-row--card .service-target{grid-area:target;padding-bottom:4px;border-bottom:1px solid var(--fonu-border)}
+.service-row--card .service-visitors{grid-area:visitors;color:var(--fonu-text-secondary);font-size:11px}
+.service-row--card .service-security{grid-area:security;justify-content:flex-end;min-width:0;align-items:center}
+.service-row--card .service-rate{grid-area:rate}.service-row--card .service-total{grid-area:total}
+.service-row--card .service-actions{grid-area:actions;padding-top:4px}
+.card-metric-label{font-size:11px;color:var(--fonu-text-secondary);font-weight:400}
+.service-row--card .service-name{max-width:100%}
+.service-row--card .service-hosts .primary-host{flex:1 1 auto}
+@container proxy-workspace (max-width:380px){.service-row--card{gap:6px;padding:9px}.service-row--card .service-identity{padding-right:44px}}
 </style>

@@ -1,10 +1,10 @@
 <template>
   <section ref="workspaceRef" class="workspace" :class="{'is-sorting':dragging.length>0}">
     <div class="workspace-heading">
-      <div><h2>{{presentation==='service'?'代理服务':'端口分组'}}</h2><small v-if="presentation==='service'">{{ blocks.length }} 个服务 · {{ rules.length }} 条独立规则</small><small v-else>{{entryCount}} 个监听入口 · {{rules.length}} 条独立规则</small></div>
+      <div><h2>{{presentation==='service'?'代理服务':'端口视图'}}</h2><small v-if="presentation==='service'">{{ blocks.length }} 个服务 · {{ rules.length }} 条独立规则</small><small v-else>{{entryCount}} 个监听入口 · {{rules.length}} 条独立规则</small></div>
       <div class="workspace-heading__actions">
-        <div class="view-switch" role="group" aria-label="管理视图"><button type="button" :aria-pressed="presentation==='service'" @click="emit('update:presentation','service')">服务视图</button><button type="button" :aria-pressed="presentation==='port'" @click="emit('update:presentation','port')">端口分组</button></div>
-        <div v-if="presentation==='service'" class="view-switch" role="group" aria-label="展示方式"><button :aria-pressed="mode==='list'" @click="mode='list'"><n-icon :component="ListOutline"/> 列表</button><button :aria-pressed="mode==='card'" @click="mode='card'"><n-icon :component="GridOutline"/> 卡片</button></div>
+        <div class="view-switch" role="group" aria-label="管理视图"><button type="button" :aria-pressed="presentation==='service'" @click="emit('update:presentation','service')">服务视图</button><button type="button" :aria-pressed="presentation==='port'" @click="emit('update:presentation','port')">端口视图</button></div>
+        <div class="view-switch" role="group" aria-label="展示方式"><button :aria-pressed="activeLayout==='list'" @click="setLayout('list')"><n-icon :component="ListOutline"/> 列表</button><button :aria-pressed="activeLayout==='card'" @click="setLayout('card')"><n-icon :component="GridOutline"/> 卡片</button></div>
       </div>
     </div>
     <template v-if="presentation==='service'">
@@ -35,9 +35,9 @@
           </button>
           <div v-if="mode==='card'" class="summary-listen"><small>{{[...new Set(block.rules.map(r=>r.listen_port+' · '+(r.https_enabled?'HTTPS':'HTTP')))].join(' / ')}}</small></div>
           <div class="summary-metrics">
-            <span title="各规则近期访问 IP 数相加，非全局去重"><n-icon :component="PeopleOutline"/> {{block.rules.every(r=>traffic[r.id])?sum(block.rules).connections:'—'}}</span>
-            <span>↑ {{block.rules.every(r=>traffic[r.id])?formatRate(sum(block.rules).upload_rate):'—'}}<br/>↓ {{block.rules.every(r=>traffic[r.id])?formatRate(sum(block.rules).download_rate):'—'}}</span>
-            <span title="累计上传与下载">↑ {{block.rules.every(r=>traffic[r.id])?formatBytes(sum(block.rules).upload_total):'—'}}<br/>↓ {{block.rules.every(r=>traffic[r.id])?formatBytes(sum(block.rules).download_total):'—'}}</span>
+            <span title="各规则近期访问 IP 数相加，非全局去重"><n-icon :component="PeopleOutline"/> <span v-if="mode==='card'">近期 IP </span> {{block.rules.every(r=>traffic[r.id])?sum(block.rules).connections:'—'}}</span>
+            <span><small v-if="mode==='card'" class="summary-metric-label">实时流量</small>↑ {{block.rules.every(r=>traffic[r.id])?formatRate(sum(block.rules).upload_rate):'—'}}<br/>↓ {{block.rules.every(r=>traffic[r.id])?formatRate(sum(block.rules).download_rate):'—'}}</span>
+            <span title="累计上传与下载"><small v-if="mode==='card'" class="summary-metric-label">累计流量</small>↑ {{block.rules.every(r=>traffic[r.id])?formatBytes(sum(block.rules).upload_total):'—'}}<br/>↓ {{block.rules.every(r=>traffic[r.id])?formatBytes(sum(block.rules).download_total):'—'}}</span>
             <span class="summary-state">{{block.rules.filter(r=>r.enabled).length}} / {{block.rules.length}} 启用</span>
           </div>
           <div class="summary-actions"><n-button v-if="mode==='card'" size="small" quaternary @click="toggle(block.key)">{{isOpen(block.key)?'收起规则':'展开规则'}}</n-button>
@@ -78,11 +78,13 @@ import {buildServiceBlocks,sumServiceTraffic,moveServiceRules} from '../../utils
 import {formatBytes,formatRate} from '../../utils/format'
 import ServiceFavicon from '../ServiceFavicon.vue'
 import ProxyServiceRow from './ProxyServiceRow.vue'
-const props=defineProps<{presentation:'service'|'port';entryCount:number;rules:ProxyRule[];entries:ProxyEntry[];traffic:Record<number,ProxyTraffic>;business:ProxyBusinessState;loading:boolean;groupBusy:boolean;reordering:boolean;togglingId:number|null;ruleName:(r:ProxyRule)=>string;ruleHosts:(r:ProxyRule)=>string[];securityTags:(r:ProxyRule)=>string[];accessUrl:(r:ProxyRule,h:string)=>string;changeBusiness:(change:ProxyBusinessChange)=>Promise<boolean>}>()
-const emit=defineEmits<{'update:presentation':[value:'service'|'port'];refresh:[];create:[];detail:[r:ProxyRule];edit:[r:ProxyRule];duplicate:[r:ProxyRule];delete:[r:ProxyRule];toggle:[r:ProxyRule,v:boolean]; 'select-group':[id:number];'copy-link':[url:string];reorder:[rules:ProxyRule[]]}>()
+const props=defineProps<{presentation:'service'|'port';portLayout:'list'|'card';entryCount:number;rules:ProxyRule[];entries:ProxyEntry[];traffic:Record<number,ProxyTraffic>;business:ProxyBusinessState;loading:boolean;groupBusy:boolean;reordering:boolean;togglingId:number|null;ruleName:(r:ProxyRule)=>string;ruleHosts:(r:ProxyRule)=>string[];securityTags:(r:ProxyRule)=>string[];accessUrl:(r:ProxyRule,h:string)=>string;changeBusiness:(change:ProxyBusinessChange)=>Promise<boolean>}>()
+const emit=defineEmits<{'update:presentation':[value:'service'|'port'];'update:portLayout':[value:'list'|'card'];refresh:[];create:[];detail:[r:ProxyRule];edit:[r:ProxyRule];duplicate:[r:ProxyRule];delete:[r:ProxyRule];toggle:[r:ProxyRule,v:boolean]; 'select-group':[id:number];'copy-link':[url:string];reorder:[rules:ProxyRule[]]}>()
 const dialog=useDialog()
 function readMode(){try{return localStorage.getItem('fonu.proxy.services.view')==='card'?'card':'list'}catch{return 'list'}}
 const mode=ref<'list'|'card'>(readMode());watch(mode,v=>{try{localStorage.setItem('fonu.proxy.services.view',v)}catch{/* unavailable */}})
+const activeLayout=computed(()=>props.presentation==='port'?props.portLayout:mode.value)
+function setLayout(value:'list'|'card'){if(props.presentation==='port')emit('update:portLayout',value);else mode.value=value}
 const groupId=ref(-1),search=ref(''),status=ref('all'),protocol=ref('all'),entry=ref(-1)
 const opened=ref(new Set<string>()),showGroups=ref(false),newName=ref('')
 const statusOptions=[{label:'全部状态',value:'all'},{label:'已启用',value:'enabled'},{label:'已停用',value:'disabled'}]
@@ -98,7 +100,7 @@ const cardColumns=ref(1)
 let resizeObserver:ResizeObserver|undefined
 onMounted(()=>{
   if(!workspaceRef.value)return
-  const measure=()=>{const width=workspaceRef.value?.clientWidth??0;cardColumns.value=Math.max(1,Math.floor((width+9)/309))}
+  const measure=()=>{const width=workspaceRef.value?.clientWidth??0;cardColumns.value=Math.max(1,Math.floor((width+12)/342))}
   measure()
   resizeObserver=new ResizeObserver(measure)
   resizeObserver.observe(workspaceRef.value)
@@ -164,22 +166,22 @@ function dropBlock(ids:number[]){if(canDrag.value&&dragging.value.length){const 
 .filters{display:flex;align-items:center;gap:7px;flex:1 1 330px;min-width:0;justify-content:flex-end}.filters :deep(.n-input){flex:1;min-width:100px}.status-filter{width:106px;flex-shrink:0}.extra-filters{display:grid;gap:7px;min-width:190px}
 .service-blocks{display:grid;gap:5px;min-width:0}.service-blocks--cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));align-items:stretch;gap:12px}
 .service-block{background:var(--fonu-surface);border:1px solid var(--fonu-border);border-radius:var(--fonu-radius);min-width:0;overflow:hidden}.service-block.is-open{border-color:var(--fonu-brand)}.service-block.is-drag-target{outline:2px dashed var(--fonu-brand)}
-.service-summary{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:12px;background:var(--fonu-bg-muted);flex-wrap:wrap}.summary-identity{display:flex;align-items:center;gap:8px;min-width:0;border:0;padding:0;background:none;text-align:left;color:var(--fonu-text);cursor:pointer;flex:1 1 190px;font:inherit}.summary-identity strong,.summary-identity small{display:block;overflow-wrap:anywhere}.summary-identity small{font-size:11px;color:var(--fonu-text-secondary);margin-top:3px}.summary-identity :deep(.service-favicon){width:38px;height:38px}.summary-metrics{display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--fonu-text-secondary);font-variant-numeric:tabular-nums}.summary-metrics span{display:inline-block}.summary-state{color:var(--fonu-text);font-weight:600}.summary-actions{display:flex;gap:3px;align-items:center}.service-summary--card .summary-metrics{width:100%;gap:10px}.service-summary--card .summary-identity{align-self:start;align-items:flex-start;min-height:48px}.service-summary--card .summary-identity>span{min-width:0;flex:1}.service-summary--card .summary-identity strong,.service-summary--card .summary-identity small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.service-summary--card .summary-identity :deep(.service-favicon){flex:0 0 34px;width:34px;height:34px;margin-top:1px}.service-summary--card .summary-identity>.n-icon{flex-shrink:0;margin-top:7px}
+.service-summary{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:12px;background:var(--fonu-bg-muted);flex-wrap:wrap}.summary-identity{display:flex;align-items:center;gap:8px;min-width:0;border:0;padding:0;background:none;text-align:left;color:var(--fonu-text);cursor:pointer;flex:1 1 190px;font:inherit}.summary-identity strong,.summary-identity small{display:block;overflow-wrap:anywhere}.summary-identity small{font-size:11px;color:var(--fonu-text-secondary);margin-top:3px}.summary-identity :deep(.service-favicon){width:38px;height:38px}.summary-metrics{display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--fonu-text-secondary);font-variant-numeric:tabular-nums}.summary-metrics span{display:inline-block}.summary-state{color:var(--fonu-text);font-weight:600}.summary-actions{display:flex;gap:3px;align-items:center}.service-summary--card .summary-metrics{width:100%;gap:10px}.service-summary--card .summary-identity{align-self:start;align-items:flex-start;min-height:36px}.service-summary--card .summary-identity>span{min-width:0;flex:1}.service-summary--card .summary-identity strong,.service-summary--card .summary-identity small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.service-summary--card .summary-identity :deep(.service-favicon){flex:0 0 34px;width:34px;height:34px;margin-top:1px}.service-summary--card .summary-identity>.n-icon{flex-shrink:0;margin-top:7px}
 .child-header{display:grid;grid-template-columns:minmax(150px,1.5fr) minmax(120px,1.35fr) 54px minmax(86px,.75fr) minmax(78px,.7fr) minmax(80px,.65fr) 48px 112px;gap:8px;padding:8px 10px 8px 30px;font-size:11px;color:var(--fonu-text-secondary);background:var(--fonu-bg-muted);border-top:1px solid var(--fonu-border)}
 .rule-line{display:flex;align-items:stretch;min-width:0;border-top:1px solid var(--fonu-border)}.rule-line:first-child{border-top:0}.rule-line :deep(.service-row){flex:1;min-width:0}.drag-handle{display:flex;align-items:center;justify-content:center;color:var(--fonu-text-muted);cursor:grab;flex:0 0 20px}.drag-handle:active{cursor:grabbing}.rule-drag{padding-left:4px}
 .workspace-footer{justify-content:flex-end;padding:4px 0}.workspace-footer small{margin-right:auto}.page-size{width:110px}.workspace-empty{display:grid;place-items:center;min-height:150px;border:1px solid var(--fonu-border);border-radius:var(--fonu-radius)}
 .group-modal{width:min(540px,94vw);max-height:84vh;overflow:auto;background:var(--fonu-surface);border-radius:var(--fonu-radius);padding:16px;display:grid;gap:12px}.group-modal-head,.group-create,.group-manage-row{display:flex;align-items:center;gap:7px}.group-modal-head h3{flex:1;margin:0}.group-modal small{color:var(--fonu-text-secondary)}.group-manage-row{border-top:1px solid var(--fonu-border);padding:8px 0;flex-wrap:wrap}.group-manage-row>span{flex:1;overflow-wrap:anywhere}
 .service-blocks--cards .child-header{display:none}
-.service-blocks--cards .service-block{display:flex;flex-direction:column;min-height:240px}
+.service-blocks--cards .service-block{display:flex;flex-direction:column;min-height:196px}
 .service-blocks--cards .service-block.is-open{border-color:var(--fonu-brand)}
-.service-blocks--cards .rule-line{flex:1}
+.service-blocks--cards .rule-line{flex:1}.service-blocks--cards .rule-drag{align-self:flex-start;margin-top:10px;flex-basis:18px}
 .service-blocks--cards .service-summary--card{flex:1;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr auto;gap:8px;background:var(--fonu-surface)}
 .summary-listen{display:grid;gap:3px;font-size:12px;color:var(--fonu-text-secondary);overflow-wrap:anywhere}
 .summary-listen small{font-size:10px}
 .service-summary--card .summary-metrics{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 .service-summary--card .summary-metrics span:nth-child(3){grid-column:2;grid-row:2;text-align:right}
 .service-summary--card .summary-metrics span:nth-child(4){grid-column:2;grid-row:1;text-align:right}
-.service-summary--card .summary-actions{border-top:1px solid var(--fonu-border);padding-top:6px;justify-content:flex-end}
+.summary-metric-label{display:block;font-size:11px;color:var(--fonu-text-secondary);margin-bottom:2px}.service-summary--card .summary-actions{border-top:1px solid var(--fonu-border);padding-top:6px;justify-content:flex-end}
 .expanded-panel{grid-column:1/-1;border:1px solid var(--fonu-border);border-radius:var(--fonu-radius);background:var(--fonu-surface);overflow:hidden;min-width:0}.expanded-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:var(--fonu-brand-soft)}.expanded-head strong,.expanded-head small{display:block}.expanded-head small{font-size:11px;color:var(--fonu-text-secondary);margin-top:2px}.service-blocks--cards .expanded-panel .child-header{display:grid}.service-blocks--cards .expanded-panel .rule-line{flex:none}.expanded-panel :deep(.service-row){padding-top:10px;padding-bottom:10px}.service-blocks--cards .service-block.is-open .service-summary{flex:1}
 .service-block,.rule-line{position:relative;transition:background .15s,box-shadow .15s,opacity .15s}.drag-handle{border-radius:5px;transition:background .15s,color .15s;min-height:24px}.drag-handle:hover{color:var(--fonu-brand-text);background:var(--fonu-brand-soft)}.is-sorting .is-drag-source{opacity:.45;background:var(--fonu-bg-muted)}.is-sorting .is-drag-source .is-drag-source{opacity:1}.service-block.is-drag-target,.rule-line.is-drag-target{outline:none;background:var(--fonu-brand-soft);box-shadow:inset 0 0 0 2px var(--fonu-brand)}.is-drag-target::after{content:"";position:absolute;z-index:3;left:5px;right:5px;top:0;height:3px;background:var(--fonu-brand);border-radius:3px;pointer-events:none}.is-drag-target.drop-after::after{top:auto;bottom:0}.is-sorting .drag-handle{cursor:grabbing}
 @container proxy-workspace (max-width:960px){.service-blocks--cards .expanded-panel .child-header{display:none}}

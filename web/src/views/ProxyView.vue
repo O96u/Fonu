@@ -20,7 +20,7 @@
     <ProxyStats :total-count="rules.length" :enabled-count="enabledCount" :disabled-count="disabledCount" :traffic-totals="trafficTotals" :sampled-at="trafficSampledAt" :error="trafficError" />
 
     <n-alert v-if="businessError && presentation==='service'" type="warning" class="business-error">{{businessError}} <n-button size="tiny" @click="loadBusiness">重试分组</n-button></n-alert>
-    <ProxyServiceWorkspace v-model:presentation="presentation" :entry-count="entryGroups.length" :rules="rules" :entries="entries" :traffic="trafficByRule" :business="business" :loading="loading" :group-busy="businessBusy || !!businessError" :reordering="reordering" :toggling-id="togglingRuleId" :rule-name="ruleName" :rule-hosts="ruleHosts" :security-tags="securityTags" :access-url="hostAccessUrl" @refresh="refreshAll" @create="openQuickCreate" @detail="openDetail" @edit="openEdit" @duplicate="openDuplicate" @delete="confirmDelete" @toggle="toggleRuleEnabled"  :change-business="changeBusiness" @select-group="activeBusinessGroup=$event" @copy-link="copyAccessUrl" @reorder="persistRuleOrder">
+    <ProxyServiceWorkspace v-model:presentation="presentation" v-model:port-layout="portLayout" :entry-count="entryGroups.length" :rules="rules" :entries="entries" :traffic="trafficByRule" :business="business" :loading="loading" :group-busy="businessBusy || !!businessError" :reordering="reordering" :toggling-id="togglingRuleId" :rule-name="ruleName" :rule-hosts="ruleHosts" :security-tags="securityTags" :access-url="hostAccessUrl" @refresh="refreshAll" @create="openQuickCreate" @detail="openDetail" @edit="openEdit" @duplicate="openDuplicate" @delete="confirmDelete" @toggle="toggleRuleEnabled"  :change-business="changeBusiness" @select-group="activeBusinessGroup=$event" @copy-link="copyAccessUrl" @reorder="persistRuleOrder">
       <template #port-content>
         <div ref="layoutRef" class="proxy-layout port-workspace">
           <div class="port-workspace__note"><span>按监听端口及协议分组 · 入口独立于业务分组</span><span>删除入口会删除其关联规则</span></div>
@@ -51,13 +51,14 @@
           <div
             ref="entryStackRef"
             class="proxy-entry-stack"
-            :class="{ 'proxy-entry-stack--sortable': canReorderEntries }"
+            :class="{ 'proxy-entry-stack--sortable': canReorderEntries, 'proxy-entry-stack--cards': portLayout==='card' }"
           >
             <ProxyEntryGroupCard
               v-for="group in visibleEntryGroups"
               :key="group.key"
               :group="group"
               :collapsed="isEntryCollapsed(group.key)"
+              :card="portLayout==='card'"
               :sortable="canReorderEntries"
               :preview="entryGroupRuleNames(group,ruleName)"
               :traffic="entryGroupTraffic(group)"
@@ -354,7 +355,10 @@ const showGatewayDiagnostics=ref(route.query.diagnostics==='1')
 function closeGatewayDiagnostics(){showGatewayDiagnostics.value=false;if(route.query.diagnostics==='1'){const query={...route.query};delete query.diagnostics;void router.replace({name:'proxies',query})}}
 const message = useMessage()
 type ProxyPresentation = 'service' | 'port'
-function readPresentation(): ProxyPresentation { try { return localStorage.getItem('fonu.proxy.presentation')==='port' ? 'port' : 'service' } catch { return 'service' } }
+function readPresentation(): ProxyPresentation { try { return localStorage.getItem('fonu.proxy.presentation')==='service' ? 'service' : 'port' } catch { return 'port' } }
+function readPortLayout(): 'list'|'card' {try{return localStorage.getItem('fonu.proxy.ports.view')==='card'?'card':'list'}catch{return 'list'}}
+const portLayout=ref<'list'|'card'>(readPortLayout())
+watch(portLayout,value=>{try{localStorage.setItem('fonu.proxy.ports.view',value)}catch{/* storage unavailable */}})
 const presentation=ref<ProxyPresentation>(readPresentation())
 watch(presentation,value=>{try{localStorage.setItem('fonu.proxy.presentation',value)}catch{/* storage unavailable */}})
 const editorCertificates=ref<CertificateRecord[]>([])
@@ -1918,7 +1922,7 @@ async function setupRowSortable() {
   await setupEntryStackSortable(generation)
 }
 
-watch([presentation,canReorder, canReorderInGroups, canReorderEntries, () => rules.value.length, entryGroups, expandedEntryKeys, compactTable,narrowTable,entryStackRef], () => {
+watch([presentation,portLayout,canReorder, canReorderInGroups, canReorderEntries, () => rules.value.length, entryGroups, expandedEntryKeys, compactTable,narrowTable,entryStackRef], () => {
   void setupRowSortable()
 })
 
@@ -3248,6 +3252,9 @@ onUnmounted(() => {
 
 .proxy-layout { width:100%; min-width:0; }
 .proxy-entry-stack { padding:12px; gap:10px; }
+.proxy-entry-stack--cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));align-items:stretch;gap:12px}
+.proxy-entry-stack--cards :deep(.proxy-entry-card:not(.proxy-entry-card--collapsed)){grid-column:1/-1}
+.proxy-entry-stack--cards :deep(.proxy-entry-card--collapsed){min-width:0}
 .proxy-entry-card__body { min-width:0; }
 .proxy-result-count { font-size:12px; color:var(--fonu-text-secondary); }
 .proxy-entry-picker { display:grid; gap:6px; max-height:300px; overflow:auto; min-width:180px; }
