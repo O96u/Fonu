@@ -294,7 +294,7 @@ try {
  assert.equal(await email.inputValue(),'')
  await page.getByTestId('settings-tab-logs').click()
  assert.equal(await page.getByText('WAF 日志保留天数',{exact:true}).count(),0)
- await page.getByText('IP 数据',{exact:true}).waitFor()
+ await page.getByTestId('geo-provider').getByText('地域防护数据',{exact:true}).waitFor()
  assert.equal(await page.getByText('中国 IP 段',{exact:true}).count(),0)
  await page.getByTestId('geo-provider').waitFor()
  const retention=page.locator('.settings-field').filter({hasText:'统计保留天数'}).locator('input')
