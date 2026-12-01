@@ -145,7 +145,6 @@ func NewRouter(deps Deps) http.Handler {
 	notifyHandler := NewNotifyHandler(deps.Notify)
 	protect("GET /api/settings", r.settingsHandler.Get)
 	protect("PUT /api/settings", r.settingsHandler.Put)
-	protect("POST /api/settings/geo/test",r.settingsHandler.TestGeoAPI)
 	if deps.IPLocate!=nil{
 		protect("GET /api/settings/geo/database",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Cache-Control","no-store");writeJSON(w,http.StatusOK,deps.IPLocate.DatabaseStatus())})
         protect("GET /api/settings/geo/policy",func(w http.ResponseWriter,r *http.Request){
@@ -153,7 +152,6 @@ func NewRouter(deps Deps) http.Handler {
           if deps.Proxy==nil{writeJSON(w,http.StatusOK,map[string]any{});return}
           _,live,_,_:=deps.Proxy.EngineStatus();writeJSON(w,http.StatusOK,live)
         })
-        protect("GET /api/settings/geo/history",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Cache-Control","no-store");writeJSON(w,http.StatusOK,deps.IPLocate.GeoUpdateHistory())})
         protect("GET /api/settings/geo/provider",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Cache-Control","no-store");writeJSON(w,http.StatusOK,deps.IPLocate.DatasetStatus())})
         protect("POST /api/settings/geo/provider/test",func(w http.ResponseWriter,r *http.Request){
           var in struct{Mode string `json:"mode"`;iplocate.DatasetConfig}
@@ -173,7 +171,6 @@ func NewRouter(deps Deps) http.Handler {
           family:=r.URL.Query().Get("family");if family!="ipv4"&&family!="ipv6"{writeError(r,w,http.StatusBadRequest,"无效地址族");return};if err:=deps.IPLocate.RestoreOfficial(r.Context(),family=="ipv6");err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return};writeJSON(w,http.StatusOK,deps.IPLocate.XDBStatus())
         })
         protect("GET /api/settings/geo/xdb/status",func(w http.ResponseWriter,r *http.Request){writeJSON(w,http.StatusOK,deps.IPLocate.XDBStatus())})
-        protect("POST /api/settings/geo/lookup",func(w http.ResponseWriter,r *http.Request){var in struct{IP string `json:"ip"`};r.Body=http.MaxBytesReader(w,r.Body,1024);if json.NewDecoder(r.Body).Decode(&in)!=nil{writeError(r,w,http.StatusBadRequest,"无效 IP");return};out,err:=deps.IPLocate.InspectIP(in.IP);if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return};writeJSON(w,http.StatusOK,out)})
         protect("PUT /api/settings/geo/provider",func(w http.ResponseWriter,r *http.Request){
           var in struct{Mode string `json:"mode"`;iplocate.DatasetConfig}
           r.Body=http.MaxBytesReader(w,r.Body,16384)
