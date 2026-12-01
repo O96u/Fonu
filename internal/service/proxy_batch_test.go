@@ -46,6 +46,14 @@ func TestSaveBatchAtomic(t *testing.T){
 	if _,err=svc.UpdateWAFPolicies(ctx,ids,nil,&bad);err==nil{t.Fatal("unknown profile accepted")}
 	for _,id:=range ids{rule,e:=store.Get(ctx,id);if e!=nil||rule.Security.WAFProfileID!=group.ID{t.Fatalf("invalid batch persisted: %+v %v",rule,e)}}
 	if _,err=svc.SaveWAFProfiles(ctx,proxy.DefaultWAFProfiles(),saved.Revision,true);err==nil{t.Fatal("rollback removed referenced profile")}
+ list:=[]string{"192.0.2.1","2001:db8::1"};whiteMode:="off"
+ if _,err=svc.UpdateWAFPoliciesAndWhitelist(ctx,ids,nil,nil,&list,&whiteMode);err!=nil{t.Fatal(err)}
+ for _,id:=range ids{rule,e:=store.Get(ctx,id);if e!=nil||len(rule.Security.IPWhitelist)!=2||rule.Security.IPWhitelistWAF!="off"||rule.Security.WAFProfileID!=group.ID||rule.Security.IPWhitelistMode{t.Fatalf("unexpected whitelist update %+v %v",rule,e)}}
+ badList:=[]string{"not-an-ip"};if _,err=svc.UpdateWAFPoliciesAndWhitelist(ctx,ids,nil,nil,&badList,nil);err==nil{t.Fatal("invalid list accepted")}
+ if _,err=svc.UpdateWAFPoliciesAndWhitelist(ctx,[]int64{ids[0],99999999},nil,nil,&[]string{},nil);err==nil{t.Fatal("missing service accepted")}
+ for _,id:=range ids{rule,e:=store.Get(ctx,id);if e!=nil||len(rule.Security.IPWhitelist)!=2{t.Fatalf("batch rollback failed %+v %v",rule,e)}}
+ if _,err=svc.UpdateWAFPoliciesAndWhitelist(ctx,ids,nil,nil,&[]string{},nil);err!=nil{t.Fatal(err)}
+ for _,id:=range ids{rule,e:=store.Get(ctx,id);if e!=nil||len(rule.Security.IPWhitelist)!=0{t.Fatalf("clear failed %+v %v",rule,e)}}
 	inherit:=""
 	if _,err=svc.UpdateWAFPolicies(ctx,ids,nil,&inherit);err!=nil{t.Fatal(err)}
 	if _,err=svc.SaveWAFProfiles(ctx,proxy.DefaultWAFProfiles(),saved.Revision,true);err!=nil{t.Fatal(err)}

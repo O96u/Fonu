@@ -184,7 +184,7 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
   }
   // A trusted HTTP proxy without a distinct validated client identity must not be exempt.
   mode:=white.mode(ip)
-  if trusted.contains(ip){mode=""}
+  if mode!=""&&trusted.contains(ip){mode=""}
   req:=r.Clone(withWhitelistMode(r.Context(),mode))
   if mode!=""{if m:=metricsFor(req);m!=nil{m.whitelistRequests.Add(1)}}
   _,port,_:=net.SplitHostPort(r.RemoteAddr);req.RemoteAddr=net.JoinHostPort(ip.String(),port)
@@ -240,7 +240,8 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
     selected=engines[key]
     if selected==nil{
      if len(engines)>=8{issue(r,"waf_capacity","当前开发版最多支持 8 组不同的启用规则配置");continue}
-     if opts.previous!=nil{selected=opts.previous.engines[key]}
+     if mode==Detect{selected=snap.whitelistEngines[key]}
+     if selected==nil&&opts.previous!=nil{selected=opts.previous.engines[key];if selected==nil&&mode==Detect{selected=opts.previous.whitelistEngines[key]}}
      if selected==nil{selected,err=newProfileEngine(mode,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,profile)}
      if err!=nil{issue(r,"waf_compile","WAF 规则编译失败");continue}
      engines[key]=selected
@@ -264,6 +265,12 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
     }
    }
   }else{report.WAFOff++}
+  if selected!=nil&&selected.mode==Block&&detectCompanion==nil&&((len(ga)>0&&proxy.EffectiveWhitelistWAF("",opts.GlobalWhitelistWAF)=="detect")||(len(r.Security.IPWhitelist)>0&&proxy.EffectiveWhitelistWAF(r.Security.IPWhitelistWAF,opts.GlobalWhitelistWAF)=="detect")){
+   keyBytes,_:=json.Marshal(struct{Exceptions []proxy.WAFException;Paths []string;Profile proxy.WAFProfile}{r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,selected.profile});key:=string(Detect)+":"+string(keyBytes)
+   detectCompanion=engines[key];if detectCompanion==nil{detectCompanion=snap.whitelistEngines[key]};if detectCompanion==nil&&opts.previous!=nil{detectCompanion=opts.previous.whitelistEngines[key]}
+   if detectCompanion==nil{detectCompanion,err=newProfileEngine(Detect,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,selected.profile)}
+   if err!=nil{issue(r,"whitelist_waf_compile","白名单检测引擎编译失败");continue};snap.whitelistEngines[key]=detectCompanion
+  }
   skipVerify:=!r.Security.ProxySSLVerifyConfigured||r.Security.ProxySSLVerifyOff
   onDecision:=func(req *http.Request,d Decision){if bans!=nil&&!d.Whitelisted&&d.Status==http.StatusForbidden&&len(d.RuleIDs)>0{bans.record(req,time.Now())};if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}}
   transport:=snap.transport(opts.Transport,skipVerify)

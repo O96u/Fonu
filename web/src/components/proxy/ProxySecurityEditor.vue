@@ -81,7 +81,7 @@
                     <div class="security-panel__fields">
                       <n-form-item><template #label>IP 白名单 <FieldHelp title="IP 白名单" description="仅匹配已验证的客户端 IP。主动配置的名单豁免地域及 WAF 拦截，系统内置私网地域豁免不会自动豁免 WAF。请避免信任整段公网、共享 NAT 网关或 CDN 出口。"/></template>
                         <ProxyDraftInput
-                          :value="form.ip_whitelist_text" @update:value="emit('patch', { ip_whitelist_text: $event })"
+                          label="IP 白名单" :value="form.ip_whitelist_text" @update:value="emit('patch', { ip_whitelist_text: $event })"
                           type="textarea"
                           :rows="2"
                           placeholder="每行一个 IP 或 CIDR"
