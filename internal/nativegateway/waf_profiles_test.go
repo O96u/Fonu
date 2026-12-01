@@ -143,7 +143,9 @@ func TestReadRuleFileUsesEmbeddedCatalog(t *testing.T) {
 
 func TestWAFDiagnosticPrivacyAndCorrelation(t *testing.T){
  rule:=routeRule()
- rule.Security.WAFMode="detect"
+ // Keep ordinary and explicitly whitelisted traffic separate; routeRule
+ // otherwise enables a whitelist covering the entire test subnet.
+ rule.Security=proxy.SecurityConfig{WAFMode:"detect",IPWhitelist:[]string{"192.0.2.8"},IPWhitelistWAF:"detect"}
  var decisions []Decision
  var access []logstore.AccessEntry
  opts:=CompileOptions{WAFProfiles:proxy.DefaultWAFProfiles(),Transport:memoryTransport{},OnDecision:func(_ proxy.Rule,_ *http.Request,d Decision){decisions=append(decisions,d)},OnAccess:func(e logstore.AccessEntry){access=append(access,e)}}
@@ -163,4 +165,8 @@ func TestWAFDiagnosticPrivacyAndCorrelation(t *testing.T){
  clean:=whitelistRequest("192.0.2.7:1234","","/api/sync")
  w=httptest.NewRecorder();h.ServeHTTP(w,clean)
  if w.Code!=200||len(access)!=2||!access[1].WAFInspected||access[1].WAFHit||access[1].RequestID!=""{t.Fatalf("clean inspection: %+v",access)}
+ white:=whitelistRequest("192.0.2.8:1234","","/api/sync?q=1%27%20OR%201%3D1--")
+ w=httptest.NewRecorder();h.ServeHTTP(w,white)
+ if w.Code!=200||len(access)!=3||!access[2].WAFInspected||!access[2].WAFHit||!access[2].WAFThresholdHit||access[2].WAFWouldBlock||!access[2].WAFScoreKnown{t.Fatalf("whitelist inspection: %+v",access)}
+ if last:=decisions[len(decisions)-1];!last.Whitelisted||last.RequestID!=access[2].RequestID{t.Fatalf("whitelist correlation: %+v",last)}
 }
