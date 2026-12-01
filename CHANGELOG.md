@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [v3.0.0-beta.17]
+
+- [完整发布说明](docs/releases/v3.0.0-beta.17.md)
+- 多规则监听入口禁止整体删除，前后端共同校验，不受筛选影响。
+- WAF 规则恢复文件名称、大小及下载，下载图标紧跟 KiB。
+- 新增按规则组管理的受限 .conf 自定义规则导入、启停、下载与移除；保存时校验及编译。
+
 ## [v3.0.0-beta.16]
 
 - [完整发布说明](docs/releases/v3.0.0-beta.16.md)
