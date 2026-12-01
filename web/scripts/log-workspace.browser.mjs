@@ -35,7 +35,7 @@ try {
   data={scope,rule_id:scope==='rule'?7:undefined,rule_name:scope==='rule'?'Media':undefined,ip:req.ip,exact:blocked[scope],covered:false,changed:req.action!=='inspect',custom_config:false,whitelist_mode:false}
  }
  else if(url.pathname==='/api/logs/waf'&&route.request().method()==='DELETE'){wafCleared=true;data={deleted:2}}
- else if(url.pathname==='/api/logs/summary')data={sources:{system:{count:42},access:{count:1286},frp:{count:86},waf:{count:1}},updated_at:rows[0].time}
+ else if(url.pathname==='/api/logs/summary')data={sources:{system:{count:42},access:{count:1286},frp:{count:86},waf:{count:wafCleared?0:2}},updated_at:rows[0].time}
  else if(url.pathname==='/api/logs/history'){
   const source=url.searchParams.get('source'),offset=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||20)
   let matching=source==='waf'?[{id:1,time:rows[0].time,service_id:7,service:'Media',domain:'media.example.com',port:443,client_ip:'192.0.2.2',method:'GET',rule_ids:[942100,949110],category:'sql_injection',action:'block',score:5,inbound_threshold:5,threshold_reached:true,would_block:true,effective_mode:'block',path:'/api/sync',request_id:correlation,matches:[{rule_id:942100,name:'SQL injection',targets:[{variable:'ARGS',field:'q'}]}],paranoia:1,duration_ms:1.2},{id:2,time:rows[0].time,service_id:7,service:'Media',domain:'media.example.com',port:443,client_ip:'192.0.2.3',method:'GET',rule_ids:[942290],category:'sql_injection',action:'whitelist',score:-1,paranoia:1,duration_ms:1.2}]:source==='access'?rows.filter(r=>!url.searchParams.get('ip')||r.client_ip===url.searchParams.get('ip')):source==='system'?[{time:rows[0].time,level:'INFO',module:'SYSTEM',message:'Fonu started'}]:['2026-11-26 14:09:31 [I] [client] login success']
@@ -127,10 +127,19 @@ try {
  await page.waitForURL('**/logs?tab=access&request_id='+correlation)
  await page.waitForFunction(()=>document.querySelectorAll('.log-table tbody tr').length===1)
  await page.getByTestId('log-source-waf').click()
+ await page.getByPlaceholder('规则 ID',{exact:true}).fill('942100')
+ await page.locator('.log-table tbody tr').filter({hasText:'942100'}).waitFor()
  await page.getByRole('button',{name:'清空 WAF 日志',exact:true}).click()
- await page.getByRole('button',{name:'确认清空',exact:true}).click()
+ await Promise.all([
+  page.waitForResponse(r=>new URL(r.url()).pathname==='/api/logs/waf'&&r.request().method()==='DELETE'&&r.status()===200),
+  page.getByRole('button',{name:'确认清空',exact:true}).click()
+ ])
+ await page.getByText('WAF 日志已清空',{exact:true}).waitFor()
  await page.getByText('没有匹配的日志',{exact:true}).waitFor()
  assert.equal(wafCleared,true)
+ assert.equal(await page.locator('.log-table tbody tr').count(),0)
+ await page.getByRole('button',{name:'清除筛选',exact:true}).click()
+ await page.getByText('暂无日志',{exact:true}).waitFor()
  await page.getByTestId('log-source-system').click()
  await page.getByText('Fonu started',{exact:true}).waitFor()
  const filterBox=page.getByTestId('log-filters')

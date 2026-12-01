@@ -194,7 +194,7 @@ function updateBlacklistStatuses(row:AccessLogEntry,result:Awaited<ReturnType<ty
 const activeRows=computed(()=>({access:accessLogs.value,system:systemLogs.value,frp:frpLogs.value,waf:wafLogs.value})[tab.value])
 const proxyBindingIndex=ref(buildProxyBindingIndex([]))
 const showAccessBlockReason=computed(()=>Boolean(current.value.kind)||accessLogs.value.some(row=>Boolean(row.block_reason)))
-const hasFilters=computed(()=>{const c=current.value;return Boolean(c.serviceId||c.keyword||c.service||c.ip||c.kind||c.status||c.level||c.range!=='all')})
+const hasFilters=computed(()=>{const c=current.value;return Boolean(c.serviceId||c.ruleId.trim()||c.requestId||c.keyword||c.service||c.ip||c.kind||c.status||c.level||c.range!=='all')})
 function queryParams(){
  const c=current.value
  let from:string|undefined,to:string|undefined
@@ -242,7 +242,7 @@ function refreshAll(force=false){void loadSummary(force);void loadHistory()}
 function selectSource(key:LogTab){
  if(key===tab.value)return
  const c=filters[key]
- void router.replace({name:'logs',query:{tab:key,...((key==='access'||key==='waf')?{ip:c.ip||undefined,kind:c.kind||undefined,keyword:c.keyword||undefined}:{})}})
+ void router.replace({name:'logs',query:{tab:key,...((key==='access'||key==='waf')?{ip:c.ip||undefined,kind:c.kind||undefined,keyword:c.keyword||undefined}:{}),...(key==='waf'?{rule_id:c.ruleId.trim()||undefined,service_id:c.serviceId??undefined}:{})}})
 }
 function resetFilters(){
  Object.assign(current.value,makeFilter())
