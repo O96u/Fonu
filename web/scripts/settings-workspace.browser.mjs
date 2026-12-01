@@ -214,10 +214,25 @@ try {
  await page.getByRole('button',{name:'批量应用',exact:true}).click()
  await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/waf/services/mode'&&r.status()===200),page.getByRole('button',{name:'确认更新',exact:true}).click()])
  await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent?.trim()==='批量应用'&&b.disabled))
+ // The batch API can finish before the confirmation dialog's leave transition
+ // and focus restoration. Do not open a second modal until the first is gone.
+ await page.getByText('确认批量更新防护策略',{exact:true}).waitFor({state:'detached'})
  await page.getByRole('button',{name:'编辑 WAF',exact:true}).click()
  const wafEditor=page.getByRole('dialog',{name:'编辑 WAF 策略'})
- await wafEditor.locator('[aria-label="防护模式"]').click()
- await page.locator('.n-base-select-option').filter({hasText:/^仅检测$/}).click()
+ await wafEditor.waitFor({state:'visible'})
+ // Wait for modal enter transitions on the frame and its ancestors; the
+ // modal focus trap activates after enter and can close an early select popup.
+ await wafEditor.evaluate(async el=>{
+  const animations=[]
+  for(let node=el;node;node=node.parentElement)animations.push(...node.getAnimations())
+  await Promise.allSettled(animations.filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished))
+ })
+ const modeSelect=wafEditor.locator('[aria-label="防护模式"] .n-base-selection')
+ await modeSelect.click()
+ const detectOption=page.locator('.n-base-select-option:visible').filter({hasText:/^仅检测$/})
+ await detectOption.waitFor({state:'visible'})
+ await detectOption.click()
+ await wafEditor.getByText('实际生效：WAF 仅检测',{exact:true}).waitFor()
  await wafEditor.locator('[aria-label="防护规则组"]').waitFor()
  await page.getByRole('dialog',{name:'编辑 WAF 策略'}).locator('summary').filter({hasText:'高级兼容与误拦截处理'}).click()
  await page.getByRole('dialog',{name:'编辑 WAF 策略'}).getByRole('button',{name:'添加例外',exact:true}).click()
@@ -226,6 +241,7 @@ try {
  await page.getByRole('dialog',{name:'编辑 WAF 策略'}).getByRole('button',{name:'取消',exact:true}).click()
  await page.getByRole('button',{name:'放弃更改',exact:true}).click()
  await page.getByRole('dialog',{name:'编辑 WAF 策略'}).waitFor({state:'hidden'})
+ await page.getByText('放弃未保存的配置？',{exact:true}).waitFor({state:'detached'})
  await page.getByTestId('settings-tab-overview').click()
  await page.getByText('3.8.1',{exact:true}).waitFor()
  await page.getByTestId('waf-trend-chart').locator('canvas').first().waitFor()
