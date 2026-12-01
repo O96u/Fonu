@@ -23,7 +23,6 @@ services:
     environment:
       FONU_DATA_DIR: /data
       FONU_LISTEN: "${FONU_LISTEN:-:6893}"
-      FONU_SESSION_SECRET: "${FONU_SESSION_SECRET:-}"
       FONU_TLS_CERT_FILE: "${FONU_TLS_CERT_FILE:-}"
       FONU_TLS_KEY_FILE: "${FONU_TLS_KEY_FILE:-}"
       # 以下为可选的新规则端口默认值，不代表固定监听端口。
