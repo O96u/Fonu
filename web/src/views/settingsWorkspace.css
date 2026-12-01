@@ -639,3 +639,5 @@
 @container(max-width:1000px){.geo-status-card,.geo-policy-card{grid-column:1/-1}}
 @container(max-width:560px){.geo-custom-fields,.geo-db-families{grid-template-columns:minmax(0,1fr)}.geo-custom-fields{padding:12px;gap:12px}.geo-source-options{width:100%}.geo-section-row.geo-config-row{grid-template-columns:minmax(0,1fr);gap:6px}.geo-config-row>.geo-config-control{max-width:none}.geo-policy-metrics strong{font-size:17px}.geo-actions{margin-left:0;justify-content:flex-start}}
 .ip-data-separator { border-top:1px solid var(--fonu-border); margin:4px 0; }
+
+.geo-file-control{display:flex;align-items:center;max-width:440px;min-width:0;padding:8px;border:1px dashed var(--fonu-border);border-radius:6px}.geo-file-control input{max-width:100%;min-width:0;font-size:12px;color:var(--fonu-text-secondary)}.geo-file-control input::file-selector-button{font:inherit;margin-right:10px;padding:5px 10px;border:1px solid var(--fonu-border);border-radius:5px;background:var(--fonu-bg-muted);color:inherit;cursor:pointer}
