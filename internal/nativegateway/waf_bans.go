@@ -26,6 +26,7 @@ type wafBanState struct {
 	hits int
 	window,duration time.Duration
 	entries map[netip.Addr]wafBanEntry
+ whitelist whitelistPolicy
 }
 func newWAFBanState(p proxy.WAFProfile)*wafBanState{
 	return &wafBanState{hits:p.BanHits,window:time.Duration(p.BanWindowSeconds)*time.Second,duration:time.Duration(p.BanDurationSeconds)*time.Second,entries:map[netip.Addr]wafBanEntry{}}
@@ -48,6 +49,8 @@ func(b *wafBanState)prune(now time.Time){
 func(b *wafBanState)record(r *http.Request,now time.Time){
 	ip:=banIP(r);if !ip.IsValid(){return}
 	b.mu.Lock();defer b.mu.Unlock()
+ // Old in-flight transactions must not recreate a newly exempted ban.
+ if b.whitelist.exemptsBan(ip){return}
 	e,ok:=b.entries[ip]
 	if e.Until.After(now){return}
 	if !ok&&len(b.entries)>=maxTrackedWAFIPs{b.prune(now);if len(b.entries)>=maxTrackedWAFIPs{return}}
@@ -92,5 +95,6 @@ func(m *ListenerManager)ReleaseWAFBan(id int64,ip netip.Addr){
 
 func(b *wafBanState)clearWhitelist(p whitelistPolicy){
  b.mu.Lock();defer b.mu.Unlock()
+ b.whitelist=p
  for ip:=range b.entries{if p.exemptsBan(ip){delete(b.entries,ip)}}
 }

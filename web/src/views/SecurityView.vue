@@ -83,6 +83,7 @@
               <div class="settings-field__label">白名单 WAF 处理方式</div><n-select v-model:value="globalWhitelistWAF" aria-label="全局白名单 WAF 处理方式" :options="[{label:'仅检测，不拦截（默认）',value:'detect'},{label:'完全跳过检测',value:'off'}]"/>
               <p class="field-hint">仅检测保留规则命中，CRS 内部仍可能计算评分，不执行阻断或自动封禁；完全跳过不执行检测和评分。</p>
               <p class="field-hint">系统内置私网地域豁免（不自动豁免 WAF）：{{DEFAULT_PRIVATE_CIDRS.join('、')}}</p>
+              <p v-if="broadWhitelist" class="field-hint" role="alert">当前名单包含较大网段（IPv4 /8 或更宽、IPv6 /32 或更宽）。请确认是否确实需要对全部地址豁免 WAF。</p>
               <p class="field-hint">请勿信任整个公网、共享 NAT 网关或 CDN 出口。NAT 回流可能将公网与内网客户端映射到相同源 IP；仅加入确认可信的客户端或小范围网段。</p>
             </div>
           </div>
@@ -145,6 +146,7 @@ const trustedProxyHeader = ref('X-Forwarded-For')
 const globalIPBlacklistText = ref('')
 const globalIPWhitelistText = ref('')
 const globalWhitelistWAF=ref<'detect'|'off'>('detect')
+const broadWhitelist=computed(()=>globalIPWhitelistText.value.split('\n').some(line=>{const [ip,bits]=line.trim().split('/');return bits!==undefined&&/^\d+$/.test(bits)&&Number(bits)<=(ip.includes(':')?32:8)}))
 const globalRegionPolicy=ref<RegionPolicy>({mode:'off',regions:[]})
 const savedGlobalRegion=computed<RegionPolicy>(()=>{try{return JSON.parse(savedSettings.value.global_region_policy_json||'{"mode":"off"}')}catch{return {mode:'off'}}})
 const trustedProxyPresets = [

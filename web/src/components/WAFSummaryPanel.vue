@@ -23,7 +23,7 @@ const metrics=computed(()=>[
  {key:'matches',label:'普通命中请求',value:summary.value?summary.value.detect+summary.value.block:null,icon:ShieldOutline,tone:'neutral',hint:'最近 24 小时 · 不含白名单'},
  {key:'detect',label:'仅检测',value:summary.value?.detect??null,icon:EyeOutline,tone:'warning',hint:'未因 WAF 拦截的命中请求'},
  {key:'block',label:'已拦截',value:summary.value?.block??null,icon:ShieldCheckmarkOutline,tone:'danger',hint:'WAF 实际拒绝的命中请求'},
- {key:'whitelist',label:'白名单放行',value:summary.value?.whitelist??null,icon:ShieldCheckmarkOutline,tone:'neutral',hint:'最近 24 小时 · 独立命中事件，不计入攻击分布'},
+ {key:'whitelist',label:'白名单放行',value:summary.value?.whitelist??null,icon:ShieldCheckmarkOutline,tone:'neutral',hint:'最近 24 小时 · WAF 命中后未拦截，不含完全跳过'},
  {key:'coverage',label:'配置防护的服务',value:coverage.value?covered.value+' / '+coverage.value.total:null,icon:GitNetworkOutline,tone:'brand',hint:'仅统计已启用的反代服务'},
  {key:'bans',label:'有效临时封禁',value:banCount.value,icon:LockClosedOutline,tone:'neutral',hint:'当前有效 · 非历史累计'}
 ])

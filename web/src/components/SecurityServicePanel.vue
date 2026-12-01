@@ -56,7 +56,7 @@ function applyBatch(){
  if(profile!=='__unchanged')changes.profile_id=profile
  if(batchWhitelist.value!=='unchanged')changes.ip_whitelist=batchWhitelist.value==='clear'?[]:[...batchWhitelistRows.value]
  if(batchWhitelistWAF.value!=='unchanged')changes.ip_whitelist_waf=batchWhitelistWAF.value
- dialog.warning({title:'确认批量更新防护策略',content:'将同时更新 '+ids.length+' 条独立规则。模式：'+(modeOptions.find(item=>item.value===mode)?.label||mode)+'；规则组：'+(batchProfiles.value.find(item=>item.value===profile)?.label||profile)+'；白名单：'+(changes.ip_whitelist?(changes.ip_whitelist.length?'替换为 '+changes.ip_whitelist.length+' 条（覆盖原名单）':'清空原名单'):'不变')+'；名单 WAF：'+(changes.ip_whitelist_waf||'不变')+'。仅允许白名单访问等其他策略不变。',positiveText:'确认更新',negativeText:'取消',onPositiveClick:async()=>{
+ dialog.warning({title:'确认批量更新防护策略',content:'将同时更新 '+ids.length+' 条独立规则。模式：'+(modeOptions.find(item=>item.value===mode)?.label||mode)+'；规则组：'+(batchProfiles.value.find(item=>item.value===profile)?.label||profile)+'；白名单：'+(changes.ip_whitelist?(changes.ip_whitelist.length?'替换为 '+changes.ip_whitelist.length+' 条（覆盖原名单）':'清空原名单'):'不变')+'；名单 WAF：'+(changes.ip_whitelist_waf||'不变')+'。仅允许白名单访问等其他策略不变。若名单包含共享 NAT 网关或大范围网段，可能豁免来自其他客户端的 WAF 拦截，请确认来源。',positiveText:'确认更新',negativeText:'取消',onPositiveClick:async()=>{
   if(saving.value||props.parentBusy||editing.value)return false
   saving.value=true;emit('busy',true)
   try{

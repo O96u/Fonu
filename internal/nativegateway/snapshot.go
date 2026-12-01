@@ -246,15 +246,6 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
      if err!=nil{issue(r,"waf_compile","WAF 规则编译失败");continue}
      engines[key]=selected
     }
-    if mode==Block&&((len(ga)>0&&proxy.EffectiveWhitelistWAF("",opts.GlobalWhitelistWAF)=="detect")||(len(r.Security.IPWhitelist)>0&&proxy.EffectiveWhitelistWAF(r.Security.IPWhitelistWAF,opts.GlobalWhitelistWAF)=="detect")){
-     // Share one immutable DetectionOnly engine per configuration.
-     detectKey:=string(Detect)+":"+string(keyBytes)
-     detectCompanion=engines[detectKey];if detectCompanion==nil{detectCompanion=snap.whitelistEngines[detectKey]}
-     if detectCompanion==nil&&opts.previous!=nil{detectCompanion=opts.previous.engines[detectKey];if detectCompanion==nil{detectCompanion=opts.previous.whitelistEngines[detectKey]}}
-     if detectCompanion==nil{detectCompanion,err=newProfileEngine(Detect,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,profile)}
-     if err!=nil{issue(r,"whitelist_waf_compile","白名单检测引擎编译失败");continue}
-     snap.whitelistEngines[detectKey]=detectCompanion
-    }
     if mode==Detect{report.WAFDetect++}else{
      report.WAFBlock++
      if profile.BanHits>0&&r.ID>0{
@@ -267,7 +258,7 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
   }else{report.WAFOff++}
   if selected!=nil&&selected.mode==Block&&detectCompanion==nil&&((len(ga)>0&&proxy.EffectiveWhitelistWAF("",opts.GlobalWhitelistWAF)=="detect")||(len(r.Security.IPWhitelist)>0&&proxy.EffectiveWhitelistWAF(r.Security.IPWhitelistWAF,opts.GlobalWhitelistWAF)=="detect")){
    keyBytes,_:=json.Marshal(struct{Exceptions []proxy.WAFException;Paths []string;Profile proxy.WAFProfile}{r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,selected.profile});key:=string(Detect)+":"+string(keyBytes)
-   detectCompanion=engines[key];if detectCompanion==nil{detectCompanion=snap.whitelistEngines[key]};if detectCompanion==nil&&opts.previous!=nil{detectCompanion=opts.previous.whitelistEngines[key]}
+   detectCompanion=engines[key];if detectCompanion==nil{detectCompanion=snap.whitelistEngines[key]};if detectCompanion==nil&&opts.previous!=nil{detectCompanion=opts.previous.engines[key];if detectCompanion==nil{detectCompanion=opts.previous.whitelistEngines[key]}}
    if detectCompanion==nil{detectCompanion,err=newProfileEngine(Detect,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,selected.profile)}
    if err!=nil{issue(r,"whitelist_waf_compile","白名单检测引擎编译失败");continue};snap.whitelistEngines[key]=detectCompanion
   }
