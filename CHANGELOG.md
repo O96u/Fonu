@@ -29,7 +29,7 @@ All notable changes to this project will be documented in this file.
 
 ### 版本边界
 
-- 本版继续采用 Nginx 反代与现有 IP 访问控制，不包含 Coraza / OWASP CRS WAF；原生 Go 网关及 WAF 另在 v2.1 开发。
+- 本版继续采用 Nginx 反代与现有 IP 访问控制，不包含 Coraza / OWASP CRS WAF；Go 原生反代及 WAF 在 v3 测试线独立开发。
 - 百度云真实账户、不同网络环境下的 DDNS 通知与 FPK 真机体验仍欢迎反馈。
 
 ## [v2.0.1] - 2026-11-28
