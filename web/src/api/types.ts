@@ -22,6 +22,7 @@ export interface ConnLimitConfig {
 }
 
 export type WAFMode = 'inherit'|'off'|'detect'|'block'
+export type WhitelistWAFMode = 'inherit'|'detect'|'off'
 export interface WAFException {path:string;rule_id:number}
 export interface WAFProfile {id:string;name:string;disabled_files:string[];paranoia:number;inbound_threshold:number;body_limit_kib:number;overflow:"reject"|"partial";webdav:boolean;ban_hits:number;ban_window_seconds:number;ban_duration_seconds:number}
 export interface WAFProfiles {default_id:string;profiles:WAFProfile[]}
@@ -38,6 +39,7 @@ export interface ProxySecurityConfig {
   ip_blacklist?: string[]
   ip_whitelist?: string[]
   ip_whitelist_mode?: boolean
+  ip_whitelist_waf?: WhitelistWAFMode
   china_only?: boolean
   basic_auth?: BasicAuthConfig
   rate_limit?: RateLimitConfig
@@ -103,6 +105,7 @@ export interface ProxySecurityPayload {
   ip_blacklist?: string[]
   ip_whitelist?: string[]
   ip_whitelist_mode?: boolean
+  ip_whitelist_waf?: WhitelistWAFMode
   ip_blacklist_text?: string
   ip_whitelist_text?: string
   china_only?: boolean

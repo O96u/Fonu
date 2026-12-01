@@ -23,7 +23,7 @@
                   </n-button>
                 </div>
                 <p class="security-header__note" v-if="section==='access'">
-                  IP 策略依赖正确的客户端 IP；<n-button text type="primary" size="tiny" @click="emit('settings')">信任代理设置（新窗口）</n-button>。白名单 IP 在地域库可用时可豁免地域限制；黑名单优先。
+                  IP 策略依赖正确的客户端 IP；<n-button text type="primary" size="tiny" @click="emit('settings')">信任代理设置（新窗口）</n-button>。主动配置的白名单豁免地域限制、WAF 拦截和自动封禁；黑名单、认证及限流仍优先执行。
                 </p>
               </div>
 
@@ -73,13 +73,13 @@
 
                     <div class="security-option">
                       <div class="security-option__text">
-                        <div class="security-option__label">白名单模式 <FieldHelp title="白名单模式" description="启用后仅允许名单中的 IP 或 CIDR；黑名单仍优先。请先确认真实客户端 IP 识别正确，避免误拒绝。"/></div>
+                        <div class="security-option__label">仅允许白名单访问 <FieldHelp title="仅允许白名单访问" description="开启后仅允许本服务名单中的 IP 或 CIDR；全局白名单不扩大服务的访问资格。关闭时名单仍提供地域及 WAF 豁免。黑名单始终优先。"/></div>
                         <div class="security-option__hint">仅允许指定 IP</div>
                       </div>
                       <n-switch :value="form.ip_whitelist_mode" @update:value="emit('patch', { ip_whitelist_mode: Boolean($event) })" size="small" />
                     </div>
-                    <div v-if="form.ip_whitelist_mode" class="security-panel__fields">
-                      <n-form-item label="IP 白名单">
+                    <div class="security-panel__fields">
+                      <n-form-item><template #label>IP 白名单 <FieldHelp title="IP 白名单" description="仅匹配已验证的客户端 IP。主动配置的名单豁免地域及 WAF 拦截，系统内置私网地域豁免不会自动豁免 WAF。请避免信任整段公网、共享 NAT 网关或 CDN 出口。"/></template>
                         <ProxyDraftInput
                           :value="form.ip_whitelist_text" @update:value="emit('patch', { ip_whitelist_text: $event })"
                           type="textarea"
@@ -87,6 +87,9 @@
                           placeholder="每行一个 IP 或 CIDR"
                         />
                       </n-form-item>
+                      <n-form-item label="白名单 WAF 处理"><n-select :value="form.ip_whitelist_waf" :options="[{label:'继承全局',value:'inherit'},{label:'仅检测，不拦截',value:'detect'},{label:'完全跳过检测',value:'off'}]" @update:value="emit('patch',{ip_whitelist_waf:$event as ProxySecurityDraft['ip_whitelist_waf']})"/></n-form-item>
+                      <p class="security-option__hint">服务名单命中时使用本服务处理方式；仅命中全局名单时使用全局方式。WAF 关闭时不会因名单重新开启检测。仅检测保留规则命中，内部仍可能评分；不执行评分阻断或自动封禁。</p>
+                      <p v-if="form.ip_whitelist_text.trim()" class="security-option__hint">注意：NAT 回流可能把多个客户端映射为路由器 IP；只有确认公网请求不会共享该 IP 时才加入名单。完全跳过不会产生 WAF 日志。</p>
                     </div>
                   </div>
                 </n-collapse-item>

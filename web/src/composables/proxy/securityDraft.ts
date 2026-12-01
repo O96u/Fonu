@@ -1,4 +1,4 @@
-import type {WAFMode,ProxyRule,ProxySecurityPayload,RegionPolicy} from '../../api/types'
+import type {WAFMode,WhitelistWAFMode,ProxyRule,ProxySecurityPayload,RegionPolicy} from '../../api/types'
 export const defaultSecurityForm = () => ({
   waf_mode: 'inherit' as WAFMode,
   waf_profile_id: '',
@@ -8,6 +8,7 @@ export const defaultSecurityForm = () => ({
   ip_blacklist_mode: false,
   ip_whitelist_text: '',
   ip_whitelist_mode: false,
+  ip_whitelist_waf: 'inherit' as WhitelistWAFMode,
   china_only: false,
   region_policy: {mode:"inherit",regions:[]} as RegionPolicy,
   basic_auth_enabled: false,
@@ -37,6 +38,7 @@ export function loadSecurityDraft(form:ProxySecurityDraft,rule?: ProxyRule | nul
   form.ip_blacklist_mode = (sec.ip_blacklist?.length ?? 0) > 0
   form.ip_whitelist_text = (sec.ip_whitelist ?? []).join('\n')
   form.ip_whitelist_mode = sec.ip_whitelist_mode ?? false
+  form.ip_whitelist_waf = sec.ip_whitelist_waf || 'inherit'
   form.china_only = false
   form.region_policy={mode:sec.region_policy?.mode||(sec.china_only?"china":"inherit"),regions:(sec.region_policy?.regions||[]).map(r=>({...r}))}
   form.basic_auth_enabled = sec.basic_auth?.enabled ?? false
@@ -66,6 +68,7 @@ export function buildSecurityPayload(form:ProxySecurityDraft) {
     ip_blacklist_text: form.ip_blacklist_mode ? form.ip_blacklist_text : '',
     ip_whitelist_text: form.ip_whitelist_text,
     ip_whitelist_mode: form.ip_whitelist_mode,
+    ip_whitelist_waf: form.ip_whitelist_waf,
     china_only: form.china_only,
     region_policy:form.region_policy,
     proxy_ssl_verify_off: form.proxy_ssl_verify_off,

@@ -79,7 +79,11 @@
                   placeholder="203.0.113.10&#10;203.0.113.0/24"
                 />
               </div>
-              <p class="field-hint">内网段已默认放行（已预填），可在下方追加额外 IP，每行一个</p>
+              <p class="field-hint">主动配置的 IP / CIDR 豁免地域限制、WAF 拦截与自动封禁；黑名单、认证及限流仍生效。每行一个。</p>
+              <div class="settings-field__label">白名单 WAF 处理方式</div><n-select v-model:value="globalWhitelistWAF" aria-label="全局白名单 WAF 处理方式" :options="[{label:'仅检测，不拦截（默认）',value:'detect'},{label:'完全跳过检测',value:'off'}]"/>
+              <p class="field-hint">仅检测保留规则命中，CRS 内部仍可能计算评分，不执行阻断或自动封禁；完全跳过不执行检测和评分。</p>
+              <p class="field-hint">系统内置私网地域豁免（不自动豁免 WAF）：{{DEFAULT_PRIVATE_CIDRS.join('、')}}</p>
+              <p class="field-hint">请勿信任整个公网、共享 NAT 网关或 CDN 出口。NAT 回流可能将公网与内网客户端映射到相同源 IP；仅加入确认可信的客户端或小范围网段。</p>
             </div>
           </div>
       </FonuCard></div>
@@ -100,7 +104,7 @@ import {NButton,NIcon,NInput,NInputNumber,NSelect,NSpin,NSwitch,useDialog,useMes
 import {ShieldOutline,ShieldCheckmarkOutline,LockClosedOutline,CodeSlashOutline,StatsChartOutline} from '@vicons/ionicons5'
 import {api} from '../api/client'
 import type {RegionPolicy} from '../api/types'
-import {DEFAULT_PRIVATE_CIDRS,mergeIPList,stripDefaultIPList} from '../constants/ipPolicy'
+import {DEFAULT_PRIVATE_CIDRS} from '../constants/ipPolicy'
 import FonuCard from '../components/FonuCard.vue'
 import NativeGatewayPanel from '../components/NativeGatewayPanel.vue'
 import WAFSummaryPanel from '../components/WAFSummaryPanel.vue'
@@ -140,6 +144,7 @@ const trustedProxyCIDRs = ref('')
 const trustedProxyHeader = ref('X-Forwarded-For')
 const globalIPBlacklistText = ref('')
 const globalIPWhitelistText = ref('')
+const globalWhitelistWAF=ref<'detect'|'off'>('detect')
 const globalRegionPolicy=ref<RegionPolicy>({mode:'off',regions:[]})
 const savedGlobalRegion=computed<RegionPolicy>(()=>{try{return JSON.parse(savedSettings.value.global_region_policy_json||'{"mode":"off"}')}catch{return {mode:'off'}}})
 const trustedProxyPresets = [
@@ -178,11 +183,12 @@ function applySettingsToForm(settings:Record<string,string>,group?:SettingsGroup
   } catch {
     globalIPBlacklistText.value = ''
   }
+  globalWhitelistWAF.value=settings.global_ip_whitelist_waf==='off'?'off':'detect'
   try {
     const wl = JSON.parse(settings.global_ip_whitelist || '[]') as string[]
-    globalIPWhitelistText.value = mergeIPList(DEFAULT_PRIVATE_CIDRS, wl).join('\n')
+    globalIPWhitelistText.value = wl.join('\n')
   } catch {
-    globalIPWhitelistText.value = DEFAULT_PRIVATE_CIDRS.join('\n')
+    globalIPWhitelistText.value = ''
   }
 
  }
@@ -214,13 +220,13 @@ function buildGlobalWhitelistJSON() {
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
-  return JSON.stringify(stripDefaultIPList(DEFAULT_PRIVATE_CIDRS, list))
+  return JSON.stringify(list)
 }
 
 function groupPayload(group:SettingsGroup):Record<string,string>{
  if(group==='services')return {waf_default_mode:wafDefaultMode.value}
  if(group==='events')return {waf_retention_days:String(wafRetention.value)}
- return {global_region_policy_json:JSON.stringify(globalRegionPolicy.value),trusted_proxy_json:buildTrustedProxyJSON(),global_ip_blacklist:buildGlobalIPListJSON(globalIPBlacklistText.value),global_ip_whitelist:buildGlobalWhitelistJSON()}
+ return {global_region_policy_json:JSON.stringify(globalRegionPolicy.value),trusted_proxy_json:buildTrustedProxyJSON(),global_ip_blacklist:buildGlobalIPListJSON(globalIPBlacklistText.value),global_ip_whitelist:buildGlobalWhitelistJSON(),global_ip_whitelist_waf:globalWhitelistWAF.value}
 }
 function captureBaseline(group:SettingsGroup){baseline.value={...baseline.value,[group]:groupPayload(group)}}
 function discardCurrent(){if(!currentCanSave.value||saving.value)return;const group=settingsTab.value as SettingsGroup;applySettingsToForm(savedSettings.value,group);captureBaseline(group)}
