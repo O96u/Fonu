@@ -9,10 +9,12 @@ import {api,type GeoDatabaseStatus} from '../api/client'
 const props=defineProps<{value:RegionPolicy;allowInherit?:boolean}>()
 const emit=defineEmits<{'update:value':[value:RegionPolicy]}>()
 const provinces=Object.keys(mainlandCities).map(value=>({label:value,value}))
-const modes=computed(()=>[...(props.allowInherit?[{label:'继承全局',value:'inherit'}]:[]),{label:props.allowInherit?'不继承地域策略':'关闭',value:'off'},{label:'仅中国大陆访问',value:'china'},{label:'仅允许指定地区',value:'allow'},{label:'仅大陆 · 排除指定地区',value:'deny'}])
+const modes=computed(()=>[...(props.allowInherit?[{label:'继承全局',value:'inherit'}]:[]),{label:props.allowInherit?'不继承地域策略':'关闭',value:'off'},{label:'仅中国大陆访问',value:'china'},{label:'仅允许指定地区',value:'allow',disabled:!provinceReady.value&&props.value.mode!=='allow'},{label:'仅大陆 · 排除指定地区',value:'deny',disabled:!provinceReady.value&&props.value.mode!=='deny'}])
 const province=ref(''),city=ref(''),district=ref(''),isp=ref('')
 const operators=[{label:'全部运营商',value:''},...['电信','联通','移动'].map(value=>({label:value,value}))]
 const db=ref<GeoDatabaseStatus|null>(null)
+const provinceReady=computed(()=>!db.value||[db.value.ipv4,db.value.ipv6].some(x=>x.ready&&x.province!==false))
+const cityReady=computed(()=>!db.value||[db.value.ipv4,db.value.ipv6].some(x=>x.ready&&x.city!==false))
 const ipv4District=computed(()=>!!db.value?.ipv4?.ready&&db.value?.ipv4?.district===true)
 const ipv6District=computed(()=>!!db.value?.ipv6?.ready&&db.value?.ipv6?.district===true)
 const ispReady=computed(()=>[db.value?.ipv4,db.value?.ipv6].some(x=>x?.ready&&x.isp!==false))
@@ -26,16 +28,17 @@ const rows=computed(()=>props.value.regions||[])
 function changeMode(mode:RegionPolicy['mode']){emit('update:value',{mode,regions:mode==='allow'||mode==='deny'?[...rows.value]:[]})}
 function changeProvince(value:string){province.value=value;city.value='';district.value=''}
 function changeCity(value:string){city.value=value;district.value=''}
-function add(){if(!province.value||(district.value&&!districtReady.value)||(isp.value&&!ispReady.value)||rows.value.length>=64||rows.value.some(r=>r.province===province.value&&(r.city||'')===city.value&&(r.district||'')===district.value&&(r.isp||'')===isp.value))return;emit('update:value',{mode:props.value.mode,regions:[...rows.value,{province:province.value,city:city.value,...(districtReady.value&&district.value?{district:district.value}:{}),...(isp.value?{isp:isp.value}:{})}]});city.value='';district.value='';isp.value=''}
+function add(){if(!province.value||!provinceReady.value||(city.value&&!cityReady.value)||(district.value&&!districtReady.value)||(isp.value&&!ispReady.value)||rows.value.length>=64||rows.value.some(r=>r.province===province.value&&(r.city||'')===city.value&&(r.district||'')===district.value&&(r.isp||'')===isp.value))return;emit('update:value',{mode:props.value.mode,regions:[...rows.value,{province:province.value,city:city.value,...(districtReady.value&&district.value?{district:district.value}:{}),...(isp.value?{isp:isp.value}:{})}]});city.value='';district.value='';isp.value=''}
 function remove(i:number){emit('update:value',{mode:props.value.mode,regions:rows.value.filter((_,j)=>i!==j)})}
 </script>
 <template>
  <div class="region-policy-editor" data-testid="region-policy-editor">
   <div class="region-heading"><strong>地域策略 <FieldHelp title="地域策略" description="地域限制独立于 WAF，黑名单优先；内网及 IP 白名单仅豁免地域判断。仅限制中国大陆公网 IP，未知或缺少所需地域字段时拒绝。归属地是估计，不能替代身份认证。保存时预生成内存网段，数据更新失败保留原规则。"/></strong><n-select :value="value.mode|| (allowInherit?'inherit':'off')" :options="modes" @update:value="changeMode"/><router-link class="region-data-link" :to="{name:'settings',query:{tab:'logs'}}">管理 IP 数据</router-link></div>
+  <p v-if="!provinceReady" class="region-hint">当前数据没有省级能力；请切换具备省级数据的来源后配置指定地区。</p>
   <template v-if="fine">
    <p v-if="!districtReady" class="region-hint">区县数据不可用，已禁用区县选择。</p>
    <p v-else-if="!bothDistrict" class="region-hint">仅 {{ipv4District?'IPv4':'IPv6'}} 支持区县；区县策略拒绝另一地址族。</p>
-   <div class="region-add region-add--district"><n-select data-testid="region-province" :virtual-scroll="false" :value="province||null" filterable :options="provinces" placeholder="选择省份" @update:value="changeProvince"/><n-select data-testid="region-city" :virtual-scroll="false" :value="city" filterable :options="cities" :disabled="!province" placeholder="选择城市" @update:value="changeCity"/><n-select data-testid="region-district" :virtual-scroll="false" v-model:value="district" filterable :options="districts" :disabled="!districtReady||districts.length<=1" :placeholder="districtReady?'选择区县':'区县不可用'"/><n-select v-model:value="isp" :options="operators" :disabled="!province||!ispReady" :placeholder="ispReady?'运营商':'运营商不可用'"/><n-button size="small" :disabled="!province||rows.length>=64" @click="add">添加地区</n-button></div>
+   <div class="region-add region-add--district"><n-select data-testid="region-province" :virtual-scroll="false" :value="province||null" filterable :options="provinces" placeholder="选择省份" @update:value="changeProvince"/><n-select data-testid="region-city" :virtual-scroll="false" :value="city" filterable :options="cities" :disabled="!province||!cityReady" placeholder="选择城市" @update:value="changeCity"/><n-select data-testid="region-district" :virtual-scroll="false" v-model:value="district" filterable :options="districts" :disabled="!districtReady||districts.length<=1" :placeholder="districtReady?'选择区县':'区县不可用'"/><n-select v-model:value="isp" :options="operators" :disabled="!province||!ispReady" :placeholder="ispReady?'运营商':'运营商不可用'"/><n-button size="small" :disabled="!province||!provinceReady||rows.length>=64" @click="add">添加地区</n-button></div>
    <div v-for="(r,i) in rows" :key="i" class="region-item"><span>{{r.province}} · {{r.city||(r.district?'直辖市':'全省 / 直辖市')}}{{r.district?' · '+r.district:''}}{{r.isp?' · '+r.isp:''}}</span><n-button text type="error" size="small" @click="remove(i)">移除</n-button></div>
    <p v-if="!districtReady&&rows.some(r=>r.district)" class="region-hint">已有区县策略仍生效，无法确认区县的请求将被拒绝。</p>
    <p v-if="!rows.length" class="region-hint">请至少添加一个地区。</p>
