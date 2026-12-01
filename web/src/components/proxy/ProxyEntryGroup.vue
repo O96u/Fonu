@@ -51,10 +51,10 @@
                   <div v-else-if="card && collapsed" class="proxy-entry-card__preview">暂无规则</div>
                 </div>
                 <div class="proxy-entry-card__stats">
-                  <small v-if="card" class="proxy-entry-card__metric-label">实时流量 / 近期访问</small>
+                  <small v-if="card" class="proxy-entry-card__metric-label">实时流量</small>
                   <span class="proxy-entry-card__stat" :title="'近期访问 IP 数（各规则相加） ' + traffic.connections">
                     <n-icon :component="PeopleOutline" />
-                    {{ traffic.connections }}
+                    <template v-if="card">近期 IP </template>{{ traffic.connections }}
                   </span>
                   <span class="proxy-entry-card__stat" title="当前上传">
                     <n-icon :component="ArrowUpOutline" />

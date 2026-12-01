@@ -3,7 +3,7 @@
     <div class="workspace-heading">
       <div><h2>{{presentation==='service'?'代理服务':'端口视图'}}</h2><small v-if="presentation==='service'">{{ blocks.length }} 个服务 · {{ rules.length }} 条独立规则</small><small v-else>{{entryCount}} 个监听入口 · {{rules.length}} 条独立规则</small></div>
       <div class="workspace-heading__actions">
-        <div class="view-switch" role="group" aria-label="管理视图"><button type="button" :aria-pressed="presentation==='service'" @click="emit('update:presentation','service')">服务视图</button><button type="button" :aria-pressed="presentation==='port'" @click="emit('update:presentation','port')">端口视图</button></div>
+        <div class="view-switch" role="group" aria-label="管理视图"><button type="button" :aria-pressed="presentation==='port'" @click="emit('update:presentation','port')">端口视图</button><button type="button" :aria-pressed="presentation==='service'" @click="emit('update:presentation','service')">服务视图</button></div>
         <div class="view-switch" role="group" aria-label="展示方式"><button :aria-pressed="activeLayout==='list'" @click="setLayout('list')"><n-icon :component="ListOutline"/> 列表</button><button :aria-pressed="activeLayout==='card'" @click="setLayout('card')"><n-icon :component="GridOutline"/> 卡片</button></div>
       </div>
     </div>

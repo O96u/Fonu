@@ -57,7 +57,7 @@ function selectAction(key:string|number){if(key==='delete')emit('delete');else i
 .service-hosts{display:flex;align-items:center;flex-wrap:wrap;gap:2px;min-width:0;font-size:12px}.service-hosts a,.host-popover a{color:var(--fonu-brand-text);text-decoration:none;overflow-wrap:anywhere;min-width:0}.service-hosts a:hover,.host-popover a:hover{text-decoration:underline}
 .service-target{display:grid;gap:3px;min-width:0;font-size:12px;color:var(--fonu-text-secondary);overflow-wrap:anywhere}.service-target small{font-size:10px}
 .service-visitors{display:flex;align-items:center;gap:5px;justify-content:flex-start;background:none;border:0;color:var(--fonu-text);cursor:pointer;font:inherit;font-size:12px;padding:0}
-.service-rate,.service-total{display:grid;gap:3px;font-size:11px;line-height:1.4;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.service-rate span:first-child{color:var(--fonu-brand-text)}.service-rate span:last-child{color:var(--fonu-chart-secondary)}.service-total{color:var(--fonu-text-secondary)}
+.service-rate,.service-total{display:grid;gap:3px;font-size:11px;line-height:1.4;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.service-rate span:first-of-type{color:var(--fonu-brand-text)}.service-rate span:last-child{color:var(--fonu-chart-secondary)}.service-total{color:var(--fonu-text-secondary)}
 .service-security{display:flex;gap:3px;flex-wrap:wrap;font-size:11px;color:var(--fonu-text-secondary)}.security-chip{font-size:10px;line-height:1.4;white-space:nowrap;padding:3px 6px;border-radius:5px;background:var(--fonu-bg-muted);color:var(--fonu-text-secondary)}.security-chip--auth,.security-chip--access{background:var(--fonu-brand-soft);color:var(--fonu-brand-text)}.security-chip--traffic,.security-chip--protect{background:var(--fonu-bg-muted);color:var(--fonu-text-secondary)}.security-chip--more{font-weight:600}.security-none{color:var(--fonu-text-muted)}.service-hosts .open-link{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:0 0 22px;color:var(--fonu-text-secondary);border-radius:4px}.service-hosts .open-link:hover{color:var(--fonu-brand-text);background:var(--fonu-brand-soft)}
 .service-actions{display:flex;align-items:center;justify-content:flex-end;gap:1px;flex-wrap:wrap}.service-actions :deep(.n-button){width:26px;padding:0}
 .domain-icon{color:var(--fonu-text-secondary);font-size:16px;flex-shrink:0}.host-popover{display:flex;align-items:center;gap:6px;overflow-wrap:anywhere;max-width:320px}
@@ -105,9 +105,9 @@ function selectAction(key:string|number){if(key==='delete')emit('delete');else i
 /* Compact card: all cells have explicit placement, with no auto-grid
    row expansion or ambiguous rate/total labels. */
 .service-row--card{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto;grid-template-areas:"identity status" "target target" "visitors security" "rate total" "actions actions";gap:7px 10px;padding:10px 12px;min-height:0;align-content:start}
-.service-row--card .service-identity{grid-area:identity;min-height:36px;grid-column:1/-1;padding-right:50px}
+.service-row--card .service-identity{grid-area:identity;min-height:0;grid-column:1/-1;display:grid;grid-template-columns:34px minmax(0,1fr);gap:5px 8px;align-items:start;padding:0}.service-row--card .service-identity__body{display:contents}.service-row--card .service-identity :deep(.service-favicon){grid-column:1;grid-row:1}.service-row--card .service-name{grid-column:2;grid-row:1;align-self:center;margin-right:48px}.service-row--card .service-hosts{grid-column:1/-1;grid-row:2;width:100%;min-height:22px}
 .service-row--card .service-status{grid-area:status;justify-self:end;margin-top:2px;z-index:1}
-.service-row--card .service-target{grid-area:target;padding-bottom:4px;border-bottom:1px solid var(--fonu-border)}
+.service-row--card .service-target{grid-area:target;padding-bottom:6px;border-bottom:1px solid var(--fonu-border)}.service-row--card .service-target small{font-size:11px}
 .service-row--card .service-visitors{grid-area:visitors;color:var(--fonu-text-secondary);font-size:11px}
 .service-row--card .service-security{grid-area:security;justify-content:flex-end;min-width:0;align-items:center}
 .service-row--card .service-rate{grid-area:rate}.service-row--card .service-total{grid-area:total}
@@ -115,5 +115,5 @@ function selectAction(key:string|number){if(key==='delete')emit('delete');else i
 .card-metric-label{font-size:11px;color:var(--fonu-text-secondary);font-weight:400}
 .service-row--card .service-name{max-width:100%}
 .service-row--card .service-hosts .primary-host{flex:1 1 auto}
-@container proxy-workspace (max-width:380px){.service-row--card{gap:6px;padding:9px}.service-row--card .service-identity{padding-right:44px}}
+@container proxy-workspace (max-width:380px){.service-row--card{gap:6px;padding:9px}.service-row--card .service-name{margin-right:44px}}
 </style>
