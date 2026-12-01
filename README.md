@@ -95,9 +95,9 @@ docker compose up -d --build
 
 默认镜像为 `fonu-local:dev`，不将开发分支误标为某个已发布版本。构建指定发布标签的源码时，可通过环境变量 `FONU_VERSION` 或 Compose 的 `.env` 设置实际版本（不带 v）；例如 beta.17 源码对应 `FONU_VERSION=3.0.0-beta.17`。该变量只设置构建版本和镜像标签，不会切换源码。
 
-Compose 使用 host 网络及独立持久化数据卷 `fonu-v3-test-data`，不需要映射固定反代端口。管理后台默认 6893；新规则端口建议值可选使用 `FONU_PROXY_HTTP_PORT` / `FONU_PROXY_HTTPS_PORT`，实际监听由后台服务配置决定。如在同一主机测试，先确认管理与反代端口不冲突。升级时保持 Compose 项目及数据卷不变，不执行 `docker compose down -v`。
+Compose 使用 host 网络及独立持久化数据卷 `fonu-v3-test-data`。如在同一主机测试，先确认管理与反代端口不冲突。升级时保持 Compose 项目及数据卷不变，不执行 `docker compose down -v`。
 
-首次访问 `http://<NAS-IP>:6893` 初始化管理员（FPK 安装向导已配置账号时直接登录）。反代端口在管理后台按服务配置，只有启用对应规则后才监听，无需预先配置固定的 HTTP/HTTPS 入口。已有规则端口不自动修改。
+首次访问 `http://<NAS-IP>:6893` 初始化管理员（FPK 安装向导已配置账号时直接登录）。反代端口在管理后台按服务配置。
 
 升级前请备份完整数据目录及原有配置，保留持久化数据；候选版请先在测试环境验证。
 

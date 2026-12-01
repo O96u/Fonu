@@ -25,9 +25,6 @@ services:
       FONU_LISTEN: "${FONU_LISTEN:-:6893}"
       FONU_TLS_CERT_FILE: "${FONU_TLS_CERT_FILE:-}"
       FONU_TLS_KEY_FILE: "${FONU_TLS_KEY_FILE:-}"
-      # 以下为可选的新规则端口默认值，不代表固定监听端口。
-      # FONU_PROXY_HTTP_PORT: "18080"
-      # FONU_PROXY_HTTPS_PORT: "9443"
 
 volumes:
   fonu-v3-test-data:

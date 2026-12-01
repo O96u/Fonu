@@ -1,6 +1,6 @@
 [
   {
-    "stepTitle": "管理后台与服务默认端口",
+    "stepTitle": "管理后台",
     "items": [
       {
         "type": "text",
@@ -19,40 +19,8 @@
         ]
       },
       {
-        "type": "text",
-        "field": "wizard_http_port",
-        "label": "新规则默认 HTTP 端口",
-        "initValue": "18080",
-        "rules": [
-          {
-            "required": true,
-            "message": "请输入 HTTP 端口"
-          },
-          {
-            "pattern": "^[0-9]+$",
-            "message": "端口必须是数字"
-          }
-        ]
-      },
-      {
-        "type": "text",
-        "field": "wizard_https_port",
-        "label": "新规则默认 HTTPS 端口",
-        "initValue": "9443",
-        "rules": [
-          {
-            "required": true,
-            "message": "请输入 HTTPS 端口"
-          },
-          {
-            "pattern": "^[0-9]+$",
-            "message": "端口必须是数字"
-          }
-        ]
-      },
-      {
         "type": "tips",
-        "helpText": "端口须在 1024–65535 范围内且互不相同，修改后请重启应用。"
+        "helpText": "端口须在 1024–65535 范围内，修改后请重启应用。"
       }
     ]
   }

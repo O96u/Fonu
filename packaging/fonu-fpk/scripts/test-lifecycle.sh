@@ -18,8 +18,7 @@ test ! -e "$TRIM_PKGVAR/cache"
 test "$(stat -c %a "$TRIM_PKGETC/fonu.env")" = 600
 test "$(stat -c %a "$TRIM_PKGVAR/admin.bootstrap")" = 600
 grep -q '^FONU_ADMIN_PORT=16893$' "$TRIM_PKGETC/fonu.env"
-grep -q '^FONU_PROXY_HTTP_PORT=18080$' "$TRIM_PKGETC/fonu.env"
-grep -q '^FONU_PROXY_HTTPS_PORT=9443$' "$TRIM_PKGETC/fonu.env"
+if grep -q '^FONU_PROXY_.*PORT=' "$TRIM_PKGETC/fonu.env"; then echo 'obsolete port options in new install' >&2; exit 1; fi
 if grep -q '^FONU_NGINX_.*PORT=' "$TRIM_PKGETC/fonu.env"; then echo 'legacy port key in new install' >&2; exit 1; fi
 python3 - "$TRIM_PKGVAR/admin.bootstrap" "$TRIM_APPDEST/ui/config" <<'PY'
 import json,sys
@@ -33,14 +32,179 @@ before="$(sha256sum "$TRIM_PKGVAR/fonu.db" "$TRIM_PKGETC/session_secret" "$TRIM_
 bash "$cmd/upgrade_init"
 bash "$cmd/upgrade_callback"
 test "$before" = "$(sha256sum "$TRIM_PKGVAR/fonu.db" "$TRIM_PKGETC/session_secret" "$TRIM_PKGETC/fonu.env" "$TRIM_PKGVAR/certs/test.crt")"
-export wizard_http_port="$wizard_admin_port"
-if bash "$cmd/install_callback"; then echo "duplicate port accepted" >&2; exit 1; fi
+export wizard_admin_port=70000
+if bash "$cmd/install_callback"; then echo "invalid admin port accepted" >&2; exit 1; fi
 test "$before" = "$(sha256sum "$TRIM_PKGVAR/fonu.db" "$TRIM_PKGETC/session_secret" "$TRIM_PKGETC/fonu.env" "$TRIM_PKGVAR/certs/test.crt")"
-unset wizard_http_port
-export wizard_http_port=19080 wizard_https_port=19443
+export wizard_admin_port=18080
 bash "$cmd/config_callback"
+grep -q '^FONU_ADMIN_PORT=18080
+# Verify one-time environment migration and preserve unrelated secrets.
+cp "$TRIM_PKGETC/fonu.env" "$root/native.env"
+printf '%s\n' 'FONU_ADMIN_PORT=16893' 'FONU_NGINX_HTTP_PORT=19080' 'FONU_NGINX_HTTPS_PORT=19443' 'FONU_NGINX_BIN=/obsolete' 'FONU_SESSION_SECRET=keep-me' > "$TRIM_PKGETC/fonu.env"
+bash "$cmd/upgrade_callback"
 grep -q '^FONU_PROXY_HTTP_PORT=19080$' "$TRIM_PKGETC/fonu.env"
 grep -q '^FONU_PROXY_HTTPS_PORT=19443$' "$TRIM_PKGETC/fonu.env"
+grep -q '^FONU_SESSION_SECRET=keep-me$' "$TRIM_PKGETC/fonu.env"
+if grep -q '^FONU_NGINX_' "$TRIM_PKGETC/fonu.env"; then echo 'old environment retained' >&2; exit 1; fi
+converted="$(sha256sum "$TRIM_PKGETC/fonu.env")"
+bash "$cmd/upgrade_callback"
+test "$converted" = "$(sha256sum "$TRIM_PKGETC/fonu.env")"
+mv "$root/native.env" "$TRIM_PKGETC/fonu.env"
+echo "FPK install, admin configuration and upgrade callback checks passed"
+
+# A stale PID must never cause a foreign process to be stopped.
+sleep 60 &
+foreign=$!
+trap 'kill "$foreign" 2>/dev/null || true; rm -rf "$root"' EXIT
+printf '%s\n' "$foreign" > "$TRIM_PKGVAR/fonu.pid"
+mkdir -p "$TRIM_PKGVAR/nginx"
+printf '%s\n' "$foreign" > "$TRIM_PKGVAR/nginx/nginx.pid"
+printf '%s\n' "$foreign" > "$TRIM_PKGVAR/frp/frpc.pid"
+if bash "$cmd/main" status; then echo "foreign PID accepted" >&2; exit 1; fi
+bash "$cmd/main" stop
+kill -0 "$foreign"
+bash "$cmd/upgrade_callback"
+test ! -e "$TRIM_PKGVAR/nginx/nginx.pid"
+kill -0 "$foreign"
+kill "$foreign"
+wait "$foreign" || true
+echo "FPK stale PID checks passed"
+
+# Validate purge candidates without executing destructive callbacks.
+. "$cmd/uninstall_purge_data.sh"
+is_fonu_share_path "$root/fonu/certs"
+for bad in / /etc /volume1 /volume1/fonu /volume1/fonu/../fonu/certs /volume1/fonu/other; do
+  if is_fonu_share_path "$bad"; then echo "unsafe share accepted: $bad" >&2; exit 1; fi
+done
+echo "FPK purge path checks passed"
+ "$TRIM_PKGETC/fonu.env"
+if grep -q '^FONU_PROXY_.*PORT=' "$TRIM_PKGETC/fonu.env"; then echo 'obsolete port options in config' >&2; exit 1; fi
+printf '%s\n' 'FONU_PROXY_HTTP_PORT=19080' 'FONU_PROXY_HTTPS_PORT=19443' >> "$TRIM_PKGETC/fonu.env"
+export wizard_admin_port=16893
+bash "$cmd/config_callback"
+grep -q '^FONU_ADMIN_PORT=16893
+# Verify one-time environment migration and preserve unrelated secrets.
+cp "$TRIM_PKGETC/fonu.env" "$root/native.env"
+printf '%s\n' 'FONU_ADMIN_PORT=16893' 'FONU_NGINX_HTTP_PORT=19080' 'FONU_NGINX_HTTPS_PORT=19443' 'FONU_NGINX_BIN=/obsolete' 'FONU_SESSION_SECRET=keep-me' > "$TRIM_PKGETC/fonu.env"
+bash "$cmd/upgrade_callback"
+grep -q '^FONU_PROXY_HTTP_PORT=19080$' "$TRIM_PKGETC/fonu.env"
+grep -q '^FONU_PROXY_HTTPS_PORT=19443$' "$TRIM_PKGETC/fonu.env"
+grep -q '^FONU_SESSION_SECRET=keep-me$' "$TRIM_PKGETC/fonu.env"
+if grep -q '^FONU_NGINX_' "$TRIM_PKGETC/fonu.env"; then echo 'old environment retained' >&2; exit 1; fi
+converted="$(sha256sum "$TRIM_PKGETC/fonu.env")"
+bash "$cmd/upgrade_callback"
+test "$converted" = "$(sha256sum "$TRIM_PKGETC/fonu.env")"
+mv "$root/native.env" "$TRIM_PKGETC/fonu.env"
+echo "FPK install, default port configuration and upgrade callback checks passed"
+
+# A stale PID must never cause a foreign process to be stopped.
+sleep 60 &
+foreign=$!
+trap 'kill "$foreign" 2>/dev/null || true; rm -rf "$root"' EXIT
+printf '%s\n' "$foreign" > "$TRIM_PKGVAR/fonu.pid"
+mkdir -p "$TRIM_PKGVAR/nginx"
+printf '%s\n' "$foreign" > "$TRIM_PKGVAR/nginx/nginx.pid"
+printf '%s\n' "$foreign" > "$TRIM_PKGVAR/frp/frpc.pid"
+if bash "$cmd/main" status; then echo "foreign PID accepted" >&2; exit 1; fi
+bash "$cmd/main" stop
+kill -0 "$foreign"
+bash "$cmd/upgrade_callback"
+test ! -e "$TRIM_PKGVAR/nginx/nginx.pid"
+kill -0 "$foreign"
+kill "$foreign"
+wait "$foreign" || true
+echo "FPK stale PID checks passed"
+
+# Validate purge candidates without executing destructive callbacks.
+. "$cmd/uninstall_purge_data.sh"
+is_fonu_share_path "$root/fonu/certs"
+for bad in / /etc /volume1 /volume1/fonu /volume1/fonu/../fonu/certs /volume1/fonu/other; do
+  if is_fonu_share_path "$bad"; then echo "unsafe share accepted: $bad" >&2; exit 1; fi
+done
+echo "FPK purge path checks passed"
+ "$TRIM_PKGETC/fonu.env"
+grep -q '^FONU_PROXY_HTTP_PORT=19080
+# Verify one-time environment migration and preserve unrelated secrets.
+cp "$TRIM_PKGETC/fonu.env" "$root/native.env"
+printf '%s\n' 'FONU_ADMIN_PORT=16893' 'FONU_NGINX_HTTP_PORT=19080' 'FONU_NGINX_HTTPS_PORT=19443' 'FONU_NGINX_BIN=/obsolete' 'FONU_SESSION_SECRET=keep-me' > "$TRIM_PKGETC/fonu.env"
+bash "$cmd/upgrade_callback"
+grep -q '^FONU_PROXY_HTTP_PORT=19080$' "$TRIM_PKGETC/fonu.env"
+grep -q '^FONU_PROXY_HTTPS_PORT=19443$' "$TRIM_PKGETC/fonu.env"
+grep -q '^FONU_SESSION_SECRET=keep-me$' "$TRIM_PKGETC/fonu.env"
+if grep -q '^FONU_NGINX_' "$TRIM_PKGETC/fonu.env"; then echo 'old environment retained' >&2; exit 1; fi
+converted="$(sha256sum "$TRIM_PKGETC/fonu.env")"
+bash "$cmd/upgrade_callback"
+test "$converted" = "$(sha256sum "$TRIM_PKGETC/fonu.env")"
+mv "$root/native.env" "$TRIM_PKGETC/fonu.env"
+echo "FPK install, default port configuration and upgrade callback checks passed"
+
+# A stale PID must never cause a foreign process to be stopped.
+sleep 60 &
+foreign=$!
+trap 'kill "$foreign" 2>/dev/null || true; rm -rf "$root"' EXIT
+printf '%s\n' "$foreign" > "$TRIM_PKGVAR/fonu.pid"
+mkdir -p "$TRIM_PKGVAR/nginx"
+printf '%s\n' "$foreign" > "$TRIM_PKGVAR/nginx/nginx.pid"
+printf '%s\n' "$foreign" > "$TRIM_PKGVAR/frp/frpc.pid"
+if bash "$cmd/main" status; then echo "foreign PID accepted" >&2; exit 1; fi
+bash "$cmd/main" stop
+kill -0 "$foreign"
+bash "$cmd/upgrade_callback"
+test ! -e "$TRIM_PKGVAR/nginx/nginx.pid"
+kill -0 "$foreign"
+kill "$foreign"
+wait "$foreign" || true
+echo "FPK stale PID checks passed"
+
+# Validate purge candidates without executing destructive callbacks.
+. "$cmd/uninstall_purge_data.sh"
+is_fonu_share_path "$root/fonu/certs"
+for bad in / /etc /volume1 /volume1/fonu /volume1/fonu/../fonu/certs /volume1/fonu/other; do
+  if is_fonu_share_path "$bad"; then echo "unsafe share accepted: $bad" >&2; exit 1; fi
+done
+echo "FPK purge path checks passed"
+ "$TRIM_PKGETC/fonu.env"
+grep -q '^FONU_PROXY_HTTPS_PORT=19443
+# Verify one-time environment migration and preserve unrelated secrets.
+cp "$TRIM_PKGETC/fonu.env" "$root/native.env"
+printf '%s\n' 'FONU_ADMIN_PORT=16893' 'FONU_NGINX_HTTP_PORT=19080' 'FONU_NGINX_HTTPS_PORT=19443' 'FONU_NGINX_BIN=/obsolete' 'FONU_SESSION_SECRET=keep-me' > "$TRIM_PKGETC/fonu.env"
+bash "$cmd/upgrade_callback"
+grep -q '^FONU_PROXY_HTTP_PORT=19080$' "$TRIM_PKGETC/fonu.env"
+grep -q '^FONU_PROXY_HTTPS_PORT=19443$' "$TRIM_PKGETC/fonu.env"
+grep -q '^FONU_SESSION_SECRET=keep-me$' "$TRIM_PKGETC/fonu.env"
+if grep -q '^FONU_NGINX_' "$TRIM_PKGETC/fonu.env"; then echo 'old environment retained' >&2; exit 1; fi
+converted="$(sha256sum "$TRIM_PKGETC/fonu.env")"
+bash "$cmd/upgrade_callback"
+test "$converted" = "$(sha256sum "$TRIM_PKGETC/fonu.env")"
+mv "$root/native.env" "$TRIM_PKGETC/fonu.env"
+echo "FPK install, default port configuration and upgrade callback checks passed"
+
+# A stale PID must never cause a foreign process to be stopped.
+sleep 60 &
+foreign=$!
+trap 'kill "$foreign" 2>/dev/null || true; rm -rf "$root"' EXIT
+printf '%s\n' "$foreign" > "$TRIM_PKGVAR/fonu.pid"
+mkdir -p "$TRIM_PKGVAR/nginx"
+printf '%s\n' "$foreign" > "$TRIM_PKGVAR/nginx/nginx.pid"
+printf '%s\n' "$foreign" > "$TRIM_PKGVAR/frp/frpc.pid"
+if bash "$cmd/main" status; then echo "foreign PID accepted" >&2; exit 1; fi
+bash "$cmd/main" stop
+kill -0 "$foreign"
+bash "$cmd/upgrade_callback"
+test ! -e "$TRIM_PKGVAR/nginx/nginx.pid"
+kill -0 "$foreign"
+kill "$foreign"
+wait "$foreign" || true
+echo "FPK stale PID checks passed"
+
+# Validate purge candidates without executing destructive callbacks.
+. "$cmd/uninstall_purge_data.sh"
+is_fonu_share_path "$root/fonu/certs"
+for bad in / /etc /volume1 /volume1/fonu /volume1/fonu/../fonu/certs /volume1/fonu/other; do
+  if is_fonu_share_path "$bad"; then echo "unsafe share accepted: $bad" >&2; exit 1; fi
+done
+echo "FPK purge path checks passed"
+ "$TRIM_PKGETC/fonu.env"
 # Verify one-time environment migration and preserve unrelated secrets.
 cp "$TRIM_PKGETC/fonu.env" "$root/native.env"
 printf '%s\n' 'FONU_ADMIN_PORT=16893' 'FONU_NGINX_HTTP_PORT=19080' 'FONU_NGINX_HTTPS_PORT=19443' 'FONU_NGINX_BIN=/obsolete' 'FONU_SESSION_SECRET=keep-me' > "$TRIM_PKGETC/fonu.env"

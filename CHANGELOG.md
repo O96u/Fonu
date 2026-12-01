@@ -136,10 +136,10 @@ All notable changes to this project will be documented in this file.
 
 ### 原生网关初始化与文档
 
-- Go 后端、反代/FRP 前端回退值和 Docker 默认端口统一为 HTTP 18080 / HTTPS 9443；已有规则及显式配置不自动修改，80/443 仍可在有权限且空闲时使用。
-- FPK 首次安装只需管理员账号、密码和后台端口；新规则默认端口在应用配置中调整，实际监听由启用的服务决定。
+- 统一原生网关与 FRP 的端口配置行为，已有规则及显式配置不自动修改。
+- FPK 首次安装只需管理员账号、密码和后台端口。
 - 更新 FPK 应用介绍、登录/初始化界面、FRP 文案、README 和部署说明，删除旧配置模块目录初始化。
-- 新增默认端口、显式标准端口、FPK 简化初始化及后续配置回归测试。
+- 新增监听配置及 FPK 初始化回归测试。
 - 精简安装向导及登录初始化文案，移除重复的架构和端口介绍；应用配置仅保留必要的校验提示。
 
 ## [v3.0.0-beta.1]
@@ -177,7 +177,7 @@ All notable changes to this project will be documented in this file.
 - 日志中心调整为系统、访问、WAF、FRP 日志；旧错误日志文件不会自动删除。
 - 旧 nginx_status、nginx_http_port、nginx_https_port 接口字段替换为 gateway_status、gateway_http_port、gateway_https_port；外部调用需调整。
 - 通知事件改为 gateway_publication_failure，并迁移旧通知设置及历史记录。
-- 默认反代端口环境变量改为 FONU_PROXY_HTTP_PORT / FONU_PROXY_HTTPS_PORT，旧变量仅用于升级兼容。无需设置 FONU_PROXY_ENGINE。
+- 清理旧反代环境配置，保留升级兼容。
 - 原生运行数据使用 gateway/china_cidr.txt 和 pending-publication.json；旧 CIDR 数据与未完成事务按迁移逻辑恢复，旧手动配置不会执行。
 - 备份恢复支持 gateway 目录和历史备份；旧手动配置只保留迁移保护。DDNS、ACME、证书部署、FRP、流量分析、通知和备份等原有功能继续保留。
 
