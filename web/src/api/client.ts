@@ -154,6 +154,8 @@ export const api = {
       body: JSON.stringify({ username, password }),
     }),
   logout: () => request<{ message: string }>('/api/auth/logout', { method: 'POST' }),
+  updateAccount: (input: {current_password:string;new_username?:string;new_password?:string}) =>
+    request<{username:string;relogin:boolean}>('/api/auth/account',{method:'PUT',body:JSON.stringify(input)}),
   changePassword: (old_password: string, new_password: string) =>
     request<{ message: string }>('/api/auth/password', {
       method: 'POST',

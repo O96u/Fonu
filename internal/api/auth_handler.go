@@ -144,6 +144,34 @@ func (h *AuthHandler) ChangeUsername(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"message": "用户名已更新"})
 }
 
+func (h *AuthHandler) UpdateAccount(w http.ResponseWriter, r *http.Request) {
+ var req struct {
+  CurrentPassword string `json:"current_password"`
+  NewUsername string `json:"new_username"`
+  NewPassword string `json:"new_password"`
+ }
+ r.Body = http.MaxBytesReader(w, r.Body, 16384)
+ if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+  writeError(r, w, http.StatusBadRequest, "请求格式无效")
+  return
+ }
+ adminID, err := h.auth.AdminIDForSession(r.Context(), sessionIDFromContext(r.Context()))
+ if err != nil {
+  writeError(r, w, http.StatusUnauthorized, "未登录或会话已过期")
+  return
+ }
+ username, relogin, err := h.auth.UpdateAccount(r.Context(), adminID, req.CurrentPassword, req.NewUsername, req.NewPassword)
+ if err != nil {
+  writeError(r, w, http.StatusBadRequest, err.Error())
+  return
+ }
+ if relogin { clearSessionCookie(w) }
+ writeJSON(w, http.StatusOK, struct {
+  Username string `json:"username"`
+  Relogin bool `json:"relogin"`
+ }{username, relogin})
+}
+
 func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	if sessionID := sessionIDFromContext(r.Context()); sessionID != "" {
 		_ = h.auth.Logout(r.Context(), sessionID)

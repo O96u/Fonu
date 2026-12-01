@@ -250,6 +250,46 @@ func (s *Service) ChangeUsername(ctx context.Context, adminID int, password, new
 	return nil
 }
 
+// UpdateAccount applies optional credential changes in one transaction.
+// Empty new fields retain the existing values. Verify the current password
+// once, and guard against concurrent credential changes before committing.
+func (s *Service) UpdateAccount(ctx context.Context, adminID int, password, newUsername, newPassword string) (string, bool, error) {
+ newUsername = strings.TrimSpace(newUsername)
+ if newUsername != "" {
+  if err := validate.Username(newUsername); err != nil { return "", false, err }
+ }
+ if newPassword != "" {
+  if err := validate.Password(newPassword); err != nil { return "", false, err }
+ }
+ var current, hash string
+ if err := s.db.QueryRowContext(ctx, "SELECT username, password_hash FROM admins WHERE id = ?", adminID).Scan(&current, &hash); err != nil { return "", false, err }
+ if newUsername == "" { newUsername = current }
+ if newUsername == current && newPassword == "" { return current, false, nil }
+ if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)); err != nil { return "", false, fmt.Errorf("当前密码不正确") }
+ newHash := hash
+ if newPassword != "" {
+  encoded, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+  if err != nil { return "", false, err }
+  newHash = string(encoded)
+ }
+ tx, err := s.db.BeginTx(ctx, nil)
+ if err != nil { return "", false, err }
+ defer tx.Rollback()
+ result, err := tx.ExecContext(ctx, "UPDATE admins SET username = ?, password_hash = ? WHERE id = ? AND username = ? AND password_hash = ?", newUsername, newHash, adminID, current, hash)
+ if err != nil {
+  if strings.Contains(err.Error(), "UNIQUE") { return "", false, fmt.Errorf("用户名已被使用") }
+  return "", false, err
+ }
+ n, err := result.RowsAffected()
+ if err != nil { return "", false, err }
+ if n != 1 { return "", false, ErrUnauthorized }
+ if newPassword != "" {
+  if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE admin_id = ?", adminID); err != nil { return "", false, err }
+ }
+ if err := tx.Commit(); err != nil { return "", false, err }
+ return newUsername, newPassword != "", nil
+}
+
 func (s *Service) Logout(ctx context.Context, sessionID string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, sessionDigest(sessionID))
 	return err

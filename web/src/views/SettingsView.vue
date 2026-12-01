@@ -5,7 +5,7 @@
   <n-spin v-else :show="loading">
     <div class="settings-workspace">
       <nav class="settings-navigation" :style="{ '--settings-columns': categories.length }" :aria-label="'设置分类'">
-        <button v-for="item in categories" :key="item.key" type="button" class="settings-nav-item" :class="{'is-active':settingsTab===item.key}" :aria-current="settingsTab===item.key?'page':undefined" :disabled="saving || restoring || changingUsername || changingPassword || geoProviderBusy" :data-testid="'settings-tab-'+item.key" @click="switchTab(item.key)">
+        <button v-for="item in categories" :key="item.key" type="button" class="settings-nav-item" :class="{'is-active':settingsTab===item.key}" :aria-current="settingsTab===item.key?'page':undefined" :disabled="saving || restoring || geoProviderBusy" :data-testid="'settings-tab-'+item.key" @click="switchTab(item.key)">
           <n-icon :component="item.icon" /><span class="settings-nav-label">{{ item.label }}</span><span v-if="dirtyGroups[item.key]" class="dirty-dot" title="未保存修改" />
         </button>
       </nav>
@@ -70,24 +70,14 @@
       </FonuCard></div>
         <div v-else-if="settingsTab==='account'" class="account-workspace" data-testid="account-workspace">
           <FonuCard title="管理员账户">
-            <div class="account-section">
-              <h4>修改用户名</h4>
-              <div class="account-fields account-fields--username">
-                <div class="settings-field"><div class="settings-field__label">登录用户名</div><n-input v-model:value="usernameForm.new_username" :disabled="changingUsername||changingPassword||!adminUsername" placeholder="输入用户名" :input-props="{autocomplete:'username','aria-label':'登录用户名'}"/></div>
-                <div class="settings-field"><div class="settings-field__label">当前密码</div><n-input v-model:value="usernameForm.password" :disabled="changingUsername||changingPassword" type="password" show-password-on="click" placeholder="验证当前密码" :input-props="{autocomplete:'current-password','aria-label':'验证当前密码'}"/></div>
-                <div class="account-actions"><n-button :disabled="changingUsername||changingPassword||(!usernameChanged&&!usernameForm.password)" @click="resetUsernameForm">取消</n-button><n-button type="primary" :loading="changingUsername" :disabled="!usernameChanged||!usernameForm.password||changingUsername||changingPassword" @click="changeUsername">保存用户名</n-button></div>
-              </div>
+            <div class="account-fields">
+              <div class="settings-field"><div class="settings-field__label">登录用户名</div><n-input v-model:value="accountForm.new_username" :disabled="saving||!adminUsername" :placeholder="adminUsername||'正在读取用户名'" :input-props="{autocomplete:'username','aria-label':'登录用户名'}"/></div>
+              <div class="settings-field"><div class="settings-field__label">当前密码</div><n-input v-model:value="accountForm.current_password" :disabled="saving||!adminUsername" type="password" show-password-on="click" placeholder="验证当前密码" :input-props="{autocomplete:'current-password','aria-label':'当前密码'}"/></div>
+              <div class="settings-field"><div class="settings-field__label">新密码</div><n-input v-model:value="accountForm.new_password" :disabled="saving||!adminUsername" type="password" show-password-on="click" placeholder="留空则保持原密码" :input-props="{autocomplete:'new-password','aria-label':'新密码'}"/></div>
+              <div class="settings-field"><div class="settings-field__label">确认新密码</div><n-input v-model:value="accountForm.confirm_password" :disabled="saving||!adminUsername||!accountForm.new_password" type="password" show-password-on="click" placeholder="再次输入新密码" :status="passwordMismatch?'error':undefined" :input-props="{autocomplete:'new-password','aria-label':'确认新密码'}"/></div>
             </div>
-            <div class="account-section">
-              <h4>修改密码 <FieldHelp title="修改密码" description="修改需要验证当前密码，成功后需重新登录。建议使用长且独立的密码。"/></h4>
-              <div class="account-fields account-fields--password">
-                <div class="settings-field"><div class="settings-field__label">当前密码</div><n-input v-model:value="passwordForm.old_password" :disabled="changingUsername||changingPassword" type="password" show-password-on="click" placeholder="输入当前密码" :input-props="{autocomplete:'current-password','aria-label':'当前密码'}"/></div>
-                <div class="settings-field"><div class="settings-field__label">新密码</div><n-input v-model:value="passwordForm.new_password" :disabled="changingUsername||changingPassword" type="password" show-password-on="click" placeholder="输入新密码" :input-props="{autocomplete:'new-password','aria-label':'新密码'}"/></div>
-                <div class="settings-field"><div class="settings-field__label">确认新密码</div><n-input v-model:value="passwordForm.confirm_password" :disabled="changingUsername||changingPassword" type="password" show-password-on="click" placeholder="再次输入新密码" :status="passwordMismatch?'error':undefined" :input-props="{autocomplete:'new-password','aria-label':'确认新密码'}"/></div>
-              </div>
-              <p v-if="passwordMismatch" class="account-error" role="alert">两次输入的新密码不一致</p>
-              <div class="account-actions account-actions--password"><span class="field-hint">修改密码后需重新登录。</span><n-button :disabled="changingPassword||changingUsername||!passwordDirty" @click="resetPasswordForm">清空</n-button><n-button type="primary" :loading="changingPassword" :disabled="!passwordReady||changingUsername||changingPassword" @click="changePassword">更新密码</n-button></div>
-            </div>
+            <p v-if="passwordMismatch" class="account-error" role="alert">两次输入的新密码不一致</p>
+            <p class="field-hint">用户名和新密码留空则保持原值；修改密码后需重新登录。</p>
           </FonuCard>
         </div>
         <div v-else-if="settingsTab==='notify'" class="settings-grid settings-grid--single"><FonuCard title="通知" subtitle="告警通道与事件（仅可启用一种方式）">
@@ -454,7 +444,7 @@
       </fieldset>
       <div v-if="currentCanSave" class="save-bar" data-testid="settings-save-bar">
         <div><strong>{{ currentDirty?'当前分类有未保存修改':'当前配置已保存' }}</strong><small>仅保存当前分类，其他分类草稿保持不变。</small></div>
-        <div class="save-bar-actions"><n-button :disabled="!currentDirty || saving" @click="discardCurrent">取消修改</n-button><n-button type="primary" :loading="saving" :disabled="!currentDirty || saving || loading" @click="save">保存设置</n-button></div>
+        <div class="save-bar-actions"><n-button :disabled="!currentDirty || saving" @click="discardCurrent">取消修改</n-button><n-button type="primary" :loading="saving" :disabled="!currentDirty || saving || loading || (settingsTab==='account'&&!accountReady)" @click="save">保存设置</n-button></div>
       </div>
     </div>
   </n-spin>
@@ -679,14 +669,14 @@ const { setThemeMode, themeMode, themeAccent, setThemeAccent, isDark } = useThem
 const saving = ref(false)
 const loading = ref(false)
 const pageError = ref('')
-const changingPassword = ref(false)
-const changingUsername = ref(false)
 const adminUsername = ref('')
-const usernameForm = reactive({ new_username: '', password: '' })
-function resetUsernameForm(){if(changingUsername.value)return;usernameForm.new_username=adminUsername.value;usernameForm.password=''}
-const usernameChanged = computed(
-  () => usernameForm.new_username.trim() !== '' && usernameForm.new_username.trim() !== adminUsername.value,
-)
+const accountForm = reactive({new_username:'',current_password:'',new_password:'',confirm_password:''})
+const usernameChanged=computed(()=>!!accountForm.new_username.trim()&&accountForm.new_username.trim()!==adminUsername.value)
+const passwordMismatch=computed(()=>!!accountForm.confirm_password&&accountForm.new_password!==accountForm.confirm_password)
+const accountDirty=computed(()=>usernameChanged.value||!!accountForm.current_password||!!accountForm.new_password||!!accountForm.confirm_password)
+const accountReady=computed(()=>!!adminUsername.value&&!!accountForm.current_password&&(usernameChanged.value||!!accountForm.new_password)&&accountForm.new_password===accountForm.confirm_password)
+function resetAccountForm(){accountForm.new_username='';accountForm.current_password='';accountForm.new_password='';accountForm.confirm_password=''}
+watch(()=>accountForm.new_password,value=>{if(!value)accountForm.confirm_password=''})
 const exporting = ref(false)
 const restoring = ref(false)
 const restorePhase = ref<'upload' | 'check'>('upload')
@@ -702,19 +692,14 @@ const form = reactive({
   timezone: 'Asia/Shanghai',
 })
 
-const passwordForm = reactive({ old_password: '', new_password: '', confirm_password: '' })
-const passwordMismatch=computed(()=>!!passwordForm.confirm_password&&passwordForm.new_password!==passwordForm.confirm_password)
-const passwordDirty=computed(()=>!!(passwordForm.old_password||passwordForm.new_password||passwordForm.confirm_password))
-const passwordReady=computed(()=>!!passwordForm.old_password&&!!passwordForm.new_password&&passwordForm.new_password===passwordForm.confirm_password)
-function resetPasswordForm(){passwordForm.old_password='';passwordForm.new_password='';passwordForm.confirm_password=''}
 const settingsTab = ref('general')
 const categoryTitle=computed(()=>categories.find(c=>c.key===settingsTab.value)?.label || '关于 Fonu')
 const categoryDescription=computed(()=>categories.find(c=>c.key===settingsTab.value)?.description || '版本信息与更新日志')
-const currentCanSave=computed(()=>saveGroups.includes(settingsTab.value as SettingsGroup))
-const dirtyGroups=computed<Record<string,boolean>>(()=>Object.fromEntries(saveGroups.map(group=>[group,initialized.value && JSON.stringify(groupPayload(group))!==JSON.stringify(baseline.value[group]) ])))
+const currentCanSave=computed(()=>settingsTab.value==='account'||saveGroups.includes(settingsTab.value as SettingsGroup))
+const dirtyGroups=computed<Record<string,boolean>>(()=>({...Object.fromEntries(saveGroups.map(group=>[group,initialized.value && JSON.stringify(groupPayload(group))!==JSON.stringify(baseline.value[group]) ])),account:initialized.value&&accountDirty.value}))
 const currentDirty=computed(()=>Boolean(dirtyGroups.value[settingsTab.value]))
-const anyDirty=computed(()=>Object.values(dirtyGroups.value).some(Boolean)||usernameChanged.value||!!usernameForm.password||!!passwordForm.old_password||!!passwordForm.new_password||!!passwordForm.confirm_password)
-function switchTab(tab:string){if(saving.value||restoring.value||changingUsername.value||changingPassword.value||geoProviderBusy.value)return;settingsTab.value=tab;void router.replace({name:'settings',query:{tab}})}
+const anyDirty=computed(()=>Object.values(dirtyGroups.value).some(Boolean))
+function switchTab(tab:string){if(saving.value||restoring.value||geoProviderBusy.value)return;settingsTab.value=tab;void router.replace({name:'settings',query:{tab}})}
 const notifyType = ref<NotifyType>('')
 const selectedNotifyType=ref<NotifyType>('webhook')
 const notifyEnabled=computed({get:()=>Boolean(notifyType.value),set:(on:boolean)=>{notifyType.value=on?selectedNotifyType.value:''}})
@@ -1307,6 +1292,7 @@ function groupPayload(group:SettingsGroup):Record<string,string>{
 function captureBaseline(group:SettingsGroup){baseline.value={...baseline.value,[group]:groupPayload(group)}}
 function discardCurrent(){
   if(!currentCanSave.value||saving.value)return
+  if(settingsTab.value==='account'){resetAccountForm();return}
   const group=settingsTab.value as SettingsGroup
   applySettingsToForm(savedSettings.value,group)
   if(group==='general')setThemeMode(form.theme)
@@ -1315,8 +1301,7 @@ function discardCurrent(){
 async function loadAdminUsername() {
   const status = await api.authStatus()
   adminUsername.value = status.username ?? ''
-  usernameForm.new_username = adminUsername.value
-  usernameForm.password = ''
+  if(!status.username)throw new Error('读取管理员账户失败')
 }
 
 async function load() {
@@ -1340,6 +1325,7 @@ async function load() {
 
 async function save(){
   if(saving.value||loading.value||!currentCanSave.value||!currentDirty.value)return
+  if(settingsTab.value==='account'){await saveAccount();return}
   const group=settingsTab.value as SettingsGroup
   if(group==='acme'){
     const err=acmeEmail.value.trim()?validateAcmeEmailMessage(acmeEmail.value):''
@@ -1361,55 +1347,21 @@ async function save(){
   finally{saving.value=false}
 }
 
-async function changeUsername() {
-  if(changingUsername.value||changingPassword.value)return
-  const newUsername = usernameForm.new_username.trim()
-  if (!newUsername) {
-    message.warning('请填写登录用户名')
-    return
-  }
-  if (!usernameForm.password) {
-    message.warning('修改用户名需填写当前密码')
-    return
-  }
-  changingUsername.value = true
-  try {
-    await api.changeUsername(usernameForm.password, newUsername)
-    adminUsername.value = newUsername
-    usernameForm.new_username = newUsername
-    usernameForm.password = ''
-    message.success('用户名已更新')
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '更新用户名失败')
-  } finally {
-    changingUsername.value = false
-  }
-}
-
-async function changePassword() {
-  if(changingUsername.value||changingPassword.value)return
-  if (!passwordForm.old_password || !passwordForm.new_password) {
-    message.warning('请填写当前密码和新密码')
-    return
-  }
-  if (passwordForm.new_password !== passwordForm.confirm_password) {
-    message.warning('两次输入的新密码不一致')
-    return
-  }
-  changingPassword.value = true
-  try {
-    await api.changePassword(passwordForm.old_password, passwordForm.new_password)
-    passwordForm.old_password = ''
-    passwordForm.new_password = ''
-    passwordForm.confirm_password = ''
-    message.success('密码已更新，请重新登录')
-    initialized.value=false
-    await router.replace({ name: 'login' })
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '更新密码失败')
-  } finally {
-    changingPassword.value = false
-  }
+async function saveAccount(){
+ if(saving.value||!accountReady.value)return
+ saving.value=true
+ try{
+  const result=await api.updateAccount({current_password:accountForm.current_password,...(usernameChanged.value?{new_username:accountForm.new_username.trim()}:{}),...(accountForm.new_password?{new_password:accountForm.new_password}:{})})
+  adminUsername.value=result.username
+  resetAccountForm()
+  if(result.relogin){
+   message.success('密码已更新，请重新登录')
+   initialized.value=false
+   saving.value=false
+   await router.replace({name:'login'})
+  }else{message.success('当前分类已保存')}
+ }catch(error){message.error(error instanceof Error?error.message:'保存账户失败')}
+ finally{saving.value=false}
 }
 
 async function exportBackup() {
@@ -1496,7 +1448,7 @@ async function loadCategory(tab:string){
   finally{adminLoading=false}
  }
 }
-watch(settingsTab,tab=>{if(tab!=='account'){resetUsernameForm();resetPasswordForm()}void loadCategory(tab)})
+watch(settingsTab,tab=>{void loadCategory(tab)})
 watch(() => route.query.tab, applySettingsTab)
 onBeforeRouteLeave(()=>{if(saving.value||restoring.value||geoProviderBusy.value)return false;if(!initialized.value||!anyDirty.value)return true;return new Promise<boolean>(resolve=>dialog.warning({title:'离开系统设置？',content:'尚有未保存的设置，离开后将丢失草稿。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>{if(dirtyGroups.value.general)setThemeMode(savedSettings.value.theme||'system');resolve(true)},onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))})
 
@@ -1509,9 +1461,7 @@ onMounted(() => {
 <style scoped src="./settingsWorkspace.css"/>
 <style scoped>
 .account-workspace{width:100%;min-width:0;container-type:inline-size}
-.account-section{display:grid;gap:12px;min-width:0}.account-section+.account-section{border-top:1px solid var(--fonu-border);margin-top:20px;padding-top:16px}.account-section h4{font-size:14px;margin:0;font-weight:600}
-.account-fields{display:grid;gap:12px;align-items:end;min-width:0}.account-fields--username{grid-template-columns:repeat(2,minmax(0,1fr)) auto}.account-fields--password{grid-template-columns:repeat(3,minmax(0,1fr))}
-.account-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap}.account-actions--password .field-hint{margin:0 auto 0 0}.account-error{color:var(--fonu-error);font-size:12px;margin:0}
-@container(max-width:650px){.account-fields--username{grid-template-columns:repeat(2,minmax(0,1fr))}.account-fields--username .account-actions{grid-column:1/-1}.account-fields--password{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@container(max-width:420px){.account-fields--username,.account-fields--password{grid-template-columns:minmax(0,1fr)}}
+.account-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;min-width:0;max-width:820px}
+.account-error{color:var(--fonu-error);font-size:12px;margin:8px 0 0}
+@container(max-width:480px){.account-fields{grid-template-columns:minmax(0,1fr)}}
 </style>

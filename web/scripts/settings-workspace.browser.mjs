@@ -18,6 +18,8 @@ try {
  const saved={theme:'system',timezone:'Asia/Shanghai',ddns_check_interval_minutes:'5',log_retention_days:'30',analytics_retention_days:'30',notify_type:'telegram',notify_telegram_json:JSON.stringify({chat_id:'123',proxy_url:'',has_bot_token:true}),acme_email:'',zerossl_eab_kid:'********',zerossl_eab_hmac_key:'********'}
  const writes=[]
  let fail=false
+ let accountName='admin',accountFail=true
+ const accountWrites=[]
  let geoData={ipv4:{ready:true,size:1000000,source:'official',format:'open',district:false},ipv6:{ready:true,size:2000000,source:'official',format:'open',district:false},updating:false}
  let geoProviderFailure=true
  let provider={mode:'builtin',has_token:false,timeout_seconds:30,update_hours:24,ipv4:0,ipv6:0,district_v4:false,district_v6:false,isp_v4:true,isp_v6:true}
@@ -26,7 +28,12 @@ try {
   if(url.origin!==base)return route.abort()
   if(!url.pathname.startsWith('/api/'))return route.continue()
   let data={}
-  if(url.pathname==='/api/auth/status')data={initialized:true,authenticated:true,username:'admin'}
+  if(url.pathname==='/api/auth/status')data={initialized:true,authenticated:true,username:accountName}
+  else if(url.pathname==='/api/auth/account'){
+   const body=route.request().postDataJSON();accountWrites.push(body)
+   if(accountFail)return route.fulfill({status:400,json:{error:'当前密码不正确'}})
+   accountName=body.new_username||accountName;data={username:accountName,relogin:!!body.new_password}
+  }
   else if(url.pathname==='/api/version')data={version:'2.0.0-beta.42'}
   else if(url.pathname==='/api/settings'){
    if(route.request().method()==='PUT'){
@@ -210,23 +217,36 @@ try {
  await page.goto(base+'/settings?tab=account')
  const account=page.getByTestId('account-workspace')
  const username=account.getByRole('textbox',{name:'登录用户名',exact:true})
- await page.waitForFunction(()=>document.querySelector('[aria-label="登录用户名"]')?.value==='admin')
+ await page.waitForFunction(()=>document.querySelector('[aria-label="登录用户名"]')?.placeholder==='admin')
  assert.equal(await account.locator('.fonu-card').count(),1)
+ assert.equal(await username.inputValue(),'')
  await username.fill('new-admin')
- assert.equal(await account.getByRole('button',{name:'保存用户名',exact:true}).isDisabled(),true)
+ assert.equal(await save.isDisabled(),true)
  await account.getByPlaceholder('验证当前密码',{exact:true}).fill('old-password')
- assert.equal(await account.getByRole('button',{name:'保存用户名',exact:true}).isEnabled(),true)
- await account.getByRole('button',{name:'取消',exact:true}).click()
- assert.equal(await username.inputValue(),'admin')
+ assert.equal(await save.isEnabled(),true)
+ await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/auth/account'&&r.status()===400),save.click()])
+ assert.deepEqual(accountWrites.at(-1),{current_password:'old-password',new_username:'new-admin'})
+ await page.getByText('当前密码不正确',{exact:true}).waitFor()
+ assert.equal(await username.inputValue(),'new-admin')
+ accountFail=false
+ await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/auth/account'&&r.status()===200),save.click()])
+ await page.waitForFunction(()=>document.querySelector('[aria-label="登录用户名"]')?.placeholder==='new-admin')
+ assert.equal(await username.inputValue(),'')
+ assert.equal(await save.isDisabled(),true)
+ await account.getByPlaceholder('验证当前密码',{exact:true}).fill('old-password')
+ await account.getByPlaceholder('留空则保持原密码',{exact:true}).fill('new-password')
+ await account.getByPlaceholder('再次输入新密码',{exact:true}).fill('different-password')
+ await account.getByText('两次输入的新密码不一致',{exact:true}).waitFor()
+ assert.equal(await save.isDisabled(),true)
+ await account.getByPlaceholder('再次输入新密码',{exact:true}).fill('new-password')
+ assert.equal(await save.isEnabled(),true)
+ await page.getByTestId('settings-tab-general').click()
+ await page.getByTestId('settings-tab-account').click()
+ assert.equal(await account.getByPlaceholder('留空则保持原密码',{exact:true}).inputValue(),'new-password')
+ await saveBar.getByRole('button',{name:'取消修改',exact:true}).click()
  assert.equal(await account.getByPlaceholder('验证当前密码',{exact:true}).inputValue(),'')
- await page.getByPlaceholder('输入当前密码',{exact:true}).fill('old-password')
- await page.getByPlaceholder('输入新密码',{exact:true}).fill('new-password')
- await page.getByPlaceholder('再次输入新密码',{exact:true}).fill('different-password')
- await page.getByText('两次输入的新密码不一致',{exact:true}).waitFor()
- assert.equal(await page.getByRole('button',{name:'更新密码',exact:true}).isDisabled(),true)
- await page.getByPlaceholder('再次输入新密码',{exact:true}).fill('new-password')
- assert.equal(await page.getByRole('button',{name:'更新密码',exact:true}).isEnabled(),true)
- await page.getByRole('button',{name:'清空',exact:true}).click()
+ assert.equal(await account.getByPlaceholder('留空则保持原密码',{exact:true}).inputValue(),'')
+ assert.equal(await save.isDisabled(),true)
  await page.goto(base+'/settings')
  await page.getByTestId('settings-tab-general').click()
  const ddns=page.locator('.settings-field').filter({hasText:'DDNS 检查周期'}).locator('input')
