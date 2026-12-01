@@ -54,7 +54,7 @@ func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []certresolve.C
   GlobalRegion:opts.GlobalRegion,RegionCIDRs:regionCIDRs,
   OnDecision:nativegateway.RuleEventSink(events),OnAccess:onAccess,OnBytes:func(host string,port int,ip string,up,down int64){if events!=nil&&s.nativeBytes!=nil{s.nativeBytes(host,port,ip,up,down)}},
   WAFDefaultMode:mode,WAFProfiles:profiles,
-  GlobalBlacklist:opts.GlobalIPBlacklist,GlobalWhitelist:opts.GlobalIPWhitelist,
+  GlobalBlacklist:opts.GlobalIPBlacklist,GlobalWhitelist:opts.GlobalIPWhitelist,GlobalWhitelistWAF:opts.GlobalWhitelistWAF,
   Trusted:trusted,TrustedHeader:header,GlobalCustom:globalCustom,
   Certificate:func(host string)(*tls.Certificate,error){
    found:=resolver.Find([]string{host})

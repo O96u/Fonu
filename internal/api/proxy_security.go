@@ -11,6 +11,7 @@ type securityRequest struct {
  WAFExceptions *[]proxy.WAFException `json:"waf_exceptions,omitempty"`
 	IPBlacklist       []string               `json:"ip_blacklist,omitempty"`
 	IPWhitelist       []string               `json:"ip_whitelist,omitempty"`
+ IPWhitelistWAF *string `json:"ip_whitelist_waf,omitempty"`
 	IPWhitelistMode   *bool                  `json:"ip_whitelist_mode,omitempty"`
 	IPBlacklistText   *string                `json:"ip_blacklist_text,omitempty"`
 	IPWhitelistText   *string                `json:"ip_whitelist_text,omitempty"`
@@ -44,6 +45,7 @@ func (req *proxyRequest) securityInput() proxy.SecurityInput {
  WAFMode:s.WAFMode,WAFProfileID:s.WAFProfileID,WAFExceptions:s.WAFExceptions,WAFLargeBodyPaths:s.WAFLargeBodyPaths,
 		IPBlacklist:       s.IPBlacklist,
 		IPWhitelist:       s.IPWhitelist,
+  IPWhitelistWAF:s.IPWhitelistWAF,
 		IPWhitelistMode:   s.IPWhitelistMode,
 		ChinaOnly:         s.ChinaOnly,
  RegionPolicy:s.RegionPolicy,

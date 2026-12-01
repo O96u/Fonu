@@ -108,6 +108,7 @@ func (h *SettingsHandler) Put(w http.ResponseWriter, r *http.Request) {
 		settings.KeyTrustedProxy:                 true,
 		settings.KeyGlobalIPBlacklist:            true,
 		settings.KeyGlobalIPWhitelist:            true,
+ settings.KeyGlobalWhitelistWAF:true,
  settings.KeyGlobalRegionPolicy: true,
 		settings.KeyAnalyticsRetentionDays:       true,
 		settings.KeyAnalyticsExcludePrivateIPs:   true,
@@ -164,10 +165,11 @@ func (h *SettingsHandler) Put(w http.ResponseWriter, r *http.Request) {
 	_, trustedChanged := filtered[settings.KeyTrustedProxy]
 	_, blacklistChanged := filtered[settings.KeyGlobalIPBlacklist]
 	_, whitelistChanged := filtered[settings.KeyGlobalIPWhitelist]
+ _, whitelistWAFChanged:=filtered[settings.KeyGlobalWhitelistWAF]
 	var saveErr error
 	_, wafChanged := filtered[settings.KeyWAFDefaultMode]
  _,regionChanged:=filtered[settings.KeyGlobalRegionPolicy]
-	if h.proxy != nil && (trustedChanged || blacklistChanged || whitelistChanged || wafChanged || regionChanged) {
+	if h.proxy != nil && (trustedChanged || blacklistChanged || whitelistChanged || whitelistWAFChanged || wafChanged || regionChanged) {
 		saveErr = h.proxy.SaveSettingsWithPublication(r.Context(), filtered)
 	} else if len(filtered)>0 {
 		saveErr = h.store.SetMany(r.Context(), filtered)
@@ -233,6 +235,8 @@ func (h *SettingsHandler) validateSetting(key, value string) error {
 	switch key {
  case settings.KeyGlobalRegionPolicy:
   _,err:=proxy.ParseGlobalRegionPolicy(value);return err
+ case settings.KeyGlobalWhitelistWAF:
+  return proxy.ValidateWhitelistWAF(value,false)
  case settings.KeyWAFDefaultMode:
   if value!="off"&&value!="detect"&&value!="block"{return fmt.Errorf("无效的 WAF 默认模式")}
  case settings.KeyAnalyticsGeoMode:

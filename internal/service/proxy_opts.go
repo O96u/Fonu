@@ -16,6 +16,7 @@ import (
 type gatewayOptions struct{
  TrustedProxy proxytrust.TrustedProxyConfig
  GlobalIPBlacklist,GlobalIPWhitelist []string
+ GlobalWhitelistWAF string
  ChinaCIDRPathOverride string
  GlobalCustomMode string
  WAFProfilesRaw string
@@ -44,6 +45,7 @@ func (s *ProxyService) loadGatewayOptions(ctx context.Context) gatewayOptions {
 	if err == nil {
 		opts.GlobalIPBlacklist = chinacidr.ParseGlobalIPList(blRaw)
 	}
+ opts.GlobalWhitelistWAF,_=s.settings.Get(ctx,settings.KeyGlobalWhitelistWAF)
 	wlRaw, err := s.settings.Get(ctx, settings.KeyGlobalIPWhitelist)
 	if err == nil {
 		opts.GlobalIPWhitelist = chinacidr.ParseGlobalIPList(wlRaw)
@@ -78,6 +80,7 @@ func (s *ProxyService) saveSettingsWithPublicationLocked(ctx context.Context, va
 		if trusted!=nil{opts.TrustedProxy=*trusted}
 		if raw,ok:=values[settings.KeyGlobalIPBlacklist];ok{opts.GlobalIPBlacklist=chinacidr.ParseGlobalIPList(raw)}
 		if raw,ok:=values[settings.KeyGlobalIPWhitelist];ok{opts.GlobalIPWhitelist=chinacidr.ParseGlobalIPList(raw)}
+  if raw,ok:=values[settings.KeyGlobalWhitelistWAF];ok{opts.GlobalWhitelistWAF=raw}
   if raw,ok:=values[settings.KeyGlobalRegionPolicy];ok{opts.GlobalRegion,opts.GlobalRegionError=proxy.ParseGlobalRegionPolicy(raw)}
 	})
 	return err

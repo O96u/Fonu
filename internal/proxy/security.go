@@ -33,6 +33,7 @@ type SecurityConfig struct {
  WAFExceptions []WAFException `json:"waf_exceptions,omitempty"`
 	IPBlacklist       []string         `json:"ip_blacklist,omitempty"`
 	IPWhitelist       []string         `json:"ip_whitelist,omitempty"`
+ IPWhitelistWAF string `json:"ip_whitelist_waf,omitempty"`
 	IPWhitelistMode   bool             `json:"ip_whitelist_mode,omitempty"`
 	ChinaOnly         bool             `json:"china_only,omitempty"`
  RegionPolicy *RegionPolicy `json:"region_policy,omitempty"`
@@ -57,6 +58,7 @@ type SecurityInput struct {
  WAFExceptions *[]WAFException
 	IPBlacklist       []string
 	IPWhitelist       []string
+ IPWhitelistWAF *string
 	IPWhitelistMode   *bool
 	ChinaOnly         *bool
  RegionPolicy *RegionPolicy
@@ -216,6 +218,7 @@ func MergeSecurity(current SecurityConfig, in SecurityInput) (SecurityConfig, er
 	if in.IPWhitelist != nil {
 		out.IPWhitelist = in.IPWhitelist
 	}
+ if in.IPWhitelistWAF!=nil{out.IPWhitelistWAF=*in.IPWhitelistWAF}
 	if in.IPWhitelistMode != nil {
 		out.IPWhitelistMode = *in.IPWhitelistMode
 	}
@@ -299,6 +302,7 @@ func ValidateSecurity(cfg SecurityConfig) error {
 	if err := validate.IPOrCIDRList(cfg.IPBlacklist); err != nil {
 		return fmt.Errorf("IP 黑名单：%w", err)
 	}
+ if err:=ValidateWhitelistWAF(cfg.IPWhitelistWAF,true);err!=nil{return err}
 	if err := validate.IPOrCIDRList(cfg.IPWhitelist); err != nil {
 		return fmt.Errorf("IP 白名单：%w", err)
 	}
@@ -344,4 +348,16 @@ func ParseIPListText(text string) []string {
 
 func FormatIPListText(list []string) string {
 	return strings.Join(list, "\n")
+}
+
+ // ValidateWhitelistWAF describes only how an explicitly listed IP is inspected.
+ // An empty service mode inherits the global default; empty global means detect.
+func ValidateWhitelistWAF(mode string,inherit bool)error{
+ switch mode{case "", "detect","off":return nil;case "inherit":if inherit{return nil}}
+ return fmt.Errorf("无效的白名单 WAF 处理方式")
+}
+func EffectiveWhitelistWAF(mode,global string)string{
+ if mode=="detect"||mode=="off"{return mode}
+ if global=="off"{return "off"}
+ return "detect"
 }
