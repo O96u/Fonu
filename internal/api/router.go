@@ -163,9 +163,21 @@ func NewRouter(deps Deps) http.Handler {
            db:=deps.IPLocate.XDBStatus();st:=iplocate.DatasetStatus{Mode:"builtin",IPv4Enabled:db.IPv4.Ready,IPv6Enabled:db.IPv6.Ready,ProvinceV4:db.IPv4.Province,ProvinceV6:db.IPv6.Province,CityV4:db.IPv4.City,CityV6:db.IPv6.City,DistrictV4:db.IPv4.District,DistrictV6:db.IPv6.District,ISPV4:db.IPv4.ISP,ISPV6:db.IPv6.ISP,Preview:&preview};writeJSON(w,http.StatusOK,st);return
           }
           if in.Mode!=""&&in.Mode!="custom"{writeError(r,w,http.StatusBadRequest,"无效 IP 数据模式");return}
+          if in.Kind!="generated"{writeError(r,w,http.StatusBadRequest,"仅支持本地生成或文件导入");return}
           data,err:=deps.IPLocate.FetchDataset(r.Context(),in.DatasetConfig);if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}
           st:=data.Status();if deps.Proxy!=nil{preview,err:=deps.Proxy.PreviewGeoProvider(r.Context(),data);if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return};st.Preview=&preview}
           writeJSON(w,http.StatusOK,st)
+        })
+        protect("POST /api/settings/geo/provider/local",func(w http.ResponseWriter,r *http.Request){
+          if deps.Proxy==nil{writeError(r,w,http.StatusServiceUnavailable,"网关未初始化");return}
+          r.Body=http.MaxBytesReader(w,r.Body,iplocate.MaxCIDRImportBytes)
+          c,err:=iplocate.ReadLocalCIDR(r.Context(),r.Body,r.URL.Query().Get("ipv4"),r.URL.Query().Get("ipv6"));if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}
+          if r.URL.Query().Get("preview")=="1"{data,err:=deps.IPLocate.FetchDataset(r.Context(),c);if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return};preview,err:=deps.Proxy.PreviewGeoProvider(r.Context(),data);if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return};st:=data.Status();st.Preview=&preview;writeJSON(w,http.StatusOK,st);return}
+          st,err:=deps.Proxy.ConfigureGeoProvider(r.Context(),"custom",c);if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return};writeJSON(w,http.StatusOK,st)
+        })
+        protect("POST /api/settings/geo/xdb/import",func(w http.ResponseWriter,r *http.Request){
+          q:=r.URL.Query();v6:=q.Get("family")=="ipv6";if !v6&&q.Get("family")!="ipv4"{writeError(r,w,http.StatusBadRequest,"无效地址族");return}
+          r.Body=http.MaxBytesReader(w,r.Body,iplocate.MaxImportBytes);err:=deps.IPLocate.ImportDatabase(r.Context(),v6,q.Get("format"),q.Get("sample"),r.Body);if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return};writeJSON(w,http.StatusOK,deps.IPLocate.XDBStatus())
         })
         protect("POST /api/settings/geo/xdb/restore",func(w http.ResponseWriter,r *http.Request){
           family:=r.URL.Query().Get("family");if family!="ipv4"&&family!="ipv6"{writeError(r,w,http.StatusBadRequest,"无效地址族");return};if err:=deps.IPLocate.RestoreOfficial(r.Context(),family=="ipv6");err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return};writeJSON(w,http.StatusOK,deps.IPLocate.XDBStatus())

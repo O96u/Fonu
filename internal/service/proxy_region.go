@@ -31,7 +31,7 @@ func(s *ProxyService) regionCompiler(opts gatewayOptions)func(proxy.RegionPolicy
   deadline,cancel:=context.WithTimeout(ctx,2*time.Minute);defer cancel()
   if datasetError!=""{return nil,fmt.Errorf("自定义 IP 数据快照不可用: %s",datasetError)}
   var rows []netip.Prefix
-  if dataset!=nil{
+  if dataset!=nil&&!dataset.IsGenerated(){
    next,err:=dataset.Generate(deadline,p);if err!=nil{return nil,err}
    if total+len(next)>2000000{return nil,fmt.Errorf("地域规则网段数量超出限制")}
    total+=len(next);cache[key]=next;return next,nil
@@ -62,7 +62,7 @@ func(s *ProxyService) publishGeoSource(ctx context.Context,source iplocate.Polic
  opts:=s.loadGatewayOptions(ctx)
  sources:=s.geo.PolicySources()
  i:=0;if source.V6{i=1}
- if s.geo.RemoteDataset()==nil&&sources[i].SupportsDistrict()&&!source.SupportsDistrict(){
+ if (s.geo.RemoteDataset()==nil||s.geo.RemoteDataset().IsGenerated())&&sources[i].SupportsDistrict()&&!source.SupportsDistrict(){
   if opts.GlobalRegion.NeedsDistrict(){return fmt.Errorf("全局地域策略依赖区县数据，请先修改策略")}
   for _,r:=range rules{
    if proxy.EffectiveRegionPolicy(r.Security.RegionPolicy,opts.GlobalRegion,r.Security.ChinaOnly).NeedsDistrict(){return fmt.Errorf("当前启用的地域策略依赖区县数据，请先修改策略")}

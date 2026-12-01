@@ -20,7 +20,7 @@ func(s *ProxyService) ConfigureGeoProvider(ctx context.Context,mode string,c ipl
  var err error
  switch mode{
  case "builtin":
- case "custom":next,err=s.geo.FetchDataset(ctx,c);if err!=nil{return s.geo.DatasetStatus(),err}
+ case "custom":if c.Kind!="generated"&&c.Kind!="local"&&c.Kind!="local_cidr"{return s.geo.DatasetStatus(),fmt.Errorf("仅支持本地生成或文件导入")};next,err=s.geo.FetchDataset(ctx,c);if err!=nil{return s.geo.DatasetStatus(),err}
  default:return s.geo.DatasetStatus(),fmt.Errorf("无效 IP 数据来源")
  }
  if err=s.publishRemoteDatasetLocked(ctx,next);err!=nil{return s.geo.DatasetStatus(),err}
@@ -29,11 +29,9 @@ func(s *ProxyService) ConfigureGeoProvider(ctx context.Context,mode string,c ipl
 func(s *ProxyService) RefreshGeoProvider(ctx context.Context,onlyDue bool)(retErr error){
  s.applyMu.Lock();defer s.applyMu.Unlock()
  if s.geo==nil{return nil}
- old:=s.geo.RemoteDataset();if old==nil||(onlyDue&&!old.Due()){return nil}
- source:=old.Config().Kind;if source==""{source="legacy-cidr"};defer func(){s.geo.RecordGeoUpdate(source,"","refresh",retErr==nil)}()
- if old.Config().Kind=="local"||old.Config().Kind=="local_cidr"{return fmt.Errorf("本地 CIDR 文件请重新导入更新")}
- next,err:=s.geo.FetchDataset(ctx,old.Config());if err!=nil{return err}
- return s.publishRemoteDatasetLocked(ctx,next)
+ // Legacy online snapshots remain usable offline until explicitly replaced.
+ if onlyDue{return nil}
+ return fmt.Errorf("请更新本地 XDB 或重新导入 CIDR 文件")
 }
 func(s *ProxyService) publishRemoteDatasetLocked(ctx context.Context,next *iplocate.RemoteDataset)error{
  if err:=s.recoverPendingLocked(ctx);err!=nil{return err}
@@ -57,19 +55,20 @@ func(s *ProxyService) prepareRemoteDatasetLocked(ctx context.Context,next *iploc
  old:=s.geo.DatasetStatus()
  sources:=s.geo.PolicySources()
  st:=iplocate.DatasetStatus{}
- if next!=nil{st=next.Status()}else{st.DistrictV4=sources[0].SupportsDistrict();st.DistrictV6=sources[1].SupportsDistrict();st.ISPV4=sources[0].Path!="";st.ISPV6=sources[1].Path!=""}
+ localXDB:=next==nil||next.IsGenerated()
+ if !localXDB{st=next.Status()}else{st.DistrictV4=sources[0].SupportsDistrict();st.DistrictV6=sources[1].SupportsDistrict();st.ISPV4=sources[0].Path!="";st.ISPV6=sources[1].Path!=""}
  // Do not silently remove capabilities on an active district policy.
  check:=func(p proxy.RegionPolicy)error{
-  if next!=nil&&!next.UsesLegacyLookup(){return next.ValidatePolicy(p)}
+  if !localXDB&&!next.UsesLegacyLookup(){return next.ValidatePolicy(p)}
   if p.NeedsDistrict()&&((old.DistrictV4&&!st.DistrictV4)||(old.DistrictV6&&!st.DistrictV6)||(!st.DistrictV4&&!st.DistrictV6)){return fmt.Errorf("已有地域策略依赖区县数据，请先调整策略")}
   if p.Mode=="china"||p.Mode=="allow"||p.Mode=="deny"{
-   if next!=nil{if err:=next.ValidatePolicy(p);err!=nil{return err};if next.UsesLegacyLookup()&&old.Mode=="custom"&&((old.IPv4>0&&st.IPv4==0)||(old.IPv6>0&&st.IPv6==0)){return fmt.Errorf("更新后的旧版数据源缺少原有地址族")}}
+   if !localXDB{if err:=next.ValidatePolicy(p);err!=nil{return err};if next.UsesLegacyLookup()&&old.Mode=="custom"&&((old.IPv4>0&&st.IPv4==0)||(old.IPv6>0&&st.IPv6==0)){return fmt.Errorf("更新后的旧版数据源缺少原有地址族")}}
    for _,r:=range p.Regions{if r.ISP!=""&&((old.ISPV4&&!st.ISPV4)||(old.ISPV6&&!st.ISPV6)||(!st.ISPV4&&!st.ISPV6)){return fmt.Errorf("已有地域策略依赖运营商数据，请先调整策略")}}
   }
   return nil
  }
  if err=check(opts.GlobalRegion);err!=nil{return nil,err}
- for _,r:=range rules{p:=proxy.EffectiveRegionPolicy(r.Security.RegionPolicy,opts.GlobalRegion,r.Security.ChinaOnly);if err=check(p);err!=nil{return nil,err};if p.Mode=="china"||p.Mode=="allow"||p.Mode=="deny"{if next!=nil&&!next.UsesLegacyLookup()&&((r.ListenIPv4&&st.IPv4==0)||(r.ListenIPv6&&st.IPv6==0)){return nil,fmt.Errorf("已启用地域策略的服务 %d 缺少监听地址族的 CIDR 数据",r.ID)};if next!=nil&&!next.UsesLegacyLookup()&&((r.ListenIPv4&&!next.SupportsPolicyFamily(p,false))||(r.ListenIPv6&&!next.SupportsPolicyFamily(p,true))){return nil,fmt.Errorf("服务 %d 所需地址族缺少地域策略依赖的字段",r.ID)};if next==nil&&((r.ListenIPv4&&sources[0].Path=="")||(r.ListenIPv6&&sources[1].Path=="")){return nil,fmt.Errorf("请先准备服务 %d 所需地址族的 XDB 数据",r.ID)}}}
+ for _,r:=range rules{p:=proxy.EffectiveRegionPolicy(r.Security.RegionPolicy,opts.GlobalRegion,r.Security.ChinaOnly);if err=check(p);err!=nil{return nil,err};if p.Mode=="china"||p.Mode=="allow"||p.Mode=="deny"{if !localXDB&&!next.UsesLegacyLookup()&&((r.ListenIPv4&&st.IPv4==0)||(r.ListenIPv6&&st.IPv6==0)){return nil,fmt.Errorf("已启用地域策略的服务 %d 缺少监听地址族的 CIDR 数据",r.ID)};if !localXDB&&!next.UsesLegacyLookup()&&((r.ListenIPv4&&!next.SupportsPolicyFamily(p,false))||(r.ListenIPv6&&!next.SupportsPolicyFamily(p,true))){return nil,fmt.Errorf("服务 %d 所需地址族缺少地域策略依赖的字段",r.ID)};if localXDB&&((r.ListenIPv4&&sources[0].Path=="")||(r.ListenIPv6&&sources[1].Path=="")){return nil,fmt.Errorf("请先准备服务 %d 所需地址族的 XDB 数据",r.ID)}}}
  mode,err:=s.nativeMode(ctx);if err!=nil{return nil,err}
  candidate,err:=s.compileForPublication(rules,certs,opts,mode);if err!=nil{return nil,err}
  return candidate,nil

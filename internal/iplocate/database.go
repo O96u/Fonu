@@ -42,7 +42,7 @@ func databaseInfo(path string,ready bool) DatabaseInfo{
  return info
 }
 func(s *Service) DatabaseStatus()DatabaseStatus{
- if data:=s.RemoteDataset();data!=nil{return data.DatabaseStatus(s.dbUpdating.Load())}
+ if data:=s.RemoteDataset();data!=nil&&!data.IsGenerated(){return data.DatabaseStatus(s.dbUpdating.Load())}
  if err:=s.RemoteDatasetError();err!=""{return DatabaseStatus{IPv4:DatabaseInfo{Source:"remote",SelectionError:err},IPv6:DatabaseInfo{Source:"remote",SelectionError:err}}}
  return s.XDBStatus()
 }
@@ -73,10 +73,11 @@ func(s *Service) RefreshDatabase(ctx context.Context)(RefreshResult,error){
  s.dbUpdating.Store(true)
  defer s.dbUpdating.Store(false)
  if err:=os.MkdirAll(filepath.Dir(s.DBPath()),0755);err!=nil{return RefreshResult{},err}
- ctx,cancel:=context.WithTimeout(ctx,90*time.Second);defer cancel()
  result:=RefreshResult{}
- if err:=s.refreshOpenIfSelected(ctx,false);err!=nil{result.IPv4Error="IPv4 数据库更新失败，保留已有数据库及地域规则: "+err.Error()}
- if err:=s.refreshOpenIfSelected(ctx,true);err!=nil{result.IPv6Error="IPv6 数据库更新失败，保留已有数据库及地域规则: "+err.Error()}
+ v4ctx,cancel4:=context.WithTimeout(ctx,90*time.Second)
+ if err:=s.refreshOpenIfSelected(v4ctx,false);err!=nil{result.IPv4Error="IPv4 数据库更新失败，保留已有数据库及地域规则: "+err.Error()};cancel4()
+ v6ctx,cancel6:=context.WithTimeout(ctx,90*time.Second)
+ if err:=s.refreshOpenIfSelected(v6ctx,true);err!=nil{result.IPv6Error="IPv6 数据库更新失败，保留已有数据库及地域规则: "+err.Error()};cancel6()
  result.Status=s.DatabaseStatus()
  result.Status.Updating=false
  return result,nil

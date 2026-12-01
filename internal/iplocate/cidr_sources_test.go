@@ -29,6 +29,15 @@ func TestLocalCIDRRejectsEmptyFamilyAndDefaultRoute(t *testing.T){
  s:=New(config.Config{DataDir:t.TempDir()});if _,err=s.FetchDataset(ctx,c);err==nil{t.Fatal("missing selected IPv6 accepted")}
 }
 
+func TestGeneratedCIDRModePersistsWithoutRemoteData(t *testing.T){
+ ctx:=context.Background();cfg:=config.Config{DataDir:t.TempDir()};s:=New(cfg)
+ d,err:=s.FetchDataset(ctx,DatasetConfig{Kind:"generated"});if err!=nil{t.Fatal(err)}
+ if !d.IsGenerated()||d.Due(){t.Fatal("generated mode is not local")}
+ if err=s.CommitRemoteDataset(d);err!=nil{t.Fatal(err)}
+ restored:=New(cfg);if !restored.RemoteDataset().IsGenerated()||restored.DatasetStatus().Kind!="generated"{t.Fatal("generated selection lost")}
+ if err=restored.CommitRemoteDataset(nil);err!=nil{t.Fatal(err)}
+ if New(cfg).RemoteDataset()!=nil{t.Fatal("XDB selection not restored")}
+}
 func TestAPNICDelegatedExtendedVersions(t *testing.T){
  for _,v:=range []string{"2","2.3"}{
   var b strings.Builder
