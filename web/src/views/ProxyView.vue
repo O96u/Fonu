@@ -51,7 +51,7 @@
           <div
             ref="entryStackRef"
             class="proxy-entry-stack"
-            :class="{ 'proxy-entry-stack--sortable': canReorderEntries, 'proxy-entry-stack--cards': portLayout==='card' }"
+            :class="{ 'proxy-entry-stack--sortable': canReorderEntries, 'proxy-entry-stack--cards': portLayout==='card', 'is-port-sorting':draggedEntryId!==null }"
           >
             <ProxyEntryGroupCard
               v-for="group in visibleEntryGroups"
@@ -60,6 +60,14 @@
               :collapsed="isEntryCollapsed(group.key)"
               :card="portLayout==='card'"
               :sortable="canReorderEntries"
+              :draggable="portLayout==='card'&&canReorderEntries"
+              :class="{'port-drag-source':draggedEntryId===group.entryId,'port-drag-target':entryDragTarget===group.entryId,'port-drop-after':entryDragAfter}"
+              @pointerdown.capture="entryCardPointerDown"
+              @dragstart.self="startEntryCardDrag($event,group)"
+              @dragend.self="endEntryCardDrag"
+              @dragover="overEntryCard($event,group)"
+              @dragleave="leaveEntryCard($event,group)"
+              @drop="dropEntryCard($event,group)"
               :preview="entryGroupRuleNames(group,ruleName)"
               :traffic="entryGroupTraffic(group)"
               @toggle="toggleEntryCollapsed(group.key)"
@@ -329,6 +337,7 @@ import ProxyEditorFrame from '../components/proxy/ProxyEditorFrame.vue'
 import ProxyOverviewPanel from '../components/proxy/ProxyOverviewPanel.vue'
 import ProxyDiagnosticsPanel from '../components/proxy/ProxyDiagnosticsPanel.vue'
 import ProxyEntryGroupCard from '../components/proxy/ProxyEntryGroup.vue'
+import {isCardDragControl,setCardDragImage} from '../utils/proxyCardDrag'
 import ProxyRuleTable from '../components/proxy/ProxyRuleTable.vue'
 import ServiceSecurityDetail from '../components/ServiceSecurityDetail.vue'
 import { defaultSecurityForm,loadSecurityDraft,buildSecurityPayload,resolveWAFMode,wafModeLabel } from '../composables/proxy/securityDraft'
@@ -1863,17 +1872,59 @@ async function persistEntryOrder(reorderedGroups: ProxyEntryGroup[]) {
   }
 }
 
+// Card mode deliberately uses the same native drag behavior as service cards.
+const draggedEntryId=ref<number|null>(null)
+const entryDragTarget=ref<number|null>(null)
+const entryDragAfter=ref(false)
+let entryCardInteractive=false
+function entryCardPointerDown(event:PointerEvent){entryCardInteractive=isCardDragControl(event)}
+function startEntryCardDrag(event:DragEvent,group:ProxyEntryGroup){
+  if(portLayout.value!=='card'||!canReorderEntries.value||entryCardInteractive||group.entryId==null){event.preventDefault();return}
+  if(event.dataTransfer){
+    event.dataTransfer.setData('text/plain',String(group.entryId))
+    event.dataTransfer.effectAllowed='move'
+    if(event.currentTarget instanceof HTMLElement)setCardDragImage(event,event.currentTarget)
+  }
+  draggedEntryId.value=group.entryId
+}
+function overEntryCard(event:DragEvent,group:ProxyEntryGroup){
+  const id=draggedEntryId.value
+  if(id===null||!canReorderEntries.value||group.entryId==null||id===group.entryId)return
+  event.preventDefault()
+  if(event.dataTransfer)event.dataTransfer.dropEffect='move'
+  entryDragAfter.value=entryGroups.value.findIndex(g=>g.entryId===id)<entryGroups.value.findIndex(g=>g.entryId===group.entryId)
+  entryDragTarget.value=group.entryId
+}
+function leaveEntryCard(event:DragEvent,group:ProxyEntryGroup){
+  if(entryDragTarget.value!==group.entryId)return
+  if(event.currentTarget instanceof HTMLElement&&event.relatedTarget instanceof Node&&event.currentTarget.contains(event.relatedTarget))return
+  entryDragTarget.value=null
+}
+function endEntryCardDrag(){draggedEntryId.value=null;entryDragTarget.value=null;entryDragAfter.value=false}
+function dropEntryCard(event:DragEvent,group:ProxyEntryGroup){
+  const id=draggedEntryId.value
+  if(id===null)return
+  event.preventDefault()
+  if(!canReorderEntries.value||group.entryId==null||id===group.entryId){endEntryCardDrag();return}
+  const next=[...entryGroups.value]
+  const from=next.findIndex(g=>g.entryId===id),to=next.findIndex(g=>g.entryId===group.entryId)
+  endEntryCardDrag()
+  if(from<0||to<0||from===to)return
+  const [moved]=next.splice(from,1)
+  next.splice(to,0,moved)
+  void persistEntryOrder(next)
+}
+watch([presentation,portLayout,canReorderEntries],()=>endEntryCardDrag())
+
 async function setupEntryStackSortable(generation: number) {
   destroyEntryStackSortable()
-  if (!canReorderEntries.value) return
+  if (!canReorderEntries.value||portLayout.value==='card') return
   await nextTick()
   const stack = entryStackRef.value
   if (!stack || generation!==sortableGeneration || !canReorderEntries.value) return
 
-  const tiles=portLayout.value==='card'
   entryStackSortable = Sortable.create(stack, {
-    handle: tiles?'.proxy-entry-card__head':'.proxy-entry-drag-handle',
-    ...(tiles?{delay:140,delayOnTouchOnly:false,forceFallback:true,fallbackTolerance:5,touchStartThreshold:5,filter:'button,a,input,textarea,select,[role="switch"],.proxy-entry-card__actions,.proxy-entry-card__body',preventOnFilter:false,ghostClass:'is-entry-ghost',dragClass:'is-entry-dragging',fallbackClass:'is-entry-dragging'}:{}),
+    handle: '.proxy-entry-drag-handle',
     animation: 150,
     draggable: '.proxy-entry-card',
     onEnd: (evt) => {
@@ -3253,9 +3304,14 @@ onUnmounted(() => {
 
 .proxy-layout { width:100%; min-width:0; }
 .proxy-entry-stack { padding:12px; gap:10px; }
-.proxy-entry-stack--cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));align-items:stretch;gap:12px}
+.proxy-entry-stack--cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));align-items:stretch;gap:12px}
 .proxy-entry-stack--cards :deep(.proxy-entry-card:not(.proxy-entry-card--collapsed)){grid-column:1/-1}
 .proxy-entry-stack--cards :deep(.proxy-entry-card--collapsed){min-width:0}
+.proxy-entry-stack--cards :deep(.proxy-entry-card){position:relative;transition:background .15s,box-shadow .15s,opacity .15s}
+.proxy-entry-stack--cards.is-port-sorting :deep(.port-drag-source){opacity:.45;background:var(--fonu-bg-muted)}
+.proxy-entry-stack--cards :deep(.port-drag-target){background:var(--fonu-brand-soft);box-shadow:inset 0 0 0 2px var(--fonu-brand)}
+.proxy-entry-stack--cards :deep(.port-drag-target::after){content:"";position:absolute;z-index:3;left:5px;right:5px;top:0;height:3px;background:var(--fonu-brand);border-radius:3px;pointer-events:none}
+.proxy-entry-stack--cards :deep(.port-drag-target.port-drop-after::after){top:auto;bottom:0}
 .proxy-entry-card__body { min-width:0; }
 .proxy-result-count { font-size:12px; color:var(--fonu-text-secondary); }
 .proxy-entry-picker { display:grid; gap:6px; max-height:300px; overflow:auto; min-width:180px; }

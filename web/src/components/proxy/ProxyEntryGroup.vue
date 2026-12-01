@@ -390,7 +390,7 @@ const emit=defineEmits<{toggle:[];create:[];discover:[];edit:[];duplicate:[];del
 .proxy-entry-card__tile-status .proxy-entry-card__stat{font-family:inherit;font-size:11px}
 .proxy-entry-card--tile.proxy-entry-card--collapsed .proxy-entry-card__actions{grid-column:1/-1;grid-row:3;border-top:1px solid var(--fonu-border);padding-top:4px;display:flex;justify-content:flex-end}
 .proxy-entry-card--tile:not(.proxy-entry-card--collapsed) .proxy-entry-card__stats{display:flex;flex-wrap:wrap;gap:8px}
-.is-card-draggable,.is-card-draggable .proxy-entry-card__intro{cursor:grab;user-select:none}
-.is-card-draggable:active,.is-card-draggable:active .proxy-entry-card__intro{cursor:grabbing}
+.is-card-draggable{cursor:grab;user-select:none}.is-card-draggable .proxy-entry-card__intro{cursor:pointer}
+.is-card-draggable:active{cursor:grabbing}
 .is-card-draggable button{cursor:pointer}
 </style>
