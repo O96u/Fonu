@@ -214,8 +214,10 @@ const gatewayNotRunningForAwareness = computed(
 )
 
 const awarenessGatewayWarning = computed((): string | null => {
-  if (!gatewayNotRunningForAwareness.value) return null
-  return 'Go 原生网关未正常运行，请检查系统设置中的网关状态。'
+  if (gatewayNotRunningForAwareness.value) return 'Go 原生网关未正常运行，请检查反向代理中的运行诊断。'
+  const failed=status.value?.access_failed??0
+  if(failed>0)return '本次运行有 '+failed+' 条访问事件写入失败，统计可能不完整。请检查日志中心的系统日志及反向代理运行诊断。'
+  return null
 })
 
 const awarenessPeriodLabel = computed(() => {

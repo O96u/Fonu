@@ -349,6 +349,9 @@ export interface DashboardStatus {
   certificate_summary?: string
   proxy_count: number
   gateway_status: string
+  gateway_requests?: number
+  access_completed?: number
+  access_failed?: number
   request_today: number
   request_yesterday?: number
   request_trend?: number | null

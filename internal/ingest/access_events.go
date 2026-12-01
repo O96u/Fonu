@@ -8,6 +8,7 @@ import (
  "strings"
  "time"
 
+ "github.com/fonu/fonu/internal/db"
  "github.com/fonu/fonu/internal/logstore"
  "github.com/fonu/fonu/internal/settings"
 )
@@ -47,7 +48,7 @@ func(s *Service) WriteAccessBatch(entries []logstore.AccessEntry)error{
   events=append(events,AccessEvent{At:at,ClientIP:entry.ClientIP,Status:entry.Status,Line:logstore.FormatAccess(entry)})
   if row,ok:=s.entryToFact(entry,bindings);ok{facts=append(facts,row);parsed=append(parsed,ParsedLine{Entry:entry,At:row.TS})}
  }
- if err:=s.store.insertBatch(ctx,facts,"",nil,events);err!=nil{s.logger.Error("native access batch failed","error",err.Error(),"count",len(entries));return err}
+ if err:=db.RetryBusy(ctx,func(ctx context.Context)error{return s.store.insertBatch(ctx,facts,"",nil,events)});err!=nil{s.logger.Error("native access batch failed","error",err.Error(),"count",len(entries));return err}
  s.publishAccess(events)
  for _,row:=range facts{s.realtime.Add(row)}
  for _,event:=range parsed{for _,handler:=range handlers{if handler!=nil{handler(event)}}}

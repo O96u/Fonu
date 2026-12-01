@@ -65,6 +65,9 @@ type statusResponse struct {
 	ProxyCount           int      `json:"proxy_count"`
 	ProxyEngine string `json:"proxy_engine"`
 	GatewayStatus          string   `json:"gateway_status"`
+ GatewayRequests uint64 `json:"gateway_requests"`
+ AccessCompleted uint64 `json:"access_completed"`
+ AccessFailed uint64 `json:"access_failed"`
 	RequestToday         int      `json:"request_today"`
 	RequestYesterday     int      `json:"request_yesterday"`
 	RequestTrend         *int     `json:"request_trend,omitempty"`
@@ -83,7 +86,7 @@ func (h *StatusHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
- engine,live,_,_:=h.proxySvc.EngineStatus()
+ engine,live,accessCompleted,accessFailed:=h.proxySvc.EngineStatus()
  gatewayStatus:=live.State
 
 	ddnsStatus, ddnsLastUpdated, ddnsCount := h.ddnsSvc.Summary(r.Context())
@@ -113,6 +116,9 @@ func (h *StatusHandler) Get(w http.ResponseWriter, r *http.Request) {
 		ProxyCount:           len(rules),
 		ProxyEngine: engine,
 		GatewayStatus:          gatewayStatus,
+ GatewayRequests:live.Metrics.Requests,
+ AccessCompleted:accessCompleted,
+ AccessFailed:accessFailed,
 		
 		RequestsHourly:       hourly,
 		RequestsHourlyLabels: hourlyLabels,

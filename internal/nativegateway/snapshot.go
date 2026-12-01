@@ -70,6 +70,8 @@ type Snapshot struct {
  engines map[string]*Engine
  bans map[int64]*wafBanState
  regionPolicies,regionCIDRsV4,regionCIDRsV6 int
+ accessSink func(logstore.AccessEntry)
+ accessClient func(*http.Request)netip.Addr
 }
 
 // Only internally created transports belong to a snapshot. Injected transports
@@ -192,6 +194,8 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
  if opts.GlobalCustom{issue(proxy.Rule{},"global_custom","全局历史手动配置需要转换")}
  gd,e1:=parsePrefixes(opts.GlobalBlacklist);ga,e2:=parsePrefixes(opts.GlobalWhitelist);tr,e3:=parsePrefixes(opts.Trusted);cn,e4:=parsePrefixes(opts.China)
  if e1!=nil||e2!=nil||e3!=nil||e4!=nil{issue(proxy.Rule{},"global_policy","全局 IP 策略或中国 IP 库格式无效")}
+ snap.accessSink=opts.OnAccess
+ snap.accessClient=func(req *http.Request)netip.Addr{return resolvedIP(req,tr,opts.TrustedHeader)}
  if len(tr)>0&&opts.TrustedHeader!="X-Forwarded-For"&&opts.TrustedHeader!="X-Real-IP"&&opts.TrustedHeader!="CF-Connecting-IP"{issue(proxy.Rule{},"trusted_header","不支持的可信代理请求头")}
  low:=map[int]bool{}
  engines:=snap.engines
@@ -285,13 +289,19 @@ func(s *Snapshot)Handler(key ListenerKey)http.Handler{
   if l==nil{http.NotFound(w,r);return}
   host:=r.Host;if h,_,err:=net.SplitHostPort(host);err==nil{host=h}
   host=strings.ToLower(strings.TrimSuffix(host,"."))
-  rt,ok:=l.routes[host];if !ok{http.NotFound(w,r);return}
-  if l.secure&&(r.TLS==nil||!strings.EqualFold(r.TLS.ServerName,host)||r.TLS.Version<rt.minTLS){http.Error(w,"misdirected request",421);return}
+  rt,ok:=l.routes[host];if !ok{s.unrouted(w,r,key.Port,host,http.NotFound);return}
+  if l.secure&&(r.TLS==nil||!strings.EqualFold(r.TLS.ServerName,host)||r.TLS.Version<rt.minTLS){s.unrouted(w,r,key.Port,host,func(w http.ResponseWriter,r *http.Request){http.Error(w,"misdirected request",421)});return}
   // A request may have captured this snapshot just before publication of
   // its replacement. Close any connections it returns to the retired pool.
   defer func(){if s.retired.Load(){s.closeIdle()}}()
   rt.handler.ServeHTTP(w,r)
  })
+}
+// Record requests that reach an HTTP listener but never reach a service handler.
+// Do not invoke upstream traffic observers for unmatched routes.
+func(s *Snapshot)unrouted(w http.ResponseWriter,r *http.Request,port int,host string,next http.HandlerFunc){
+ if s.accessSink==nil||s.accessClient==nil{next(w,r);return}
+ accessHandler(next,host,port,"",s.accessClient,s.accessSink,nil).ServeHTTP(w,r)
 }
 func(s *Snapshot)TLSConfig(key ListenerKey)*tls.Config{
  l:=s.listeners[key];if l==nil||!l.secure{return nil}
@@ -304,7 +314,7 @@ func(s *Snapshot)TLSConfig(key ListenerKey)*tls.Config{
 // RedirectHandler never invokes an upstream or trusts a supplied forwarding
 // header. Only a configured host on this exact TLS listener can redirect.
 func(s *Snapshot)RedirectHandler(key ListenerKey)http.Handler{
- return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+ redirect:=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   l:=s.listeners[key];if l==nil||!l.secure{http.NotFound(w,r);return}
   host:=r.Host
   if h,p,err:=net.SplitHostPort(host);err==nil{if p!=strconv.Itoa(key.Port){http.NotFound(w,r);return};host=h}
@@ -315,6 +325,11 @@ func(s *Snapshot)RedirectHandler(key ListenerKey)http.Handler{
   target:=url.URL{Scheme:"https",Host:net.JoinHostPort(host,strconv.Itoa(key.Port)),Path:r.URL.Path,RawPath:r.URL.RawPath,RawQuery:r.URL.RawQuery}
   if key.Port==443{target.Host=host}
   http.Redirect(w,r,target.String(),http.StatusMovedPermanently)
+ })
+ return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  host:=r.Host;if h,_,err:=net.SplitHostPort(host);err==nil{host=h}
+  host=strings.ToLower(strings.TrimSuffix(host,"."))
+  s.unrouted(w,r,key.Port,host,redirect)
  })
 }
 
