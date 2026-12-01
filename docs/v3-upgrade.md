@@ -37,6 +37,7 @@ v3 使用 Go 原生反代、Coraza + OWASP CRS 和 FRP，不生成或执行旧�
 ## 4. 升级后验证
 
 - 管理后台、网关运行状态、各服务 HTTP/HTTPS、TLS、DDNS、证书及 FRP。
+- beta.12 起可在单服务运行诊断检查首个前端绑定的 DNS、回环监听及 HTTPS 信任链；结果不代表公网可达，请另行从外网验证。纯 IPv4 环境无需启用 IPv6。
 - 全局/服务地域策略及继承关系、黑白名单、可信代理识别真实 IP；分别验证 IPv4 和 IPv6。
 - 区县和运营商依赖、数据源刷新与失败回退。
 - WAF 仅检测/拦截、规则组、精确例外、业务上传下载、WebSocket/SSE。
@@ -46,4 +47,4 @@ v3 使用 Go 原生反代、Coraza + OWASP CRS 和 FRP，不生成或执行旧�
 
 停止当前版本，再恢复升级前完整数据目录及对应旧版本安装包。不要直接使用已经完成 v3 或 beta.10 迁移的数据库启动旧版，也不要覆盖唯一的升级前备份。自动化测试不代替真实 NAS 的升级、业务兼容、权限及长期运行验证。
 
-[文档索引](README.md) · [beta.11 发布说明](releases/v3.0.0-beta.11.md) · [双版本维护](maintenance-branches.md)
+[文档索引](README.md) · [beta.12 发布说明](releases/v3.0.0-beta.12.md) · [双版本维护](maintenance-branches.md)
