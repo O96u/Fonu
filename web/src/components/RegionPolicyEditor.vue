@@ -13,8 +13,8 @@ const modes=computed(()=>[...(props.allowInherit?[{label:'继承全局',value:'i
 const province=ref(''),city=ref(''),district=ref(''),isp=ref('')
 const operators=[{label:'全部运营商',value:''},...['电信','联通','移动'].map(value=>({label:value,value}))]
 const db=ref<GeoDatabaseStatus|null>(null)
-const provinceReady=computed(()=>!db.value||[db.value.ipv4,db.value.ipv6].some(x=>x.ready&&x.province!==false))
-const cityReady=computed(()=>!db.value||[db.value.ipv4,db.value.ipv6].some(x=>x.ready&&x.city!==false))
+const provinceReady=computed(()=>!db.value||[db.value?.ipv4,db.value?.ipv6].some(x=>x?.ready===true&&x.province!==false))
+const cityReady=computed(()=>!db.value||[db.value?.ipv4,db.value?.ipv6].some(x=>x?.ready===true&&x.city!==false))
 const ipv4District=computed(()=>!!db.value?.ipv4?.ready&&db.value?.ipv4?.district===true)
 const ipv6District=computed(()=>!!db.value?.ipv6?.ready&&db.value?.ipv6?.district===true)
 const ispReady=computed(()=>[db.value?.ipv4,db.value?.ipv6].some(x=>x?.ready&&x.isp!==false))
@@ -34,7 +34,7 @@ function remove(i:number){emit('update:value',{mode:props.value.mode,regions:row
 <template>
  <div class="region-policy-editor" data-testid="region-policy-editor">
   <div class="region-heading"><strong>地域策略 <FieldHelp title="地域策略" description="地域限制独立于 WAF，黑名单优先；内网及 IP 白名单仅豁免地域判断。仅限制中国大陆公网 IP，未知或缺少所需地域字段时拒绝。归属地是估计，不能替代身份认证。保存时预生成内存网段，数据更新失败保留原规则。"/></strong><n-select :value="value.mode|| (allowInherit?'inherit':'off')" :options="modes" @update:value="changeMode"/><router-link class="region-data-link" :to="{name:'settings',query:{tab:'logs'}}">管理 IP 数据</router-link></div>
-  <p v-if="!provinceReady" class="region-hint">当前数据没有省级能力；请切换具备省级数据的来源后配置指定地区。</p>
+  <p v-if="!provinceReady" class="region-hint">当前数据尚未确认省级能力；请检查数据状态或切换具备省级数据的来源。</p>
   <template v-if="fine">
    <p v-if="!districtReady" class="region-hint">区县数据不可用，已禁用区县选择。</p>
    <p v-else-if="!bothDistrict" class="region-hint">仅 {{ipv4District?'IPv4':'IPv6'}} 支持区县；区县策略拒绝另一地址族。</p>

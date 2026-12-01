@@ -61,13 +61,14 @@ try {
   else if(url.pathname==='/api/logs/history')data={rows:[],has_more:false}
   else if(url.pathname==='/api/settings/china-cidr')data={entry_count_v4:0,entry_count_v6:0}
   else if(url.pathname==='/api/settings/geo/database'||url.pathname==='/api/settings/geo/xdb/status')data=geoData
+  else if(url.pathname==='/api/settings/geo/history')data=[]
   else if(url.pathname==='/api/settings/geo/policy')data={state:'running',revision:5,region_policies:1,region_cidrs_v4:7499,region_cidrs_v6:4349,published_at:'2026-12-01T01:15:00Z'}
   else if(url.pathname==='/api/settings/geo/provider/test')data={...provider,mode:'custom',ipv4:12,district_v4:true}
   else if(url.pathname==='/api/settings/geo/provider'){
    if(route.request().method()==='PUT'){
     const input=route.request().postDataJSON()
     if(geoProviderFailure)return route.fulfill({status:400,json:{error:'模拟数据校验失败'}})
-    provider={...provider,mode:input.mode,url:input.mode==='custom'?input.url:'',ipv4:input.mode==='custom'?12:0,district_v4:input.mode==='custom'}
+    provider={...provider,mode:input.mode,kind:input.mode==='custom'?input.kind:undefined,ipv4_enabled:input.mode==='custom'?input.ipv4_enabled:true,ipv6_enabled:input.mode==='custom'?input.ipv6_enabled:true,url:input.mode==='custom'?input.url:'',ipv4:input.mode==='custom'?12:0,district_v4:input.mode==='custom'}
     geoData={...geoData,ipv4:{...geoData.ipv4,source:input.mode==='custom'?'remote':'official',district:input.mode==='custom'}}
    }
    data=provider
@@ -319,7 +320,11 @@ try {
  await providerPanel.getByRole('button',{name:'保存并应用数据源'}).click()
  await page.locator('.geo-db-families').getByText('自定义服务 · 区县字段可用',{exact:true}).waitFor()
  await page.waitForFunction(()=>{const b=[...document.querySelectorAll('[data-testid=geo-provider] button')].find(b=>b.textContent?.trim()==='保存并应用数据源');return b&&b.disabled})
- await page.getByTestId('geo-lookup-card').getByText('使用当前自定义数据快照，无需额外查询服务。',{exact:true}).waitFor()
+ await page.getByTestId('geo-lookup-card').getByRole('switch',{name:'自定义批量查询'}).waitFor()
+ assert.equal(await page.getByTestId('geo-lookup-card').getByRole('switch',{name:'自定义批量查询'}).isDisabled(),false)
+ assert.equal(provider.kind,'snapshot')
+ assert.equal(provider.ipv4_enabled,true)
+ assert.equal(provider.ipv6_enabled,false)
  await providerPanel.getByText('XDB 数据库模式（默认）',{exact:true}).click()
  await providerPanel.getByRole('button',{name:'保存并应用数据源'}).click()
  await providerPanel.getByText('当前生效：内置 ip2region',{exact:true}).waitFor()

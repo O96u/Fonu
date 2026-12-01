@@ -46,6 +46,7 @@ try{
   else if(url.pathname==='/api/waf/profiles')data={config:{default_id:'default',profiles:[{id:'default',name:'默认防护',paranoia:1,inbound_threshold:5,body_limit_kib:128,overflow:'reject',webdav:false}]},files:[],revision:'test',can_rollback:false,crs_version:'4.25.0'}
   else if(url.pathname==='/api/waf/bans')data=[]
   // First response intentionally omits family objects to cover old or incomplete API responses.
+  // Keep this fixture: the final browser error assertion guards region capability rendering.
   else if(url.pathname==='/api/settings/geo/database')data=++geoStatusReads===1?{}:{ipv4:{ready:true,size:1000000,source:'official',format:'open',district:false},ipv6:{ready:true,size:2000000,source:'official',format:'open',district:false},updating:false}
   else if(url.pathname==='/api/logs/history')data={rows:[],has_more:false}
   else if(url.pathname==='/api/native-gateway/status')data={production_engine:'go',live:{state:'running',revision:1,listeners:1,connections:0}}
