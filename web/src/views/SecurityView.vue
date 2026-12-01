@@ -96,7 +96,7 @@
 <script setup lang="ts">
 import {computed,onMounted,ref,watch} from 'vue'
 import {onBeforeRouteLeave,onBeforeRouteUpdate,useRoute,useRouter} from 'vue-router'
-import {NAlert,NButton,NIcon,NInput,NInputNumber,NSelect,NSpin,NSwitch,useDialog,useMessage} from 'naive-ui'
+import {NButton,NIcon,NInput,NInputNumber,NSelect,NSpin,NSwitch,useDialog,useMessage} from 'naive-ui'
 import {ShieldOutline,ShieldCheckmarkOutline,LockClosedOutline,CodeSlashOutline,StatsChartOutline} from '@vicons/ionicons5'
 import {api} from '../api/client'
 import type {RegionPolicy} from '../api/types'
