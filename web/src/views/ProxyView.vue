@@ -1870,8 +1870,10 @@ async function setupEntryStackSortable(generation: number) {
   const stack = entryStackRef.value
   if (!stack || generation!==sortableGeneration || !canReorderEntries.value) return
 
+  const tiles=portLayout.value==='card'
   entryStackSortable = Sortable.create(stack, {
-    handle: '.proxy-entry-drag-handle',
+    handle: tiles?'.proxy-entry-card__head':'.proxy-entry-drag-handle',
+    ...(tiles?{delay:140,delayOnTouchOnly:false,forceFallback:true,fallbackTolerance:5,touchStartThreshold:5,filter:'button,a,input,textarea,select,[role="switch"],.proxy-entry-card__actions,.proxy-entry-card__body',preventOnFilter:false,ghostClass:'is-entry-ghost',dragClass:'is-entry-dragging',fallbackClass:'is-entry-dragging'}:{}),
     animation: 150,
     draggable: '.proxy-entry-card',
     onEnd: (evt) => {
@@ -3251,7 +3253,7 @@ onUnmounted(() => {
 
 .proxy-layout { width:100%; min-width:0; }
 .proxy-entry-stack { padding:12px; gap:10px; }
-.proxy-entry-stack--cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));align-items:stretch;gap:12px}
+.proxy-entry-stack--cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));align-items:stretch;gap:12px}
 .proxy-entry-stack--cards :deep(.proxy-entry-card:not(.proxy-entry-card--collapsed)){grid-column:1/-1}
 .proxy-entry-stack--cards :deep(.proxy-entry-card--collapsed){min-width:0}
 .proxy-entry-card__body { min-width:0; }

@@ -26,7 +26,7 @@
     <div v-else-if="!filtered.length" class="workspace-empty"><n-empty :description="rules.length?'没有匹配的代理服务':'暂无代理规则'"><template #extra><n-button size="small" @click="rules.length?resetFilters():emit('create')">{{rules.length?'清除筛选':'新增代理'}}</n-button></template></n-empty></div>
     <div v-else class="service-blocks" :class="{'service-blocks--cards':mode==='card'}" :style="mode==='card'?{gridTemplateColumns:`repeat(${cardColumns},minmax(0,1fr))`}:undefined">
       <template v-for="(block,index) in filtered" :key="block.key">
-      <article class="service-block" :class="{'is-open':block.rules.length>1&&isOpen(block.key),'is-drag-source':block.rules.some(r=>dragging.includes(r.id)),'is-drag-target':dragTarget===block.key,'drop-after':dragAfter}" @dragover="overTarget($event,block.key,block.rules.map(r=>r.id))" @dragleave="leaveTarget($event,block.key)" @drop.prevent="dropBlock(block.rules.map(r=>r.id))">
+      <article class="service-block" :draggable="mode==='card'&&canDrag" @pointerdown.capture="cardPointerDown" @dragstart.self="startCardDrag($event,block.rules.map(r=>r.id))" @dragend.self="endDrag" :data-block-key="block.key" :class="{'card-draggable':mode==='card'&&canDrag,'is-open':block.rules.length>1&&isOpen(block.key),'is-drag-source':block.rules.some(r=>dragging.includes(r.id)),'is-drag-target':dragTarget===block.key,'drop-after':dragAfter}" @dragover="overTarget($event,block.key,block.rules.map(r=>r.id))" @dragleave="leaveTarget($event,block.key)" @drop.prevent="dropBlock(block.rules.map(r=>r.id))">
         <div v-if="block.rules.length>1" class="service-summary" :class="{'service-summary--card':mode==='card'}">
           <button type="button" class="summary-identity" :aria-expanded="isOpen(block.key)" @click="toggle(block.key)">
             <n-icon :component="isOpen(block.key)?ChevronDownOutline:ChevronForwardOutline"/>
@@ -42,13 +42,13 @@
           </div>
           <div class="summary-actions"><n-button v-if="mode==='card'" size="small" quaternary @click="toggle(block.key)">{{isOpen(block.key)?'收起规则':'展开规则'}}</n-button>
             <n-dropdown trigger="click" :options="groupMenu(block.groupId)" @select="key=>assignBlock(block.rules.map(r=>r.id),key)"><n-button size="small" quaternary title="移动服务显示分组" aria-label="移动服务显示分组"><template #icon><n-icon :component="EllipsisHorizontalOutline"/></template></n-button></n-dropdown>
-            <span v-if="canDrag" draggable="true" class="drag-handle" title="拖动服务排序" @dragstart.stop="startDrag($event,block.rules.map(r=>r.id))" @dragend="endDrag"><n-icon :component="ReorderThreeOutline"/></span>
+            <span v-if="canDrag&&mode==='list'" draggable="true" class="drag-handle" title="拖动服务排序" @dragstart.stop="startDrag($event,block.rules.map(r=>r.id))" @dragend="endDrag"><n-icon :component="ReorderThreeOutline"/></span>
           </div>
         </div>
         <template v-if="block.rules.length===1 || (mode==='list'&&isOpen(block.key))">
           <div v-if="block.rules.length>1" class="child-header"><span>域名（独立规则）</span><span>目标地址</span><span>访问 IP</span><span>实时流量</span><span>累计流量</span><span>安全</span><span>状态</span><span>操作</span></div>
           <div v-for="rule in block.rules" :key="rule.id" class="rule-line" :class="{'is-drag-source':dragging.includes(rule.id),'is-drag-target':dragTarget==='rule:'+rule.id,'drop-after':dragAfter}" @dragover.stop="overTarget($event,'rule:'+rule.id,[rule.id])" @dragleave="leaveTarget($event,'rule:'+rule.id)" @drop.stop.prevent="dropBlock([rule.id])">
-            <span v-if="canDrag" draggable="true" class="drag-handle rule-drag" title="拖动独立规则排序" @dragstart.stop="startDrag($event,[rule.id])" @dragend="endDrag"><n-icon :component="ReorderThreeOutline"/></span>
+            <span v-if="canDrag&&mode==='list'" draggable="true" class="drag-handle rule-drag" title="拖动独立规则排序" @dragstart.stop="startDrag($event,[rule.id])" @dragend="endDrag"><n-icon :component="ReorderThreeOutline"/></span>
             <ProxyServiceRow :rule="rule" :name="ruleName(rule)" :hosts="ruleHosts(rule)" :tags="securityTags(rule)" :traffic="traffic[rule.id]" :groups="business.groups" :group-id="block.groupId" :access-url="accessUrl" :child="block.rules.length>1" :card="mode==='card'" :busy="togglingId===rule.id" :toggle-locked="togglingId!==null" @detail="emit('detail',rule)" @edit="emit('edit',rule)" @duplicate="emit('duplicate',rule)" @delete="emit('delete',rule)" @toggle="emit('toggle',rule,$event)" @assign="changeBusiness({action:'assign',id:$event,rule_ids:[rule.id]})" @copy-link="emit('copy-link',$event)"/>
           </div>
         </template>
@@ -128,12 +128,21 @@ function remove(id:number,name:string){dialog.warning({title:'删除分组「'+n
 function moveGroup(i:number,d:number){const ids=props.business.groups.map(g=>g.id);[ids[i],ids[i+d]]=[ids[i+d],ids[i]];void props.changeBusiness({action:'reorder',ids})}
 const canDrag=computed(()=>!props.reordering&&!search.value.trim()&&status.value==='all'&&protocol.value==='all'&&entry.value===-1)
 const dragging=ref<number[]>([]),dragTarget=ref<string|null>(null),dragAfter=ref(false)
+let cardInteractive=false
+function cardPointerDown(event:PointerEvent){
+  cardInteractive=event.button!==0||(event.target instanceof Element&&!!event.target.closest('button,a,input,textarea,select,[role="switch"],[role="button"],[contenteditable="true"]'))
+}
+function startCardDrag(event:DragEvent,ids:number[]){
+  if(mode.value!=='card'||cardInteractive){event.preventDefault();return}
+  startDrag(event,ids)
+}
 function startDrag(event:DragEvent,ids:number[]){
   if(!canDrag.value){event.preventDefault();return}
   if(event.dataTransfer){
     event.dataTransfer.setData('text/plain',ids.join(','))
     event.dataTransfer.effectAllowed='move'
-    const item=(event.currentTarget as HTMLElement).closest(ids.length>1?'.service-block':'.rule-line')
+    const current=event.currentTarget as HTMLElement
+    const item=current.matches('.service-block')?current:current.closest(ids.length>1?'.service-block':'.rule-line')
     if(item instanceof HTMLElement)event.dataTransfer.setDragImage(item,Math.min(50,item.offsetWidth/2),Math.min(20,item.offsetHeight/2))
   }
   dragging.value=ids
@@ -172,15 +181,15 @@ function dropBlock(ids:number[]){if(canDrag.value&&dragging.value.length){const 
 .workspace-footer{justify-content:flex-end;padding:4px 0}.workspace-footer small{margin-right:auto}.page-size{width:110px}.workspace-empty{display:grid;place-items:center;min-height:150px;border:1px solid var(--fonu-border);border-radius:var(--fonu-radius)}
 .group-modal{width:min(540px,94vw);max-height:84vh;overflow:auto;background:var(--fonu-surface);border-radius:var(--fonu-radius);padding:16px;display:grid;gap:12px}.group-modal-head,.group-create,.group-manage-row{display:flex;align-items:center;gap:7px}.group-modal-head h3{flex:1;margin:0}.group-modal small{color:var(--fonu-text-secondary)}.group-manage-row{border-top:1px solid var(--fonu-border);padding:8px 0;flex-wrap:wrap}.group-manage-row>span{flex:1;overflow-wrap:anywhere}
 .service-blocks--cards .child-header{display:none}
-.service-blocks--cards .service-block{display:flex;flex-direction:column;min-height:196px}
+.service-blocks--cards .service-block{display:flex;flex-direction:column;min-height:0}.card-draggable{cursor:grab;user-select:none}.card-draggable:active,.is-sorting .card-draggable{cursor:grabbing}.card-draggable :deep(button),.card-draggable :deep(a),.card-draggable :deep([role=switch]){cursor:pointer}.card-draggable:hover{border-color:var(--fonu-brand)}
 .service-blocks--cards .service-block.is-open{border-color:var(--fonu-brand)}
 .service-blocks--cards .rule-line{flex:1}.service-blocks--cards .rule-drag{align-self:flex-start;margin-top:10px;flex-basis:18px}
 .service-blocks--cards .service-summary--card{flex:1;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr auto;gap:8px;background:var(--fonu-surface)}
 .summary-listen{display:grid;gap:3px;font-size:12px;color:var(--fonu-text-secondary);overflow-wrap:anywhere}
 .summary-listen small{font-size:10px}
 .service-summary--card .summary-metrics{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
-.service-summary--card .summary-metrics span:nth-child(3){grid-column:2;grid-row:2;text-align:right}
-.service-summary--card .summary-metrics span:nth-child(4){grid-column:2;grid-row:1;text-align:right}
+.service-summary--card .summary-metrics>span:nth-child(3){grid-column:2;grid-row:2;text-align:right}
+.service-summary--card .summary-metrics>span:nth-child(4){grid-column:2;grid-row:1;text-align:right}
 .summary-metric-label{display:block;font-size:11px;color:var(--fonu-text-secondary);margin-bottom:2px}.service-summary--card .summary-actions{border-top:1px solid var(--fonu-border);padding-top:6px;justify-content:flex-end}
 .expanded-panel{grid-column:1/-1;border:1px solid var(--fonu-border);border-radius:var(--fonu-radius);background:var(--fonu-surface);overflow:hidden;min-width:0}.expanded-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:var(--fonu-brand-soft)}.expanded-head strong,.expanded-head small{display:block}.expanded-head small{font-size:11px;color:var(--fonu-text-secondary);margin-top:2px}.service-blocks--cards .expanded-panel .child-header{display:grid}.service-blocks--cards .expanded-panel .rule-line{flex:none}.expanded-panel :deep(.service-row){padding-top:10px;padding-bottom:10px}.service-blocks--cards .service-block.is-open .service-summary{flex:1}
 .service-block,.rule-line{position:relative;transition:background .15s,box-shadow .15s,opacity .15s}.drag-handle{border-radius:5px;transition:background .15s,color .15s;min-height:24px}.drag-handle:hover{color:var(--fonu-brand-text);background:var(--fonu-brand-soft)}.is-sorting .is-drag-source{opacity:.45;background:var(--fonu-bg-muted)}.is-sorting .is-drag-source .is-drag-source{opacity:1}.service-block.is-drag-target,.rule-line.is-drag-target{outline:none;background:var(--fonu-brand-soft);box-shadow:inset 0 0 0 2px var(--fonu-brand)}.is-drag-target::after{content:"";position:absolute;z-index:3;left:5px;right:5px;top:0;height:3px;background:var(--fonu-brand);border-radius:3px;pointer-events:none}.is-drag-target.drop-after::after{top:auto;bottom:0}.is-sorting .drag-handle{cursor:grabbing}

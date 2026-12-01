@@ -4,9 +4,9 @@
               :data-entry-id="group.entryId"
               :class="{ 'proxy-entry-card--collapsed': collapsed, 'proxy-entry-card--tile': card }"
             >
-              <header class="proxy-entry-card__head">
+              <header class="proxy-entry-card__head" :class="{'is-card-draggable':card&&sortable}">
                 <span
-                  v-if="sortable"
+                  v-if="sortable && !card"
                   class="proxy-entry-drag-handle"
                   title="拖动排序"
                   @click.stop
@@ -38,23 +38,32 @@
                     </n-tag>
                     <n-tag v-if="group.listen.listen_ipv4" size="small" round :bordered="false">IPv4</n-tag>
                     <n-tag v-if="group.listen.listen_ipv6" size="small" round :bordered="false">IPv6</n-tag>
-                    <span class="proxy-entry-card__count">{{ group.rules.length }} 条规则</span>
-                    <span class="proxy-entry-card__running" :class="{'is-idle':group.enabledCount===0}">{{ group.enabledCount }}/{{group.rules.length}} 启用</span>
+                    <span v-if="!card || !collapsed" class="proxy-entry-card__count">{{ group.rules.length }} 条规则</span>
+                    <span v-if="!card || !collapsed" class="proxy-entry-card__running" :class="{'is-idle':group.enabledCount===0}">{{ group.enabledCount }}/{{group.rules.length}} 启用</span>
                   </div>
                   <div v-if="card && group.name.trim()" class="proxy-entry-card__custom-name" :title="group.name">{{group.name}}</div>
                   <div v-if="group.portHasMixedEntries" class="proxy-entry-card__warn">
                     同端口存在不同监听配置，建议统一
                   </div>
-                  <div v-if="collapsed && group.rules.length > 0" class="proxy-entry-card__preview" :title="preview">
+                  <div v-if="collapsed && group.rules.length > 0 && (!card || preview!==group.name.trim())" class="proxy-entry-card__preview" :title="preview">
                     {{ preview }}
                   </div>
-                  <div v-else-if="card && collapsed" class="proxy-entry-card__preview">暂无规则</div>
+                  <div v-else-if="card && collapsed && !group.rules.length" class="proxy-entry-card__preview">暂无规则</div>
                 </div>
-                <div class="proxy-entry-card__stats">
-                  <small v-if="card" class="proxy-entry-card__metric-label">实时流量</small>
+                <div v-if="card && collapsed" class="proxy-entry-card__tile-metrics">
+                  <div class="proxy-entry-card__tile-status">
+                    <span class="proxy-entry-card__running" :class="{'is-idle':group.enabledCount===0}"><i class="proxy-entry-card__status-dot"/>{{group.enabledCount}} / {{group.rules.length}} 启用</span>
+                    <span class="proxy-entry-card__stat" title="各规则近期访问 IP 数相加"><n-icon :component="PeopleOutline"/> 近期 IP {{traffic.connections}}</span>
+                  </div>
+                  <div class="proxy-entry-card__traffic-grid">
+                    <div class="proxy-entry-card__traffic-cell"><small>实时流量</small><span><n-icon :component="ArrowUpOutline"/> {{formatRate(traffic.uploadRate)}}</span><span><n-icon :component="ArrowDownOutline"/> {{formatRate(traffic.downloadRate)}}</span></div>
+                    <div class="proxy-entry-card__traffic-cell"><small>累计流量</small><span><n-icon :component="ArrowUpOutline"/> {{formatBytes(traffic.upload)}}</span><span><n-icon :component="ArrowDownOutline"/> {{formatBytes(traffic.download)}}</span></div>
+                  </div>
+                </div>
+                <div v-else class="proxy-entry-card__stats">
                   <span class="proxy-entry-card__stat" :title="'近期访问 IP 数（各规则相加） ' + traffic.connections">
                     <n-icon :component="PeopleOutline" />
-                    <template v-if="card">近期 IP </template>{{ traffic.connections }}
+                    {{ traffic.connections }}
                   </span>
                   <span class="proxy-entry-card__stat" title="当前上传">
                     <n-icon :component="ArrowUpOutline" />
@@ -64,7 +73,6 @@
                     <n-icon :component="ArrowDownOutline" />
                     {{ formatRateIdle(traffic.downloadRate) }}
                   </span>
-                  <div v-if="card" class="proxy-entry-card__totals"><small>累计流量</small><span>↑ {{formatBytes(traffic.upload)}} · ↓ {{formatBytes(traffic.download)}}</span></div>
                 </div>
                 <div class="proxy-entry-card__actions" @click.stop>
                   <n-space :size="4" align="center">
@@ -152,7 +160,7 @@
 import {NButton,NIcon,NTag,NSpace,NTooltip} from 'naive-ui'
 import {AddOutline,ArrowDownOutline,ArrowUpOutline,ChevronDownOutline,ChevronForwardOutline,ReorderThreeOutline,PeopleOutline,GlobeOutline,CreateOutline,CopyOutline,TrashOutline} from '@vicons/ionicons5'
 import {entryGroupDisplayName,type ProxyEntryGroup} from '../../utils/proxyEntries'
-import {formatRateIdle,formatBytes} from '../../utils/format'
+import {formatRateIdle,formatRate,formatBytes} from '../../utils/format'
 defineProps<{group:ProxyEntryGroup;collapsed:boolean;card?:boolean;sortable:boolean;preview:string;traffic:{connections:number;uploadRate:number;downloadRate:number;upload:number;download:number}}>()
 const emit=defineEmits<{toggle:[];create:[];discover:[];edit:[];duplicate:[];delete:[]}>()
 </script>
@@ -366,20 +374,33 @@ const emit=defineEmits<{toggle:[];create:[];discover:[];edit:[];duplicate:[];del
 .proxy-entry-card__stats{font-variant-numeric:tabular-nums}
 .proxy-entry-card__toggle:focus-visible{outline:2px solid var(--fonu-brand)}
 @media(max-width:760px){.proxy-entry-card__head{padding:9px 8px;gap:5px}.proxy-entry-card__intro{flex:1 1 140px}.proxy-entry-card__actions{flex:1 1 100%;display:flex;justify-content:flex-end}.proxy-entry-card__title-row{gap:4px}}
-/* The tile layout keeps the port as the primary identity. Expanded
-   tiles span a full row so the existing rule table stays readable. */
+/* Compact tiles: no dedicated drag column; the header fills the card. */
 .proxy-entry-card__running.is-idle{color:var(--fonu-text-secondary)}
-.proxy-entry-card--tile.proxy-entry-card--collapsed .proxy-entry-card__head{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto auto;gap:9px;padding:12px;height:100%;box-sizing:border-box;align-content:start}
-.proxy-entry-card--tile.proxy-entry-card--collapsed .proxy-entry-card__toggle{grid-column:1;grid-row:1;align-self:start;margin-top:2px}
-.proxy-entry-card--tile.proxy-entry-card--collapsed .proxy-entry-drag-handle{grid-column:1;grid-row:2;align-self:center}
-.proxy-entry-card--tile.proxy-entry-card--collapsed .proxy-entry-card__intro{grid-column:2;grid-row:1;min-width:0}
-.proxy-entry-card--tile .proxy-entry-card__name{font-size:20px;line-height:26px;font-variant-numeric:tabular-nums}
-.proxy-entry-card--tile .proxy-entry-card__custom-name{font-weight:600;font-size:12px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.proxy-entry-card--tile .proxy-entry-card__preview{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:32px;overflow-wrap:anywhere}
-.proxy-entry-card--tile .proxy-entry-card__stats{display:flex;flex-wrap:wrap;gap:6px 10px}
-.proxy-entry-card--tile.proxy-entry-card--collapsed .proxy-entry-card__stats{grid-column:2;grid-row:2}
-.proxy-entry-card__metric-label,.proxy-entry-card__totals{width:100%;font-size:11px;color:var(--fonu-text-secondary)}
-.proxy-entry-card__totals{display:grid;gap:3px}.proxy-entry-card__totals span{font-size:12px;overflow-wrap:anywhere}
-.proxy-entry-card--tile.proxy-entry-card--collapsed .proxy-entry-card__actions{grid-column:1/-1;grid-row:3;border-top:1px solid var(--fonu-border);padding-top:6px;justify-self:stretch;display:flex;justify-content:flex-end}
-.proxy-entry-card--tile:not(.proxy-entry-card--collapsed) .proxy-entry-card__stats{flex:0 1 280px}
+.proxy-entry-card--tile{transition:border-color .15s,box-shadow .15s}
+.proxy-entry-card--tile:hover{border-color:var(--fonu-brand);box-shadow:0 2px 8px rgba(15,23,42,.06)}
+.proxy-entry-card--tile.proxy-entry-card--collapsed .proxy-entry-card__head{display:grid;grid-template-columns:minmax(0,1fr) 24px;grid-template-rows:auto 1fr auto;gap:9px 6px;padding:12px;height:100%;box-sizing:border-box;align-items:start}
+.proxy-entry-card--tile.proxy-entry-card--collapsed .proxy-entry-card__toggle{grid-column:2;grid-row:1;justify-self:end}
+.proxy-entry-card--tile.proxy-entry-card--collapsed .proxy-entry-card__intro{grid-column:1;grid-row:1;min-width:0}
+.proxy-entry-card--tile .proxy-entry-card__name{font-size:22px;line-height:28px;font-weight:650;font-variant-numeric:tabular-nums}
+.proxy-entry-card--tile .proxy-entry-card__title-row{gap:5px}
+.proxy-entry-card--tile .proxy-entry-card__custom-name{font-weight:600;font-size:13px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.proxy-entry-card--tile .proxy-entry-card__preview{white-space:nowrap;min-height:0;overflow:hidden;text-overflow:ellipsis}
+.proxy-entry-card__tile-metrics{grid-column:1/-1;grid-row:2;display:grid;gap:8px;min-width:0;align-self:end}
+.proxy-entry-card__tile-status{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.proxy-entry-card__tile-status .proxy-entry-card__running{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500}
+.proxy-entry-card__status-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex-shrink:0}
+.proxy-entry-card__tile-status .proxy-entry-card__stat{font-family:inherit;font-size:11px}
+.proxy-entry-card__traffic-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:var(--fonu-bg-muted);border-radius:7px;padding:8px 10px;gap:10px}
+.proxy-entry-card__traffic-cell{display:grid;gap:4px;min-width:0;font-variant-numeric:tabular-nums}
+.proxy-entry-card__traffic-cell+.proxy-entry-card__traffic-cell{border-left:1px solid var(--fonu-border);padding-left:10px}
+.proxy-entry-card__traffic-cell small{color:var(--fonu-text-secondary);font-size:11px}
+.proxy-entry-card__traffic-cell span{display:flex;align-items:center;gap:4px;font-size:12px;overflow-wrap:anywhere;color:var(--fonu-text)}
+.proxy-entry-card__traffic-cell span .n-icon{flex-shrink:0;color:var(--fonu-text-secondary)}
+.proxy-entry-card--tile.proxy-entry-card--collapsed .proxy-entry-card__actions{grid-column:1/-1;grid-row:3;border-top:1px solid var(--fonu-border);padding-top:5px;display:flex;justify-content:flex-end}
+.proxy-entry-card--tile:not(.proxy-entry-card--collapsed) .proxy-entry-card__stats{display:flex;flex-wrap:wrap;gap:8px}
+.is-card-draggable,.is-card-draggable .proxy-entry-card__intro{cursor:grab;user-select:none}
+.is-card-draggable:active,.is-card-draggable:active .proxy-entry-card__intro{cursor:grabbing}
+.is-card-draggable button{cursor:pointer}
+.proxy-entry-card.is-entry-ghost{opacity:.35;border:1px dashed var(--fonu-brand)}
+.proxy-entry-card.is-entry-dragging{box-shadow:0 8px 24px rgba(15,23,42,.16);cursor:grabbing}
 </style>

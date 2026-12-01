@@ -28,7 +28,7 @@ try{
  let nextId=7, failBatch=true, geoStatusReads=0
  let business={groups:[{id:1,name:'影音娱乐'},{id:2,name:'常用服务'}],members:[{rule_id:1,group_id:1},{rule_id:2,group_id:1},{rule_id:3,group_id:1},{rule_id:4,group_id:2},{rule_id:6,group_id:2}]}
  const traffic=rules.map(r=>({rule_id:r.id,connections:r.enabled?2:0,upload_rate:65536,download_rate:1048576,upload_total:1073741824,download_total:5368709120}))
- const mutations=[],batches=[],deletes=[]
+ const mutations=[],batches=[],deletes=[],entryOrders=[]
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url())
   if(url.origin!==base)return route.abort()
@@ -38,6 +38,7 @@ try{
   if(url.pathname==='/api/auth/status')data={initialized:true,authenticated:true,username:'admin'}
   else if(url.pathname==='/api/version')data={version:'2.0.0-beta.23',gateway_http_port:80,gateway_https_port:443}
   else if(url.pathname==='/api/proxies'&&method==='GET')data=rules
+  else if(url.pathname==='/api/proxy-entries/reorder'&&method==='PUT'){const {ids}=route.request().postDataJSON();entryOrders.push(ids);const order=ids.map((id,i)=>({...entries.find(e=>e.id===id),sort_order:i+1}));entries.splice(0,entries.length,...order);data={}}
   else if(url.pathname==='/api/proxy-entries')data=entries
   else if(url.pathname==='/api/certificates')data=[{id:1,domain:'example.com',name:'测试证书',domains:['*.example.com'],cert_path:'/test/cert.pem',key_path:'/test/key.pem',expires_at:new Date(Date.now()+86400000*60).toISOString(),status:'valid'}]
   else if(url.pathname==='/api/proxies/traffic')data=traffic
@@ -103,6 +104,19 @@ try{
  assert.equal(await portWorkspace.locator('.proxy-entry-card').count(),2)
  await page.getByRole('button',{name:'卡片',exact:true}).click()
  assert.equal(await portWorkspace.locator('.proxy-entry-card--tile').count(),2)
+ assert.equal(await portWorkspace.locator('.proxy-entry-drag-handle').count(),0)
+ assert.equal(await portWorkspace.locator('.proxy-entry-card__traffic-grid').count(),2)
+ assert.equal(await portWorkspace.locator('.proxy-entry-card__traffic-cell').count(),4)
+ const tile1=portWorkspace.locator('.proxy-entry-card[data-entry-id="1"]'),tile2=portWorkspace.locator('.proxy-entry-card[data-entry-id="2"]')
+ const source=await tile1.locator('.proxy-entry-card__traffic-grid').boundingBox(),target=await tile2.boundingBox()
+ assert.ok(source&&target)
+ await page.mouse.move(source.x+source.width/2,source.y+source.height/2)
+ await page.mouse.down();await page.waitForTimeout(220)
+ await page.mouse.move(target.x+target.width*.8,target.y+target.height*.5,{steps:16})
+ await page.waitForTimeout(220);await page.mouse.up()
+ await page.waitForFunction(()=>document.querySelector('.proxy-entry-stack > .proxy-entry-card')?.getAttribute('data-entry-id')==='2')
+ assert.deepEqual(entryOrders.at(-1),[2,1])
+ await page.waitForTimeout(250)
  assert.equal(await page.evaluate(()=>localStorage.getItem('fonu.proxy.ports.view')),'card')
  await page.setViewportSize({width:520,height:780})
  const cardWidth=await portWorkspace.evaluate(el=>({client:el.clientWidth,scroll:el.scrollWidth}))
@@ -118,6 +132,7 @@ try{
  await portWorkspace.locator('.proxy-entry-card').first().getByRole('button',{name:'收起入口',exact:true}).click()
  await page.getByRole('button',{name:'列表',exact:true}).click()
  assert.equal(await portWorkspace.locator('.proxy-entry-card--tile').count(),0)
+ assert.equal(await portWorkspace.locator('.proxy-entry-drag-handle').count(),2)
  assert.equal(await page.locator('[role=dialog]:visible').count(),0)
  assert.equal(await page.locator('.service-block').count(),0)
  await portWorkspace.getByRole('button',{name:'全部展开'}).click()
@@ -189,6 +204,8 @@ try{
  assert.deepEqual(mutations,[{id:2,change:{enabled:true}}])
  await page.getByRole('button',{name:'卡片',exact:true}).click()
  await page.locator('.service-blocks--cards').waitFor()
+ assert.equal(await page.locator('.service-blocks--cards > .service-block .drag-handle').count(),0)
+ assert.equal(await page.locator('.service-blocks--cards > .service-block[draggable=true]').count(),4)
  await page.locator('.summary-identity').first().click()
  const bounds=await page.locator('.service-block').evaluateAll(els=>els.map(el=>({top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom})))
  for(const b of bounds)for(const other of bounds)if(Math.abs(b.top-other.top)<2)assert.ok(Math.abs(b.bottom-other.bottom)<2,JSON.stringify(bounds))
