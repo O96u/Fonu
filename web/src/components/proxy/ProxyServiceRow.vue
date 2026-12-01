@@ -18,8 +18,9 @@
     </div>
     <div class="service-target"><span :title="rule.upstream">{{ rule.upstream }}</span><small>{{ rule.listen_port }} · {{ rule.https_enabled?'HTTPS':'HTTP' }} · {{ rule.listen_ipv4?'IPv4':'' }}{{ rule.listen_ipv4&&rule.listen_ipv6?'/':'' }}{{ rule.listen_ipv6?'IPv6':'' }}</small></div>
     <button type="button" class="service-visitors" title="近期访问 IP 数（非实时 TCP 连接数）" @click="emit('detail')"><n-icon :component="PeopleOutline"/><span v-if="card">近期 IP</span><span>{{ traffic?.connections??'—' }}</span></button>
-    <div class="service-rate"><small v-if="card" class="card-metric-label">实时流量</small><span>↑ {{ traffic?formatRate(traffic.upload_rate):'—' }}</span><span>↓ {{ traffic?formatRate(traffic.download_rate):'—' }}</span></div>
-    <div class="service-total"><small v-if="card" class="card-metric-label">累计流量</small><span>↑ {{ traffic?formatBytes(traffic.upload_total):'—' }}</span><span>↓ {{ traffic?formatBytes(traffic.download_total):'—' }}</span></div>
+    <ProxyCardTraffic v-if="card" class="service-card-traffic" :upload-rate="traffic?.upload_rate" :download-rate="traffic?.download_rate" :upload-total="traffic?.upload_total" :download-total="traffic?.download_total"/>
+    <div v-if="!card" class="service-rate"><small v-if="card" class="card-metric-label">实时流量</small><span>↑ {{ traffic?formatRate(traffic.upload_rate):'—' }}</span><span>↓ {{ traffic?formatRate(traffic.download_rate):'—' }}</span></div>
+    <div v-if="!card" class="service-total"><small v-if="card" class="card-metric-label">累计流量</small><span>↑ {{ traffic?formatBytes(traffic.upload_total):'—' }}</span><span>↓ {{ traffic?formatBytes(traffic.download_total):'—' }}</span></div>
     <div class="service-security" :title="tags.map(tag=>securityLabel(tag)).join(' · ') || '未设置安全策略'">
       <span v-for="tag in visibleTags" :key="tag" class="security-chip" :class="'security-chip--'+tagTone(tag)">{{securityLabel(tag)}}</span>
       <span v-if="tags.length>visibleTags.length" class="security-chip security-chip--more">+{{tags.length-visibleTags.length}}</span>
@@ -41,6 +42,7 @@ import {GlobeOutline,PeopleOutline,CopyOutline,CreateOutline,InformationCircleOu
 import type {ProxyRule,ProxyTraffic,ProxyBusinessGroup} from '../../api/types'
 import {formatBytes,formatRate} from '../../utils/format'
 import ServiceFavicon from '../ServiceFavicon.vue'
+import ProxyCardTraffic from './ProxyCardTraffic.vue'
 const props=defineProps<{rule:ProxyRule;name:string;hosts:string[];tags:string[];traffic?:ProxyTraffic;child?:boolean;card?:boolean;busy:boolean;toggleLocked:boolean;groups:ProxyBusinessGroup[];groupId:number;accessUrl:(r:ProxyRule,h:string)=>string}>()
 const emit=defineEmits<{detail:[];edit:[];duplicate:[];delete:[];toggle:[value:boolean];assign:[id:number];'copy-link':[url:string]}>()
 const visibleTags=computed(()=>props.tags.slice(0,props.card?3:2))
@@ -104,14 +106,14 @@ function selectAction(key:string|number){if(key==='delete')emit('delete');else i
 }
 /* Compact card: all cells have explicit placement, with no auto-grid
    row expansion or ambiguous rate/total labels. */
-.service-row--card{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto;grid-template-areas:"identity status" "target target" "visitors security" "rate total" "actions actions";gap:7px 10px;padding:10px 12px;min-height:0;align-content:start}
+.service-row--card{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto;grid-template-areas:"identity status" "target target" "visitors security" "traffic traffic" "actions actions";gap:7px 10px;padding:10px 12px;min-height:0;height:100%;box-sizing:border-box;align-content:start;grid-template-rows:auto 1fr auto auto auto}
 .service-row--card .service-identity{grid-area:identity;min-height:0;grid-column:1/-1;display:grid;grid-template-columns:34px minmax(0,1fr);gap:5px 8px;align-items:start;padding:0}.service-row--card .service-identity__body{display:contents}.service-row--card .service-identity :deep(.service-favicon){grid-column:1;grid-row:1}.service-row--card .service-name{grid-column:2;grid-row:1;align-self:start;margin-right:48px}.service-row--card .service-hosts{grid-column:1/-1;grid-row:2;width:100%;min-height:22px}
 .service-row--card .service-status{grid-area:status;justify-self:end;margin-top:2px;z-index:1}
 .service-row--card .service-target{grid-area:target;padding-bottom:6px;border-bottom:1px solid var(--fonu-border)}.service-row--card .service-target small{font-size:11px}
 .service-row--card .service-visitors{grid-area:visitors;color:var(--fonu-text-secondary);font-size:11px}
 .service-row--card .service-security{grid-area:security;justify-content:flex-end;min-width:0;align-items:center}
-.service-row--card .service-rate{grid-area:rate}.service-row--card .service-total{grid-area:total}
-.service-row--card .service-actions{grid-area:actions;padding-top:4px}
+.service-row--card .service-card-traffic{grid-area:traffic}
+.service-row--card .service-actions{grid-area:actions;padding-top:4px;align-self:end}
 .card-metric-label{font-size:11px;color:var(--fonu-text-secondary);font-weight:400}
 .service-row--card .service-name{max-width:100%}
 .service-row--card .service-hosts .primary-host{flex:1 1 auto}

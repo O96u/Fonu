@@ -34,7 +34,9 @@
             <span><strong>{{block.name}}</strong><small>{{block.rules.length}} 条独立规则 · {{domainCount(block.rules)}} 个域名</small></span>
           </button>
           <div v-if="mode==='card'" class="summary-listen"><small>{{[...new Set(block.rules.map(r=>r.listen_port+' · '+(r.https_enabled?'HTTPS':'HTTP')))].join(' / ')}}</small></div>
-          <div class="summary-metrics">
+          <div v-if="mode==='card'" class="summary-card-status"><span title="各规则近期访问 IP 数相加"><n-icon :component="PeopleOutline"/> 近期 IP {{block.rules.every(r=>traffic[r.id])?sum(block.rules).connections:'—'}}</span><span class="summary-state" :class="{'is-idle':!block.rules.some(r=>r.enabled)}">{{block.rules.filter(r=>r.enabled).length}} / {{block.rules.length}} 启用</span></div>
+          <ProxyCardTraffic v-if="mode==='card'" :upload-rate="block.rules.every(r=>traffic[r.id])?sum(block.rules).upload_rate:undefined" :download-rate="block.rules.every(r=>traffic[r.id])?sum(block.rules).download_rate:undefined" :upload-total="block.rules.every(r=>traffic[r.id])?sum(block.rules).upload_total:undefined" :download-total="block.rules.every(r=>traffic[r.id])?sum(block.rules).download_total:undefined"/>
+          <div v-else class="summary-metrics">
             <span title="各规则近期访问 IP 数相加，非全局去重"><n-icon :component="PeopleOutline"/> <span v-if="mode==='card'">近期 IP </span> {{block.rules.every(r=>traffic[r.id])?sum(block.rules).connections:'—'}}</span>
             <span><small v-if="mode==='card'" class="summary-metric-label">实时流量</small>↑ {{block.rules.every(r=>traffic[r.id])?formatRate(sum(block.rules).upload_rate):'—'}}<br/>↓ {{block.rules.every(r=>traffic[r.id])?formatRate(sum(block.rules).download_rate):'—'}}</span>
             <span title="累计上传与下载"><small v-if="mode==='card'" class="summary-metric-label">累计流量</small>↑ {{block.rules.every(r=>traffic[r.id])?formatBytes(sum(block.rules).upload_total):'—'}}<br/>↓ {{block.rules.every(r=>traffic[r.id])?formatBytes(sum(block.rules).download_total):'—'}}</span>
@@ -78,6 +80,8 @@ import {buildServiceBlocks,sumServiceTraffic,moveServiceRules} from '../../utils
 import {formatBytes,formatRate} from '../../utils/format'
 import ServiceFavicon from '../ServiceFavicon.vue'
 import ProxyServiceRow from './ProxyServiceRow.vue'
+import ProxyCardTraffic from './ProxyCardTraffic.vue'
+import {isCardDragControl,setCardDragImage} from '../../utils/proxyCardDrag'
 const props=defineProps<{presentation:'service'|'port';portLayout:'list'|'card';entryCount:number;rules:ProxyRule[];entries:ProxyEntry[];traffic:Record<number,ProxyTraffic>;business:ProxyBusinessState;loading:boolean;groupBusy:boolean;reordering:boolean;togglingId:number|null;ruleName:(r:ProxyRule)=>string;ruleHosts:(r:ProxyRule)=>string[];securityTags:(r:ProxyRule)=>string[];accessUrl:(r:ProxyRule,h:string)=>string;changeBusiness:(change:ProxyBusinessChange)=>Promise<boolean>}>()
 const emit=defineEmits<{'update:presentation':[value:'service'|'port'];'update:portLayout':[value:'list'|'card'];refresh:[];create:[];detail:[r:ProxyRule];edit:[r:ProxyRule];duplicate:[r:ProxyRule];delete:[r:ProxyRule];toggle:[r:ProxyRule,v:boolean]; 'select-group':[id:number];'copy-link':[url:string];reorder:[rules:ProxyRule[]]}>()
 const dialog=useDialog()
@@ -100,7 +104,7 @@ const cardColumns=ref(1)
 let resizeObserver:ResizeObserver|undefined
 onMounted(()=>{
   if(!workspaceRef.value)return
-  const measure=()=>{const width=workspaceRef.value?.clientWidth??0;cardColumns.value=Math.max(1,Math.floor((width+12)/342))}
+  const measure=()=>{const width=workspaceRef.value?.clientWidth??0;cardColumns.value=Math.max(1,Math.floor((width+12)/312))}
   measure()
   resizeObserver=new ResizeObserver(measure)
   resizeObserver.observe(workspaceRef.value)
@@ -130,7 +134,7 @@ const canDrag=computed(()=>!props.reordering&&!search.value.trim()&&status.value
 const dragging=ref<number[]>([]),dragTarget=ref<string|null>(null),dragAfter=ref(false)
 let cardInteractive=false
 function cardPointerDown(event:PointerEvent){
-  cardInteractive=event.button!==0||(event.target instanceof Element&&!!event.target.closest('button,a,input,textarea,select,[role="switch"],[role="button"],[contenteditable="true"]'))
+  cardInteractive=isCardDragControl(event)
 }
 function startCardDrag(event:DragEvent,ids:number[]){
   if(mode.value!=='card'||cardInteractive){event.preventDefault();return}
@@ -143,7 +147,7 @@ function startDrag(event:DragEvent,ids:number[]){
     event.dataTransfer.effectAllowed='move'
     const current=event.currentTarget as HTMLElement
     const item=current.matches('.service-block')?current:current.closest(ids.length>1?'.service-block':'.rule-line')
-    if(item instanceof HTMLElement)event.dataTransfer.setDragImage(item,Math.min(50,item.offsetWidth/2),Math.min(20,item.offsetHeight/2))
+    if(item instanceof HTMLElement)setCardDragImage(event,item)
   }
   dragging.value=ids
 }
@@ -184,13 +188,13 @@ function dropBlock(ids:number[]){if(canDrag.value&&dragging.value.length){const 
 .service-blocks--cards .service-block{display:flex;flex-direction:column;min-height:0}.card-draggable{cursor:grab;user-select:none}.card-draggable:active,.is-sorting .card-draggable{cursor:grabbing}.card-draggable :deep(button),.card-draggable :deep(a),.card-draggable :deep([role=switch]){cursor:pointer}.card-draggable:hover{border-color:var(--fonu-brand)}
 .service-blocks--cards .service-block.is-open{border-color:var(--fonu-brand)}
 .service-blocks--cards .rule-line{flex:1}.service-blocks--cards .rule-drag{align-self:flex-start;margin-top:10px;flex-basis:18px}
-.service-blocks--cards .service-summary--card{flex:1;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr auto;gap:8px;background:var(--fonu-surface)}
+.service-blocks--cards .service-summary--card{flex:1;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto auto auto;gap:7px;padding:10px 12px;background:var(--fonu-surface)}.summary-card-status{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--fonu-text-secondary);font-size:11px}.summary-card-status .summary-state{color:var(--fonu-success);font-weight:500}.summary-card-status .summary-state.is-idle{color:var(--fonu-text-secondary)}
 .summary-listen{display:grid;gap:3px;font-size:12px;color:var(--fonu-text-secondary);overflow-wrap:anywhere}
 .summary-listen small{font-size:10px}
 .service-summary--card .summary-metrics{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 .service-summary--card .summary-metrics>span:nth-child(3){grid-column:2;grid-row:2;text-align:right}
 .service-summary--card .summary-metrics>span:nth-child(4){grid-column:2;grid-row:1;text-align:right}
-.summary-metric-label{display:block;font-size:11px;color:var(--fonu-text-secondary);margin-bottom:2px}.service-summary--card .summary-actions{border-top:1px solid var(--fonu-border);padding-top:6px;justify-content:flex-end}
+.summary-metric-label{display:block;font-size:11px;color:var(--fonu-text-secondary);margin-bottom:2px}.service-summary--card .summary-actions{border-top:1px solid var(--fonu-border);padding-top:4px;justify-content:flex-end}
 .expanded-panel{grid-column:1/-1;border:1px solid var(--fonu-border);border-radius:var(--fonu-radius);background:var(--fonu-surface);overflow:hidden;min-width:0}.expanded-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:var(--fonu-brand-soft)}.expanded-head strong,.expanded-head small{display:block}.expanded-head small{font-size:11px;color:var(--fonu-text-secondary);margin-top:2px}.service-blocks--cards .expanded-panel .child-header{display:grid}.service-blocks--cards .expanded-panel .rule-line{flex:none}.expanded-panel :deep(.service-row){padding-top:10px;padding-bottom:10px}.service-blocks--cards .service-block.is-open .service-summary{flex:1}
 .service-block,.rule-line{position:relative;transition:background .15s,box-shadow .15s,opacity .15s}.drag-handle{border-radius:5px;transition:background .15s,color .15s;min-height:24px}.drag-handle:hover{color:var(--fonu-brand-text);background:var(--fonu-brand-soft)}.is-sorting .is-drag-source{opacity:.45;background:var(--fonu-bg-muted)}.is-sorting .is-drag-source .is-drag-source{opacity:1}.service-block.is-drag-target,.rule-line.is-drag-target{outline:none;background:var(--fonu-brand-soft);box-shadow:inset 0 0 0 2px var(--fonu-brand)}.is-drag-target::after{content:"";position:absolute;z-index:3;left:5px;right:5px;top:0;height:3px;background:var(--fonu-brand);border-radius:3px;pointer-events:none}.is-drag-target.drop-after::after{top:auto;bottom:0}.is-sorting .drag-handle{cursor:grabbing}
 @container proxy-workspace (max-width:960px){.service-blocks--cards .expanded-panel .child-header{display:none}}
