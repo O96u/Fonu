@@ -60,7 +60,7 @@ func(s *Store) RecordPreview(e Event)bool{
  return s.record(e,true)
 }
 func(s *Store) record(e Event,preview bool)bool{
- if e.Action!="detect"&&e.Action!="block"{return false}
+ if e.Action!="detect"&&e.Action!="block"&&e.Action!="whitelist"{return false}
  if len(e.RuleIDs)==0||(!preview&&e.ServiceID<=0){return false}
  ip,err:=netip.ParseAddr(e.ClientIP);if err!=nil{return false};e.ClientIP=ip.Unmap().String()
  e.Time=time.Now().UTC()
@@ -90,7 +90,8 @@ func(s *Store) flush(ctx context.Context,events []Event)error{
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  for _,e:=range events{
   ids,_:=json.Marshal(e.RuleIDs)
-  if _,err=tx.ExecContext(ctx,"INSERT INTO waf_events(at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,action,score,paranoia,duration_ms,partial) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",e.Time.UnixMilli(),e.ServiceID,e.Service,e.Domain,e.Port,e.ClientIP,e.Method,string(ids),e.Category,e.Action,e.Score,e.Paranoia,e.DurationMS,e.Partial);err!=nil{return err}
+  action,white:=e.Action,e.Action=="whitelist";if white{action="detect"}
+  if _,err=tx.ExecContext(ctx,"INSERT INTO waf_events(at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,action,score,paranoia,duration_ms,partial,whitelisted) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",e.Time.UnixMilli(),e.ServiceID,e.Service,e.Domain,e.Port,e.ClientIP,e.Method,string(ids),e.Category,action,e.Score,e.Paranoia,e.DurationMS,e.Partial,white);err!=nil{return err}
  }
  if _,err=tx.ExecContext(ctx,"DELETE FROM waf_events WHERE id <= (SELECT id FROM waf_events ORDER BY id DESC LIMIT 1 OFFSET ?)",maxRows);err!=nil{return err}
  return tx.Commit()
@@ -126,19 +127,19 @@ func(s *Store) Count(ctx context.Context)(int,error){
 }
 func(s *Store) Query(ctx context.Context,f Filter)([]Event,bool,error){
  if f.Offset<0||f.Limit<1||f.Limit>10000{return nil,false,fmt.Errorf("invalid pagination")}
- if f.Action!=""&&f.Action!="detect"&&f.Action!="block"{return nil,false,fmt.Errorf("invalid action")}
+ if f.Action!=""&&f.Action!="detect"&&f.Action!="block"&&f.Action!="whitelist"{return nil,false,fmt.Errorf("invalid action")}
  clauses:=[]string{"at_ms>=?"};args:=[]any{s.cutoff(ctx)}
  add:=func(clause string,value any){clauses=append(clauses,clause);args=append(args,value)}
  if !f.From.IsZero(){add("at_ms>=?",f.From.UnixMilli())}
  if !f.To.IsZero(){add("at_ms<=?",f.To.UnixMilli())}
  if !f.Snapshot.IsZero(){add("at_ms<=?",f.Snapshot.UnixMilli())}
  if f.IP!=""{add("client_ip=?",f.IP)}
- if f.Action!=""{add("action=?",f.Action)}
+ if f.Action=="whitelist"{clauses=append(clauses,"whitelisted=1")}else if f.Action!=""{add("action=?",f.Action);clauses=append(clauses,"whitelisted=0")}
  if f.ServiceID>0{add("service_id=?",f.ServiceID)}
  if f.Service!=""{add("instr(lower(service || ' ' || domain),lower(?))>0",f.Service)}
  if f.Keyword!=""{add("instr(lower(service || ' ' || domain || ' ' || client_ip || ' ' || rule_ids || ' ' || category || ' ' || method),lower(?))>0",f.Keyword)}
  args=append(args,f.Limit+1,f.Offset)
- rows,err:=s.db.QueryContext(ctx,"SELECT id,at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,action,score,paranoia,duration_ms,partial FROM waf_events WHERE "+strings.Join(clauses," AND ")+" ORDER BY at_ms DESC,id DESC LIMIT ? OFFSET ?",args...)
+ rows,err:=s.db.QueryContext(ctx,"SELECT id,at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,CASE WHEN whitelisted=1 THEN 'whitelist' ELSE action END,score,paranoia,duration_ms,partial FROM waf_events WHERE "+strings.Join(clauses," AND ")+" ORDER BY at_ms DESC,id DESC LIMIT ? OFFSET ?",args...)
  if err!=nil{return nil,false,err};defer rows.Close()
  out:=make([]Event,0,f.Limit)
  for rows.Next(){
@@ -156,12 +157,13 @@ type CategoryCount struct{
  Category string `json:"category"`
  Count int `json:"count"`
 }
-type TrendBucket struct {From time.Time `json:"from"`; Detect int `json:"detect"`; Block int `json:"block"`}
+type TrendBucket struct {From time.Time `json:"from"`; Detect int `json:"detect"`; Block int `json:"block"`; Whitelist int `json:"whitelist"`}
 type Summary struct{
  From time.Time `json:"from"`
  To time.Time `json:"to"`
  Detect int `json:"detect"`
  Block int `json:"block"`
+ Whitelist int `json:"whitelist"`
  Preview int `json:"preview"`
  Categories []CategoryCount `json:"categories"`
  Trend []TrendBucket `json:"trend"`
@@ -175,7 +177,7 @@ func(s *Store) Summary24hForService(ctx context.Context,serviceID int64)(Summary
  result:=Summary{From:from,To:now,Categories:[]CategoryCount{},Trend:[]TrendBucket{},Dropped:s.Dropped()}
  const step=4*time.Hour
  for at:=from;at.Before(now);at=at.Add(step){result.Trend=append(result.Trend,TrendBucket{From:at})}
- query:=`SELECT service_id=0,action,category,CAST((at_ms-?)/14400000 AS INTEGER),COUNT(*) FROM waf_events WHERE at_ms>=? AND at_ms<=?`
+ query:=`SELECT service_id=0,CASE WHEN whitelisted=1 THEN 'whitelist' ELSE action END,category,CAST((at_ms-?)/14400000 AS INTEGER),COUNT(*) FROM waf_events WHERE at_ms>=? AND at_ms<=?`
  args:=[]any{from.UnixMilli(),from.UnixMilli(),now.UnixMilli()}
  if serviceID>0{query+=" AND service_id=?";args=append(args,serviceID)}
  rows,err:=s.db.QueryContext(ctx,query+" GROUP BY 1,2,3,4",args...)
@@ -186,6 +188,7 @@ func(s *Store) Summary24hForService(ctx context.Context,serviceID int64)(Summary
   if err=rows.Scan(&preview,&action,&category,&bucket,&n);err!=nil{return result,err}
   if preview{result.Preview+=n;continue}
   if bucket>=len(result.Trend){bucket=len(result.Trend)-1}
+  if action=="whitelist"{result.Whitelist+=n;if bucket>=0{result.Trend[bucket].Whitelist+=n};continue}
   if action=="block"{result.Block+=n;if bucket>=0{result.Trend[bucket].Block+=n}}else{result.Detect+=n;if bucket>=0{result.Trend[bucket].Detect+=n}}
   categories[category]+=n
  }

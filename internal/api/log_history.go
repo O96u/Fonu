@@ -103,7 +103,7 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
  if !h.acquireHistory(ctx){writeError(r,w,http.StatusServiceUnavailable,"日志查询繁忙，请重试");return};defer func(){<-h.historyGate}()
  if source=="waf"{
   if h.waf==nil{writeError(r,w,http.StatusServiceUnavailable,"WAF 日志存储未初始化");return}
-  if kind!=""&&kind!="block"&&kind!="detect"{writeError(r,w,http.StatusBadRequest,"无效 WAF 事件类型");return}
+  if kind!=""&&kind!="block"&&kind!="detect"&&kind!="whitelist"{writeError(r,w,http.StatusBadRequest,"无效 WAF 事件类型");return}
   var serviceID int64
   if raw:=q.Get("service_id");raw!=""{var e error;serviceID,e=strconv.ParseInt(raw,10,64);if e!=nil||serviceID<1{writeError(r,w,http.StatusBadRequest,"无效服务 ID");return}}
   rows,more,err:=h.waf.Query(ctx,waflog.Filter{ServiceID:serviceID,From:from,To:to,Snapshot:snapshot,Keyword:kw,Service:svc,IP:ip,Action:kind,Offset:offset,Limit:limit})

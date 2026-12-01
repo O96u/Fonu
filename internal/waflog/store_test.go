@@ -57,3 +57,21 @@ func TestSummarySeparatesPreview(t *testing.T){
  result,err=s.Summary24hForService(ctx,1);if err!=nil||result.Detect!=1||result.Block!=1||result.Preview!=0{t.Fatalf("service summary: %+v %v",result,err)}
  result,err=s.Summary24hForService(ctx,2);if err!=nil||result.Detect+result.Block+result.Preview!=0{t.Fatalf("wrong service summary: %+v %v",result,err)}
 }
+
+func TestWhitelistEventsAreSeparateFromAttackStatistics(t *testing.T){
+ ctx:=context.Background()
+ conn,err:=db.Open(filepath.Join(t.TempDir(),"waf.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
+ s:=New(conn,settings.NewStore(conn))
+ for _,action:=range []string{"detect","block","whitelist"}{
+  if !s.Record(Event{ServiceID:1,ClientIP:"192.0.2.1",RuleIDs:[]int{942100},Category:"sql_injection",Action:action,Score:-1}){t.Fatal("event rejected")}
+ }
+ if err=s.flush(ctx,[]Event{<-s.queue,<-s.queue,<-s.queue});err!=nil{t.Fatal(err)}
+ for _,action:=range []string{"detect","block","whitelist"}{
+  rows,_,err:=s.Query(ctx,Filter{Action:action,Limit:10})
+  if err!=nil||len(rows)!=1||rows[0].Action!=action{t.Fatalf("%s: %+v %v",action,rows,err)}
+ }
+ out,err:=s.Summary24h(ctx)
+ if err!=nil||out.Whitelist!=1||out.Detect!=1||out.Block!=1||len(out.Categories)!=1||out.Categories[0].Count!=2{t.Fatalf("%+v %v",out,err)}
+ count:=0;for _,b:=range out.Trend{count+=b.Whitelist};if count!=1{t.Fatal("whitelist trend missing")}
+}
