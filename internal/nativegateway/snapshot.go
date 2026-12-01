@@ -335,3 +335,4 @@ func(s *Snapshot)RedirectHandler(key ListenerKey)http.Handler{
 
 // Discard releases resources of a compiled candidate that will not be published.
 func(s *Snapshot)Discard(){s.retire()}
+func(s *Snapshot) RegionCounts()(int,int,int){return s.regionPolicies,s.regionCIDRsV4,s.regionCIDRsV6}

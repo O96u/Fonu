@@ -5,6 +5,7 @@ import (
  "fmt"
 
  "github.com/fonu/fonu/internal/iplocate"
+ "github.com/fonu/fonu/internal/nativegateway"
  "github.com/fonu/fonu/internal/proxy"
 )
 
@@ -27,14 +28,29 @@ func(s *ProxyService) RefreshGeoProvider(ctx context.Context,onlyDue bool)error{
  s.applyMu.Lock();defer s.applyMu.Unlock()
  if s.geo==nil{return nil}
  old:=s.geo.RemoteDataset();if old==nil||(onlyDue&&!old.Due()){return nil}
+ if old.Config().Kind=="local"||old.Config().Kind=="local_cidr"{return fmt.Errorf("本地 CIDR 文件请重新导入更新")}
  next,err:=s.geo.FetchDataset(ctx,old.Config());if err!=nil{return err}
  return s.publishRemoteDatasetLocked(ctx,next)
 }
 func(s *ProxyService) publishRemoteDatasetLocked(ctx context.Context,next *iplocate.RemoteDataset)error{
  if err:=s.recoverPendingLocked(ctx);err!=nil{return err}
- rules,err:=s.store.ListEnabled(ctx);if err!=nil{return err}
- certs,err:=s.loadCertSources(ctx);if err!=nil{return err}
- opts:=s.loadGatewayOptions(ctx);opts.RemoteDatasetOverride=true;opts.RemoteDataset=next
+ candidate,err:=s.prepareRemoteDatasetLocked(ctx,next);if err!=nil{return err}
+ commit,abort,err:=s.live.Prepare(candidate);if err!=nil{return err};defer abort()
+ if err=ctx.Err();err!=nil{return err}
+ if err=s.geo.CommitRemoteDataset(next);err!=nil{return err}
+ commit();return nil
+}
+func(s *ProxyService) PreviewGeoProvider(ctx context.Context,next *iplocate.RemoteDataset)(iplocate.DatasetPreview,error){
+ s.applyMu.Lock();defer s.applyMu.Unlock()
+ if s.geo==nil||s.live==nil{return iplocate.DatasetPreview{},fmt.Errorf("网关未初始化")}
+ candidate,err:=s.prepareRemoteDatasetLocked(ctx,next);if err!=nil{return iplocate.DatasetPreview{},err};defer candidate.Discard()
+ before:=s.live.Status();policies,v4,v6:=candidate.RegionCounts()
+ return iplocate.DatasetPreview{Policies:policies,IPv4:v4,IPv6:v6,PreviousIPv4:before.RegionCIDRsV4,PreviousIPv6:before.RegionCIDRsV6},nil
+}
+func(s *ProxyService) prepareRemoteDatasetLocked(ctx context.Context,next *iplocate.RemoteDataset)(*nativegateway.Snapshot,error){
+ rules,err:=s.store.ListEnabled(ctx);if err!=nil{return nil,err}
+ certs,err:=s.loadCertSources(ctx);if err!=nil{return nil,err}
+ opts:=s.loadGatewayOptions(ctx);opts.RemoteDatasetOverride=true;opts.RemoteDataset=next;opts.RegionContext=ctx
  old:=s.geo.DatasetStatus()
  sources:=s.geo.PolicySources()
  st:=iplocate.DatasetStatus{}
@@ -43,17 +59,14 @@ func(s *ProxyService) publishRemoteDatasetLocked(ctx context.Context,next *iploc
  check:=func(p proxy.RegionPolicy)error{
   if p.NeedsDistrict()&&((old.DistrictV4&&!st.DistrictV4)||(old.DistrictV6&&!st.DistrictV6)||(!st.DistrictV4&&!st.DistrictV6)){return fmt.Errorf("已有地域策略依赖区县数据，请先调整策略")}
   if p.Mode=="china"||p.Mode=="allow"||p.Mode=="deny"{
-   if next!=nil&&old.Mode=="custom"&&((old.IPv4>0&&st.IPv4==0)||(old.IPv6>0&&st.IPv6==0)){return fmt.Errorf("更新将丢失已有地址族数据")}
+   if next!=nil{if err:=next.ValidatePolicy(p);err!=nil{return err}}
    for _,r:=range p.Regions{if r.ISP!=""&&((old.ISPV4&&!st.ISPV4)||(old.ISPV6&&!st.ISPV6)||(!st.ISPV4&&!st.ISPV6)){return fmt.Errorf("已有地域策略依赖运营商数据，请先调整策略")}}
   }
   return nil
  }
- if err=check(opts.GlobalRegion);err!=nil{return err}
- for _,r:=range rules{if err=check(proxy.EffectiveRegionPolicy(r.Security.RegionPolicy,opts.GlobalRegion,r.Security.ChinaOnly));err!=nil{return err}}
- mode,err:=s.nativeMode(ctx);if err!=nil{return err}
- candidate,err:=s.compileForPublication(rules,certs,opts,mode);if err!=nil{return err}
- commit,abort,err:=s.live.Prepare(candidate);if err!=nil{return err};defer abort()
- if err=ctx.Err();err!=nil{return err}
- if err=s.geo.CommitRemoteDataset(next);err!=nil{return err}
- commit();return nil
+ if err=check(opts.GlobalRegion);err!=nil{return nil,err}
+ for _,r:=range rules{p:=proxy.EffectiveRegionPolicy(r.Security.RegionPolicy,opts.GlobalRegion,r.Security.ChinaOnly);if err=check(p);err!=nil{return nil,err};if p.Mode=="china"||p.Mode=="allow"||p.Mode=="deny"{if next!=nil&&((r.ListenIPv4&&st.IPv4==0)||(r.ListenIPv6&&st.IPv6==0)){return nil,fmt.Errorf("已启用地域策略的服务 %d 缺少监听地址族的 CIDR 数据",r.ID)};if next==nil&&((r.ListenIPv4&&sources[0].Path=="")||(r.ListenIPv6&&sources[1].Path=="")){return nil,fmt.Errorf("请先准备服务 %d 所需地址族的 XDB 数据",r.ID)}}}
+ mode,err:=s.nativeMode(ctx);if err!=nil{return nil,err}
+ candidate,err:=s.compileForPublication(rules,certs,opts,mode);if err!=nil{return nil,err}
+ return candidate,nil
 }
