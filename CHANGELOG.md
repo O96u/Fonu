@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [v3.0.0-beta.11]
+
+- [完整发布说明](docs/releases/v3.0.0-beta.11.md)
+- 修复部分网关访问事件遗漏及 SQLite 临时写锁处理，新增写入失败提醒。
+- 仪表盘统一最近 1 小时、24 小时、7 天滚动统计，四项指标支持明细。
+- 统一账户安全保存及事务更新；优化 IP 数据、访问控制及设置详情布局。
+- 更新文档、FPK 反向代理工具介绍及测试版提醒。
+
 ## [v3.0.0-beta.10]
 
 - [完整发布说明](docs/releases/v3.0.0-beta.10.md)

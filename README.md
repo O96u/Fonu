@@ -93,17 +93,7 @@ docker compose up -d --build
 
 Compose 使用独立测试数据卷；如在同一主机测试，先确认管理与反代端口不冲突。
 
-| 入口 | 推荐默认端口 |
-| --- | --- |
-| 管理后台 | 6893 |
-| HTTP 新规则默认端口 | 18080（可改，不预先监听） |
-| HTTPS 新规则默认端口 | 9443（可改，不预先监听） |
-
-首次访问 `http://<NAS-IP>:6893` 初始化管理员（FPK 安装向导已配置账号时直接登录）。无需配置固定的 80/443 入口：Go 网关仅在启用反代规则时监听其指定端口，空配置不会占用默认服务端口。新建规则默认 HTTP 18080 / HTTPS 9443，可在每条规则或监听入口中选择其他空闲端口。已有规则不会自动更改端口。
-
-- 直接访问示例：将域名解析至 NAS，启用对应规则后访问 `https://nas.example.com:9443`；HTTP 使用 `http://nas.example.com:18080`。HTTPS 需配置匹配证书。
-- 如需省略 URL 端口，外部入口仍需使用标准 HTTPS 443 或 HTTP 80，例如路由器将公网 443 转发至 NAS 9443、公网 80 转发至 NAS 18080（分别配置对应协议）。本机直接监听低端口须具备权限且端口未被占用；Go 本身不要求 Root。
-- FRP Web 网关的本地与远端端口按 Fonu 默认端口配置生成，需要对应的本地规则及 VPS 放行端口。TCP/UDP 隧道独立配置。
+首次访问 `http://<NAS-IP>:6893` 初始化管理员（FPK 安装向导已配置账号时直接登录）。反代端口在管理后台按服务配置，只有启用对应规则后才监听，无需预先配置固定的 HTTP/HTTPS 入口。已有规则端口不自动修改。
 
 升级前请备份完整数据目录及原有配置，保留持久化数据；候选版请先在测试环境验证。
 
@@ -113,7 +103,6 @@ Compose 使用独立测试数据卷；如在同一主机测试，先确认管理
 | --- | --- |
 | `FONU_LISTEN` | 管理后台监听地址，默认 `:6893` |
 | `FONU_DATA_DIR` | 数据目录，Docker 默认 `/data` |
-| `FONU_PROXY_HTTP_PORT` / `FONU_PROXY_HTTPS_PORT` | 新规则及 FRP Web 网关默认端口，18080 / 9443；不是强制监听 |
 | `FONU_SESSION_SECRET` | 可选自定义加密密钥；不设置时自动生成，已有实例保留原值 |
 | `FONU_TLS_CERT_FILE` / `FONU_TLS_KEY_FILE` | 管理后台 HTTPS 证书链及私钥路径 |
 
@@ -137,7 +126,6 @@ cp -a web/dist/. cmd/fonu/web/dist/
 
 ```bash
 FONU_DATA_DIR="$PWD/.data-dev" FONU_LISTEN=127.0.0.1:6893 \
-  FONU_PROXY_HTTP_PORT=18080 FONU_PROXY_HTTPS_PORT=9443 \
   go run ./cmd/fonu
 ```
 
@@ -160,4 +148,4 @@ go test ./...
 
 [GPL-3.0](LICENSE)
 
-> 从 v2 迁移：Docker/独立部署须先停止旧反代，将旧端口环境变量改为上述 `FONU_PROXY_*`，并在 v2 正常完成未提交的配置发布、转换手写配置后备份升级。新备份仅包含原生运行数据；历史目录不自动删除，详见 [升级说明](docs/v3-upgrade.md)。
+> 从 v2 迁移：Docker/独立部署须先停止旧反代，按 [升级说明](docs/v3-upgrade.md) 处理旧配置，并在 v2 正常完成未提交的配置发布、转换手写配置后备份升级。新备份仅包含原生运行数据；历史目录不自动删除，详见 [升级说明](docs/v3-upgrade.md)。

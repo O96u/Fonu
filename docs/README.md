@@ -9,7 +9,7 @@
 | [v3 升级与数据兼容](v3-upgrade.md) | v2 / 早期 v3 升级、备份、迁移与回滚 |
 | [IP 数据与地域访问控制](ip-geolocation.md) | 默认数据源、自定义服务协议、区县及运营商策略 |
 | [访问日志与统计](access-logging.md) | SQLite 采集、实时日志、历史文件、保留周期与排查 |
-| [beta.10 发布说明](releases/v3.0.0-beta.10.md) | 本轮重构、测试范围和已知限制 |
+| [beta.11 发布说明](releases/v3.0.0-beta.11.md) | 统计修复、界面优化及测试范围 |
 | [UI 界面规范](ui-guidelines.md) | 设置布局、详情帮助及交互规范 |
 | [双版本维护](maintenance-branches.md) | 分支、CI、Beta/RC 发布及版本隔离 |
 
@@ -19,4 +19,4 @@
 
 ## 界面截图
 
-[screenshots/](screenshots/) 和 [screenshots/v2/](screenshots/v2/) 中现有图片为历史界面素材，不能作为 beta.10 当前界面的准确参考。更新图片时应使用真实运行截图，并移除公网 IP、域名、账户及凭证等敏感信息。
+[screenshots/](screenshots/) 和 [screenshots/v2/](screenshots/v2/) 中现有图片为历史界面素材，不能作为当前 v3 测试版界面的准确参考。更新图片时应使用真实运行截图，并移除公网 IP、域名、账户及凭证等敏感信息。
