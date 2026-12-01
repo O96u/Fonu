@@ -63,8 +63,8 @@
             </div>
             <p class="field-hint">每隔 N 分钟检查公网 IP 是否变化并更新 DNS</p>
           </div>
-          <div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">自动本地备份</span><n-switch v-model:value="localBackupEnabled"/></div><p class="field-hint">开启并保存后，每 24 小时自动保存一份备份到本机。关闭后不删除已保存的备份。</p></div>
-          <div v-if="localBackupEnabled" class="settings-field"><div class="settings-field__row"><span class="settings-field__label">自动备份保留数量 <FieldHelp title="自动备份保留数量" description="仅清理超出保留数量的自动备份，不删除手动备份。建议另外保留离线备份。"/></span><n-input-number v-model:value="localBackupKeep" :min="1" :max="30" class="settings-field__input"/></div><p class="field-hint">仅清理超出数量的自动备份，不影响手动备份。</p></div>
+          <div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">自动本地备份 <FieldHelp title="自动本地备份" description="开启并保存后，每 24 小时自动备份一次。关闭后不删除已有备份。建议另行保留离线备份。"/></span><n-switch v-model:value="localBackupEnabled"/></div><p class="field-hint">每 24 小时自动备份到本机。</p></div>
+          <div v-if="localBackupEnabled" class="settings-field"><div class="settings-field__row"><span class="settings-field__label">自动备份保留数量 <FieldHelp title="自动备份保留数量" description="仅清理超出保留数量的自动备份，不删除手动备份。建议另外保留离线备份。"/></span><n-input-number v-model:value="localBackupKeep" :min="1" :max="30" class="settings-field__input"/></div></div>
 
         </div>
       </FonuCard></div>
@@ -227,7 +227,7 @@
                 <template v-for="event in group.events" :key="event.key">
                   <div class="form-switch-row">
                     <div class="form-switch-row__text">
-                      <div class="form-switch-row__label">{{ event.label }}</div>
+                      <div class="form-switch-row__label">{{ event.label }} <FieldHelp v-if="event.detail" :title="event.label" :description="event.detail"/></div>
                       <div v-if="event.hint" class="form-switch-row__hint">{{ event.hint }}</div>
                     </div>
                     <n-switch v-model:value="notifyEventFlags[event.key]" :aria-label="event.label" :data-testid="`notify-event-${event.key}`" />
@@ -320,18 +320,18 @@
           </FonuCard></div>
         <div v-else-if="settingsTab==='logs'" class="settings-grid settings-grid--single"><FonuCard title="日志保留" subtitle="访问日志及系统日志保留策略"><div class="settings-fields">          <div class="settings-field">
             <div class="settings-field__row">
-              <span class="settings-field__label">日志保留天数 <FieldHelp title="日志保留天数" description="超过保留期的历史日志会被清理；较长保留期增加磁盘占用。WAF 日志单独在 WAF 防护设置。"/></span>
+              <span class="settings-field__label">日志保留天数 <FieldHelp title="日志保留天数" description="按天清理 SQLite 访问日志及已轮转的系统、FRP 日志归档；系统日志最多保留 10 份归档。WAF 日志单独配置。延长保留期会增加磁盘占用。"/></span>
               <n-input-number v-model:value="logRetention" :min="1" :max="365" class="settings-field__input" />
             </div>
-            <p class="field-hint">按天清理 SQLite 中的访问日志及已轮转的系统、FRP 日志归档；系统日志另受最多 10 份归档的限制。</p>
+            <p class="field-hint">超过保留期的日志自动清理。</p>
           </div></div></FonuCard><FonuCard title="访问统计" subtitle="SQLite 入库与仪表盘口径">
         <div class="settings-fields">
           <div class="settings-field">
             <div class="settings-field__row">
-              <span class="settings-field__label">统计保留天数 <FieldHelp title="统计保留天数" description="控制历史统计数据的保留范围，与访问日志记录的保留期独立。"/></span>
+              <span class="settings-field__label">统计保留天数 <FieldHelp title="统计保留天数" description="超过保留期的访问统计自动清理，默认 30 天；首页可选范围随之变化。与日志保留期独立，延长保留期不能恢复已删除数据。"/></span>
               <n-input-number v-model:value="analyticsRetention" :min="1" :max="365" class="settings-field__input" />
             </div>
-            <p class="field-hint">超过保留天数的访问统计记录将被自动清理（默认 30 天）。首页可选时间范围随此设置变化，与日志文件保留天数独立；延长保留时间不会恢复已删除的数据。</p>
+            <p class="field-hint">控制首页历史统计范围。</p>
           </div>
           <div class="form-switch-row">
             <div class="form-switch-row__text">
@@ -346,19 +346,19 @@
       <FonuCard title="IP 数据" subtitle="管理访问统计与地域访问控制使用的 IP 数据">
         <div class="settings-fields">
           <div class="settings-field" data-testid="geo-provider">
-            <div class="settings-field__label">IP 数据来源</div>
+            <div class="settings-field__label">IP 数据来源 <FieldHelp title="IP 数据来源" description="访问日志、地图统计和地域防护共用有效数据快照。内置库每 24 小时更新，自定义服务按配置周期更新。网关不逐请求访问远程服务；校验或发布失败保留原规则。"/></div>
             <n-radio-group v-model:value="providerMode" :disabled="geoProviderBusy||!providerStatus">
               <n-radio value="builtin">内置 ip2region（默认）</n-radio>
               <n-radio value="custom">自定义 IP 数据服务</n-radio>
             </n-radio-group>
-            <p class="field-hint">访问日志、地图统计和地域访问控制共用有效数据快照。网关请求不访问远程服务。</p>
+            
             <template v-if="providerMode==='custom'">
               <n-input v-model:value="providerURL" :disabled="geoProviderBusy" placeholder="http://192.168.1.100:8080/regions" :input-props="{'aria-label':'IP 数据服务地址'}"/>
               <n-input v-model:value="providerToken" type="password" show-password-on="click" :disabled="geoProviderBusy||providerClearToken" :placeholder="providerStatus?.has_token?'已配置，留空保留原 Token':'认证 Token（可选）'"/>
               <n-switch v-if="providerStatus?.has_token" v-model:value="providerClearToken" :disabled="geoProviderBusy"/> <span v-if="providerStatus?.has_token" class="field-hint">清除现有 Token</span>
               <div class="settings-field__row"><span>请求超时（秒）</span><n-input-number v-model:value="providerTimeout" :min="5" :max="120" :disabled="geoProviderBusy"/></div>
               <div class="settings-field__row"><span>更新周期（小时）</span><n-input-number v-model:value="providerHours" :min="1" :max="168" :disabled="geoProviderBusy"/></div>
-              <p class="field-hint">服务须提供 GET JSON 地域 CIDR 快照，包含 version 与 rows。仅使用可信服务，建议 HTTPS；不会发送访客 IP。<a href="https://github.com/O96u/Fonu/blob/v3/docs/ip-geolocation.md" target="_blank" rel="noopener noreferrer">接口说明</a></p>
+              <p class="field-hint">仅使用可信服务，建议 HTTPS。<FieldHelp title="自定义数据协议" description="GET JSON 地域 CIDR 快照，包含 version 与 rows，不发送访客 IP。"><a href="https://github.com/O96u/Fonu/blob/v3/docs/ip-geolocation.md" target="_blank" rel="noopener noreferrer">接口说明</a></FieldHelp></p>
             </template>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <n-button v-if="providerMode==='custom'" size="small" :loading="providerTesting" :disabled="geoProviderBusy||!providerURL.trim()" @click="testProvider">测试连接</n-button>
@@ -408,7 +408,7 @@
               <p v-if="geoPolicy.published_at" class="field-hint">最近网关发布：{{formatDate(geoPolicy.published_at)}}</p>
             </template>
             <p v-else class="field-hint">尚未读取有效规则状态。</p>
-            <p class="field-hint">内置库每 24 小时更新，自定义服务按配置周期更新。只有成功校验并发布的规则才会生效。</p>
+            
             <router-link :to="{name:'security',query:{tab:'access'}}">配置全局地域策略</router-link>
           </div>
         </div>

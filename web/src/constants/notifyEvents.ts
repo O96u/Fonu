@@ -2,6 +2,7 @@ export interface NotifyEventOption {
   key: string
   label: string
   hint?: string
+  detail?: string
   hasThreshold?: boolean
   thresholdKey?: 'ip_frequent' | 'login_failure'
 }
@@ -42,7 +43,8 @@ export const NOTIFY_EVENT_GROUPS: NotifyEventGroup[] = [
       {
         key: 'on_cert_renew_failure',
         label: '续签失败',
-        hint: '自动或手动续签失败时提醒，便于及时检查 DNS 凭证与证书状态',
+        hint: '证书续签失败时提醒',
+        detail: '自动或手动续签失败后，检查 DNS 凭证、域名验证和证书状态。',
       },
     ],
   },
@@ -52,24 +54,28 @@ export const NOTIFY_EVENT_GROUPS: NotifyEventGroup[] = [
       {
         key: 'on_ip_frequent_access',
         label: 'IP 频繁访问',
-        hint: '同一 IP 在统计窗口内达到阈值，仅提醒，不自动封禁',
+        hint: '超过访问阈值时提醒',
+        detail: '同一 IP 在设定的统计窗口内达到访问次数阈值时告警；仅提醒，不自动封禁。',
         hasThreshold: true,
         thresholdKey: 'ip_frequent',
       },
       {
         key:'on_scan',
         label:'疑似恶意扫描',
-        hint:'60 秒内同一公网 IP 命中 5 次探测特征，或单入口累计 20 次；同类告警全局冷却 5 分钟。',
+        hint:'发现疑似扫描行为时提醒',
+        detail: '60 秒内同一公网 IP 命中 5 次探测特征，或单入口累计 20 次；同类告警全局冷却 5 分钟。',
       },
       {
         key:'on_cc',
         label:'疑似 CC / 分布式高频访问',
-        hint:'60 秒内单入口达到 600 次请求且至少 10 个公网 IP，或 1200 次请求（不限来源 IP 数），或 100 次限流；仅告警，不自动封禁。',
+        hint:'发现异常高频访问时提醒',
+        detail: '60 秒内单入口达到 600 次请求且至少 10 个公网 IP，或 1200 次请求（不限来源 IP 数），或 100 次限流；仅告警，不自动封禁。',
       },
       {
         key: 'on_login_failure',
         label: '多次登录失败',
-        hint: '同一 IP 在窗口内多次登录失败',
+        hint: '连续登录失败时提醒',
+        detail: '同一 IP 在设定的统计窗口内达到登录失败次数阈值时告警。',
         hasThreshold: true,
         thresholdKey: 'login_failure',
       },
@@ -81,7 +87,8 @@ export const NOTIFY_EVENT_GROUPS: NotifyEventGroup[] = [
       {
         key: 'on_gateway_publication_failure',
         label: '原生网关发布失败',
-        hint: '原生网关应用配置失败时提醒，便于检查反代运行状态和系统日志',
+        hint: '网关配置应用失败时提醒',
+        detail: '收到告警后可在反向代理运行诊断查看状态，并检查系统日志。',
       },
     ],
   },

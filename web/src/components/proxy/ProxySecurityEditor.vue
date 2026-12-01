@@ -33,20 +33,20 @@
                     <n-form-item><template #label>防护模式 <FieldHelp title="防护模式" description="继承全局使用已保存的全局模式；仅检测记录命中，拦截模式拒绝达到阻断条件的请求；关闭 WAF 不关闭独立访问控制。"/></template>
                       <n-select :value="form.waf_mode" :options="wafOptions" @update:value="emit('patch',{waf_mode:$event as ProxySecurityDraft['waf_mode']})"/>
                     </n-form-item>
-                    <div class="security-option__hint">当前配置解析：{{wafModeLabel(resolveWAFMode(form.waf_mode,globalMode))}}。仅检测只记录 CRS 命中；关闭或仅检测 WAF 不会关闭 IP 黑白名单、地域限制、认证、限流等独立访问控制。</div>
+                    <div class="security-option__hint">当前配置解析：{{wafModeLabel(resolveWAFMode(form.waf_mode,globalMode))}}。</div>
                     <n-form-item><template #label>防护规则组 <FieldHelp title="防护规则组" description="规则组定义检测等级、异常阈值、请求体检测和系统规则。可为上传等特殊服务绑定独立组。"/></template><n-select :value="form.waf_profile_id" :options="profileOptions" :loading="profilesLoading" @update:value="emit('patch',{waf_profile_id:$event as string})"/></n-form-item>
                     <div v-if="activeProfile" class="security-header"><div class="security-header__row"><strong>{{activeProfile.name}}</strong><small>PL{{activeProfile.paranoia}} · 入站阈值 {{activeProfile.inbound_threshold}} · {{activeProfile.body_limit_kib}} KiB</small></div><p class="security-header__note">{{activeProfile.webdav?'WebDAV 兼容开启':'WebDAV 兼容关闭'}} · {{activeProfile.overflow==='partial'?'部分检测':'超限拒绝'}}</p></div><p v-if="profilesError" class="security-option__hint">{{profilesError}} <n-button text type="primary" @click="loadProfiles">重试</n-button></p>
-                    <details class="waf-advanced" :open="advancedOpen" @toggle="onAdvancedToggle"><summary>高级兼容与误拦截处理 <small>{{form.waf_exceptions.length}} 条例外</small></summary><p class="security-option__hint">正常情况下无需配置。只有确认正常业务被误拦截，或上传受限时才调整。</p><n-form-item label="大文件上传路径（每行一个精确路径）">
+                    <details class="waf-advanced" :open="advancedOpen" @toggle="onAdvancedToggle"><summary>高级兼容与误拦截处理 <small>{{form.waf_exceptions.length}} 条例外</small></summary><p class="security-option__hint">正常情况下无需配置。只有确认正常业务被误拦截，或上传受限时才调整。</p><n-form-item><template #label>大文件上传路径 <FieldHelp title="大文件上传路径" description="每行一个精确路径，禁止根路径和通配符。请求体上限及默认超限行为由规则组决定。仅指定 POST、PUT、PATCH 路径可在前缀检测后流式转发，后续内容未检测；原有请求大小限制继续生效。"/></template>
                       <ProxyDraftInput type="textarea" :rows="2" :value="form.waf_large_body_paths_text" @update:value="emit('patch',{waf_large_body_paths_text:$event})" placeholder="/api/upload"/>
                     </n-form-item>
-                    <div class="security-option__hint">请求体上限和默认超限行为由所选规则组决定。仅填写的 POST、PUT、PATCH 路径允许前缀检测后流式转发；后续内容未检测，存在风险。原有请求大小限制继续生效。禁止根路径和通配符。</div>
-                    <div class="waf-exception-head"><strong>误拦截处理（{{form.waf_exceptions.length}} / 16） <FieldHelp title="误拦截处理" description="先在 WAF 日志中确认误拦截的规则编号，再填写受影响的请求路径。只跳过这一条检测规则，其余防护继续生效。不要为未经确认的攻击设置例外。"/></strong><n-button size="small" :disabled="form.waf_exceptions.length>=16" @click="addException">添加例外</n-button></div><p v-if="!form.waf_exceptions.length" class="security-option__hint">暂无例外，正常情况下保持为空。</p><div v-if="eventRuleIds?.length" class="waf-event-suggestions"><p class="security-option__hint">来自所选事件的规则编号。仅在确认误拦截后选择规则，并手动填写实际业务路径；不会自动保存或关闭防护。</p><n-button v-for="id in eventRuleIds" :key="id" size="small" :disabled="form.waf_exceptions.length>=16" @click="useEventRule(id)">使用规则 {{id}}</n-button></div>
+                    <div class="security-option__hint">仅在需要时配置，超限后续内容不经 WAF 检测。</div>
+                    <div class="waf-exception-head"><strong>误拦截处理（{{form.waf_exceptions.length}} / 16） <FieldHelp title="误拦截处理" description="先在 WAF 日志中确认误拦截的规则编号，再填写受影响的请求路径。只跳过当前服务指定路径的一条检测规则，其余防护、访问控制及请求体限制继续生效。不要为未经确认的攻击设置例外。"/></strong><n-button size="small" :disabled="form.waf_exceptions.length>=16" @click="addException">添加例外</n-button></div><p v-if="!form.waf_exceptions.length" class="security-option__hint">暂无例外，正常情况下保持为空。</p><div v-if="eventRuleIds?.length" class="waf-event-suggestions"><p class="security-option__hint">来自所选事件的规则编号。仅在确认误拦截后选择规则，并手动填写实际业务路径；不会自动保存或关闭防护。</p><n-button v-for="id in eventRuleIds" :key="id" size="small" :disabled="form.waf_exceptions.length>=16" @click="useEventRule(id)">使用规则 {{id}}</n-button></div>
                     <div v-for="(entry,index) in form.waf_exceptions" :key="index" class="waf-exception-row">
                       <n-form-item label="精确路径"><ProxyDraftInput :value="entry.path" label="例外路径" placeholder="/api/example" @update:value="patchException(index,'path',$event)"/></n-form-item>
                       <n-form-item label="规则 ID"><ProxyDraftInput :value="entry.rule_id" label="例外规则 ID" placeholder="942100" @update:value="patchException(index,'rule_id',$event)"/></n-form-item>
                       <n-button size="small" type="error" quaternary @click="removeException(index)">删除</n-button>
                     </div>
-                    <div class="security-option__hint">仅跳过当前服务指定路径的一条检测规则。其余规则继续检测；不绕过访问控制和请求体限制。</div></details>
+                    </details>
                   </div>
                 </n-collapse-item>
                 <n-collapse-item title="IP 访问控制" name="ip" v-if="section==='access'">
@@ -55,8 +55,8 @@
 
                     <div class="security-option">
                       <div class="security-option__text">
-                        <div class="security-option__label">黑名单模式</div>
-                        <div class="security-option__hint">启用后拒绝列表中的 IP 访问</div>
+                        <div class="security-option__label">黑名单模式 <FieldHelp title="黑名单模式" description="支持 IP 与 CIDR，每行一个。黑名单优先于白名单及地域豁免。"/></div>
+                        <div class="security-option__hint">拒绝指定 IP</div>
                       </div>
                       <n-switch :value="form.ip_blacklist_mode" @update:value="emit('patch', { ip_blacklist_mode: Boolean($event) })" size="small" />
                     </div>
@@ -73,8 +73,8 @@
 
                     <div class="security-option">
                       <div class="security-option__text">
-                        <div class="security-option__label">白名单模式</div>
-                        <div class="security-option__hint">启用后仅允许白名单 IP 访问</div>
+                        <div class="security-option__label">白名单模式 <FieldHelp title="白名单模式" description="启用后仅允许名单中的 IP 或 CIDR；黑名单仍优先。请先确认真实客户端 IP 识别正确，避免误拒绝。"/></div>
+                        <div class="security-option__hint">仅允许指定 IP</div>
                       </div>
                       <n-switch :value="form.ip_whitelist_mode" @update:value="emit('patch', { ip_whitelist_mode: Boolean($event) })" size="small" />
                     </div>
@@ -95,8 +95,8 @@
                   <div class="security-panel">
                   <div class="security-option">
                     <div class="security-option__text">
-                      <div class="security-option__label">Basic Auth</div>
-                      <div class="security-option__hint">当前独立规则的浏览器弹窗认证，不与其他服务共享</div>
+                      <div class="security-option__label">Basic Auth <FieldHelp title="Basic Auth" description="凭据仅用于当前独立规则，不与其他服务共享。"/></div>
+                      <div class="security-option__hint">浏览器弹窗认证</div>
                     </div>
                     <n-switch :value="form.basic_auth_enabled" @update:value="emit('patch', { basic_auth_enabled: Boolean($event) })" size="small" />
                   </div>
@@ -137,8 +137,8 @@
                   <div class="security-panel">
                   <div class="security-option">
                     <div class="security-option__text">
-                      <div class="security-option__label">请求限流</div>
-                      <div class="security-option__hint">超出速率返回 429</div>
+                      <div class="security-option__label">请求限流 <FieldHelp title="请求限流" description="按客户端 IP 限制平均请求速率及突发请求。限流独立于 WAF。"/></div>
+                      <div class="security-option__hint">超限返回 429</div>
                     </div>
                     <n-switch :value="form.rate_limit_enabled" @update:value="emit('patch', { rate_limit_enabled: Boolean($event) })" size="small" />
                   </div>
@@ -153,8 +153,8 @@
 
                   <div class="security-option">
                     <div class="security-option__text">
-                      <div class="security-option__label">连接数限制</div>
-                      <div class="security-option__hint">每 IP 最大并发连接</div>
+                      <div class="security-option__label">连接数限制 <FieldHelp title="连接数限制" description="按客户端 IP 限制并发请求，与 WAF 模式独立。"/></div>
+                      <div class="security-option__hint">限制每 IP 并发</div>
                     </div>
                     <n-switch :value="form.conn_limit_enabled" @update:value="emit('patch', { conn_limit_enabled: Boolean($event) })" size="small" />
                   </div>
@@ -170,24 +170,24 @@
                   <div class="security-panel">
                   <div class="security-option">
                     <div class="security-option__text">
-                      <div class="security-option__label">忽略后端 TLS 证书</div>
-                      <div class="security-option__hint">仅在明确接受自签证书风险时使用；默认验证上游 TLS 证书。</div>
+                      <div class="security-option__label">忽略后端 TLS 证书 <FieldHelp title="忽略后端 TLS 证书" description="默认验证上游 TLS 证书。仅在明确接受自签证书或中间人攻击风险时启用。"/></div>
+                      <div class="security-option__hint">关闭上游证书验证（有风险）</div>
                     </div>
                     <n-switch :value="form.proxy_ssl_verify_off" @update:value="emit('patch', { proxy_ssl_verify_off: Boolean($event) })" size="small" />
                   </div>
                   <div class="security-option">
                     <div class="security-option__text">
-                      <div class="security-option__label">使用目标 Host 头</div>
-                      <div class="security-option__hint">Host 改为上游地址。1Panel、LitePan 这类会校验来源的应用会因此拒绝请求</div>
+                      <div class="security-option__label">使用目标 Host 头 <FieldHelp title="使用目标 Host 头" description="1Panel、LitePan 等校验来源的应用可能因此拒绝请求。"/></div>
+                      <div class="security-option__hint">将 Host 改为上游地址</div>
                     </div>
                     <n-switch :value="form.proxy_host_upstream" @update:value="emit('patch', { proxy_host_upstream: Boolean($event) })" size="small" />
                   </div>
-                  <div class="security-option"><div class="security-option__text"><div class="security-option__label">仅 TLS 1.3</div><div class="security-option__hint">关闭时兼容 TLS 1.2；旧客户端可能不支持 TLS 1.3。</div></div><n-switch :value="form.tls_min_13_only" :disabled="!form.https_enabled" @update:value="emit('patch',{tls_min_13_only:$event})" size="small"/></div>
+                  <div class="security-option"><div class="security-option__text"><div class="security-option__label">仅 TLS 1.3 <FieldHelp title="仅 TLS 1.3" description="启用时只允许 TLS 1.3；关闭时兼容 TLS 1.2。"/></div><div class="security-option__hint">旧客户端可能无法连接</div></div><n-switch :value="form.tls_min_13_only" :disabled="!form.https_enabled" @update:value="emit('patch',{tls_min_13_only:$event})" size="small"/></div>
                   </div>
                 </n-collapse-item>
                 <n-collapse-item title="请求防护" name="request" v-if="section==='proxy'">
                   <div class="security-panel">
-                    <div class="security-option"><div class="security-option__text"><div class="security-option__label">敏感路径保护</div><div class="security-option__hint">阻止访问 .env、.git、.svn 等敏感路径；不影响 .well-known。</div></div><n-switch :value="form.block_sensitive_paths" @update:value="emit('patch',{block_sensitive_paths:$event})" size="small"/></div>
+                    <div class="security-option"><div class="security-option__text"><div class="security-option__label">敏感路径保护 <FieldHelp title="敏感路径保护" description="保护 .env、.git、.svn 等敏感路径，不影响 .well-known。"/></div><div class="security-option__hint">阻止访问敏感路径</div></div><n-switch :value="form.block_sensitive_paths" @update:value="emit('patch',{block_sensitive_paths:$event})" size="small"/></div>
                     <n-form-item label="允许的 HTTP 请求方法（留空不限制）"><n-select multiple clearable :value="form.allowed_methods" :options="methodOptions" @update:value="emit('patch',{allowed_methods:$event})" placeholder="默认允许所有方法"/></n-form-item>
                     <div class="security-option__hint">WebDAV、API 等服务需要额外方法，请勿盲目限制。</div>
                     <n-form-item label="请求体大小上限（MB，0 继承全局配置）"><n-input-number :value="form.max_body_mb" :min="0" :max="1048576" :precision="0" class="w-full" @update:value="emit('patch',{max_body_mb:$event??0})"/></n-form-item>
@@ -195,8 +195,8 @@
                 </n-collapse-item>
                 <n-collapse-item title="安全响应头" name="headers" v-if="section==='proxy'">
                   <div class="security-panel">
-                    <div class="security-option"><div class="security-option__text"><div class="security-option__label">基础安全响应头</div><div class="security-option__hint">X-Content-Type-Options、Referrer-Policy，不强制 HTTPS。</div></div><n-switch :value="form.safe_headers" @update:value="emit('patch',{safe_headers:$event})" size="small"/></div>
-                    <div class="security-option"><div class="security-option__text"><div class="security-option__label">严格 HTTPS 与嵌入保护</div><div class="security-option__hint">兼容旧版安全响应头：HSTS（含子域名）、X-Frame-Options。可能影响 HTTP 子域名或嵌入页面，按需开启。</div></div><n-switch :value="form.security_headers" @update:value="emit('patch',{security_headers:$event})" size="small" :disabled="!form.https_enabled"/></div>
+                    <div class="security-option"><div class="security-option__text"><div class="security-option__label">基础安全响应头 <FieldHelp title="基础安全响应头" description="设置 X-Content-Type-Options、Referrer-Policy，不强制 HTTPS。"/></div><div class="security-option__hint">增加基础响应头</div></div><n-switch :value="form.safe_headers" @update:value="emit('patch',{safe_headers:$event})" size="small"/></div>
+                    <div class="security-option"><div class="security-option__text"><div class="security-option__label">严格 HTTPS 与嵌入保护 <FieldHelp title="严格 HTTPS 与嵌入保护" description="兼容旧版安全响应头：HSTS（含子域名）、X-Frame-Options。按需开启。"/></div><div class="security-option__hint">可能影响 HTTP 子域名及嵌入页面</div></div><n-switch :value="form.security_headers" @update:value="emit('patch',{security_headers:$event})" size="small" :disabled="!form.https_enabled"/></div>
                   </div>
                 </n-collapse-item>
               </n-collapse>

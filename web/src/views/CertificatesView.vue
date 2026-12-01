@@ -339,7 +339,7 @@
     </div>
 
     <div v-else-if="applyStep === 3" class="deployment-step">
-      <div class="apply-auto-renew"><div><div class="apply-auto-renew__title">自动续签</div><div class="apply-auto-renew__sub">开启后按系统续签周期自动检查，不影响手动续签。</div></div><n-switch v-model:value="applyAutoRenew" size="small" /></div>
+      <div class="apply-auto-renew"><div><div class="apply-auto-renew__title">自动续签 <FieldHelp title="自动续签" description="根据系统设置的续签阈值检查证书，符合条件时自动续签。不影响手动续签。"/></div><div class="apply-auto-renew__sub">证书临近到期时自动续签。</div></div><n-switch v-model:value="applyAutoRenew" size="small" /></div>
       <CertExportFields v-model:form="applyExportForm" v-bind="certExportFieldProps" />
       <n-alert v-if="applyError" type="error" :bordered="false" class="form-alert" :title="applyError" />
     </div>
@@ -638,6 +638,7 @@ import type {
 import CustomAcmeCaIcon from '../components/icons/CustomAcmeCaIcon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import FonuCard from '../components/FonuCard.vue'
+import FieldHelp from '../components/FieldHelp.vue'
 import LoadError from '../components/LoadError.vue'
 import PageHeader from '../components/PageHeader.vue'
 import actalisLogo from '../assets/brand/ca/actalis.svg'

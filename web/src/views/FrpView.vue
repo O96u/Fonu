@@ -154,8 +154,8 @@
                   </div>
                   <div class="form-switch-row">
                     <div class="form-switch-row__text">
-                      <div class="form-switch-row__label">TLS 加密连接</div>
-                      <div class="form-switch-row__hint">建议开启，保护 frpc 与 frps 间的传输。</div>
+                      <div class="form-switch-row__label">TLS 加密连接 <FieldHelp title="TLS 加密连接" description="保护 frpc 与 frps 之间的传输，建议保持开启。"/></div>
+                      <div class="form-switch-row__hint">建议保持开启。</div>
                     </div>
                     <n-switch v-model:value="frpForm.tls_enabled" :disabled="busy" />
                   </div>
@@ -574,6 +574,7 @@ import {
 import { api } from "../api/client";
 import type { FRPConfig, FRPTCPProxy, FRPStatus } from "../api/types";
 import EmptyState from "../components/EmptyState.vue";
+import FieldHelp from "../components/FieldHelp.vue";
 import FrpDomainWorkspace from "../components/frp/FrpDomainWorkspace.vue";
 import FrpTunnelCards from "../components/frp/FrpTunnelCards.vue";
 import FrpDiagnostics from "../components/frp/FrpDiagnostics.vue";

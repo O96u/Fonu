@@ -26,7 +26,7 @@
               <div class="waf-default-label"><strong>防护模式 <FieldHelp title="全局防护模式" description="仅影响继承全局的服务；关闭停止 CRS 检测，仅检测记录命中，检测并拦截拒绝满足阻断条件的请求。访问控制独立生效。"/></strong><p class="field-hint">仅影响继承全局的服务；访问控制独立生效。</p></div>
               <n-select v-model:value="wafDefaultMode" :options="wafModeOptions" class="waf-mode-select" aria-label="全局默认防护模式" data-testid="waf-default-mode"/>
             </div>
-            <p class="field-hint waf-mode-hint">{{wafDefaultMode==='off'?'不执行 CRS 检测。':wafDefaultMode==='detect'?'记录规则命中，不因 WAF 拦截请求。':'检测并拒绝命中阻断条件的请求。'}} IP 黑白名单、地域限制、认证、限流及请求大小限制不受此模式影响。</p>
+            <p class="field-hint waf-mode-hint">{{wafDefaultMode==='off'?'不执行 CRS 检测。':wafDefaultMode==='detect'?'记录规则命中，不因 WAF 拦截请求。':'检测并拒绝命中阻断条件的请求。'}} </p>
           </FonuCard>
           <FonuCard title="服务防护策略"><SecurityServicePanel :global-region="savedGlobalRegion" :global-mode="savedSettings.waf_default_mode || 'off'" :draft-mode="wafDefaultMode" :parent-busy="saving" @busy="servicePolicyBusy=$event"/></FonuCard>
         </div>
@@ -84,7 +84,7 @@
           </div>
       </FonuCard></div>
         <div v-else-if="settingsTab==='rules'" class="settings-grid settings-grid--single"><WAFProfilePanel @dirty="ruleGroupDirty=$event" @busy="ruleGroupBusy=$event"/></div>
-        <div v-else-if="settingsTab==='events'" class="settings-grid settings-grid--single"><WAFRecentEvents/><FonuCard title="访问控制记录"><template #header><router-link class="waf-text-link" :to="{name:'logs',query:{tab:'access'}}">查看访问日志</router-link></template><p class="field-hint">IP、地域、认证及限流拒绝不计入 CRS 命中统计。</p></FonuCard><WAFBanPanel/><FonuCard title="安全事件保留" subtitle="独立于系统和访问日志"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">WAF 日志保留天数 <FieldHelp title="WAF 日志保留天数" description="仅清理超过保留期的 WAF 事件；与系统及访问日志独立。最多保留最近 20 万条。"/></span><n-input-number v-model:value="wafRetention" :min="1" :max="365" class="settings-field__input"/></div><p class="field-hint">独立清理 WAF 事件；默认 30 天，最多保留最近 20 万条。仅记录规则命中，不存储请求体或凭据。</p></div></div></FonuCard></div>
+        <div v-else-if="settingsTab==='events'" class="settings-grid settings-grid--single"><WAFRecentEvents/><FonuCard title="访问控制记录"><template #header><router-link class="waf-text-link" :to="{name:'logs',query:{tab:'access'}}">查看访问日志</router-link></template><p class="field-hint">IP、地域、认证及限流拒绝不计入 CRS 命中统计。</p></FonuCard><WAFBanPanel/><FonuCard title="安全事件保留" subtitle="独立于系统和访问日志"><div class="settings-fields"><div class="settings-field"><div class="settings-field__row"><span class="settings-field__label">WAF 日志保留天数 <FieldHelp title="WAF 日志保留天数" description="默认 30 天，最多保留最近 20 万条；与系统及访问日志独立。仅记录规则命中，不存储请求体或凭据。"/></span><n-input-number v-model:value="wafRetention" :min="1" :max="365" class="settings-field__input"/></div><p class="field-hint">超过保留期的 WAF 事件自动清理。</p></div></div></FonuCard></div>
       </fieldset>
       <div v-if="currentCanSave&&currentDirty" class="save-bar" data-testid="settings-save-bar">
         <div><strong>{{ currentDirty?'当前分类有未保存修改':'当前配置已保存' }}</strong><small>仅保存当前分类，其他分类草稿保持不变。</small></div>
