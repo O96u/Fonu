@@ -143,6 +143,7 @@ export const api = {
   restoreXDB: (family:string) => request<GeoDatabaseStatus>('/api/settings/geo/xdb/restore?'+new URLSearchParams({family}),{method:'POST'},300_000),
   inspectGeoIP: (ip:string) => request<{label:string;cidr?:string;region?:string;mode:'xdb'|'cidr'}>('/api/settings/geo/lookup',{method:'POST',body:JSON.stringify({ip})}),
   refreshGeoProvider: () => request<GeoProviderStatus>('/api/settings/geo/provider/refresh',{method:'POST'},300_000),
+  getGeoHistory: () => request<{source:string;family?:string;action:string;success:boolean;at:string}[]>('/api/settings/geo/history'),
   getGeoDatabase: () => request<GeoDatabaseStatus>('/api/settings/geo/database'),
   refreshGeoDatabase: () => request<{ipv4_error?:string;ipv6_error?:string;status:GeoDatabaseStatus}>('/api/settings/geo/database/refresh',{method:'POST'},100_000),
   testGeoAPI: (url: string) => request<{ipv4:string;ipv6:string}>('/api/settings/geo/test',{method:'POST',body:JSON.stringify({url})}),

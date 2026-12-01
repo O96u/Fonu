@@ -153,6 +153,7 @@ func NewRouter(deps Deps) http.Handler {
           if deps.Proxy==nil{writeJSON(w,http.StatusOK,map[string]any{});return}
           _,live,_,_:=deps.Proxy.EngineStatus();writeJSON(w,http.StatusOK,live)
         })
+        protect("GET /api/settings/geo/history",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Cache-Control","no-store");writeJSON(w,http.StatusOK,deps.IPLocate.GeoUpdateHistory())})
         protect("GET /api/settings/geo/provider",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Cache-Control","no-store");writeJSON(w,http.StatusOK,deps.IPLocate.DatasetStatus())})
         protect("POST /api/settings/geo/provider/test",func(w http.ResponseWriter,r *http.Request){
           var in struct{Mode string `json:"mode"`;iplocate.DatasetConfig}

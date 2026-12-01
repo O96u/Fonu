@@ -415,7 +415,7 @@
           <router-link class="geo-link" :to="{name:'security',query:{tab:'access'}}">配置全局地域策略</router-link>
         </FonuCard>
         <FonuCard title="XDB 数据库管理" class="geo-status-card"><GeoXDBPanel :busy="geoProviderBusy" @busy="xdbBusy=$event" @changed="loadGeoDB" /></FonuCard>
-        <FonuCard title="网段查询与更新记录" class="geo-status-card"><div class="geo-inline-input"><n-input v-model:value="inspectIP" placeholder="输入 IPv4 或 IPv6" /><n-button :loading="inspectingIP" :disabled="!inspectIP.trim()||geoProviderBusy" @click="inspectGeoIP">查询</n-button></div><p v-if="inspectResult" class="geo-result">{{inspectResult}}</p><template v-if="providerStatus?.history?.length"><div v-for="(item,i) in providerStatus.history" :key="i" class="geo-policy-meta"><span>{{formatDate(item.updated_at)}} · {{item.version}}</span><span>IPv4 {{item.ipv4}} 段 / IPv6 {{item.ipv6}} 段</span></div></template><p v-else class="field-hint">暂无 CIDR 更新记录。</p></FonuCard>
+        <FonuCard title="网段查询与更新记录" class="geo-status-card"><div class="geo-inline-input"><n-input v-model:value="inspectIP" placeholder="输入 IPv4 或 IPv6" /><n-button :loading="inspectingIP" :disabled="!inspectIP.trim()||geoProviderBusy" @click="inspectGeoIP">查询</n-button></div><p v-if="inspectResult" class="geo-result">{{inspectResult}}</p><template v-if="geoHistory.length"><div v-for="(item,i) in geoHistory" :key="i" class="geo-policy-meta"><span>{{formatDate(item.at)}} · {{geoHistoryLabel(item)}}</span><span>{{item.success?'成功':'失败（保留原数据）'}}</span></div></template><template v-else-if="providerStatus?.history?.length"><div v-for="(item,i) in providerStatus.history" :key="i" class="geo-policy-meta"><span>{{formatDate(item.updated_at)}} · {{item.version}}</span><span>IPv4 {{item.ipv4}} 段 / IPv6 {{item.ipv6}} 段</span></div></template><p v-else class="field-hint">暂无 IP 数据更新记录。</p></FonuCard>
         <FonuCard title="归属地查询" class="geo-lookup-card" data-testid="geo-lookup-card">
           <p v-if="providerStatus?.mode==='custom'&&!providerStatus.kind" class="geo-result">使用当前自定义数据快照，无需额外查询服务。</p>
           <div v-else class="geo-lookup-content">
@@ -824,6 +824,9 @@ const refreshingGeoDB = ref(false)
 const geoDBError = ref('')
 const geoDBResult = ref('')
 const providerStatus=ref<GeoProviderStatus|null>(null)
+const geoHistory=ref<{source:string;family?:string;action:string;success:boolean;at:string}[]>([])
+async function loadGeoHistory(){try{const rows=await api.getGeoHistory();geoHistory.value=Array.isArray(rows)?rows:[]}catch{}}
+function geoHistoryLabel(item:{source:string;family?:string;action:string}){const sources:Record<string,string>={xdb:"XDB",apnic:"APNIC CIDR",remote:"自定义 CIDR",local:"本地 CIDR",local_cidr:"本地 CIDR","legacy-cidr":"兼容 CIDR",cidr:"CIDR"};const actions:Record<string,string>={apply:"应用",refresh:"更新",import:"导入",download:"下载",restore:"恢复"};return [sources[item.source]||"CIDR",item.family,actions[item.action]||item.action].filter(Boolean).join(" · ")}
 const providerMode=ref<'builtin'|'custom'>('builtin')
 const providerKind=ref<NonNullable<GeoProviderInput['kind']>>('')
 const providerIPv4=ref(true),providerIPv6=ref(true),cidrFile=ref<File|null>(null)
@@ -867,9 +870,10 @@ async function saveProvider(){
  providerSaving.value=true;providerTest.value=''
  try{applyProvider(providerMode.value==='custom'&&providerKind.value.startsWith('local')&&cidrFile.value?await api.importGeoCIDR(cidrFile.value,providerIPv4.value,providerIPv6.value):await api.saveGeoProvider({mode:providerMode.value,...providerInput()}));await loadGeoDB();message.success('IP 数据源已应用')}
  catch(e){providerTest.value=e instanceof Error?e.message:'应用失败';message.error(providerTest.value)}
- finally{providerSaving.value=false}
+ finally{providerSaving.value=false;void loadGeoHistory()}
 }
 async function loadGeoDB(){
+  void loadGeoHistory()
   try{
     const [dbState,providerState]=await Promise.all([api.getGeoDatabase(),api.getGeoProvider()]);geoDB.value=dbState;updateProviderStatus(providerState);await loadGeoPolicy()
     geoDBError.value=''
@@ -889,7 +893,7 @@ async function refreshGeoDB(){
     geoDBResult.value=error instanceof Error?error.message:'数据库更新失败'
     message.error(geoDBResult.value)
     await loadGeoDB()
-  }finally{refreshingGeoDB.value=false}
+  }finally{refreshingGeoDB.value=false;void loadGeoHistory()}
 }
 const geoTesting = ref(false)
 const geoTestResult = ref('')
