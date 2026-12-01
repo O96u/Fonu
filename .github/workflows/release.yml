@@ -361,7 +361,7 @@ jobs:
           if [[ "$tag" == v3.* && "$PRERELEASE" == true ]]; then
             notes="$(mktemp)"
             if ! grep -Fq '**版本提醒：v3 是基于 Go 原生反向代理重新构建的版本' "docs/releases/$tag.md"; then
-              cat docs/v3-release-notice.md > "$notes"
+              printf '%s\n' '> **版本提醒：v3 是基于 Go 原生反向代理重新构建的版本，目前仍处于 Beta 测试阶段，非正式版，不建议普通用户更新。**' '> 日常使用请继续安装或保留 [v2 正式版](https://github.com/O96u/Fonu/releases/latest)。如需体验 v3，请先完整备份，在独立测试环境使用，避免直接替换生产服务。' > "$notes"
               printf '\n\n' >> "$notes"
             fi
             cat "docs/releases/$tag.md" >> "$notes"
