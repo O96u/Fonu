@@ -1,0 +1,30 @@
+# v3 本地源码构建，仅用于开发或自行编译
+# host 网络：管理后台默认 6893，反代监听端口在后台按服务设置。
+# 默认构建开发版本；构建已发布的源码时可设置 FONU_VERSION（不带 v）。
+# docker compose -f docker-compose.build.yml up -d --build
+services:
+  fonu:
+    build:
+      context: .
+      args:
+        VERSION: "${FONU_VERSION:-dev}"
+    image: "fonu-local:${FONU_VERSION:-dev}"
+    container_name: fonu-v3-test
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    network_mode: host
+    volumes:
+      - fonu-v3-test-data:/data
+      # 管理后台 HTTPS 可选：挂载证书目录，并设置下方证书路径。
+      # - ./console-tls:/console-tls:ro
+    environment:
+      FONU_DATA_DIR: /data
+      FONU_LISTEN: "${FONU_LISTEN:-:6893}"
+      FONU_TLS_CERT_FILE: "${FONU_TLS_CERT_FILE:-}"
+      FONU_TLS_KEY_FILE: "${FONU_TLS_KEY_FILE:-}"
+
+volumes:
+  fonu-v3-test-data:

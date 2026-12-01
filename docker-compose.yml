@@ -1,14 +1,8 @@
-# v3 Go 原生反向代理 · Linux/NAS 本地源码构建（Beta 不推送 Docker Hub）
-# host 网络：管理后台默认 6893，反代监听端口在后台按服务设置。
-# 默认构建开发版本；构建已发布的源码时可设置 FONU_VERSION（不带 v）。
-# docker compose up -d --build
+# v3 测试版，需等待对应 Docker 镜像发布后使用。
+# docker compose up -d
 services:
   fonu:
-    build:
-      context: .
-      args:
-        VERSION: "${FONU_VERSION:-dev}"
-    image: "fonu-local:${FONU_VERSION:-dev}"
+    image: muxui/fonu:${FONU_VERSION:-v3-beta}
     container_name: fonu-v3-test
     restart: unless-stopped
     init: true
@@ -18,13 +12,9 @@ services:
     network_mode: host
     volumes:
       - fonu-v3-test-data:/data
-      # 管理后台 HTTPS 可选：挂载证书目录，并设置下方证书路径。
-      # - ./console-tls:/console-tls:ro
     environment:
       FONU_DATA_DIR: /data
       FONU_LISTEN: "${FONU_LISTEN:-:6893}"
-      FONU_TLS_CERT_FILE: "${FONU_TLS_CERT_FILE:-}"
-      FONU_TLS_KEY_FILE: "${FONU_TLS_KEY_FILE:-}"
 
 volumes:
   fonu-v3-test-data:

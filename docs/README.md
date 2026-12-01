@@ -6,6 +6,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [Docker 部署](docker-deployment.md) | Docker Run / Compose 镜像部署、升级及数据持久化 |
 | [v3 升级与数据兼容](v3-upgrade.md) | v2 / 早期 v3 升级、备份、迁移与回滚 |
 | [IP 数据与地域访问控制](ip-geolocation.md) | 默认数据源、自定义服务协议、区县及运营商策略 |
 | [IP 白名单与 WAF](waf-whitelist.md) | 白名单处理方式、访问资格、日志、批量配置与 NAT 安全提示 |

@@ -83,25 +83,56 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用�
 
 详细安装、权限与迁移说明见 [FPK 部署文档](packaging/fonu-fpk/README.md)。
 
-### Docker
+### Docker 部署
 
-Docker Hub 的 `muxui/fonu:latest` 仍为 v2 稳定版。v3 Beta 不推送 Docker Hub；在 Linux/NAS 上使用源码本地构建：
+> v3 为测试版。Docker 测试镜像从启用镜像发布流程后的首个成功发布版本开始提供；beta.17 等此前版本未发布 Docker 镜像。请先查看 [镜像标签](https://hub.docker.com/r/muxui/fonu/tags) 确认可用。不要使用 v2 的 `latest` 标签部署 v3。
 
-```bash
-git clone -b v3 https://github.com/O96u/Fonu.git
-cd Fonu
-docker compose up -d --build
+#### Docker Compose（推荐）
+
+将仓库根目录的 `docker-compose.yml` 保存到 NAS 或 Linux 的独立目录：
+
+```yaml
+services:
+  fonu:
+    image: muxui/fonu:${FONU_VERSION:-v3-beta}
+    container_name: fonu-v3-test
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    network_mode: host
+    volumes:
+      - fonu-v3-test-data:/data
+    environment:
+      FONU_DATA_DIR: /data
+      FONU_LISTEN: "${FONU_LISTEN:-:6893}"
+
+volumes:
+  fonu-v3-test-data:
 ```
 
-默认镜像为 `fonu-local:dev`，不将开发分支误标为某个已发布版本。构建指定发布标签的源码时，可通过环境变量 `FONU_VERSION` 或 Compose 的 `.env` 设置实际版本（不带 v）；例如 beta.17 源码对应 `FONU_VERSION=3.0.0-beta.17`。该变量只设置构建版本和镜像标签，不会切换源码。
+```bash
+docker compose pull
+docker compose up -d
+```
 
-Compose 使用 host 网络及独立持久化数据卷 `fonu-v3-test-data`。如在同一主机测试，先确认管理与反代端口不冲突。升级时保持 Compose 项目及数据卷不变，不执行 `docker compose down -v`。
+#### Docker Run
 
-首次访问 `http://<NAS-IP>:6893` 初始化管理员（FPK 安装向导已配置账号时直接登录）。反代端口在管理后台按服务配置。
+```bash
+docker run -d --name fonu-v3-test \
+  --network host --restart unless-stopped --init \
+  --stop-timeout 30 --security-opt no-new-privileges:true \
+  -v fonu-v3-test-data:/data \
+  -e FONU_DATA_DIR=/data -e FONU_LISTEN=:6893 \
+  muxui/fonu:v3-beta
+```
 
-升级前请备份完整数据目录及原有配置，保留持久化数据；候选版请先在测试环境验证。
+两种方式任选其一。访问 `http://<NAS-IP>:6893` 初始化管理员，反代端口在管理后台按服务设置。升级前请备份完整数据目录，保留原数据卷，不执行 `docker compose down -v`。
 
 加密密钥无需手工配置：全新实例首次启动时自动生成 32 字节安全随机密钥，保存至持久化数据目录的 `.secret_key` 文件。重启或重建容器时继续使用原密钥，请随数据目录一并备份。旧实例若曾显式设置 `FONU_SESSION_SECRET`，升级时仍须通过自定义 Compose 配置传入原值，以免已有加密凭据无法解密；后端保留此兼容入口。
+
+完整的镜像标签、NAS 部署、更新及回滚说明见 [Docker 部署文档](docs/docker-deployment.md)。
 
 ## 常用环境变量
 
@@ -112,6 +143,8 @@ Compose 使用 host 网络及独立持久化数据卷 `fonu-v3-test-data`。如�
 | `FONU_TLS_CERT_FILE` / `FONU_TLS_KEY_FILE` | 管理后台 HTTPS 证书链及私钥路径 |
 
 ## 本地开发
+
+自行编译 Docker 镜像可使用 `docker compose -f docker-compose.build.yml up -d --build`，无需修改正式部署 Compose 文件。
 
 推荐 Linux / WSL2 环境，准备 Go 1.27（以 go.mod 为准）、Node.js 22、pnpm 10；测试 FRP 时另需 frpc。
 
