@@ -99,6 +99,7 @@ func(s *Service) loadRemoteDataset(){
  s.provider.Store(data)
 }
 func normalizeDatasetConfig(c DatasetConfig)(DatasetConfig,error){
+ if c.Kind=="generated"{c.IPv4=nil;c.IPv6=nil}
  c.URL=strings.TrimSpace(c.URL)
  switch c.Kind{case "", "snapshot":case "apnic":c.URL=apnicDatasetURL;c.Token="";case "local", "local_cidr", "generated":c.URL="";c.Token="";default:return c,fmt.Errorf("无效 CIDR 数据源类型")}
  if c.Kind!="local"&&c.Kind!="local_cidr"&&c.Kind!="generated"{if err:=ValidateRemoteURL(c.URL);err!=nil{return c,fmt.Errorf("请输入有效的 HTTP/HTTPS 数据服务地址")}}
@@ -166,6 +167,7 @@ func(d *RemoteDataset) Lookup(ip string)Region{
  if j>=0&&rows[j].prefix.Contains(a){return rows[j].region};return Region{}
 }
 func(d *RemoteDataset) Generate(ctx context.Context,p proxy.RegionPolicy)([]netip.Prefix,error){
+ if d.IsGenerated(){return nil,fmt.Errorf("本地生成模式必须使用 XDB 编译器")}
  if err:=d.ValidatePolicy(p);err!=nil{return nil,err}
  var out []netip.Prefix
  needsISP:=false;for _,r:=range p.Regions{if r.ISP!=""{needsISP=true}}

@@ -21,6 +21,7 @@ try {
  let accountName='admin',accountFail=true
  const accountWrites=[]
  let geoData={ipv4:{ready:true,size:1000000,source:'official',format:'open',district:false},ipv6:{ready:true,size:2000000,source:'official',format:'open',district:false},updating:false}
+ let xdbData=structuredClone(geoData)
  let geoProviderFailure=true
  let provider={mode:'builtin',has_token:false,timeout_seconds:30,update_hours:24,ipv4:0,ipv6:0,district_v4:false,district_v6:false,isp_v4:true,isp_v6:true}
  await page.route('**/*',async route=>{
@@ -60,16 +61,20 @@ try {
   else if(url.pathname==='/api/logs/summary')data={sources:{waf:{count:0}},updated_at:''}
   else if(url.pathname==='/api/logs/history')data={rows:[],has_more:false}
   else if(url.pathname==='/api/settings/china-cidr')data={entry_count_v4:0,entry_count_v6:0}
-  else if(url.pathname==='/api/settings/geo/database'||url.pathname==='/api/settings/geo/xdb/status')data=geoData
+  else if(url.pathname==='/api/settings/geo/database')data=geoData
+  else if(url.pathname==='/api/settings/geo/xdb/status')data=xdbData
+  else if(url.pathname==='/api/settings/geo/xdb/import'){assert.equal(url.searchParams.get('family'),'ipv4');assert.equal(url.searchParams.get('format'),'open');assert.equal(url.searchParams.get('sample'),'223.5.5.5');xdbData={...xdbData,ipv4:{...xdbData.ipv4,source:'custom'}};geoData=xdbData;data=xdbData}
+  else if(url.pathname==='/api/settings/geo/xdb/restore'){assert.equal(url.searchParams.get('family'),'ipv4');xdbData={...xdbData,ipv4:{...xdbData.ipv4,source:'official'}};geoData=xdbData;data=xdbData}
+  else if(url.pathname==='/api/settings/geo/provider/local'){assert.equal(url.searchParams.get('ipv4'),'true');assert.equal(url.searchParams.get('ipv6'),'false');if(url.searchParams.get('preview')==='1'){data={...provider,kind:'local_cidr',ipv4:1}}else{provider={...provider,mode:'custom',kind:'local_cidr',ipv4_enabled:true,ipv6_enabled:false,ipv4:1};geoData={...xdbData,ipv4:{...xdbData.ipv4,source:'remote',province:false},ipv6:{...xdbData.ipv6,source:'remote',ready:false}};data=provider}}
   else if(url.pathname==='/api/settings/geo/history')data=[]
   else if(url.pathname==='/api/settings/geo/policy')data={state:'running',revision:5,region_policies:1,region_cidrs_v4:7499,region_cidrs_v6:4349,published_at:'2026-12-01T01:15:00Z'}
-  else if(url.pathname==='/api/settings/geo/provider/test')data={...provider,mode:'custom',ipv4:12,district_v4:true}
+  else if(url.pathname==='/api/settings/geo/provider/test'){const input=route.request().postDataJSON();assert.ok(input.mode==='builtin'||input.kind==='generated');data={...provider,preview:{policies:1,ipv4:7499,ipv6:4349,previous_ipv4:7499,previous_ipv6:4349}}}
   else if(url.pathname==='/api/settings/geo/provider'){
    if(route.request().method()==='PUT'){
     const input=route.request().postDataJSON()
     if(geoProviderFailure)return route.fulfill({status:400,json:{error:'模拟数据校验失败'}})
-    provider={...provider,mode:input.mode,kind:input.mode==='custom'?input.kind:undefined,ipv4_enabled:input.mode==='custom'?input.ipv4_enabled:true,ipv6_enabled:input.mode==='custom'?input.ipv6_enabled:true,url:input.mode==='custom'?input.url:'',ipv4:input.mode==='custom'?12:0,district_v4:input.mode==='custom'}
-    geoData={...geoData,ipv4:{...geoData.ipv4,source:input.mode==='custom'?'remote':'official',district:input.mode==='custom'}}
+    assert.ok(input.mode==='builtin'||input.kind==='generated');assert.equal(input.url,'')
+    provider={...provider,mode:input.mode,kind:input.mode==='custom'?'generated':undefined,ipv4_enabled:true,ipv6_enabled:true};geoData=xdbData
    }
    data=provider
   }
@@ -317,46 +322,53 @@ try {
  assert.equal(await page.getByText('数据自检',{exact:true}).count(),0)
  assert.equal(await page.getByText('IP 与网段查询',{exact:true}).count(),0)
  assert.equal(await page.getByText('更新记录',{exact:true}).count(),0)
- await providerPanel.getByText('CIDR 网段模式',{exact:true}).click()
- await providerPanel.getByTestId('geo-custom-fields').waitFor()
  assert.equal(await providerPanel.locator('input[type=file]').count(),0)
- const providerAddress=providerPanel.getByPlaceholder('http://192.168.1.100:8080/regions',{exact:true})
- await providerAddress.fill('http://192.168.1.100:8080/regions')
- assert.equal(await providerAddress.getAttribute('aria-label'),'IP 数据服务地址')
- await providerPanel.getByRole('button',{name:'取消',exact:true}).click()
- assert.equal(await providerPanel.getByTestId('geo-custom-fields').count(),0)
+ assert.equal(await providerPanel.getByText(/APNIC|自定义地域快照|服务地址/).count(),0)
  await providerPanel.getByText('CIDR 网段模式',{exact:true}).click()
- await providerPanel.getByTestId('geo-custom-fields').waitFor()
  assert.equal(await providerPanel.locator('input[type=file]').count(),0)
- await providerAddress.fill('http://192.168.1.100:8080/regions')
- const familyBoxes=providerPanel.locator('.geo-family-options .n-checkbox')
- assert.equal(await familyBoxes.count(),2)
- const firstFamily=await familyBoxes.first().boundingBox(),lastFamily=await familyBoxes.last().boundingBox()
- assert.ok(firstFamily&&lastFamily&&Math.abs(firstFamily.y-lastFamily.y)<3&&lastFamily.x-firstFamily.x<160,JSON.stringify({firstFamily,lastFamily}))
- for(const width of [1440,900,520]){
-  await page.setViewportSize({width,height:850})
-  const bounds=await page.getByTestId('geo-workspace').evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth}))
-  assert.ok(bounds.scrollWidth<=bounds.width+2,JSON.stringify(bounds))
- }
- await page.setViewportSize({width:1440,height:980})
- await page.screenshot({path:'ui-screenshots/settings-ip-data-custom.png',fullPage:true})
- await providerPanel.getByRole('button',{name:'测试连接',exact:true}).click()
+ await providerPanel.getByRole('button',{name:'预览规则',exact:true}).click()
  await providerPanel.getByText(/校验成功/).waitFor()
  await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/settings/geo/provider'&&r.request().method()==='PUT'&&r.status()===400),providerPanel.getByRole('button',{name:'保存并应用数据源'}).click()])
  await providerPanel.getByText('模拟数据校验失败',{exact:true}).waitFor()
  await providerPanel.getByText('当前生效：内置 ip2region',{exact:true}).waitFor()
  geoProviderFailure=false
  await providerPanel.getByRole('button',{name:'保存并应用数据源'}).click()
- await page.locator('.geo-db-families').getByText('自定义服务 · 区县字段可用',{exact:true}).waitFor()
- await page.waitForFunction(()=>{const b=[...document.querySelectorAll('[data-testid=geo-provider] button')].find(b=>b.textContent?.trim()==='保存并应用数据源');return b&&b.disabled})
- assert.equal(await page.getByTestId('geo-lookup-card').count(),0)
- assert.equal(await page.getByText('数据自检',{exact:true}).count(),0)
- assert.equal(provider.kind,'snapshot')
- assert.equal(provider.ipv4_enabled,true)
- assert.equal(provider.ipv6_enabled,false)
+ await providerPanel.getByText('当前生效：本地生成 CIDR',{exact:true}).waitFor()
+ assert.equal(provider.kind,'generated')
+ await providerPanel.getByText('文件导入',{exact:true}).click()
+ assert.equal(await providerPanel.locator('input[type=file]').count(),1)
+ assert.equal(await providerPanel.getByRole('button',{name:'保存并应用数据源'}).isDisabled(),true)
+ await providerPanel.locator('input[type=file]').setInputFiles({name:'mainland.cidr',mimeType:'text/plain',buffer:Buffer.from('192.0.2.0/24\n')})
+ // Generated mode has both families; select IPv4-only for the fixture.
+ const v6=providerPanel.getByRole('checkbox',{name:'IPv6',exact:true})
+ if(await v6.getAttribute('aria-checked')==='true')await v6.click()
+ const familyBoxes=providerPanel.locator('.geo-family-options .n-checkbox')
+ const firstFamily=await familyBoxes.first().boundingBox(),lastFamily=await familyBoxes.last().boundingBox()
+ assert.ok(firstFamily&&lastFamily&&Math.abs(firstFamily.y-lastFamily.y)<3&&lastFamily.x-firstFamily.x<160)
+ for(const width of [1440,900,520]){
+  await page.setViewportSize({width,height:850})
+  const bounds=await page.getByTestId('geo-workspace').evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth}))
+  assert.ok(bounds.scrollWidth<=bounds.width+2,JSON.stringify(bounds))
+ }
+ await page.setViewportSize({width:1440,height:980})
+ await page.screenshot({path:'ui-screenshots/settings-ip-data-local-import.png',fullPage:true})
+ await providerPanel.getByRole('button',{name:'预览规则',exact:true}).click()
+ await providerPanel.getByText(/校验成功/).waitFor()
+ await providerPanel.getByRole('button',{name:'保存并应用数据源'}).click()
+ await providerPanel.getByText('当前生效：导入 CIDR',{exact:true}).waitFor()
+ assert.equal(provider.kind,'local_cidr')
  await providerPanel.getByText('XDB 数据库模式（默认）',{exact:true}).click()
  await providerPanel.getByRole('button',{name:'保存并应用数据源'}).click()
  await providerPanel.getByText('当前生效：内置 ip2region',{exact:true}).waitFor()
+ await providerPanel.getByText('文件导入',{exact:true}).click()
+ await providerPanel.getByPlaceholder('已知归属的 IPv4 地址').fill('223.5.5.5')
+ await providerPanel.locator('input[type=file]').setInputFiles({name:'fixture.xdb',mimeType:'application/octet-stream',buffer:Buffer.from('fixture')})
+ await providerPanel.getByRole('button',{name:'保存并应用数据源'}).click()
+ await providerPanel.getByText('当前生效：本地 XDB（含导入库）',{exact:true}).waitFor()
+ await providerPanel.getByText('本地（默认）',{exact:true}).click()
+ await providerPanel.getByRole('button',{name:'保存并应用数据源'}).click()
+ await providerPanel.getByText('当前生效：内置 ip2region',{exact:true}).waitFor()
+ assert.equal(await providerPanel.locator('input[type=file]').count(),0)
  await page.waitForFunction(()=>{const b=document.querySelector('[data-testid=settings-tab-backup]');return b&&!b.disabled})
  await page.getByTestId('settings-tab-backup').click()
  assert.equal(await page.getByTestId('settings-save-bar').count(),0)
