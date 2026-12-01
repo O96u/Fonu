@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 )
+const MaxWAFBodyKiB = 16 * 1024
 const WAFProfileKey = "waf_profiles_json"
 const WAFProfilePreviousKey = "waf_profiles_previous_json"
 var wafProfileID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,40}$`)
@@ -49,7 +50,7 @@ func (s WAFProfiles) Validate() error {
 		seen[p.ID]=true
 		if strings.TrimSpace(p.Name)==""||len([]rune(p.Name))>60 {return fmt.Errorf("规则组名称必须为 1–60 字符")}
 		if p.Paranoia<1||p.Paranoia>4||p.InboundThreshold<1||p.InboundThreshold>20 {return fmt.Errorf("防护等级或入站阈值超出范围")}
-		if p.BodyLimitKiB<16||p.BodyLimitKiB>4096 {return fmt.Errorf("请求体检测上限必须为 16–4096 KiB")}
+		if p.BodyLimitKiB<16||p.BodyLimitKiB>MaxWAFBodyKiB {return fmt.Errorf("请求体检测上限必须为 16–%d KiB",MaxWAFBodyKiB)}
 		if p.Overflow!="reject"&&p.Overflow!="partial" {return fmt.Errorf("超限处理策略无效")}
 		if len(p.DisabledFiles)>32 {return fmt.Errorf("规则文件数量超限")}
 		if p.BanHits<0||p.BanHits>100||p.BanHits==1||p.BanWindowSeconds<10||p.BanWindowSeconds>3600||p.BanDurationSeconds<60||p.BanDurationSeconds>86400 {return fmt.Errorf("自动封禁配置无效")}

@@ -52,7 +52,7 @@ try {
    const profile={id:'default',name:'默认防护',disabled_files:[],paranoia:1,inbound_threshold:5,body_limit_kib:128,overflow:'reject',webdav:false,ban_hits:0,ban_window_seconds:120,ban_duration_seconds:3600}
    const payload=route.request().method()==='PUT'?route.request().postDataJSON():null
    if(payload){assert.equal(payload.revision,'test-revision');assert.equal(payload.config.profiles.length,2)}
-   data={config:payload?.config||{default_id:'default',profiles:[profile]},revision:payload?'next-revision':'test-revision',can_rollback:!!payload,files:[{name:'REQUEST-901-INITIALIZATION.conf',group:901,size:100,locked:true,active:true},{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',group:942,size:200,locked:false,active:true}],crs_version:'4.25.0'}
+   data={config:payload?.config||{default_id:'default',profiles:[profile]},revision:payload?'next-revision':'test-revision',can_rollback:!!payload,files:[{name:'REQUEST-901-INITIALIZATION.conf',group:901,size:100,locked:true,active:true},{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',group:942,size:200,locked:false,active:true},{name:'REQUEST-941-APPLICATION-ATTACK-XSS.conf',group:941,size:200,locked:false,active:true},{name:'RESPONSE-951-DATA-LEAKAGES-SQL.conf',group:951,size:200,locked:true,active:false}],crs_version:'4.25.0'}
   }
   else if(url.pathname==='/api/waf/bans')data=[]
   else if(url.pathname==='/api/waf/summary')data={from:'2026-11-30T00:00:00Z',to:'2026-12-01T00:00:00Z',detect:2,block:1,whitelist:4,preview:0,categories:[{category:'other',count:3}],trend:[{from:'2026-11-30T00:00:00Z',detect:2,block:1,whitelist:4}],dropped:0}
@@ -152,7 +152,13 @@ try {
  await page.getByTestId('settings-tab-rules').click()
  await page.getByText('规则组管理',{exact:true}).waitFor()
  await page.getByRole('button',{name:'编辑规则组',exact:true}).first().click()
- await page.getByText('REQUEST-942-APPLICATION-ATTACK-SQLI.conf',{exact:false}).waitFor()
+ await page.getByRole('switch',{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',exact:true}).waitFor()
+ assert.equal(await page.getByText('REQUEST-942-APPLICATION-ATTACK-SQLI.conf',{exact:true}).isVisible(),false)
+ await page.getByText('核心规则与文件详情',{exact:true}).click()
+ await page.getByText('REQUEST-901-INITIALIZATION.conf',{exact:true}).waitFor()
+ await page.getByText('核心规则与文件详情',{exact:true}).click()
+ assert.equal(await page.getByText('RESPONSE-951-DATA-LEAKAGES-SQL.conf',{exact:true}).count(),0)
+ assert.equal(await page.locator('.profile-rule-list').evaluate(el=>getComputedStyle(el).overflowY),'visible')
  assert.equal(await page.getByRole('button',{name:/^(查看|下载) REQUEST-/}).count(),0)
  const ruleSwitch=page.getByRole('switch',{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',exact:true})
  assert.equal(await ruleSwitch.getAttribute('aria-checked'),'true')
@@ -166,9 +172,9 @@ try {
  const helpBounds=await page.locator('.field-help-content').boundingBox()
  assert.ok(helpBounds&&helpBounds.x>=0&&helpBounds.x+helpBounds.width<=page.viewportSize().width+1,JSON.stringify(helpBounds))
  await levelHelp.click()
- await page.getByPlaceholder('搜索规则名称、编号').fill('no-match')
- await page.getByText('没有匹配的规则文件',{exact:true}).waitFor()
- await page.getByPlaceholder('搜索规则名称、编号').fill('')
+ await page.getByPlaceholder('搜索防护名称、编号').fill('no-match')
+ await page.getByText('没有匹配的防护规则',{exact:true}).waitFor()
+ await page.getByPlaceholder('搜索防护名称、编号').fill('')
  await page.screenshot({path:'ui-screenshots/waf-rules-desktop.png',fullPage:true})
  await page.getByRole('button',{name:'返回列表（保留草稿）',exact:true}).click()
  await page.getByRole('button',{name:'添加规则组',exact:true}).click()

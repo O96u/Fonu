@@ -101,3 +101,27 @@ func TestTemporaryWAFBan(t *testing.T){
 	r.RemoteAddr="192.168.1.2:1234";b.record(r,now);b.record(r,now)
 	if b.blocked(netip.MustParseAddr("192.168.1.2"),now){t.Fatal("private IP was banned")}
 }
+
+func TestUploadProfileElevenMiB(t *testing.T) {
+ p:=proxy.DefaultWAFProfile()
+ p.BodyLimitKiB=11*1024
+ profiles:=proxy.WAFProfiles{DefaultID:p.ID,Profiles:[]proxy.WAFProfile{p}}
+ if err:=ValidateWAFProfiles(profiles);err!=nil{t.Fatal(err)}
+ e,err:=newProfileEngine(Block,nil,nil,p);if err!=nil{t.Fatal(err)}
+ // A 10 MiB multipart file plus framing fits in the 11 MiB inspection limit.
+ const boundary="FonuTestBoundary"
+ body:="--"+boundary+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\"image.png\"\r\nContent-Type: image/png\r\n\r\n"+strings.Repeat("a",10*1024*1024)+"\r\n--"+boundary+"--\r\n"
+ r:=httptest.NewRequest("POST","http://example.test/upload",strings.NewReader(body))
+ r.Header.Set("Content-Type","multipart/form-data; boundary="+boundary)
+ r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*")
+ d,err:=e.Inspect(r);if err!=nil||d.Status!=0||d.Partial{t.Fatalf("10 MiB multipart: %+v %v",d,err)}
+ for _,unknown:=range []bool{false,true}{
+  r:=httptest.NewRequest("POST","http://example.test/upload",strings.NewReader("field="+strings.Repeat("a",11*1024*1024+1)))
+  r.Header.Set("Content-Type","application/x-www-form-urlencoded")
+  r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*")
+  if unknown{r.ContentLength=-1;r.TransferEncoding=[]string{"chunked"}}
+  d,err:=e.Inspect(r);if err!=nil||d.Status!=http.StatusRequestEntityTooLarge{t.Fatalf("unknown=%v decision=%+v err=%v",unknown,d,err)}
+ }
+ profiles.Profiles[0].BodyLimitKiB=proxy.MaxWAFBodyKiB+1
+ if ValidateWAFProfiles(profiles)==nil{t.Fatal("accepted excessive inspection limit")}
+}
