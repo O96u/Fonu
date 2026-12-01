@@ -37,9 +37,9 @@
           <div v-if="mode==='card'" class="summary-card-status"><span title="各规则近期访问 IP 数相加"><n-icon :component="PeopleOutline"/> 近期 IP {{block.rules.every(r=>traffic[r.id])?sum(block.rules).connections:'—'}}</span><span class="summary-state" :class="{'is-idle':!block.rules.some(r=>r.enabled)}">{{block.rules.filter(r=>r.enabled).length}} / {{block.rules.length}} 启用</span></div>
           <ProxyCardTraffic v-if="mode==='card'" :upload-rate="block.rules.every(r=>traffic[r.id])?sum(block.rules).upload_rate:undefined" :download-rate="block.rules.every(r=>traffic[r.id])?sum(block.rules).download_rate:undefined" :upload-total="block.rules.every(r=>traffic[r.id])?sum(block.rules).upload_total:undefined" :download-total="block.rules.every(r=>traffic[r.id])?sum(block.rules).download_total:undefined"/>
           <div v-else class="summary-metrics">
-            <span title="各规则近期访问 IP 数相加，非全局去重"><n-icon :component="PeopleOutline"/> <span v-if="mode==='card'">近期 IP </span> {{block.rules.every(r=>traffic[r.id])?sum(block.rules).connections:'—'}}</span>
-            <span><small v-if="mode==='card'" class="summary-metric-label">实时流量</small>↑ {{block.rules.every(r=>traffic[r.id])?formatRate(sum(block.rules).upload_rate):'—'}}<br/>↓ {{block.rules.every(r=>traffic[r.id])?formatRate(sum(block.rules).download_rate):'—'}}</span>
-            <span title="累计上传与下载"><small v-if="mode==='card'" class="summary-metric-label">累计流量</small>↑ {{block.rules.every(r=>traffic[r.id])?formatBytes(sum(block.rules).upload_total):'—'}}<br/>↓ {{block.rules.every(r=>traffic[r.id])?formatBytes(sum(block.rules).download_total):'—'}}</span>
+            <span title="各规则近期访问 IP 数相加，非全局去重"><n-icon :component="PeopleOutline"/>  {{block.rules.every(r=>traffic[r.id])?sum(block.rules).connections:'—'}}</span>
+            <span>↑ {{block.rules.every(r=>traffic[r.id])?formatRate(sum(block.rules).upload_rate):'—'}}<br/>↓ {{block.rules.every(r=>traffic[r.id])?formatRate(sum(block.rules).download_rate):'—'}}</span>
+            <span title="累计上传与下载">↑ {{block.rules.every(r=>traffic[r.id])?formatBytes(sum(block.rules).upload_total):'—'}}<br/>↓ {{block.rules.every(r=>traffic[r.id])?formatBytes(sum(block.rules).download_total):'—'}}</span>
             <span class="summary-state">{{block.rules.filter(r=>r.enabled).length}} / {{block.rules.length}} 启用</span>
           </div>
           <div class="summary-actions"><n-button v-if="mode==='card'" size="small" quaternary @click="toggle(block.key)">{{isOpen(block.key)?'收起规则':'展开规则'}}</n-button>
