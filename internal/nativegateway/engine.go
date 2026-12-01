@@ -38,6 +38,7 @@ func (m Mode) Valid() bool { return m==Off||m==Detect||m==Block }
 
 type Decision struct {
  Status int `json:"status"`
+ Whitelisted bool `json:"whitelisted,omitempty"`
  RuleIDs []int `json:"rule_ids"`
  Category string `json:"category"`
  Partial bool `json:"partial"`

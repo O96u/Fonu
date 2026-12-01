@@ -25,6 +25,7 @@ import (
 // upstreams. An incompatible configuration never yields an activatable snapshot.
 type CompileOptions struct {
  GlobalBlacklist,GlobalWhitelist,Trusted,China []string
+ GlobalWhitelistWAF string
  GlobalRegion proxy.RegionPolicy
  RegionLookup func(string)(string,string,string,string)
  RegionCIDRs func(proxy.RegionPolicy)([]netip.Prefix,error)
@@ -68,6 +69,8 @@ type Snapshot struct {
  retired atomic.Bool
  limits map[int64]*requestLimits
  engines map[string]*Engine
+ whitelistEngines map[string]*Engine
+ whitelistPolicies map[int64]whitelistPolicy
  bans map[int64]*wafBanState
  regionPolicies,regionCIDRsV4,regionCIDRsV6 int
  regionSets map[string]prefixes
@@ -138,6 +141,7 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
  deny,err:=parsePrefixes(sec.IPBlacklist);if err!=nil{return nil,err}
  allow,err:=parsePrefixes(sec.IPWhitelist);if err!=nil{return nil,err}
  private,err:=parsePrefixes(proxy.DefaultPrivateCIDRs);if err!=nil{return nil,err}
+ white:=whitelistPolicy{global:globalAllow,local:allow,globalMode:proxy.EffectiveWhitelistWAF("",opts.GlobalWhitelistWAF),localMode:proxy.EffectiveWhitelistWAF(sec.IPWhitelistWAF,opts.GlobalWhitelistWAF)}
  accessPolicy:=ipAccessPolicy{globalDeny:globalDeny,deny:deny,globalAllow:globalAllow,allow:allow,private:private,china:china,regionOnly:sec.ChinaOnly,allowlistOnly:sec.IPWhitelistMode,region:proxy.ResolveRegionPolicy(sec.RegionPolicy,opts.GlobalRegion),lookup:opts.RegionLookup}
  if opts.RegionCIDRs!=nil{accessPolicy.region=proxy.EffectiveRegionPolicy(sec.RegionPolicy,opts.GlobalRegion,sec.ChinaOnly);accessPolicy.regionOnly=false}
  if opts.RegionCIDRs!=nil&&(accessPolicy.region.Mode=="china"||accessPolicy.region.Mode=="allow"||accessPolicy.region.Mode=="deny") {
@@ -178,7 +182,11 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
     w.Header().Set("WWW-Authenticate",`Basic realm="Restricted"`);http.Error(w,"unauthorized",401);return
    }
   }
-  req:=r.Clone(r.Context())
+  // A trusted HTTP proxy without a distinct validated client identity must not be exempt.
+  mode:=white.mode(ip)
+  if trusted.contains(ip){mode=""}
+  req:=r.Clone(withWhitelistMode(r.Context(),mode))
+  if mode!=""{if m:=metricsFor(req);m!=nil{m.whitelistRequests.Add(1)}}
   _,port,_:=net.SplitHostPort(r.RemoteAddr);req.RemoteAddr=net.JoinHostPort(ip.String(),port)
   for _,h:=range []string{"Forwarded","X-Forwarded-For","X-Forwarded-Host","X-Forwarded-Proto","X-Forwarded-Port","X-Real-IP","X-Real-Proto","CF-Connecting-IP","True-Client-IP"}{req.Header.Del(h)}
   next.ServeHTTP(w,req)
@@ -187,7 +195,7 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
 func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
  opts.compiledRegionSets=map[string]prefixes{}
  report:=Compatibility{Issues:[]Issue{},LowPorts:[]int{}}
- snap:=&Snapshot{listeners:map[ListenerKey]*listener{},transports:map[bool]*http.Transport{},limits:map[int64]*requestLimits{},engines:map[string]*Engine{},bans:map[int64]*wafBanState{}}
+ snap:=&Snapshot{listeners:map[ListenerKey]*listener{},transports:map[bool]*http.Transport{},limits:map[int64]*requestLimits{},engines:map[string]*Engine{},whitelistEngines:map[string]*Engine{},whitelistPolicies:map[int64]whitelistPolicy{},bans:map[int64]*wafBanState{}}
  issue:=func(r proxy.Rule,code,msg string){report.Issues=append(report.Issues,Issue{r.ID,r.Name,code,msg})}
  if err:=proxy.ValidateRegionPolicy(opts.GlobalRegion,false);err!=nil{issue(proxy.Rule{},"global_region",err.Error())}else if opts.RegionCIDRs!=nil&&(opts.GlobalRegion.Mode=="china"||opts.GlobalRegion.Mode=="allow"||opts.GlobalRegion.Mode=="deny"){
   if _,err:=opts.RegionCIDRs(opts.GlobalRegion);err!=nil{issue(proxy.Rule{},"global_region",err.Error())}
@@ -200,6 +208,7 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
  if len(tr)>0&&opts.TrustedHeader!="X-Forwarded-For"&&opts.TrustedHeader!="X-Real-IP"&&opts.TrustedHeader!="CF-Connecting-IP"{issue(proxy.Rule{},"trusted_header","不支持的可信代理请求头")}
  low:=map[int]bool{}
  engines:=snap.engines
+ if err:=proxy.ValidateWhitelistWAF(opts.GlobalWhitelistWAF,false);err!=nil{issue(proxy.Rule{},"whitelist_waf",err.Error())}
  if opts.WAFDefaultMode!=""&&proxy.ValidateWAFMode(opts.WAFDefaultMode,false)!=nil{issue(proxy.Rule{},"waf_mode","全局 WAF 模式无效")}
  profiles:=opts.WAFProfiles
  if len(profiles.Profiles)==0{profiles=proxy.DefaultWAFProfiles()}
@@ -218,6 +227,7 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
   rr:=r
   selected:=opts.Engine
   var bans *wafBanState
+  var detectCompanion *Engine
   // Explicit configured modes override the legacy preview-only engine.
   if opts.WAFDefaultMode!=""||r.Security.WAFMode!=""||len(r.Security.WAFExceptions)>0||len(r.Security.WAFLargeBodyPaths)>0||r.Security.WAFProfileID!=""{
    mode:=Mode(proxy.EffectiveWAFMode(r.Security.WAFMode,opts.WAFDefaultMode))
@@ -235,6 +245,15 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
      if err!=nil{issue(r,"waf_compile","WAF 规则编译失败");continue}
      engines[key]=selected
     }
+    if mode==Block&&((len(ga)>0&&proxy.EffectiveWhitelistWAF("",opts.GlobalWhitelistWAF)=="detect")||(len(r.Security.IPWhitelist)>0&&proxy.EffectiveWhitelistWAF(r.Security.IPWhitelistWAF,opts.GlobalWhitelistWAF)=="detect")){
+     // Share one immutable DetectionOnly engine per configuration.
+     detectKey:=string(Detect)+":"+string(keyBytes)
+     detectCompanion=engines[detectKey];if detectCompanion==nil{detectCompanion=snap.whitelistEngines[detectKey]}
+     if detectCompanion==nil&&opts.previous!=nil{detectCompanion=opts.previous.engines[detectKey];if detectCompanion==nil{detectCompanion=opts.previous.whitelistEngines[detectKey]}}
+     if detectCompanion==nil{detectCompanion,err=newProfileEngine(Detect,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,profile)}
+     if err!=nil{issue(r,"whitelist_waf_compile","白名单检测引擎编译失败");continue}
+     snap.whitelistEngines[detectKey]=detectCompanion
+    }
     if mode==Detect{report.WAFDetect++}else{
      report.WAFBlock++
      if profile.BanHits>0&&r.ID>0{
@@ -246,8 +265,16 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
    }
   }else{report.WAFOff++}
   skipVerify:=!r.Security.ProxySSLVerifyConfigured||r.Security.ProxySSLVerifyOff
-  h:=newProxy(target,selected,func(req *http.Request,d Decision){if bans!=nil&&d.Status==http.StatusForbidden&&len(d.RuleIDs)>0{bans.record(req,time.Now())};if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}},snap.transport(opts.Transport,skipVerify),r.Security.ProxyHostUpstream,skipVerify)
-  if bans!=nil{h=bans.wrap(h)}
+  onDecision:=func(req *http.Request,d Decision){if bans!=nil&&!d.Whitelisted&&d.Status==http.StatusForbidden&&len(d.RuleIDs)>0{bans.record(req,time.Now())};if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}}
+  transport:=snap.transport(opts.Transport,skipVerify)
+  h:=newProxy(target,selected,onDecision,transport,r.Security.ProxyHostUpstream,skipVerify)
+  if selected!=nil&&(len(ga)>0||len(r.Security.IPWhitelist)>0){
+   skip:=newProxy(target,nil,nil,transport,r.Security.ProxyHostUpstream,skipVerify)
+   detect:=h
+   if detectCompanion!=nil{detect=newProxy(target,detectCompanion,onDecision,transport,r.Security.ProxyHostUpstream,skipVerify)}
+   h=chooseWhitelistProxy(h,detect,skip,selected.mode==Detect||detectCompanion!=nil)
+  }
+  if bans!=nil{h=bans.wrap(h);allow,_:=parsePrefixes(r.Security.IPWhitelist);snap.whitelistPolicies[r.ID]=whitelistPolicy{global:ga,local:allow,globalMode:proxy.EffectiveWhitelistWAF("",opts.GlobalWhitelistWAF),localMode:proxy.EffectiveWhitelistWAF(r.Security.IPWhitelistWAF,opts.GlobalWhitelistWAF),trusted:tr}}
   limits:=newRequestLimits(r.Security.Normalize())
   if r.ID>0&&limits!=nil{
    if opts.previous!=nil{if old:=opts.previous.limits[r.ID];old!=nil&&old.samePolicy(limits){limits=old}}

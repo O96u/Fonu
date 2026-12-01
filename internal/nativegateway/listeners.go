@@ -74,7 +74,7 @@ func(m *ListenerManager)Status()LiveStatus{
  for _,s:=range m.servers{connections+=s.ln.Count();select{case <-s.done:state="error";default:n++}}
  retired:=0;for s:=range m.retired{retired+=s.ln.Count()}
  engines,regionPolicies,v4,v6:=0,0,0,0
- if active:=m.active.Load();active!=nil{engines=len(active.engines);regionPolicies=active.regionPolicies;v4=active.regionCIDRsV4;v6=active.regionCIDRsV6}
+ if active:=m.active.Load();active!=nil{engines=len(active.engines);for key:=range active.whitelistEngines{if active.engines[key]==nil{engines++}};regionPolicies=active.regionPolicies;v4=active.regionCIDRsV4;v6=active.regionCIDRsV6}
  published:="";if !m.publishedAt.IsZero(){published=m.publishedAt.UTC().Format(time.RFC3339)}
  return LiveStatus{State:state,Listeners:n,Revision:m.revision,Connections:connections,Metrics:m.metrics.status(),RetiredConnections:retired,WAFEngines:engines,RegionPolicies:regionPolicies,RegionCIDRsV4:v4,RegionCIDRsV6:v6,PublishedAt:published}
 }
@@ -122,6 +122,8 @@ func(m *ListenerManager)Prepare(candidate *Snapshot)(commit,abort func(),err err
  var once sync.Once
  abort=func(){once.Do(rollback)}
  commit=func(){once.Do(func(){defer m.mu.Unlock()
+ // Only a successful publication may clear active temporary bans.
+ for id,b:=range candidate.bans{b.clearWhitelist(candidate.whitelistPolicies[id])}
  previous:=m.active.Swap(candidate);m.revision++;m.publishedAt=time.Now()
  if previous!=candidate{previous.retire()}
  for k,s:=range staged{

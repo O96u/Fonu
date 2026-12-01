@@ -63,6 +63,7 @@ func(b *wafBanState)blocked(ip netip.Addr,now time.Time)bool{
 }
 func(b *wafBanState)wrap(next http.Handler)http.Handler{
 	return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  if requestWhitelistMode(r)!=""{b.release(banIP(r));next.ServeHTTP(w,r);return}
 		if b.blocked(banIP(r),time.Now()){writeGatewayError(w,r,http.StatusForbidden,"temporarily blocked");return}
 		next.ServeHTTP(w,r)
 	})
@@ -80,11 +81,16 @@ func(m *ListenerManager)WAFBans()[]WAFBan{
 	out:=[]WAFBan{}
 	if active:=m.active.Load();active!=nil{
 		now:=time.Now()
-		for id,b:=range active.bans{out=append(out,b.list(id,now)...)}
+		for id,b:=range active.bans{for _,ban:=range b.list(id,now){ip,_:=netip.ParseAddr(ban.IP);if !active.whitelistPolicies[id].exemptsBan(ip){out=append(out,ban)}}}
 	}
 	sort.Slice(out,func(i,j int)bool{if out[i].ServiceID!=out[j].ServiceID{return out[i].ServiceID<out[j].ServiceID};return out[i].IP<out[j].IP})
 	return out
 }
 func(m *ListenerManager)ReleaseWAFBan(id int64,ip netip.Addr){
 	if active:=m.active.Load();active!=nil{if b:=active.bans[id];b!=nil{b.release(ip)}}
+}
+
+func(b *wafBanState)clearWhitelist(p whitelistPolicy){
+ b.mu.Lock();defer b.mu.Unlock()
+ for ip:=range b.entries{if p.exemptsBan(ip){delete(b.entries,ip)}}
 }
