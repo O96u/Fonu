@@ -51,7 +51,7 @@ try {
   else if(url.pathname==='/api/waf/profiles'){
    const profile={id:'default',name:'默认防护',disabled_files:[],paranoia:1,inbound_threshold:5,body_limit_kib:128,overflow:'reject',webdav:false,ban_hits:0,ban_window_seconds:120,ban_duration_seconds:3600}
    const payload=route.request().method()==='PUT'?route.request().postDataJSON():null
-   if(payload){assert.equal(payload.revision,'test-revision');assert.equal(payload.config.profiles.length,2)}
+   if(payload){assert.equal(payload.revision,'test-revision');assert.equal(payload.config.profiles.length,2);assert.equal(payload.config.profiles[1].body_limit_kib,11264);assert.equal(payload.config.profiles[1].overflow,'reject')}
    data={config:payload?.config||{default_id:'default',profiles:[profile]},revision:payload?'next-revision':'test-revision',can_rollback:!!payload,files:[{name:'REQUEST-901-INITIALIZATION.conf',group:901,size:100,locked:true,active:true},{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',group:942,size:200,locked:false,active:true},{name:'REQUEST-941-APPLICATION-ATTACK-XSS.conf',group:941,size:200,locked:false,active:true},{name:'RESPONSE-951-DATA-LEAKAGES-SQL.conf',group:951,size:200,locked:true,active:false}],crs_version:'4.25.0'}
   }
   else if(url.pathname==='/api/waf/bans')data=[]
@@ -177,6 +177,8 @@ try {
  await page.getByPlaceholder('搜索防护名称、编号').fill('')
  await page.screenshot({path:'ui-screenshots/waf-rules-desktop.png',fullPage:true})
  await page.getByRole('button',{name:'返回列表（保留草稿）',exact:true}).click()
+ await page.locator('[aria-label="规则组预设"]').click()
+ await page.locator('.n-base-select-option').filter({hasText:/^图床与文件上传$/}).click()
  await page.getByRole('button',{name:'添加规则组',exact:true}).click()
  await page.getByRole('dialog').getByRole('button',{name:'保存规则组',exact:true}).click()
  await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/waf/profiles'&&r.request().method()==='PUT'&&r.status()===200),page.getByRole('button',{name:'确认应用',exact:true}).click()])
@@ -213,7 +215,10 @@ try {
  await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/waf/services/mode'&&r.status()===200),page.getByRole('button',{name:'确认更新',exact:true}).click()])
  await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent?.trim()==='批量应用'&&b.disabled))
  await page.getByRole('button',{name:'编辑 WAF',exact:true}).click()
- await page.getByRole('dialog',{name:'编辑 WAF 策略'}).getByText('防护规则组',{exact:true}).waitFor()
+ const wafEditor=page.getByRole('dialog',{name:'编辑 WAF 策略'})
+ await wafEditor.locator('[aria-label="防护模式"]').click()
+ await page.locator('.n-base-select-option').filter({hasText:/^仅检测$/}).click()
+ await wafEditor.locator('[aria-label="防护规则组"]').waitFor()
  await page.getByRole('dialog',{name:'编辑 WAF 策略'}).locator('summary').filter({hasText:'高级兼容与误拦截处理'}).click()
  await page.getByRole('dialog',{name:'编辑 WAF 策略'}).getByRole('button',{name:'添加例外',exact:true}).click()
  await page.getByRole('textbox',{name:'例外路径'}).fill('/api/example')
