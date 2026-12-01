@@ -117,7 +117,7 @@ export interface GeoProviderInput {kind?:''|'snapshot'|'apnic'|'local'|'local_ci
 export interface GeoProviderStatus {kind?:GeoProviderInput['kind'];ipv4_enabled?:boolean;ipv6_enabled?:boolean;country_only?:boolean;preview?:{policies:number;ipv4:number;ipv6:number;previous_ipv4:number;previous_ipv6:number;added_ipv4?:number;removed_ipv4?:number;added_ipv6?:number;removed_ipv6?:number};history?:{version:string;updated_at:string;ipv4:number;ipv6:number;kind?:string}[];mode:'builtin'|'custom';url?:string;has_token:boolean;timeout_seconds:number;update_hours:number;version?:string;updated_at?:string;ipv4:number;ipv6:number;district_v4:boolean;district_v6:boolean;isp_v4:boolean;isp_v6:boolean;error?:string}
 export interface GeoPolicyStatus { state?:string; revision?:number; region_policies?:number; region_cidrs_v4?:number; region_cidrs_v6?:number; published_at?:string }
 export interface GeoDatabaseStatus { ipv4:GeoDatabaseInfo; ipv6:GeoDatabaseInfo; updating:boolean }
-export interface WAFSummary {from:string;to:string;detect:number;block:number;whitelist?:number;preview:number;categories:{category:string;count:number}[];trend?:{from:string;detect:number;block:number;whitelist?:number}[];dropped:number}
+export interface WAFSummary {inspected?:number;inspected_hits?:number;threshold_hits?:number;would_block_hits?:number;score_known?:number;from:string;to:string;detect:number;block:number;whitelist?:number;preview:number;categories:{category:string;count:number}[];trend?:{from:string;detect:number;block:number;whitelist?:number}[];dropped:number}
 export interface NativeCompatibility {waf_off?:number;waf_detect?:number;waf_block?:number;rules:number;compatible:number;listeners:number;routes:number;low_ports:number[];issues:{rule_id:number;service:string;code:string;message:string}[];ready:boolean}
 export interface NativeLiveStatus {state:string;listeners:number;revision:number;connections?:number;retired_connections?:number;waf_engines?:number;metrics?:{requests:number;active:number;completed:number;forbidden:number;rate_limited:number;bad_gateway:number;unavailable:number;gateway_timeout:number;upstream_5xx:number;waf_requests:number;waf_blocked:number;waf_partial:number;waf_overload:number;waf_micros:number;whitelist_requests?:number;waf_whitelist_detect?:number;waf_whitelist_skip?:number}}
 export interface NativeGatewayStatus {live?:NativeLiveStatus;live_partial?:number;live_partial_blocked?:number;access_completed?:number;access_failed?:number;production_engine:string;state:'disabled'|'running'|'error';address?:string;mode:'off'|'detect'|'block';coraza_version:string;crs_version:string;error?:string;requests:number;matches:number;blocks:number;partial:number;dropped_events:number;body_limit:number}
@@ -461,6 +461,7 @@ export const api = {
     }),
   getFRPLogs: (limit = 200, signal?: AbortSignal) => request<string[]>(`/api/frp/logs?limit=${limit}`, { signal }),
 
+  clearWAFLogs:()=>request<{deleted:number}>('/api/logs/waf',{method:'DELETE'}),
   getLogSummary: (signal?: AbortSignal, force=false) => request<{sources:Record<string,{count:number;error?:string}>;updated_at:string}>('/api/logs/summary'+(force?'?force=1':''),{signal}),
   getLogHistory: (params: Record<string,string|number|undefined>, signal?: AbortSignal) => {
     const q=new URLSearchParams()

@@ -9,6 +9,8 @@ import (
  "net/netip"
  "strings"
  "sync/atomic"
+ "sync"
+ "encoding/hex"
  "time"
  "unicode/utf8"
  "github.com/fonu/fonu/internal/settings"
@@ -17,6 +19,8 @@ import (
 const maxRows=200000
 const queueSize=1024
 
+type Target struct {Variable string `json:"variable"`;Field string `json:"field,omitempty"`}
+type Match struct {RuleID int `json:"rule_id"`;Name string `json:"name"`;Targets []Target `json:"targets,omitempty"`}
 type Event struct {
  ID int64 `json:"id"`
  Time time.Time `json:"time"`
@@ -30,6 +34,13 @@ type Event struct {
  Category string `json:"category"`
  Action string `json:"action"`
  Score int `json:"score"`
+ Threshold int `json:"inbound_threshold,omitempty"`
+ ThresholdReached *bool `json:"threshold_reached,omitempty"`
+ WouldBlock *bool `json:"would_block,omitempty"`
+ EffectiveMode string `json:"effective_mode,omitempty"`
+ Path string `json:"path,omitempty"`
+ RequestID string `json:"request_id,omitempty"`
+ Matches []Match `json:"matches,omitempty"`
  Paranoia int `json:"paranoia"`
  DurationMS float64 `json:"duration_ms"`
  Partial bool `json:"partial"`
@@ -40,6 +51,8 @@ type Store struct{
  settings *settings.Store
  queue chan Event
  dropped atomic.Uint64
+ writeMu sync.Mutex
+ clearedAt atomic.Int64
  partial,partialBlocked atomic.Uint64
 }
 func New(db *sql.DB,settings *settings.Store)*Store{return &Store{db:db,settings:settings,queue:make(chan Event,queueSize)}}
@@ -61,16 +74,23 @@ func(s *Store) RecordPreview(e Event)bool{
 }
 func(s *Store) record(e Event,preview bool)bool{
  if e.Action!="detect"&&e.Action!="block"&&e.Action!="whitelist"{return false}
- if len(e.RuleIDs)==0||(!preview&&e.ServiceID<=0){return false}
+ limitEvent:=e.Partial&&e.WouldBlock!=nil&&*e.WouldBlock
+ if (len(e.RuleIDs)==0&&!limitEvent)||(!preview&&e.ServiceID<=0){return false}
  ip,err:=netip.ParseAddr(e.ClientIP);if err!=nil{return false};e.ClientIP=ip.Unmap().String()
  e.Time=time.Now().UTC()
+ e.Path=bounded(e.Path,256)
+ if raw,err:=hex.DecodeString(e.RequestID);err!=nil||len(raw)!=16{e.RequestID=""}
+ if e.EffectiveMode!="block"&&e.EffectiveMode!="detect"{e.EffectiveMode=""}
+ if e.Threshold<=0{e.Threshold=0;e.ThresholdReached=nil}
+ if len(e.Matches)>16{e.Matches=e.Matches[:16]}
+ for i:=range e.Matches{m:=&e.Matches[i];m.Name=bounded(m.Name,200);if len(m.Targets)>4{m.Targets=m.Targets[:4]};for j:=range m.Targets{m.Targets[j].Variable=bounded(m.Targets[j].Variable,48);m.Targets[j].Field=bounded(m.Targets[j].Field,48)}}
  e.Service=bounded(e.Service,128);e.Domain=bounded(e.Domain,253);e.Method=bounded(e.Method,16)
  if e.Port<1||e.Port>65535{e.Port=0}
  switch e.Category{case "sql_injection","xss","path_traversal","rce","protocol","scanner","other":default:e.Category="other"}
  if len(e.RuleIDs)>32{e.RuleIDs=e.RuleIDs[:32]}
  ids:=make([]int,0,len(e.RuleIDs));seen:=map[int]bool{}
  for _,id:=range e.RuleIDs{if id>0&&!seen[id]{ids=append(ids,id);seen[id]=true}}
- if len(ids)==0{return false};e.RuleIDs=ids
+ if len(ids)==0&&!limitEvent{return false};e.RuleIDs=ids
  if e.Score< -1{e.Score=-1};if e.Paranoia<1||e.Paranoia>4{e.Paranoia=1}
  if e.DurationMS<0||e.DurationMS>60000||e.DurationMS!=e.DurationMS{e.DurationMS=0}
  select{case s.queue<-e:return true;default:s.dropped.Add(1);return false}
@@ -87,11 +107,14 @@ func(s *Store) prune(ctx context.Context)error{
 }
 func(s *Store) flush(ctx context.Context,events []Event)error{
  if len(events)==0{return nil}
+ s.writeMu.Lock();defer s.writeMu.Unlock()
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  for _,e:=range events{
+  if e.Time.UnixNano()<=s.clearedAt.Load(){continue}
   ids,_:=json.Marshal(e.RuleIDs)
+  matches,_:=json.Marshal(e.Matches)
   action,white:=e.Action,e.Action=="whitelist";if white{action="detect"}
-  if _,err=tx.ExecContext(ctx,"INSERT INTO waf_events(at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,action,score,paranoia,duration_ms,partial,whitelisted) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",e.Time.UnixMilli(),e.ServiceID,e.Service,e.Domain,e.Port,e.ClientIP,e.Method,string(ids),e.Category,action,e.Score,e.Paranoia,e.DurationMS,e.Partial,white);err!=nil{return err}
+  if _,err=tx.ExecContext(ctx,"INSERT INTO waf_events(at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,action,score,paranoia,duration_ms,partial,whitelisted,inbound_threshold,threshold_reached,would_block,effective_mode,path,request_id,matches) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",e.Time.UnixMilli(),e.ServiceID,e.Service,e.Domain,e.Port,e.ClientIP,e.Method,string(ids),e.Category,action,e.Score,e.Paranoia,e.DurationMS,e.Partial,white,e.Threshold,e.ThresholdReached,e.WouldBlock,e.EffectiveMode,e.Path,e.RequestID,string(matches));err!=nil{return err}
  }
  if _,err=tx.ExecContext(ctx,"DELETE FROM waf_events WHERE id <= (SELECT id FROM waf_events ORDER BY id DESC LIMIT 1 OFFSET ?)",maxRows);err!=nil{return err}
  return tx.Commit()
@@ -114,10 +137,20 @@ func(s *Store) Run(ctx context.Context){
   }
  }
 }
+// Clear serializes with the writer and discards events queued before the clear.
+func(s *Store) Clear(ctx context.Context)(int64,error){
+ s.writeMu.Lock();defer s.writeMu.Unlock()
+ cutoff:=time.Now().UnixNano()
+ res,err:=s.db.ExecContext(ctx,"DELETE FROM waf_events");if err!=nil{return 0,err}
+ s.clearedAt.Store(cutoff)
+ return res.RowsAffected()
+}
+
 type Filter struct{
  From,To,Snapshot time.Time
  Keyword,Service,IP,Action string
  ServiceID int64
+ RuleID int
  Offset,Limit int
 }
 func(s *Store) Count(ctx context.Context)(int,error){
@@ -136,16 +169,19 @@ func(s *Store) Query(ctx context.Context,f Filter)([]Event,bool,error){
  if f.IP!=""{add("client_ip=?",f.IP)}
  if f.Action=="whitelist"{clauses=append(clauses,"whitelisted=1")}else if f.Action!=""{add("action=?",f.Action);clauses=append(clauses,"whitelisted=0")}
  if f.ServiceID>0{add("service_id=?",f.ServiceID)}
+ if f.RuleID>0{add("EXISTS (SELECT 1 FROM json_each(rule_ids) WHERE value=?)",f.RuleID)}
  if f.Service!=""{add("instr(lower(service || ' ' || domain),lower(?))>0",f.Service)}
- if f.Keyword!=""{add("instr(lower(service || ' ' || domain || ' ' || client_ip || ' ' || rule_ids || ' ' || category || ' ' || method),lower(?))>0",f.Keyword)}
+ if f.Keyword!=""{add("instr(lower(service || ' ' || domain || ' ' || client_ip || ' ' || rule_ids || ' ' || category || ' ' || method || ' ' || path),lower(?))>0",f.Keyword)}
  args=append(args,f.Limit+1,f.Offset)
- rows,err:=s.db.QueryContext(ctx,"SELECT id,at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,CASE WHEN whitelisted=1 THEN 'whitelist' ELSE action END,score,paranoia,duration_ms,partial FROM waf_events WHERE "+strings.Join(clauses," AND ")+" ORDER BY at_ms DESC,id DESC LIMIT ? OFFSET ?",args...)
+ rows,err:=s.db.QueryContext(ctx,"SELECT id,at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,CASE WHEN whitelisted=1 THEN 'whitelist' ELSE action END,score,paranoia,duration_ms,partial,inbound_threshold,threshold_reached,would_block,effective_mode,path,request_id,matches FROM waf_events WHERE "+strings.Join(clauses," AND ")+" ORDER BY at_ms DESC,id DESC LIMIT ? OFFSET ?",args...)
  if err!=nil{return nil,false,err};defer rows.Close()
  out:=make([]Event,0,f.Limit)
  for rows.Next(){
-  var e Event;var ms int64;var ids string
-  if err=rows.Scan(&e.ID,&ms,&e.ServiceID,&e.Service,&e.Domain,&e.Port,&e.ClientIP,&e.Method,&ids,&e.Category,&e.Action,&e.Score,&e.Paranoia,&e.DurationMS,&e.Partial);err!=nil{return nil,false,err}
+  var e Event;var ms int64;var ids,matches string;var reached,would sql.NullBool
+  if err=rows.Scan(&e.ID,&ms,&e.ServiceID,&e.Service,&e.Domain,&e.Port,&e.ClientIP,&e.Method,&ids,&e.Category,&e.Action,&e.Score,&e.Paranoia,&e.DurationMS,&e.Partial,&e.Threshold,&reached,&would,&e.EffectiveMode,&e.Path,&e.RequestID,&matches);err!=nil{return nil,false,err}
   e.Time=time.UnixMilli(ms).UTC();if err=json.Unmarshal([]byte(ids),&e.RuleIDs);err!=nil{return nil,false,err}
+  if reached.Valid{e.ThresholdReached=&reached.Bool};if would.Valid{e.WouldBlock=&would.Bool}
+  if err=json.Unmarshal([]byte(matches),&e.Matches);err!=nil{return nil,false,err}
   if len(out)==f.Limit{return out,true,nil};out=append(out,e)
  }
  return out,false,rows.Err()
@@ -165,6 +201,11 @@ type Summary struct{
  Block int `json:"block"`
  Whitelist int `json:"whitelist"`
  Preview int `json:"preview"`
+ Inspected int `json:"inspected"`
+ InspectedHits int `json:"inspected_hits"`
+ ThresholdHits int `json:"threshold_hits"`
+ WouldBlockHits int `json:"would_block_hits"`
+ ScoreKnown int `json:"score_known"`
  Categories []CategoryCount `json:"categories"`
  Trend []TrendBucket `json:"trend"`
  Dropped uint64 `json:"dropped"`
@@ -177,7 +218,7 @@ func(s *Store) Summary24hForService(ctx context.Context,serviceID int64)(Summary
  result:=Summary{From:from,To:now,Categories:[]CategoryCount{},Trend:[]TrendBucket{},Dropped:s.Dropped()}
  const step=4*time.Hour
  for at:=from;at.Before(now);at=at.Add(step){result.Trend=append(result.Trend,TrendBucket{From:at})}
- query:=`SELECT service_id=0,CASE WHEN whitelisted=1 THEN 'whitelist' ELSE action END,category,CAST((at_ms-?)/14400000 AS INTEGER),COUNT(*) FROM waf_events WHERE at_ms>=? AND at_ms<=?`
+ query:=`SELECT service_id=0,CASE WHEN whitelisted=1 THEN 'whitelist' ELSE action END,category,CAST((at_ms-?)/14400000 AS INTEGER),COUNT(*) FROM waf_events WHERE at_ms>=? AND at_ms<=? AND (EXISTS (SELECT 1 FROM json_each(rule_ids) WHERE value NOT BETWEEN 900000 AND 901999) OR (partial=1 AND would_block=1 AND json_array_length(rule_ids)=0))`
  args:=[]any{from.UnixMilli(),from.UnixMilli(),now.UnixMilli()}
  if serviceID>0{query+=" AND service_id=?";args=append(args,serviceID)}
  rows,err:=s.db.QueryContext(ctx,query+" GROUP BY 1,2,3,4",args...)
@@ -197,5 +238,12 @@ func(s *Store) Summary24hForService(ctx context.Context,serviceID int64)(Summary
  for _,k:=range []string{"sql_injection","xss","path_traversal","rce","protocol","scanner","other"}{
   if n:=categories[k];n>0{result.Categories=append(result.Categories,CategoryCount{k,n})}
  }
+ // The denominator and numerator come from the same completed native access
+ // records, not from the independently retained/dropped WAF event queue.
+ totals:="SELECT COUNT(*),COALESCE(SUM(waf_hit),0),COALESCE(SUM(waf_threshold_hit),0),COALESCE(SUM(waf_would_block),0),COALESCE(SUM(waf_score_known),0) FROM access_events WHERE waf_inspected=1 AND ts>=? AND ts<=?"
+ totalArgs:=[]any{from.Format(time.RFC3339),now.Format(time.RFC3339)}
+ if serviceID>0{totals+=" AND waf_service_id=?";totalArgs=append(totalArgs,serviceID)}
+ if err=rows.Close();err!=nil{return result,err}
+ if err=s.db.QueryRowContext(ctx,totals,totalArgs...).Scan(&result.Inspected,&result.InspectedHits,&result.ThresholdHits,&result.WouldBlockHits,&result.ScoreKnown);err!=nil{return result,err}
  return result,nil
 }

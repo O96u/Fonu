@@ -75,3 +75,34 @@ func TestWhitelistEventsAreSeparateFromAttackStatistics(t *testing.T){
  if err!=nil||out.Whitelist!=1||out.Detect!=1||out.Block!=1||len(out.Categories)!=1||out.Categories[0].Count!=2{t.Fatalf("%+v %v",out,err)}
  count:=0;for _,b:=range out.Trend{count+=b.Whitelist};if count!=1{t.Fatal("whitelist trend missing")}
 }
+
+func TestDiagnosticRoundTripClearAndSummary(t *testing.T){
+ ctx:=context.Background()
+ conn,err:=db.Open(filepath.Join(t.TempDir(),"diag.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
+ s:=New(conn,nil)
+ yes:=true
+ event:=Event{ServiceID:7,ClientIP:"192.0.2.1",Method:"POST",RuleIDs:[]int{942290,949110},Action:"detect",Category:"sql_injection",Score:5,Threshold:5,ThresholdReached:&yes,WouldBlock:&yes,EffectiveMode:"detect",Path:"/api/[已隐藏]",RequestID:"0123456789abcdef0123456789abcdef",Matches:[]Match{{RuleID:942290,Name:"MongoDB injection",Targets:[]Target{{Variable:"ARGS",Field:"q"}}}}}
+ if !s.Record(event){t.Fatal("diagnostic event rejected")}
+ if err=s.flush(ctx,[]Event{<-s.queue});err!=nil{t.Fatal(err)}
+ rows,_,err:=s.Query(ctx,Filter{RuleID:942290,Limit:10})
+ if err!=nil||len(rows)!=1{t.Fatalf("query: %+v %v",rows,err)}
+ got:=rows[0]
+ if got.Score!=5||got.Threshold!=5||got.ThresholdReached==nil||!*got.ThresholdReached||got.WouldBlock==nil||!*got.WouldBlock||got.EffectiveMode!="detect"||got.RequestID!=event.RequestID||len(got.Matches)!=1||got.Matches[0].Targets[0].Field!="q"{t.Fatalf("round trip: %+v",got)}
+ rows,_,err=s.Query(ctx,Filter{RuleID:94229,Limit:10});if err!=nil||len(rows)!=0{t.Fatal("rule filter must be exact")}
+ legacy:=event;legacy.RuleIDs=[]int{901340};legacy.Score=-1;legacy.Threshold=0;legacy.ThresholdReached=nil;legacy.WouldBlock=nil;legacy.Matches=nil
+ if !s.Record(legacy){t.Fatal("legacy fixture rejected")}
+ if err=s.flush(ctx,[]Event{<-s.queue});err!=nil{t.Fatal(err)}
+ now:=time.Now().UTC().Format(time.RFC3339)
+ if _,err=conn.ExecContext(ctx,"INSERT INTO access_events(ts,client_ip,status,line,request_id,waf_inspected,waf_hit,waf_threshold_hit,waf_would_block,waf_score_known,waf_service_id) VALUES(?,?,?,?,?,?,?,?,?,?,?),(?,?,?,?,?,?,?,?,?,?,?)",now,event.ClientIP,200,"fixture",event.RequestID,1,1,1,1,1,7,now,event.ClientIP,200,"clean","",1,0,0,0,1,7);err!=nil{t.Fatal(err)}
+ summary,err:=s.Summary24hForService(ctx,7)
+ if err!=nil||summary.Detect!=1||summary.Inspected!=2||summary.InspectedHits!=1||summary.ThresholdHits!=1||summary.WouldBlockHits!=1||summary.ScoreKnown!=2{t.Fatalf("summary: %+v %v",summary,err)}
+ if !s.Record(event){t.Fatal("queued fixture rejected")};queued:=<-s.queue
+ if n,err:=s.Clear(ctx);err!=nil||n!=2{t.Fatalf("clear: %d %v",n,err)}
+ if err=s.flush(ctx,[]Event{queued});err!=nil{t.Fatal(err)}
+ if n,err:=s.Count(ctx);err!=nil||n!=0{t.Fatalf("old queued event resurrected: %d %v",n,err)}
+ if !s.Record(event){t.Fatal("new event rejected")}
+ if err=s.flush(ctx,[]Event{<-s.queue});err!=nil{t.Fatal(err)}
+ if n,err:=s.Count(ctx);err!=nil||n!=1{t.Fatalf("new event missing: %d %v",n,err)}
+ var count int;if err=conn.QueryRowContext(ctx,"SELECT COUNT(*) FROM access_events").Scan(&count);err!=nil||count!=2{t.Fatal("clear deleted access records")}
+}

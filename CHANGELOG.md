@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- WAF 日志记录实际 CRS 评分、拦截阈值、脱敏命中详情及同请求访问日志关联，兼容旧记录。
+- 防护总览增加已完成检测、命中率、评分阈值及拦截条件统计，修复覆盖卡片拉伸和窄屏布局。
+- 支持按规则 ID 精确筛选及二次确认清空 WAF 事件；不改变防护规则、例外及自动封禁策略。
+
 ## [v3.0.0-beta.17]
 
 - [完整发布说明](docs/releases/v3.0.0-beta.17.md)

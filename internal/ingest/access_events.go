@@ -19,12 +19,16 @@ type AccessEvent struct{
  ClientIP string
  Status int
  Line string
+ RequestID string
+ WAFInspected,WAFHit,WAFThresholdHit,WAFWouldBlock,WAFScoreKnown bool
+ WAFServiceID int64
 }
 
 type AccessQuery struct{
  From,To,Snapshot time.Time
  IP string
  Status int
+ RequestID string
 }
 
 func(s *Service) EnableDirectAccess(){s.directAccess=true}
@@ -45,7 +49,7 @@ func(s *Service) WriteAccessBatch(entries []logstore.AccessEntry)error{
  parsed:=make([]ParsedLine,0,len(entries))
  for _,entry:=range entries{
   at,ok:=logstore.ParseAccessTime(entry.Time);if !ok{at=time.Now()}
-  events=append(events,AccessEvent{At:at,ClientIP:entry.ClientIP,Status:entry.Status,Line:logstore.FormatAccess(entry)})
+  events=append(events,AccessEvent{At:at,ClientIP:entry.ClientIP,Status:entry.Status,Line:logstore.FormatAccess(entry),RequestID:entry.RequestID,WAFInspected:entry.WAFInspected,WAFHit:entry.WAFHit,WAFThresholdHit:entry.WAFThresholdHit,WAFWouldBlock:entry.WAFWouldBlock,WAFScoreKnown:entry.WAFScoreKnown,WAFServiceID:entry.WAFServiceID})
   if row,ok:=s.entryToFact(entry,bindings);ok{facts=append(facts,row);parsed=append(parsed,ParsedLine{Entry:entry,At:row.TS})}
  }
  if err:=db.RetryBusy(ctx,func(ctx context.Context)error{return s.store.insertBatch(ctx,facts,"",nil,events)});err!=nil{s.logger.Error("native access batch failed","error",err.Error(),"count",len(entries));return err}
@@ -98,6 +102,7 @@ func(s *Service) VisitAccessHistory(ctx context.Context,q AccessQuery,visit func
  if !q.From.IsZero(){where=append(where,"ts>=?");args=append(args,q.From.UTC().Format(time.RFC3339))}
  if !q.To.IsZero(){where=append(where,"ts<=?");args=append(args,q.To.UTC().Format(time.RFC3339))}
  if !q.Snapshot.IsZero(){where=append(where,"ts<=?");args=append(args,q.Snapshot.UTC().Format(time.RFC3339))}
+ if q.RequestID!=""{where=append(where,"request_id=?");args=append(args,q.RequestID)}
  if q.IP!=""{where=append(where,"client_ip=? COLLATE NOCASE");args=append(args,q.IP)}
  if q.Status>0{where=append(where,"status=?");args=append(args,q.Status)}
  rows,err:=s.store.db.QueryContext(ctx,"SELECT line FROM access_events WHERE "+strings.Join(where," AND ")+" ORDER BY id DESC",args...)
@@ -105,6 +110,7 @@ func(s *Service) VisitAccessHistory(ctx context.Context,q AccessQuery,visit func
  defer rows.Close()
  for rows.Next(){var line string;if err:=rows.Scan(&line);err!=nil{return err};if !visit(line){return nil}}
  if err:=rows.Err();err!=nil{return err};if err:=rows.Close();err!=nil{return err}
+ if q.RequestID!=""{return nil}
  return logstore.VisitHistory(ctx,s.path,visit)
 }
 

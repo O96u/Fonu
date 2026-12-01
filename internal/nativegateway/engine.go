@@ -18,6 +18,7 @@ import (
  "github.com/corazawaf/coraza/v3"
  "github.com/corazawaf/coraza/v3/types"
  "github.com/fonu/fonu/internal/proxy"
+ "github.com/fonu/fonu/internal/waflog"
 )
 
 const CorazaVersion = "3.8.1"
@@ -38,6 +39,13 @@ func (m Mode) Valid() bool { return m==Off||m==Detect||m==Block }
 
 type Decision struct {
  Status int `json:"status"`
+ Score int `json:"score"`
+ Threshold int `json:"inbound_threshold"`
+ ThresholdReached *bool `json:"threshold_reached,omitempty"`
+ WouldBlock *bool `json:"would_block,omitempty"`
+ Mode Mode `json:"effective_mode"`
+ Matches []waflog.Match `json:"matches,omitempty"`
+ RequestID string `json:"request_id,omitempty"`
  Whitelisted bool `json:"whitelisted,omitempty"`
  RuleIDs []int `json:"rule_ids"`
  Category string `json:"category"`
@@ -96,8 +104,9 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
  defer func(){d.DurationMS=float64(time.Since(start).Microseconds())/1000}()
  if e.mode==Off{return d,nil}
  d.Paranoia=e.profile.Paranoia
+ d.Score=-1;d.Threshold=e.profile.InboundThreshold;d.Mode=e.mode
  partialAllowed:=e.profile.Overflow=="partial"||(e.largePaths[r.URL.EscapedPath()]&&(r.Method=="POST"||r.Method=="PUT"||r.Method=="PATCH"))
- if e.mode==Block&&!partialAllowed&&r.ContentLength>int64(e.bodyLimit){d.Status=http.StatusRequestEntityTooLarge;d.Partial=true;return d,nil}
+ if e.mode==Block&&!partialAllowed&&r.ContentLength>int64(e.bodyLimit){d.Status=http.StatusRequestEntityTooLarge;d.Partial=true;v:=true;d.WouldBlock=&v;return d,nil}
  select{case e.slots<-struct{}{}:defer func(){<-e.slots}();default:return d,errWAFCapacity}
  select{case wafSlots<-struct{}{}:defer func(){<-wafSlots}();default:return d,errWAFCapacity}
  tx:=e.waf.NewTransaction()
@@ -128,7 +137,7 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
    if readErr!=nil{return d,readErr}
    r.Body=&replayBody{Reader:io.MultiReader(bytes.NewReader(prefix),original),original:original}
    d.Partial=len(prefix)>e.bodyLimit
-   if d.Partial&&e.mode==Block&&!partialAllowed{d.Status=http.StatusRequestEntityTooLarge;return d,nil}
+   if d.Partial&&e.mode==Block&&!partialAllowed{d.Status=http.StatusRequestEntityTooLarge;v:=true;d.WouldBlock=&v;return d,nil}
    if len(prefix)>e.bodyLimit{prefix=prefix[:e.bodyLimit]}
    if len(prefix)>0{
     var n int
@@ -139,7 +148,7 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
   }
   if it==nil{it,err=tx.ProcessRequestBody();if err!=nil{return d,err}}
  }
- // Only retain rule metadata. Do not retain match data, URI, headers or payload.
+ // Only retain bounded diagnostic metadata. Never retain matched values.
  ids:=map[int]bool{}
  add:=func(id int){if id>0&&!ids[id]&&len(d.RuleIDs)<32{ids[id]=true;d.RuleIDs=append(d.RuleIDs,id)}}
  d.Category="other"
@@ -170,6 +179,8 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
    if d.Status<400||d.Status>599{d.Status=http.StatusForbidden}
   }
  }
+ collectDiagnostics(tx,&d)
+ if d.Partial&&!partialAllowed{v:=true;d.WouldBlock=&v}
  return d,nil
 }
 

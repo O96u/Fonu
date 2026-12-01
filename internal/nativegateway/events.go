@@ -15,7 +15,8 @@ func RuleEventSink(store *waflog.Store)func(proxy.Rule,*http.Request,Decision){
  return func(rule proxy.Rule,r *http.Request,d Decision){
   if store==nil{return}
   if d.Partial{store.ObservePartial(d.Status!=0)}
-  if len(d.RuleIDs)==0{return}
+  if len(d.RuleIDs)==0&&!(d.Partial&&d.WouldBlock!=nil&&*d.WouldBlock){return}
+  if len(d.RuleIDs)==0{d.Category="protocol"}
   ip,_,err:=net.SplitHostPort(r.RemoteAddr);if err!=nil{return}
   host:=r.Host
   if h,_,err:=net.SplitHostPort(host);err==nil{host=h}
@@ -24,6 +25,6 @@ func RuleEventSink(store *waflog.Store)func(proxy.Rule,*http.Request,Decision){
    if _,p,err:=net.SplitHostPort(addr.String());err==nil{if n,e:=strconv.Atoi(p);e==nil{port=n}}
   }
   action:="detect";if d.Status!=0{action="block"}else if d.Whitelisted{action="whitelist"}
-  store.Record(waflog.Event{ServiceID:rule.ID,Service:rule.Name,Domain:host,Port:port,ClientIP:ip,Method:r.Method,RuleIDs:d.RuleIDs,Category:d.Category,Action:action,Score:-1,Paranoia:d.Paranoia,DurationMS:d.DurationMS,Partial:d.Partial})
+  store.Record(waflog.Event{ServiceID:rule.ID,Service:rule.Name,Domain:host,Port:port,ClientIP:ip,Method:r.Method,RuleIDs:d.RuleIDs,Category:d.Category,Action:action,Score:d.Score,Threshold:d.Threshold,ThresholdReached:d.ThresholdReached,WouldBlock:d.WouldBlock,EffectiveMode:string(d.Mode),Matches:d.Matches,Path:diagnosticPath(r),RequestID:d.RequestID,Paranoia:d.Paranoia,DurationMS:d.DurationMS,Partial:d.Partial})
  }
 }

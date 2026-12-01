@@ -25,6 +25,13 @@ type AccessEntry struct {
 	BytesSent     int64   `json:"bytes_sent,omitempty"`
 	UserAgent     string  `json:"user_agent,omitempty"`
  PolicyReason string `json:"policy_reason,omitempty"`
+ RequestID string `json:"-"`
+ WAFInspected bool `json:"-"`
+ WAFHit bool `json:"-"`
+ WAFThresholdHit bool `json:"-"`
+ WAFWouldBlock bool `json:"-"`
+ WAFScoreKnown bool `json:"-"`
+ WAFServiceID int64 `json:"-"`
 }
 
 type SystemEntry struct {

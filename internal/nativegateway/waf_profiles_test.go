@@ -1,6 +1,8 @@
 package nativegateway
 
 import (
+ "encoding/json"
+ "github.com/fonu/fonu/internal/logstore"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -31,6 +33,7 @@ func TestDefaultProfileAndInitializationNoise(t *testing.T) {
    if id>=942000&&id<943000{found=true}
   }
   if !found||(mode==Detect&&decision.Status!=0)||(mode==Block&&decision.Status!=http.StatusForbidden){t.Fatalf("%s actual SQLi not preserved: %+v",mode,decision)}
+  if decision.Score<5||decision.Threshold!=5||decision.ThresholdReached==nil||!*decision.ThresholdReached||decision.WouldBlock==nil||!*decision.WouldBlock||decision.Mode!=mode||len(decision.Matches)==0{t.Fatalf("%s missing actual diagnostics: %+v",mode,decision)}
  }
 }
 
@@ -136,4 +139,28 @@ func TestReadRuleFileUsesEmbeddedCatalog(t *testing.T) {
 	for _, name := range []string{"../crs-setup.conf.example", "@owasp_crs/REQUEST-901-INITIALIZATION.conf", "missing.conf", ""} {
 		if _, err := ReadRuleFile(name); err == nil { t.Fatalf("accepted non-catalogued path %q", name) }
 	}
+}
+
+func TestWAFDiagnosticPrivacyAndCorrelation(t *testing.T){
+ rule:=routeRule()
+ rule.Security.WAFMode="detect"
+ var decisions []Decision
+ var access []logstore.AccessEntry
+ opts:=CompileOptions{WAFProfiles:proxy.DefaultWAFProfiles(),Transport:memoryTransport{},OnDecision:func(_ proxy.Rule,_ *http.Request,d Decision){decisions=append(decisions,d)},OnAccess:func(e logstore.AccessEntry){access=append(access,e)}}
+ snap,report:=Compile([]proxy.Rule{rule},opts);if !report.Ready{t.Fatalf("%+v",report)};defer snap.Discard()
+ h:=snap.Handler(ListenerKey{"tcp4",18080})
+ req:=whitelistRequest("192.0.2.7:1234","","/api/accounts/never-store-path?q=1%27%20OR%201%3D1--&token=never-store-token")
+ req.Header.Set("Cookie","session=never-store-cookie")
+ req.Header.Set("Authorization","Bearer never-store-authorization")
+ w:=httptest.NewRecorder();h.ServeHTTP(w,req)
+ if w.Code!=200||len(decisions)!=1||len(access)!=1{t.Fatalf("status=%d decisions=%d access=%d",w.Code,len(decisions),len(access))}
+ d,a:=decisions[0],access[0]
+ if len(d.RequestID)!=32||d.RequestID!=a.RequestID||!a.WAFInspected||!a.WAFHit||!a.WAFThresholdHit||!a.WAFWouldBlock||!a.WAFScoreKnown{t.Fatalf("correlation: %+v %+v",d,a)}
+ raw,err:=json.Marshal(d);if err!=nil{t.Fatal(err)}
+ if strings.Contains(string(raw),"never-store")||strings.Contains(string(raw),"1%27"){t.Fatal("sensitive input in diagnostic decision")}
+ if path:=diagnosticPath(req);path!="/api/accounts/[已隐藏]"{t.Fatalf("unexpected redacted path %q",path)}
+ if safeField("never-store-key")!="[已隐藏]"||safeField("Authorization")!="authorization"{t.Fatal("unsafe diagnostic field")}
+ clean:=whitelistRequest("192.0.2.7:1234","","/api/sync")
+ w=httptest.NewRecorder();h.ServeHTTP(w,clean)
+ if w.Code!=200||len(access)!=2||!access[1].WAFInspected||access[1].WAFHit||access[1].RequestID!=""{t.Fatalf("clean inspection: %+v",access)}
 }

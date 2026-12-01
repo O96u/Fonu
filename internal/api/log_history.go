@@ -2,6 +2,7 @@ package api
 
 import (
  "context"
+ "encoding/hex"
  "net/http"
  "path/filepath"
  "regexp"
@@ -84,6 +85,12 @@ func (h *LogsHandler) Summary(w http.ResponseWriter,r *http.Request){
  h.historyMu.Lock();h.historySummary=result;h.historyMu.Unlock()
  writeJSON(w,http.StatusOK,result)
 }
+func (h *LogsHandler) ClearWAF(w http.ResponseWriter,r *http.Request){
+ if h.waf==nil{writeError(r,w,http.StatusServiceUnavailable,"WAF 日志存储未初始化");return}
+ n,err:=h.waf.Clear(r.Context());if err!=nil{writeError(r,w,http.StatusInternalServerError,"清空 WAF 日志失败");return}
+ h.historyMu.Lock();h.historySummary=historySummary{};h.historyMu.Unlock()
+ writeJSON(w,http.StatusOK,map[string]int64{"deleted":n})
+}
 func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")
  q:=r.URL.Query();source:=q.Get("source");path:=h.historyPath(source)
@@ -106,13 +113,17 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
   if kind!=""&&kind!="block"&&kind!="detect"&&kind!="whitelist"{writeError(r,w,http.StatusBadRequest,"无效 WAF 事件类型");return}
   var serviceID int64
   if raw:=q.Get("service_id");raw!=""{var e error;serviceID,e=strconv.ParseInt(raw,10,64);if e!=nil||serviceID<1{writeError(r,w,http.StatusBadRequest,"无效服务 ID");return}}
-  rows,more,err:=h.waf.Query(ctx,waflog.Filter{ServiceID:serviceID,From:from,To:to,Snapshot:snapshot,Keyword:kw,Service:svc,IP:ip,Action:kind,Offset:offset,Limit:limit})
+  ruleID:=0
+  if raw:=q.Get("rule_id");raw!=""{var e error;ruleID,e=strconv.Atoi(raw);if e!=nil||ruleID<1{writeError(r,w,http.StatusBadRequest,"无效规则 ID");return}}
+  rows,more,err:=h.waf.Query(ctx,waflog.Filter{RuleID:ruleID,ServiceID:serviceID,From:from,To:to,Snapshot:snapshot,Keyword:kw,Service:svc,IP:ip,Action:kind,Offset:offset,Limit:limit})
   if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取 WAF 日志失败");return}
   result:=historyPage{Rows:make([]any,0,len(rows)),HasMore:more,Offset:offset,Limit:limit}
   cache:=map[string]string{}
   for _,row:=range rows{if h.geo!=nil&&q.Get("export")!="1"{row.Geo=h.geo.LookupCached(row.ClientIP,cache)};result.Rows=append(result.Rows,row)}
   writeJSON(w,http.StatusOK,result);return
  }
+ requestID:=q.Get("request_id")
+ if requestID!=""{raw,e:=hex.DecodeString(requestID);if e!=nil||len(raw)!=16||source!="access"||!h.ingest.DirectAccess(){writeError(r,w,http.StatusBadRequest,"无效关联请求 ID");return}}
  var bindings proxy.BindingIndex
  if source=="access"&&h.proxySvc!=nil{if rules,err:=h.proxySvc.List(ctx);err==nil{bindings=proxy.BuildBindingIndex(rules)}}
  result:=historyPage{Rows:make([]any,0,limit),Offset:offset,Limit:limit}
@@ -138,7 +149,7 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
  }
  var err error
  if source=="access"&&h.ingest.DirectAccess(){
-  err=h.ingest.VisitAccessHistory(ctx,ingest.AccessQuery{From:from,To:to,Snapshot:snapshot,IP:ip,Status:status},visit)
+  err=h.ingest.VisitAccessHistory(ctx,ingest.AccessQuery{From:from,To:to,Snapshot:snapshot,IP:ip,Status:status,RequestID:requestID},visit)
  }else{err=logstore.VisitHistory(ctx,path,visit)}
  if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取历史日志失败或超时，请缩小范围后重试");return}
  if oversized{writeError(r,w,http.StatusRequestEntityTooLarge,"日志结果过大，请缩小时间范围或减少每页条数");return}

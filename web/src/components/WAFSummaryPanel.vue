@@ -62,6 +62,14 @@ onMounted(()=>void refresh())
      <small>{{metric.hint}}</small>
     </div>
    </div>
+   <div v-if="summary" class="waf-observation" data-testid="waf-observation">
+    <div><small>已完成检测请求（24 小时）</small><strong>{{display(summary.inspected??null)}}</strong></div>
+    <div><small>命中率</small><strong>{{summary.inspected?((summary.inspected_hits??0)/summary.inspected*100).toFixed(2)+'%':'—'}}</strong></div>
+    <div><small>达到评分阈值</small><strong>{{display(summary.threshold_hits??null)}}</strong></div>
+    <div><small>达到拦截条件（不含白名单）</small><strong>{{display(summary.would_block_hits??null)}}</strong></div>
+    <div><small>评分可用请求</small><strong>{{display(summary.score_known??null)}}</strong></div>
+    <p>仅统计新版已完成且成功写入的访问日志（含白名单检测，不含跳过及历史未采集记录）；清空 WAF 事件不清空访问统计。</p>
+   </div>
    <div v-if="summary?.preview||summary?.dropped||banError" class="waf-summary-notes">
     <p v-if="summary?.preview">独立测试监听事件 {{summary.preview}} 条，不计入生产统计。</p>
     <p v-if="summary?.dropped" class="waf-warning">本进程累计丢弃事件 {{summary.dropped}} 条（含测试），统计可能不完整。</p>
@@ -79,7 +87,7 @@ onMounted(()=>void refresh())
    </n-spin>
   </FonuCard>
   <div class="waf-bottom">
-   <FonuCard title="服务防护覆盖" subtitle="按已保存配置计算 · 不含停用的服务">
+   <FonuCard title="服务防护覆盖" subtitle="按实际生效模式统计 · 包含继承全局 · 不含停用服务">
      <template #header><router-link class="waf-link" :to="{name:'security',query:{tab:'services'}}">管理服务策略 →</router-link></template>
      <n-alert v-if="coverageError" type="warning" :bordered="false">{{coverageError}}</n-alert>
      <div v-if="coverage" class="coverage-panel" data-testid="waf-coverage">
@@ -99,7 +107,7 @@ onMounted(()=>void refresh())
  </div>
 </template>
 <style scoped>
-.waf-summary{container-type:inline-size;display:grid;gap:12px;min-width:0}
+.waf-summary{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
 .waf-metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0}
 .waf-metric{display:grid;gap:8px;padding:4px 14px;min-width:0;border-right:1px solid var(--fonu-border)}
 .waf-metric:first-child{padding-left:0}.waf-metric:last-child{border-right:0}
@@ -109,10 +117,11 @@ onMounted(()=>void refresh())
 .waf-metric small,.period,.coverage-hint,.waf-summary-notes{font-size:12px;line-height:1.6;color:var(--fonu-text-secondary)}
 .waf-metric[data-tone=warning] .n-icon{color:var(--fonu-warning)}.waf-metric[data-tone=danger] .n-icon,.waf-metric[data-tone=danger] strong,.waf-warning{color:var(--fonu-error)}
 .waf-metric[data-tone=brand] strong{color:var(--fonu-brand-text)}
+.waf-observation{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px 16px;border-top:1px solid var(--fonu-border);padding-top:12px;margin-top:12px}.waf-observation>div{display:grid;gap:5px}.waf-observation small,.waf-observation p{font-size:12px;color:var(--fonu-text-secondary)}.waf-observation strong{font-size:18px;font-variant-numeric:tabular-nums}.waf-observation p{grid-column:1/-1;margin:0}
 .waf-summary-notes{border-top:1px solid var(--fonu-border);margin-top:12px;padding-top:8px}.waf-summary-notes p{margin:2px 0}
 .waf-link{font-size:12px;color:var(--fonu-brand-text);text-decoration:none}
 .period{margin:0 0 10px}.empty-analysis{min-height:200px;display:grid;place-items:center;color:var(--fonu-text-secondary);font-size:13px}
-.waf-bottom{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);gap:12px;align-items:stretch}
+.waf-bottom{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:12px;align-items:start}
 .coverage-panel{display:grid;gap:12px}.coverage-top,.coverage-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--fonu-text-secondary)}
 .coverage-top strong{font-size:24px;color:var(--fonu-text);font-variant-numeric:tabular-nums}.coverage-bar{display:flex;height:9px;border-radius:6px;overflow:hidden;background:var(--fonu-bg-muted)}.coverage-bar>span{height:100%;flex-shrink:0}
 .mode-block{background:var(--fonu-brand)}.mode-detect{background:#d97706}.mode-off{background:#94a3b8}

@@ -16,7 +16,7 @@ try {
  await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:base})
  const errors=[]
  page.on('pageerror',err=>errors.push(err.message))
- const blocked={global:false,rule:false};const changes=[]
+ const blocked={global:false,rule:false};const changes=[];let wafCleared=false;const correlation="0123456789abcdef0123456789abcdef"
  const rows=[{time:'2026-11-26T14:09:31+08:00',domain:'203.0.113.10',method:'GET',path:'/login',status:403,response_time:0.002,client_ip:'192.0.2.1',upstream:'-',geo:'海外'},{time:'2026-11-26T14:09:32+08:00',domain:'media.example.com',server_port:443,method:'GET',path:'/',status:200,response_time:0.01,client_ip:'192.0.2.2',upstream:'127.0.0.1:80'}]
  rows.push(...Array.from({length:24},(_,i)=>({...rows[1],path:'/history/'+i})))
  await page.route('**/*',async route=>{
@@ -34,10 +34,14 @@ try {
   const req=route.request().postDataJSON();const scope=req.host==='media.example.com'?'rule':'global';assert.equal(req.ip,scope==='rule'?'192.0.2.2':'192.0.2.1');if(req.action!=='inspect'){assert.equal(req.confirmed,true);assert.equal(req.scope,scope);if(scope==='rule')assert.equal(req.rule_id,7);changes.push(scope+':'+req.action);blocked[scope]=req.action==='block'}
   data={scope,rule_id:scope==='rule'?7:undefined,rule_name:scope==='rule'?'Media':undefined,ip:req.ip,exact:blocked[scope],covered:false,changed:req.action!=='inspect',custom_config:false,whitelist_mode:false}
  }
+ else if(url.pathname==='/api/logs/waf'&&route.request().method()==='DELETE'){wafCleared=true;data={deleted:2}}
  else if(url.pathname==='/api/logs/summary')data={sources:{system:{count:42},access:{count:1286},frp:{count:86},waf:{count:1}},updated_at:rows[0].time}
  else if(url.pathname==='/api/logs/history'){
   const source=url.searchParams.get('source'),offset=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||20)
-  let matching=source==='waf'?[{id:1,time:rows[0].time,service_id:7,service:'Media',domain:'media.example.com',port:443,client_ip:'192.0.2.2',method:'GET',rule_ids:[942100],category:'sql_injection',action:'block',score:5,paranoia:1,duration_ms:1.2},{id:2,time:rows[0].time,service_id:7,service:'Media',domain:'media.example.com',port:443,client_ip:'192.0.2.3',method:'GET',rule_ids:[942290],category:'sql_injection',action:'whitelist',score:-1,paranoia:1,duration_ms:1.2}]:source==='access'?rows.filter(r=>!url.searchParams.get('ip')||r.client_ip===url.searchParams.get('ip')):source==='system'?[{time:rows[0].time,level:'INFO',module:'SYSTEM',message:'Fonu started'}]:['2026-11-26 14:09:31 [I] [client] login success']
+  let matching=source==='waf'?[{id:1,time:rows[0].time,service_id:7,service:'Media',domain:'media.example.com',port:443,client_ip:'192.0.2.2',method:'GET',rule_ids:[942100,949110],category:'sql_injection',action:'block',score:5,inbound_threshold:5,threshold_reached:true,would_block:true,effective_mode:'block',path:'/api/sync',request_id:correlation,matches:[{rule_id:942100,name:'SQL injection',targets:[{variable:'ARGS',field:'q'}]}],paranoia:1,duration_ms:1.2},{id:2,time:rows[0].time,service_id:7,service:'Media',domain:'media.example.com',port:443,client_ip:'192.0.2.3',method:'GET',rule_ids:[942290],category:'sql_injection',action:'whitelist',score:-1,paranoia:1,duration_ms:1.2}]:source==='access'?rows.filter(r=>!url.searchParams.get('ip')||r.client_ip===url.searchParams.get('ip')):source==='system'?[{time:rows[0].time,level:'INFO',module:'SYSTEM',message:'Fonu started'}]:['2026-11-26 14:09:31 [I] [client] login success']
+  if(source==='waf'&&wafCleared)matching=[]
+  if(source==='waf'&&url.searchParams.get('rule_id'))matching=matching.filter(r=>r.rule_ids.includes(Number(url.searchParams.get('rule_id'))))
+  if(source==='access'&&url.searchParams.get('request_id'))matching=url.searchParams.get('request_id')===correlation?[rows[1]]:[]
   if(source==='waf'&&url.searchParams.get('kind'))matching=matching.filter(r=>r.action===url.searchParams.get('kind'))
   if(url.searchParams.get('keyword'))matching=matching.filter(r=>JSON.stringify(r).includes(url.searchParams.get('keyword')))
   data={rows:matching.slice(offset,offset+limit),has_more:matching.length>offset+limit,offset,limit}
@@ -97,9 +101,14 @@ try {
  await page.getByText('login success',{exact:true}).waitFor()
  await page.getByTestId('log-source-waf').click()
  await page.locator('.log-table tbody tr').filter({hasText:'942290'}).getByText('白名单放行',{exact:true}).waitFor()
+ await page.getByPlaceholder('规则 ID',{exact:true}).fill('942100')
+ await page.waitForFunction(()=>document.querySelectorAll('.log-table tbody tr').length===1)
+ await page.locator('.log-table tbody tr').filter({hasText:'942100'}).getByText('5 / 5',{exact:true}).waitFor()
  await page.locator('.log-table tbody tr').filter({hasText:'942100'}).click()
  await page.getByTestId('log-detail-fields').getByText('PL1',{exact:true}).waitFor()
  await page.getByTestId('log-detail-fields').getByText('命中类型',{exact:true}).waitFor()
+ await page.locator('.waf-match-details').getByText('ARGS : q',{exact:true}).waitFor()
+ await page.getByRole('button',{name:'关联访问日志',exact:true}).waitFor()
  const raw=await page.locator('.detail-console').textContent()
  await page.getByRole('button',{name:'复制记录',exact:true}).click()
  await page.waitForFunction(expected=>navigator.clipboard.readText().then(t=>t===expected),raw)
@@ -114,7 +123,14 @@ try {
  await page.getByText('自动复制不可用，已选中记录，请按 Ctrl/Cmd+C 手动复制',{exact:true}).waitFor()
  assert.equal(await page.evaluate(()=>window.getSelection()?.toString()),raw)
  await page.evaluate(()=>{delete navigator.clipboard;delete document.execCommand})
- await page.keyboard.press('Escape')
+ await page.getByRole('button',{name:'关联访问日志',exact:true}).click()
+ await page.waitForURL('**/logs?tab=access&request_id='+correlation)
+ await page.waitForFunction(()=>document.querySelectorAll('.log-table tbody tr').length===1)
+ await page.getByTestId('log-source-waf').click()
+ await page.getByRole('button',{name:'清空 WAF 日志',exact:true}).click()
+ await page.getByRole('button',{name:'确认清空',exact:true}).click()
+ await page.getByText('没有匹配的日志',{exact:true}).waitFor()
+ assert.equal(wafCleared,true)
  await page.getByTestId('log-source-system').click()
  await page.getByText('Fonu started',{exact:true}).waitFor()
  const filterBox=page.getByTestId('log-filters')

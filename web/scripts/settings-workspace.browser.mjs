@@ -56,7 +56,7 @@ try {
    data={config:payload?.config||{default_id:'default',profiles:[profile]},revision:payload?'next-revision':'test-revision',can_rollback:!!payload,files:[{name:'REQUEST-901-INITIALIZATION.conf',group:901,size:100,locked:true,active:true},{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',group:942,size:200,locked:false,active:true},{name:'REQUEST-941-APPLICATION-ATTACK-XSS.conf',group:941,size:200,locked:false,active:true},{name:'RESPONSE-951-DATA-LEAKAGES-SQL.conf',group:951,size:200,locked:true,active:false}],crs_version:'4.25.0'}
   }
   else if(url.pathname==='/api/waf/bans')data=[]
-  else if(url.pathname==='/api/waf/summary')data={from:'2026-11-30T00:00:00Z',to:'2026-12-01T00:00:00Z',detect:2,block:1,whitelist:4,preview:0,categories:[{category:'other',count:3}],trend:[{from:'2026-11-30T00:00:00Z',detect:2,block:1,whitelist:4}],dropped:0}
+  else if(url.pathname==='/api/waf/summary')data={from:'2026-11-30T00:00:00Z',to:'2026-12-01T00:00:00Z',detect:2,block:1,whitelist:4,preview:0,inspected:100,inspected_hits:7,threshold_hits:5,would_block_hits:3,score_known:100,categories:[{category:'other',count:3}],trend:[{from:'2026-11-30T00:00:00Z',detect:2,block:1,whitelist:4}],dropped:0}
   else if(url.pathname==='/api/proxies')data=[{id:7,name:'Test service',domain:'example.test',listen_port:18080,enabled:true,security:{waf_mode:'inherit'}}]
   else if(url.pathname==='/api/waf/services/mode'){const body=route.request().postDataJSON();if(body.ip_whitelist){assert.deepEqual(body,{ids:[7],ip_whitelist:['192.0.2.1'],ip_whitelist_waf:'detect'})}else{assert.deepEqual(body,{ids:[7],mode:'inherit'})};data=[{id:7,name:'Test service',domain:'example.test',listen_port:18080,enabled:true,security:{waf_mode:'inherit',ip_whitelist:body.ip_whitelist,ip_whitelist_waf:body.ip_whitelist_waf}}]}
   else if(url.pathname==='/api/logs/summary')data={sources:{waf:{count:0}},updated_at:''}
@@ -264,6 +264,12 @@ try {
  await overview.getByTestId('waf-metric-whitelist').getByText('4',{exact:true}).waitFor()
  await overview.getByTestId('waf-metric-coverage').getByText('0 / 1',{exact:true}).waitFor()
  await overview.getByTestId('waf-coverage').waitFor()
+ await overview.getByTestId('waf-observation').getByText('7.00%',{exact:true}).waitFor()
+ saved.waf_default_mode='detect'
+ await overview.getByRole('button',{name:'刷新统计',exact:true}).click()
+ await overview.getByTestId('waf-metric-coverage').getByText('1 / 1',{exact:true}).waitFor()
+ assert.equal(await overview.locator('.coverage-bar').getAttribute('aria-label'),'检测并拦截 0，仅检测 1，关闭 0')
+ delete saved.waf_default_mode
  await overview.getByTestId('waf-recent-events').getByText('最近 5 条 · 规则命中记录',{exact:true}).waitFor()
  assert.equal(await overview.getByRole('link',{name:'管理服务策略 →'}).count(),1)
  assert.ok(await overview.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'overview must not overflow')

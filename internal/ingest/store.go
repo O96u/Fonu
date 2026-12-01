@@ -115,10 +115,10 @@ func (s *Store) insertBatch(ctx context.Context, rows []FactRow, path string, st
     // Raw access events and dashboard facts share one commit. The raw
     // retention setting is independent of analytics retention.
     if len(events)>0{
-      stmt,err:=tx.PrepareContext(ctx,"INSERT INTO access_events(ts,client_ip,status,line) VALUES(?,?,?,?)");if err!=nil{return err}
+      stmt,err:=tx.PrepareContext(ctx,"INSERT INTO access_events(ts,client_ip,status,line,request_id,waf_inspected,waf_hit,waf_threshold_hit,waf_would_block,waf_score_known,waf_service_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)");if err!=nil{return err}
       defer stmt.Close()
       for i:=range events{
-        result,err:=stmt.ExecContext(ctx,events[i].At.UTC().Format(time.RFC3339),events[i].ClientIP,events[i].Status,events[i].Line);if err!=nil{return err}
+        result,err:=stmt.ExecContext(ctx,events[i].At.UTC().Format(time.RFC3339),events[i].ClientIP,events[i].Status,events[i].Line,events[i].RequestID,events[i].WAFInspected,events[i].WAFHit,events[i].WAFThresholdHit,events[i].WAFWouldBlock,events[i].WAFScoreKnown,events[i].WAFServiceID);if err!=nil{return err}
         id,err:=result.LastInsertId();if err!=nil{return err};events[i].ID=id
       }
     }
