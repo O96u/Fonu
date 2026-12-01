@@ -2,7 +2,7 @@
 import {computed,reactive,ref} from 'vue'
 import {NAlert,NButton,useDialog,useMessage} from 'naive-ui'
 import {ShieldCheckmarkOutline} from '@vicons/ionicons5'
-import {useRouter,onBeforeRouteLeave,onBeforeRouteUpdate} from 'vue-router'
+import {onBeforeRouteLeave,onBeforeRouteUpdate} from 'vue-router'
 import ProxyEditorFrame from './proxy/ProxyEditorFrame.vue'
 import ProxySecurityEditor from './proxy/ProxySecurityEditor.vue'
 import {defaultSecurityForm,loadSecurityDraft,buildSecurityPayload,resolveWAFMode,wafModeLabel} from '../composables/proxy/securityDraft'
@@ -15,8 +15,8 @@ loadSecurityDraft(form,props.rule)
 const baseline=JSON.stringify(form),original=buildSecurityPayload(form),dirty=computed(()=>JSON.stringify(form)!==baseline)
 const expanded=ref(props.section==='waf'?['waf']:['ip','auth','traffic'])
 const saving=ref(false),error=ref('')
-const dialog=useDialog(),message=useMessage(),router=useRouter()
-const features=computed(()=>[wafModeLabel(resolveWAFMode(form.waf_mode,props.globalMode)),...(form.china_only||form.region_policy.mode==='china'?['仅大陆']:[]),...(['allow','deny'].includes(form.region_policy.mode)?['省市限制']:[]),...(form.ip_blacklist_mode?['黑名单']:[]),...(form.ip_whitelist_mode?['白名单']:[]),...(form.basic_auth_enabled?['认证']:[]),...(form.rate_limit_enabled?['限流']:[]),...(form.conn_limit_enabled?['并发限制']:[])])
+const dialog=useDialog(),message=useMessage()
+const features=computed(()=>[wafModeLabel(resolveWAFMode(form.waf_mode,props.globalMode)),...(form.china_only||form.region_policy.mode==='china'?['仅大陆']:[]),...(['allow','deny'].includes(form.region_policy.mode)?['省市限制']:[]),...(form.ip_blacklist_mode?['黑名单']:[]),...(form.ip_whitelist_mode||form.ip_whitelist_text.trim()?['白名单']:[]),...(form.basic_auth_enabled?['认证']:[]),...(form.rate_limit_enabled?['限流']:[]),...(form.conn_limit_enabled?['并发限制']:[])])
 function close(){if(saving.value)return;if(dirty.value)dialog.warning({title:'放弃未保存的配置？',content:'关闭后将丢失当前草稿。',positiveText:'放弃更改',negativeText:'继续编辑',onPositiveClick:()=>emit('close')});else emit('close')}
 function preset(){if(!form.rate_limit_enabled){form.rate_limit_enabled=true;form.rate_limit_rate=10;form.rate_limit_burst=20}expanded.value=['traffic']}
 async function save(){
@@ -24,7 +24,7 @@ async function save(){
  saving.value=true;emit('busy',true);error.value=''
  try{
   const p=buildSecurityPayload(form)
-  const security:ProxySecurityPayload=props.section==='waf'?{waf_mode:p.waf_mode,waf_profile_id:p.waf_profile_id,waf_exceptions:p.waf_exceptions,waf_large_body_paths:p.waf_large_body_paths}:{ip_blacklist_text:p.ip_blacklist_text,ip_whitelist_text:p.ip_whitelist_text,ip_whitelist_mode:p.ip_whitelist_mode,china_only:p.china_only,region_policy:p.region_policy,basic_auth:p.basic_auth,rate_limit:p.rate_limit,conn_limit:p.conn_limit}
+  const security:ProxySecurityPayload=props.section==='waf'?{waf_mode:p.waf_mode,waf_profile_id:p.waf_profile_id,waf_exceptions:p.waf_exceptions,waf_large_body_paths:p.waf_large_body_paths}:{ip_blacklist_text:p.ip_blacklist_text,ip_whitelist_text:p.ip_whitelist_text,ip_whitelist_mode:p.ip_whitelist_mode,ip_whitelist_waf:p.ip_whitelist_waf,china_only:p.china_only,region_policy:p.region_policy,basic_auth:p.basic_auth,rate_limit:p.rate_limit,conn_limit:p.conn_limit}
   const changes=Object.fromEntries(Object.entries(security).filter(([key,value])=>JSON.stringify(value)!==JSON.stringify(original[key as keyof ProxySecurityPayload]))) as ProxySecurityPayload
   if(!Object.keys(changes).length){emit('close');return}
   const updated=await api.updateProxy(props.rule.id,{security:changes})
