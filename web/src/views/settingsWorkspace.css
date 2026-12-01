@@ -610,8 +610,31 @@
 .notify-config-panel h3{font-size:15px;margin:0}
 .notify-config-panel .notify-test-row{display:flex;flex-direction:column;align-items:flex-end;gap:4px;margin:0}
 .notify-events-disabled{opacity:.7}
-.geo-db-families { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:10px; }
-.geo-db-family { min-width:0; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.geo-db-family .field-hint { flex-basis:100%; margin-top:0; }
-@container(max-width:540px){.geo-db-families{grid-template-columns:1fr;}}
+.geo-workspace{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start;min-width:0;container-type:inline-size}
+.geo-source-card,.geo-lookup-card{grid-column:1/-1}
+.geo-source-form,.geo-lookup-content{display:grid;gap:16px;min-width:0}
+.geo-section-row,.geo-field-heading,.geo-family-heading,.geo-source-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;min-width:0}
+.geo-section-row{min-height:32px}.geo-section-row>.settings-field__label{flex:0 1 auto;margin:0}
+.geo-source-options{display:flex;flex-wrap:wrap;gap:8px 16px}
+.geo-custom-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 20px;padding:16px;border:1px solid var(--fonu-border);background:var(--fonu-bg);border-radius:8px;min-width:0}
+.geo-field-heading{margin-bottom:8px;gap:4px 8px}.geo-token-clear{display:flex;gap:6px;align-items:center;font-size:12px}
+.geo-number{width:100%;max-width:220px}
+.geo-source-footer{padding-top:14px;border-top:1px solid var(--fonu-border)}
+.geo-active-source{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere;font-size:13px;color:var(--fonu-text-secondary)}
+.geo-active-source strong{font-weight:500;color:var(--fonu-text)}.geo-active-source small{font-size:12px}
+.geo-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-left:auto}
+.geo-db-families{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+.geo-db-family{display:grid;gap:8px;padding:12px;border:1px solid var(--fonu-border);border-radius:8px;min-width:0;background:var(--fonu-bg)}
+.geo-family-heading{justify-content:flex-start;gap:8px}.geo-family-heading strong{font-size:14px}
+.geo-family-source,.geo-family-time{font-size:12px;color:var(--fonu-text-secondary);margin:0;overflow-wrap:anywhere}
+.geo-capabilities{display:flex;flex-wrap:wrap;gap:6px}.geo-capabilities span{font-size:11px;line-height:1.5;padding:2px 6px;border-radius:4px;background:var(--fonu-surface);color:var(--fonu-text-secondary);border:1px solid var(--fonu-border)}.geo-capabilities .geo-capability--missing{color:var(--fonu-text-muted)}
+.geo-policy-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:4px 0 12px}
+.geo-policy-metrics>div{display:grid;gap:8px;min-width:0}.geo-policy-metrics span{font-size:12px;color:var(--fonu-text-secondary)}.geo-policy-metrics strong{font-size:20px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.geo-policy-meta{display:flex;gap:6px 14px;flex-wrap:wrap;border-top:1px solid var(--fonu-border);padding-top:12px;font-size:12px;color:var(--fonu-text-secondary)}
+.geo-link{align-self:flex-start;color:var(--fonu-brand-text);font-size:13px;text-decoration:none}.geo-link:hover{text-decoration:underline}
+.geo-lookup-fields{display:grid;gap:12px;padding:0 12px 4px;min-width:0}
+.geo-inline-input{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.geo-inline-input :deep(.n-input){flex:1 1 220px;min-width:0}
+.geo-result,.geo-error{font-size:13px;line-height:1.6;overflow-wrap:anywhere;margin:0}.geo-result{color:var(--fonu-text-secondary)}.geo-error{color:var(--fonu-error)}
+@container(max-width:1000px){.geo-status-card,.geo-policy-card{grid-column:1/-1}}
+@container(max-width:560px){.geo-custom-fields,.geo-db-families{grid-template-columns:minmax(0,1fr)}.geo-custom-fields{padding:12px;gap:12px}.geo-source-options{width:100%}.geo-policy-metrics strong{font-size:17px}.geo-actions{margin-left:0;justify-content:flex-start}.geo-lookup-fields{padding-inline:0}}
 .ip-data-separator { border-top:1px solid var(--fonu-border); margin:4px 0; }

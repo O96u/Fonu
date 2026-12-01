@@ -343,76 +343,89 @@
           <p class="field-hint">旧版本访问日志仅用于历史查询和升级迁移；新访问事件直接批量写入 SQLite。</p>
         </div>
       </FonuCard>
-      <FonuCard title="IP 数据" subtitle="管理访问统计与地域访问控制使用的 IP 数据">
-        <div class="settings-fields">
-          <div class="settings-field" data-testid="geo-provider">
-            <div class="settings-field__label">IP 数据来源 <FieldHelp title="IP 数据来源" description="访问日志、地图统计和地域防护共用有效数据快照。内置库每 24 小时更新，自定义服务按配置周期更新。网关不逐请求访问远程服务；校验或发布失败保留原规则。"/></div>
-            <n-radio-group v-model:value="providerMode" :disabled="geoProviderBusy||!providerStatus">
-              <n-radio value="builtin">内置 ip2region（默认）</n-radio>
-              <n-radio value="custom">自定义 IP 数据服务</n-radio>
-            </n-radio-group>
-            
-            <template v-if="providerMode==='custom'">
-              <n-input v-model:value="providerURL" :disabled="geoProviderBusy" placeholder="http://192.168.1.100:8080/regions" :input-props="{'aria-label':'IP 数据服务地址'}"/>
-              <n-input v-model:value="providerToken" type="password" show-password-on="click" :disabled="geoProviderBusy||providerClearToken" :placeholder="providerStatus?.has_token?'已配置，留空保留原 Token':'认证 Token（可选）'"/>
-              <n-switch v-if="providerStatus?.has_token" v-model:value="providerClearToken" :disabled="geoProviderBusy"/> <span v-if="providerStatus?.has_token" class="field-hint">清除现有 Token</span>
-              <div class="settings-field__row"><span>请求超时（秒）</span><n-input-number v-model:value="providerTimeout" :min="5" :max="120" :disabled="geoProviderBusy"/></div>
-              <div class="settings-field__row"><span>更新周期（小时）</span><n-input-number v-model:value="providerHours" :min="1" :max="168" :disabled="geoProviderBusy"/></div>
-              <p class="field-hint">仅使用可信服务，建议 HTTPS。<FieldHelp title="自定义数据协议" description="GET JSON 地域 CIDR 快照，包含 version 与 rows，不发送访客 IP。"><a href="https://github.com/O96u/Fonu/blob/v3/docs/ip-geolocation.md" target="_blank" rel="noopener noreferrer">接口说明</a></FieldHelp></p>
-            </template>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <n-button v-if="providerMode==='custom'" size="small" :loading="providerTesting" :disabled="geoProviderBusy||!providerURL.trim()" @click="testProvider">测试连接</n-button>
-              <n-button size="small" type="primary" :loading="providerSaving" :disabled="geoProviderBusy||!providerStatus||(providerMode==='custom'&&!providerURL.trim())" @click="saveProvider">保存并应用数据源</n-button>
-              <n-button size="small" :loading="refreshingGeoDB" :disabled="geoProviderBusy||geoDB?.updating" @click="refreshGeoDB">立即更新当前数据</n-button>
+      <div class="geo-workspace" data-testid="geo-workspace">
+        <FonuCard title="IP 数据" class="geo-source-card" data-testid="geo-provider">
+          <template #header><StatusBadge v-if="providerDirty" kind="warning" text="未应用修改"/></template>
+          <div class="geo-source-form">
+            <div class="geo-section-row">
+              <span class="settings-field__label">IP 数据来源 <FieldHelp title="IP 数据来源" description="内置库每 24 小时更新，自定义服务按配置周期更新。日志、地图统计及地域防护使用有效数据快照；网关不逐请求访问远程服务。校验或发布失败保留原规则。"/></span>
+              <n-radio-group v-model:value="providerMode" class="geo-source-options" :disabled="geoProviderBusy||!providerStatus">
+                <n-radio value="builtin">内置 ip2region（默认）</n-radio>
+                <n-radio value="custom">自定义 IP 数据服务</n-radio>
+              </n-radio-group>
             </div>
-            <p v-if="providerTest" class="field-hint" aria-live="polite">{{ providerTest }}</p>
-            <p v-if="providerStatus?.error" class="field-hint">{{providerStatus.error}}</p>
-            <p v-if="providerStatus" class="field-hint">当前生效：{{providerStatus.mode==='custom'?'自定义服务':'内置 ip2region'}}<template v-if="providerStatus.version"> · 数据版本 {{providerStatus.version}}</template></p>
-            <p v-else class="field-hint">{{geoDBError||'正在读取当前生效的数据源…'}}</p>
-          </div>
-          <div class="china-cidr-panel">
-            <div class="settings-field__row china-cidr-panel__head"><span class="settings-field__label">数据能力</span></div>
-            <div v-if="geoDB" class="geo-db-families">
-              <div v-for="family in (['ipv4','ipv6'] as const)" :key="family" class="geo-db-family">
-                <strong>{{family.toUpperCase()}}</strong>
-                <StatusBadge :kind="geoDB[family]?.ready?'success':'warning'" :text="geoDB[family]?.ready?'已就绪':'未就绪'" />
-                <p class="field-hint">{{geoDB[family]?.source==='remote'?'自定义服务':geoDB[family]?.source==='custom'?'历史本地库':'内置 ip2region'}} · {{geoDB[family]?.district?'区县字段可用':'无区县字段'}}</p>
-                <p v-if="geoDB[family]?.ready" class="field-hint">国家 / 省 / 市 · {{geoDB[family]?.isp===false?'无运营商字段':'运营商字段可用'}}</p>
-                <p v-if="geoDB[family]?.updated_at" class="field-hint">数据更新时间：{{formatDate(geoDB[family].updated_at)}}</p>
-                <p v-if="geoDB[family]?.selection_error" class="field-hint">{{geoDB[family].selection_error}}</p>
+            <div v-if="providerMode==='custom'" class="geo-custom-fields" data-testid="geo-custom-fields">
+              <div class="settings-field">
+                <div class="settings-field__label">服务地址 <FieldHelp title="自定义数据协议" description="GET JSON 地域 CIDR 快照，包含 version 与 rows，不发送访客 IP。仅使用可信服务，建议 HTTPS。"><a href="https://github.com/O96u/Fonu/blob/v3/docs/ip-geolocation.md" target="_blank" rel="noopener noreferrer">接口说明</a></FieldHelp></div>
+                <n-input v-model:value="providerURL" :disabled="geoProviderBusy" placeholder="http://192.168.1.100:8080/regions" :input-props="{'aria-label':'IP 数据服务地址'}"/>
+              </div>
+              <div class="settings-field">
+                <div class="geo-field-heading"><span class="settings-field__label">认证 Token（可选）</span><div v-if="providerStatus?.has_token&&providerURL.trim()===providerStatus.url" class="geo-token-clear"><span>清除 Token</span><n-switch size="small" v-model:value="providerClearToken" :disabled="geoProviderBusy" aria-label="清除 Token"/></div></div>
+                <n-input v-model:value="providerToken" type="password" show-password-on="click" :disabled="geoProviderBusy||providerClearToken" :placeholder="providerStatus?.has_token&&providerURL.trim()===providerStatus.url?'留空保留原 Token':'输入 Token'"/>
+              </div>
+              <div class="settings-field"><div class="settings-field__label">请求超时（秒）</div><n-input-number v-model:value="providerTimeout" :min="5" :max="120" :disabled="geoProviderBusy" class="geo-number"/></div>
+              <div class="settings-field"><div class="settings-field__label">更新周期（小时）</div><n-input-number v-model:value="providerHours" :min="1" :max="168" :disabled="geoProviderBusy" class="geo-number"/></div>
+            </div>
+            <div class="geo-source-footer">
+              <div class="geo-active-source">
+                <strong v-if="providerStatus">当前生效：{{providerStatus.mode==='custom'?'自定义服务':'内置 ip2region'}}</strong>
+                <span v-else>{{geoDBError||'正在读取当前生效的数据源…'}}</span>
+                <small v-if="providerStatus?.version">版本 {{providerStatus.version}}</small>
+                <small v-if="providerStatus?.error" class="geo-error">{{providerStatus.error}}</small>
+              </div>
+              <div class="geo-actions">
+                <n-button v-if="providerMode==='custom'" size="small" :loading="providerTesting" :disabled="geoProviderBusy||!providerURL.trim()" @click="testProvider">测试连接</n-button>
+                <n-button v-if="providerDirty" size="small" :disabled="geoProviderBusy" @click="discardProvider">取消</n-button>
+                <n-button size="small" type="primary" :loading="providerSaving" :disabled="geoProviderBusy||!providerDirty||(providerMode==='custom'&&!providerURL.trim())" @click="saveProvider">保存并应用数据源</n-button>
               </div>
             </div>
-            <p v-else class="field-hint">{{geoDBError||'正在读取数据状态…'}}</p>
-            <p v-if="geoDBResult" class="field-hint" aria-live="polite">{{geoDBResult}}</p>
+            <p v-if="providerTest" class="geo-result" aria-live="polite">{{providerTest}}</p>
           </div>
-          <details v-if="providerStatus?.mode!=='custom'">
-            <summary>仅归属地查询 API（可选，不参与地域防护）</summary>
-            <div class="settings-field">
-              <n-radio-group :value="analyticsGeoRemote?'api':'local'" @update:value="analyticsGeoRemote=$event==='api'">
-                <n-radio value="local">使用当前本地数据</n-radio><n-radio value="api">自定义批量查询</n-radio>
-              </n-radio-group>
-              <template v-if="analyticsGeoRemote">
-                <n-input v-model:value="analyticsGeoRemoteURL" placeholder="http://192.168.1.100:8080/batch"/>
-                <n-button size="small" :loading="geoTesting" :disabled="!analyticsGeoRemoteURL.trim()" @click="testGeoConnection">测试查询</n-button>
-                <p v-if="geoTestResult" class="field-hint">{{geoTestResult}}</p>
-                <div class="form-switch-row"><span>失败时回退本地</span><n-switch v-model:value="analyticsGeoFallback"/></div>
-                <p class="field-hint">兼容 ip-api 批量接口，保存普通设置后生效。公网访客 IP 会发送到该服务。自定义地域数据源启用时不使用此查询选项。</p>
-              </template>
+        </FonuCard>
+        <FonuCard title="数据库状态" class="geo-status-card" data-testid="geo-database-status">
+          <template #header><n-button size="small" :loading="refreshingGeoDB" :disabled="geoProviderBusy||!providerStatus||geoDB?.updating" @click="refreshGeoDB">立即更新当前数据</n-button></template>
+          <div v-if="geoDB" class="geo-db-families">
+            <div v-for="family in (['ipv4','ipv6'] as const)" :key="family" class="geo-db-family">
+              <div class="geo-family-heading"><strong>{{family==='ipv4'?'IPv4':'IPv6'}}</strong><StatusBadge :kind="geoDB[family]?.ready?'success':'warning'" :text="geoDB[family]?.ready?'已就绪':'未就绪'"/></div>
+              <p class="geo-family-source">{{geoDB[family]?.source==='remote'?'自定义服务':geoDB[family]?.source==='custom'?'历史本地库':'内置 ip2region'}} · {{geoDB[family]?.district?'区县字段可用':'无区县字段'}}</p>
+              <div v-if="geoDB[family]?.ready" class="geo-capabilities"><span>国家 / 省 / 市</span><span :class="{'geo-capability--missing':!geoDB[family]?.district}">{{geoDB[family]?.district?'支持区县':'不支持区县'}}</span><span :class="{'geo-capability--missing':geoDB[family]?.isp===false}">{{geoDB[family]?.isp===false?'不支持运营商':'运营商'}}</span></div>
+              <div v-if="geoDB[family]?.updated_at" class="geo-family-time">更新于 {{formatDate(geoDB[family].updated_at)}}</div>
+              <p v-if="geoDB[family]?.selection_error" class="geo-error">{{geoDB[family].selection_error}}</p>
             </div>
-          </details>
-          <div class="china-cidr-panel" data-testid="geo-policy-status">
-            <div class="settings-field__row"><strong>当前生效地域规则</strong><n-button size="small" @click="loadGeoPolicy">刷新状态</n-button></div>
-            <template v-if="geoPolicy?.state==='running'">
-              <p class="field-hint">已发布版本 {{geoPolicy.revision}} · {{geoPolicy.region_policies||0}} 组独立网段规则</p>
-              <p class="field-hint">IPv4 {{geoPolicy.region_cidrs_v4||0}} 个网段 · IPv6 {{geoPolicy.region_cidrs_v6||0}} 个网段</p>
-              <p v-if="geoPolicy.published_at" class="field-hint">最近网关发布：{{formatDate(geoPolicy.published_at)}}</p>
-            </template>
-            <p v-else class="field-hint">尚未读取有效规则状态。</p>
-            
-            <router-link :to="{name:'security',query:{tab:'access'}}">配置全局地域策略</router-link>
           </div>
-        </div>
-      </FonuCard></div>
+          <p v-else class="field-hint">{{geoDBError||'正在读取数据状态…'}}</p>
+          <p v-if="geoDBResult" class="geo-result" aria-live="polite">{{geoDBResult}}</p>
+        </FonuCard>
+        <FonuCard title="地域规则状态" class="geo-policy-card" data-testid="geo-policy-status">
+          <template #header><n-button size="small" @click="loadGeoPolicy">刷新状态</n-button></template>
+          <template v-if="geoPolicy?.state==='running'">
+            <div class="geo-policy-metrics">
+              <div><span>IPv4 网段</span><strong>{{(geoPolicy.region_cidrs_v4||0).toLocaleString()}}</strong></div>
+              <div><span>IPv6 网段</span><strong>{{(geoPolicy.region_cidrs_v6||0).toLocaleString()}}</strong></div>
+              <div><span>独立规则</span><strong>{{geoPolicy.region_policies||0}}</strong></div>
+            </div>
+            <div class="geo-policy-meta"><span>网关版本 {{geoPolicy.revision}}</span><span v-if="geoPolicy.published_at">发布于 {{formatDate(geoPolicy.published_at)}}</span></div>
+          </template>
+          <p v-else class="field-hint">尚未读取有效规则状态。</p>
+          <router-link class="geo-link" :to="{name:'security',query:{tab:'access'}}">配置全局地域策略</router-link>
+        </FonuCard>
+        <FonuCard title="归属地查询" class="geo-lookup-card" data-testid="geo-lookup-card">
+          <p v-if="providerStatus?.mode==='custom'" class="geo-result">使用当前自定义数据快照，无需额外查询服务。</p>
+          <div v-else class="geo-lookup-content">
+            <div class="form-switch-row">
+              <div class="form-switch-row__text"><div class="form-switch-row__label">自定义批量查询 <FieldHelp title="归属地查询 API" description="兼容 ip-api 批量接口，仅用于日志和统计，不参与地域防护。公网访客 IP 会发送到所配置的服务。使用底部保存设置生效；启用自定义地域数据快照后，此选项暂停使用。"/></div><div class="form-switch-row__hint">仅查询归属地，不参与地域防护</div></div>
+              <n-switch v-model:value="analyticsGeoRemote" :disabled="!providerStatus" aria-label="自定义批量查询"/>
+            </div>
+            <div v-if="analyticsGeoRemote" class="geo-lookup-fields">
+              <div class="settings-field"><div class="settings-field__label">批量查询地址</div><div class="geo-inline-input"><n-input v-model:value="analyticsGeoRemoteURL" placeholder="http://192.168.1.100:8080/batch" :input-props="{'aria-label':'批量查询地址'}"/><n-button :loading="geoTesting" :disabled="!analyticsGeoRemoteURL.trim()" @click="testGeoConnection">测试查询</n-button></div></div>
+              <div class="geo-section-row"><span class="settings-field__label">失败时回退本地</span><n-switch v-model:value="analyticsGeoFallback" aria-label="失败时回退本地"/></div>
+              <p class="field-hint">公网访客 IP 会发送到该服务，请使用可信接口。</p>
+              <p v-if="geoTestResult" class="geo-result" aria-live="polite">{{geoTestResult}}</p>
+            </div>
+          </div>
+        </FonuCard>
+      </div>
+      </div>
         <div v-else-if="settingsTab==='backup'" class="settings-grid settings-grid--single"><FonuCard title="备份与恢复" subtitle="导出系统配置或恢复已有备份">
         <div class="data-actions">
           <button type="button" class="data-action-card" :disabled="exporting" @click="exportBackup">
@@ -812,7 +825,19 @@ const providerTesting=ref(false)
 const providerSaving=ref(false)
 const providerTest=ref('')
 const geoProviderBusy=computed(()=>providerTesting.value||providerSaving.value||refreshingGeoDB.value)
-function providerInput(){return {url:providerURL.value.trim(),token:providerToken.value,clear_token:providerClearToken.value,timeout_seconds:providerTimeout.value||30,update_hours:providerHours.value||24}}
+function providerInput(){return {url:providerURL.value.trim(),token:providerToken.value,clear_token:providerClearToken.value&&providerURL.value.trim()===providerStatus.value?.url,timeout_seconds:providerTimeout.value||30,update_hours:providerHours.value||24}}
+const providerDirty=computed(()=>{
+ const st=providerStatus.value
+ if(!st)return false
+ if(providerMode.value!==st.mode)return true
+ if(providerMode.value==='builtin')return false
+ const input=providerInput()
+ return input.url!==(st.url||'')||!!input.token||input.clear_token||input.timeout_seconds!==st.timeout_seconds||input.update_hours!==st.update_hours
+})
+function discardProvider(){if(providerStatus.value&&!geoProviderBusy.value){applyProvider(providerStatus.value);providerTest.value=''}}
+function updateProviderStatus(st:GeoProviderStatus){if(providerDirty.value)providerStatus.value=st;else applyProvider(st)}
+watch([providerMode,providerURL,providerToken,providerClearToken,providerTimeout,providerHours],()=>{providerTest.value=''})
+watch(providerURL,()=>{if(providerURL.value.trim()!==providerStatus.value?.url)providerClearToken.value=false})
 function applyProvider(st:GeoProviderStatus){providerStatus.value=st;providerMode.value=st.mode;providerURL.value=st.url||'';providerTimeout.value=st.timeout_seconds;providerHours.value=st.update_hours;providerToken.value='';providerClearToken.value=false}
 async function testProvider(){
  if(geoProviderBusy.value)return
@@ -821,7 +846,7 @@ async function testProvider(){
  catch(e){providerTest.value=e instanceof Error?e.message:'连接失败'}finally{providerTesting.value=false}
 }
 async function saveProvider(){
- if(geoProviderBusy.value)return
+ if(geoProviderBusy.value||!providerDirty.value)return
  providerSaving.value=true;providerTest.value=''
  try{applyProvider(await api.saveGeoProvider({mode:providerMode.value,...providerInput()}));await loadGeoDB();message.success('IP 数据源已应用')}
  catch(e){providerTest.value=e instanceof Error?e.message:'应用失败';message.error(providerTest.value)}
@@ -829,7 +854,7 @@ async function saveProvider(){
 }
 async function loadGeoDB(){
   try{
-    geoDB.value=await api.getGeoDatabase();applyProvider(await api.getGeoProvider());await loadGeoPolicy()
+    const [dbState,providerState]=await Promise.all([api.getGeoDatabase(),api.getGeoProvider()]);geoDB.value=dbState;updateProviderStatus(providerState);await loadGeoPolicy()
     geoDBError.value=''
   }catch(error){geoDBError.value=error instanceof Error?error.message:'读取数据库状态失败'}
 }
@@ -837,7 +862,7 @@ async function refreshGeoDB(){
   if(geoProviderBusy.value)return
   refreshingGeoDB.value=true;geoDBResult.value=''
   try{
-    if(providerStatus.value?.mode==='custom'){applyProvider(await api.refreshGeoProvider());await loadGeoDB();geoDBResult.value='自定义数据已更新并发布';message.success(geoDBResult.value);return}
+    if(providerStatus.value?.mode==='custom'){updateProviderStatus(await api.refreshGeoProvider());await loadGeoDB();geoDBResult.value='自定义数据已更新并发布';message.success(geoDBResult.value);return}
     const result=await api.refreshGeoDatabase()
     geoDB.value=result.status;await loadGeoPolicy()
     const errors=[result.ipv4_error,result.ipv6_error].filter(Boolean)
@@ -1450,7 +1475,7 @@ async function loadCategory(tab:string){
 }
 watch(settingsTab,tab=>{void loadCategory(tab)})
 watch(() => route.query.tab, applySettingsTab)
-onBeforeRouteLeave(()=>{if(saving.value||restoring.value||geoProviderBusy.value)return false;if(!initialized.value||!anyDirty.value)return true;return new Promise<boolean>(resolve=>dialog.warning({title:'离开系统设置？',content:'尚有未保存的设置，离开后将丢失草稿。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>{if(dirtyGroups.value.general)setThemeMode(savedSettings.value.theme||'system');resolve(true)},onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))})
+onBeforeRouteLeave(()=>{if(saving.value||restoring.value||geoProviderBusy.value)return false;if(!initialized.value||(!anyDirty.value&&!providerDirty.value))return true;return new Promise<boolean>(resolve=>dialog.warning({title:'离开系统设置？',content:'尚有未保存的设置，离开后将丢失草稿。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>{if(dirtyGroups.value.general)setThemeMode(savedSettings.value.theme||'system');resolve(true)},onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))})
 
 onMounted(() => {
   applySettingsTab(route.query.tab)

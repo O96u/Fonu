@@ -61,6 +61,7 @@ try {
   else if(url.pathname==='/api/logs/history')data={rows:[],has_more:false}
   else if(url.pathname==='/api/settings/china-cidr')data={entry_count_v4:0,entry_count_v6:0}
   else if(url.pathname==='/api/settings/geo/database')data=geoData
+  else if(url.pathname==='/api/settings/geo/policy')data={state:'running',revision:5,region_policies:1,region_cidrs_v4:7499,region_cidrs_v6:4349,published_at:'2026-12-01T01:15:00Z'}
   else if(url.pathname==='/api/settings/geo/provider/test')data={...provider,mode:'custom',ipv4:12,district_v4:true}
   else if(url.pathname==='/api/settings/geo/provider'){
    if(route.request().method()==='PUT'){
@@ -282,10 +283,29 @@ try {
  assert.equal(await page.getByRole('button',{name:'导入 XDB',exact:true}).count(),0)
  const providerPanel=page.getByTestId('geo-provider')
  await providerPanel.getByText('当前生效：内置 ip2region',{exact:true}).waitFor()
+ assert.equal(await providerPanel.getByRole('button',{name:'保存并应用数据源'}).isDisabled(),true)
+ assert.equal(await providerPanel.getByRole('button',{name:'立即更新当前数据'}).count(),0)
+ assert.equal(await page.getByTestId('geo-database-status').getByRole('button',{name:'立即更新当前数据'}).count(),1)
+ await page.getByTestId('geo-policy-status').getByText('IPv4 网段',{exact:true}).waitFor()
+ await page.getByTestId('geo-lookup-card').getByRole('switch',{name:'自定义批量查询'}).click()
+ await page.getByTestId('geo-lookup-card').getByRole('textbox',{name:'批量查询地址'}).waitFor()
+ await saveBar.getByRole('button',{name:'取消修改'}).click()
+ assert.equal(await page.getByTestId('geo-lookup-card').getByRole('textbox',{name:'批量查询地址'}).count(),0)
  await providerPanel.getByText('自定义 IP 数据服务',{exact:true}).click()
  const providerAddress=providerPanel.getByPlaceholder('http://192.168.1.100:8080/regions',{exact:true})
  await providerAddress.fill('http://192.168.1.100:8080/regions')
  assert.equal(await providerAddress.getAttribute('aria-label'),'IP 数据服务地址')
+ await providerPanel.getByRole('button',{name:'取消',exact:true}).click()
+ assert.equal(await providerPanel.getByTestId('geo-custom-fields').count(),0)
+ await providerPanel.getByText('自定义 IP 数据服务',{exact:true}).click()
+ await providerAddress.fill('http://192.168.1.100:8080/regions')
+ for(const width of [1440,900,520]){
+  await page.setViewportSize({width,height:850})
+  const bounds=await page.getByTestId('geo-workspace').evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth}))
+  assert.ok(bounds.scrollWidth<=bounds.width+2,JSON.stringify(bounds))
+ }
+ await page.setViewportSize({width:1440,height:980})
+ await page.screenshot({path:'ui-screenshots/settings-ip-data-custom.png',fullPage:true})
  await providerPanel.getByRole('button',{name:'测试连接',exact:true}).click()
  await providerPanel.getByText(/校验成功/).waitFor()
  await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/settings/geo/provider'&&r.request().method()==='PUT'&&r.status()===400),providerPanel.getByRole('button',{name:'保存并应用数据源'}).click()])
@@ -294,7 +314,8 @@ try {
  geoProviderFailure=false
  await providerPanel.getByRole('button',{name:'保存并应用数据源'}).click()
  await page.locator('.geo-db-families').getByText('自定义服务 · 区县字段可用',{exact:true}).waitFor()
- await page.waitForFunction(()=>{const b=[...document.querySelectorAll('[data-testid=geo-provider] button')].find(b=>b.textContent?.trim()==='保存并应用数据源');return b&&!b.disabled})
+ await page.waitForFunction(()=>{const b=[...document.querySelectorAll('[data-testid=geo-provider] button')].find(b=>b.textContent?.trim()==='保存并应用数据源');return b&&b.disabled})
+ await page.getByTestId('geo-lookup-card').getByText('使用当前自定义数据快照，无需额外查询服务。',{exact:true}).waitFor()
  await providerPanel.getByText('内置 ip2region（默认）',{exact:true}).click()
  await providerPanel.getByRole('button',{name:'保存并应用数据源'}).click()
  await providerPanel.getByText('当前生效：内置 ip2region',{exact:true}).waitFor()
