@@ -31,8 +31,8 @@
                 <n-collapse-item title="Web 应用防火墙（WAF）" name="waf" v-if="section==='waf'">
                   <div class="security-panel">
                     <div class="security-option"><div class="security-option__text"><div class="security-option__label">防护模式 <FieldHelp title="防护模式" description="继承全局、关闭、仅检测或检测并拦截。关闭 WAF 不影响独立访问控制。"/></div><div class="security-option__hint">实际生效：{{wafModeLabel(resolveWAFMode(form.waf_mode,globalMode))}}</div></div><n-select class="waf-policy-select" aria-label="防护模式" :value="form.waf_mode" :options="wafOptions" @update:value="emit('patch',{waf_mode:$event as ProxySecurityDraft['waf_mode']})"/></div>
-                    <div v-if="resolveWAFMode(form.waf_mode,globalMode)!=='off'" class="security-option"><div class="security-option__text"><div class="security-option__label">防护规则组 <FieldHelp title="防护规则组" description="定义检测等级、异常评分、请求体检测及攻击防护规则。"/></div><div v-if="activeProfile" class="security-option__hint">PL{{activeProfile.paranoia}} · 入站阈值 {{activeProfile.inbound_threshold}} · 检测 {{formatBody(activeProfile.body_limit_kib)}} · {{activeProfile.overflow==='partial'?'部分检测':'超限拒绝（拦截模式）'}}{{activeProfile.webdav?' · WebDAV 兼容':''}}</div></div><n-select class="waf-policy-select" aria-label="防护规则组" :value="form.waf_profile_id" :options="profileOptions" :loading="profilesLoading" @update:value="emit('patch',{waf_profile_id:$event as string})"/></div>
-                    <div class="security-option"><div class="security-option__text"><div class="security-option__label">网关请求体大小上限 <FieldHelp title="网关请求体大小上限" description="独立于 WAF，限制整个请求体（包括文件与表单）。超限返回 413。可在反代服务的请求防护中修改。"/></div><div class="security-option__hint">在反代服务的请求防护中修改</div></div><span>{{form.max_body_mb||50}} MiB{{form.max_body_mb?'':'（默认）'}}</span></div><p v-if="profilesError" class="security-option__hint">{{profilesError}} <n-button text type="primary" @click="loadProfiles">重试</n-button></p>
+                    <div v-if="resolveWAFMode(form.waf_mode,globalMode)!=='off'" class="security-option"><div class="security-option__text"><div class="security-option__label">防护规则组 <FieldHelp title="防护规则组" description="定义检测等级、异常评分、请求体检测及攻击防护规则。"/></div><div v-if="activeProfile" class="security-option__hint">PL{{activeProfile.paranoia}} · 入站阈值 {{activeProfile.inbound_threshold}} · 检测 {{formatBody(activeProfile.body_limit_kib)}} · {{activeProfile.overflow==='partial'?'部分检测':'超限拒绝（拦截模式）'}}{{activeProfile.webdav?' · 扩展协议兼容':''}}</div></div><n-select class="waf-policy-select" aria-label="防护规则组" :value="form.waf_profile_id" :options="profileOptions" :loading="profilesLoading" @update:value="emit('patch',{waf_profile_id:$event as string})"/></div>
+                    <div class="security-option"><div class="security-option__text"><div class="security-option__label">网关请求体大小上限 <FieldHelp title="网关请求体大小上限" description="独立于 WAF，限制整个请求体（包括文件与表单）。超限返回 413。可在反代服务的请求防护中修改。"/></div><div class="security-option__hint">在反代服务的请求防护中修改</div></div><span>{{formatGatewayLimit(form.max_body_mb||50)}}{{form.max_body_mb?'':'（默认）'}}</span></div><p v-if="profilesError" class="security-option__hint">{{profilesError}} <n-button text type="primary" @click="loadProfiles">重试</n-button></p>
                     <details v-if="resolveWAFMode(form.waf_mode,globalMode)!=='off'" class="waf-advanced" :open="advancedOpen" @toggle="onAdvancedToggle"><summary>高级兼容与误拦截处理 <small>{{form.waf_exceptions.length}} 条例外</small></summary><p class="security-option__hint">正常情况下无需配置。只有确认正常业务被误拦截，或上传受限时才调整。</p><n-form-item><template #label>大文件上传路径 <FieldHelp title="大文件上传路径" description="每行一个精确路径，禁止根路径和通配符。请求体上限及默认超限行为由规则组决定。仅指定 POST、PUT、PATCH 路径可在前缀检测后流式转发，后续内容未检测；原有请求大小限制继续生效。"/></template>
                       <ProxyDraftInput type="textarea" :rows="2" :value="form.waf_large_body_paths_text" @update:value="emit('patch',{waf_large_body_paths_text:$event})" placeholder="/api/upload"/>
                     </n-form-item>
@@ -190,7 +190,7 @@
                     <div class="security-option"><div class="security-option__text"><div class="security-option__label">敏感路径保护 <FieldHelp title="敏感路径保护" description="保护 .env、.git、.svn 等敏感路径，不影响 .well-known。"/></div><div class="security-option__hint">阻止访问敏感路径</div></div><n-switch :value="form.block_sensitive_paths" @update:value="emit('patch',{block_sensitive_paths:$event})" size="small"/></div>
                     <n-form-item label="允许的 HTTP 请求方法（留空不限制）"><n-select multiple clearable :value="form.allowed_methods" :options="methodOptions" @update:value="emit('patch',{allowed_methods:$event})" placeholder="默认允许所有方法"/></n-form-item>
                     <div class="security-option__hint">WebDAV、API 等服务需要额外方法，请勿盲目限制。</div>
-                    <div class="security-option"><div class="security-option__text"><div class="security-option__label">网关请求体大小上限（MiB） <FieldHelp title="网关请求体大小上限" description="独立于 WAF 的整个请求体限制。0 使用默认 50 MiB；文件上传还包括表单附加数据。"/></div><div class="security-option__hint">0 使用默认 50 MiB，超限返回 HTTP 413</div></div><n-input-number :value="form.max_body_mb" :min="0" :max="1048576" :precision="0" class="waf-policy-select" @update:value="emit('patch',{max_body_mb:$event??0})"/></div>
+                    <div class="security-option"><div class="security-option__text"><div class="security-option__label">网关请求体大小上限 <FieldHelp title="网关请求体大小上限" description="独立于 WAF，限制整个请求体（含文件及表单附加数据）。0 使用默认 50 MB，最大 1024 GB。这里 1 GB = 1024 MB，1 MB = 1024 × 1024 字节；切换单位不改变限制。"/></div><div class="security-option__hint">0 使用默认 50 MB，超限返回 HTTP 413</div></div><div class="gateway-limit-control" data-testid="gateway-body-limit"><n-input-number :value="gatewayLimitValue" :min="0" :max="gatewayUnit==='GB'?1024:1048576" :precision="gatewayUnit==='GB'?10:0" :step="1" @update:value="updateGatewayLimit"/><n-select v-model:value="gatewayUnit" :options="[{label:'MB',value:'MB'},{label:'GB',value:'GB'}]" aria-label="网关请求体单位"/></div></div>
                   </div>
                 </n-collapse-item>
                 <n-collapse-item title="安全响应头" name="headers" v-if="section==='proxy'">
@@ -227,6 +227,14 @@ const emit = defineEmits<{
   'update:securityExpanded': [value: string[]]
   preset: []
 }>()
+const gatewayUnit=ref<'MB'|'GB'>(props.form.max_body_mb>=1024&&props.form.max_body_mb%1024===0?'GB':'MB')
+const gatewayLimitValue=computed(()=>props.form.max_body_mb/(gatewayUnit.value==='GB'?1024:1))
+function updateGatewayLimit(value:number|null){
+ if(value===null||!Number.isFinite(value))return
+ const mb=Math.round(value*(gatewayUnit.value==='GB'?1024:1))
+ if(mb>=0&&mb<=1048576)emit('patch',{max_body_mb:mb})
+}
+function formatGatewayLimit(mb:number){return mb>=1024&&mb%1024===0?mb/1024+' GB':mb+' MB'}
 const advancedOpen=ref(!!props.eventRuleIds?.length||props.form.waf_exceptions.length>0||!!props.form.waf_large_body_paths_text.trim())
 watch(()=>props.eventRuleIds,ids=>{if(ids?.length)advancedOpen.value=true})
 function useEventRule(id:number){if(props.form.waf_exceptions.length>=16)return;emit('patch',{waf_exceptions:[...props.form.waf_exceptions,{path:'',rule_id:String(id)}]})}
@@ -431,4 +439,5 @@ function updateExpanded(value: string | number | (string | number)[] | null | un
 .waf-advanced{border-top:1px solid var(--fonu-border);padding-top:10px}.waf-advanced summary{cursor:pointer;font-weight:600;line-height:1.8}.waf-advanced summary small{margin-left:8px;color:var(--fonu-text-secondary);font-weight:400}.waf-advanced[open] summary{margin-bottom:8px}
 .waf-event-suggestions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.waf-event-suggestions p{flex-basis:100%}
 .security-panel :deep(.waf-policy-select){width:230px;max-width:100%;flex:0 1 230px}@container proxy-editor(max-width:420px){.security-panel :deep(.waf-policy-select){width:100%;flex-basis:100%}}
+.gateway-limit-control{display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:8px;flex:0 1 230px;width:230px;max-width:100%;min-width:0}.gateway-limit-control :deep(.n-input-number){width:100%;min-width:0}@container proxy-editor(max-width:420px){.gateway-limit-control{width:100%;flex-basis:100%}}
 </style>
