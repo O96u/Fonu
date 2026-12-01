@@ -36,7 +36,7 @@ type overviewCacheItem struct {
 // 首页每 5 秒刷新一次。缓存盖住这一轮，同一时间只算一份。
 const overviewCacheTTL = 15 * time.Second
 func rangeCacheTTL(key string) time.Duration {
- switch key {case awareness.Range7d:return 30*time.Second;case awareness.Range30d,awareness.RangeAll:return 60*time.Second;default:return overviewCacheTTL}
+ switch key {case awareness.Range1h:return 5*time.Second;case awareness.Range24h:return 15*time.Second;case awareness.Range7d:return 30*time.Second;case awareness.Range30d,awareness.RangeAll:return 60*time.Second;default:return overviewCacheTTL}
 }
 
 type overviewCall struct {
@@ -229,6 +229,7 @@ func (s *Service) retentionDays(ctx context.Context) int {
 // The overview window uses calendar days in the configured timezone. Its
 // maximum is the statistics retention policy, not the raw log file lifetime.
 func retainedPeriod(rangeKey string,now time.Time,loc *time.Location,retention int)(awareness.Period,int){
+ if p,days,ok:=rollingPeriod(rangeKey,now,loc,retention);ok{return p,days}
  p:=awareness.PeriodForRange(rangeKey,now,loc)
  if p.Range==awareness.RangeToday{return p,1}
  days:=p.MaxBuckets

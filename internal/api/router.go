@@ -70,6 +70,7 @@ func NewRouter(deps Deps) http.Handler {
 		protect("GET /api/awareness/live", awarenessHandler.Live)
 		analyticsHandler := NewAnalyticsHandler(deps.Analytics)
 		protect("GET /api/analytics/overview", analyticsHandler.Overview)
+		protect("GET /api/analytics/detail", analyticsHandler.Detail)
 	}
 	protect("GET /api/proxy-groups", r.proxyHandler.BusinessGroups)
 	protect("POST /api/proxy-groups", r.proxyHandler.ChangeBusinessGroups)

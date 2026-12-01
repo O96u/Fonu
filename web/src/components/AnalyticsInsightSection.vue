@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onUnmounted, ref, watch } from 'vue'
 import { NTag, NSpin, NButton } from 'naive-ui'
-import { RouterLink } from 'vue-router'
-import type { AnalyticsOverview, AwarenessRange } from '../api/types'
+import AnalyticsMetricDetail from './AnalyticsMetricDetail.vue'
+import type { AnalyticsOverview, AwarenessRange, AnalyticsMetric } from '../api/types'
 import { displayRegionName } from '../utils/geoDisplay'
 import EmptyState from './EmptyState.vue'
 import FonuCard from './FonuCard.vue'
@@ -22,27 +22,13 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ retry: [] }>()
 
-const range = defineModel<AwarenessRange>('range', { default: 'today' })
+const range = defineModel<AwarenessRange>('range', { default: '1h' })
 const displayedRange = computed(() => props.data?.range ?? range.value)
 const retentionDays = computed(() => props.data?.retention_days ?? 30)
-const rangeOptions = computed<{ key: AwarenessRange; label: string }[]>(() => {
-  const days = retentionDays.value
-  const options: {key:AwarenessRange;label:string}[] = [{key:'today',label:'今天'}]
-  if(days>=7)options.push({key:'7d',label:'7 天'})
-  if(days>=30)options.push({key:'30d',label:'30 天'})
-  if(days>1&&days!==7&&days!==30)options.push({key:'all',label:days===365?'近一年':days+' 天'})
-  return options
-})
-const displayedLabel = computed(() => {
-  if(displayedRange.value==='today')return '今天'
-  const days=props.data?.range_days
-  if(days!=null)return days===365?'近一年':days+' 天'
-  return rangeOptions.value.find(opt=>opt.key===displayedRange.value)?.label??'保留范围'
-})
-watch(() => props.data?.retention_days, days => {
-  if(props.mapOnly||days==null||rangeOptions.value.some(opt=>opt.key===range.value))return
-  range.value=rangeOptions.value[rangeOptions.value.length-1].key
-})
+const rangeOptions: {key:AwarenessRange;label:string}[]=[{key:'1h',label:'1 小时'},{key:'24h',label:'24 小时'},{key:'7d',label:'7 天'}]
+const displayedLabel=computed(()=>rangeOptions.find(opt=>opt.key===displayedRange.value)?.label||'当前范围')
+const detail=ref<{range:AwarenessRange;metric:AnalyticsMetric;at:string;timezone:string}|null>(null)
+function openDetail(metric:AnalyticsMetric){if(props.data&&!props.loading&&props.data.range===range.value)detail.value={range:props.data.range,metric,at:props.data.updated_at,timezone:props.data.timezone}}
 
 const regionTableWrapRef = ref<HTMLElement | null>(null)
 const visibleRowCount = ref(10)
@@ -138,42 +124,12 @@ watch(regionVisitorsAll, () => {
       <n-button v-if="error" size="tiny" @click="emit('retry')">重试</n-button>
     </div>
     <div v-if="!mapOnly && showKpis !== false" class="insight-kpi-row">
-      <MetricStat
-        :loading="loading"
-        label="请求"
-        :value="data ? (data.kpi.total_requests ?? 0).toLocaleString() : '—'"
-        :compare="!!data && displayedRange === 'today'"
-        :delta="data?.kpi.request_trend"
-        :previous="data ? (data.kpi.yesterday_total ?? 0).toLocaleString() : undefined"
-      />
-      <MetricStat
-        :loading="loading"
-        label="独立 IP"
-        :value="data ? (data.kpi.unique_ips ?? 0).toLocaleString() : '—'"
-        :compare="!!data && displayedRange === 'today'"
-        :delta="data?.kpi.unique_ip_trend"
-        :previous="data ? (data.kpi.yesterday_unique_ips ?? 0).toLocaleString() : undefined"
-      />
-      <MetricStat
-        :loading="loading"
-        label="拦截"
-        :compare="!!data && displayedRange === 'today'"
-        :delta="data?.kpi.risk_trend"
-        :previous="data ? (data.kpi.yesterday_risk ?? 0).toLocaleString() : undefined"
-      >
-        <RouterLink :to="{ name: 'logs', query: { tab: 'access', kind: 'intercept' } }">
-          {{ data ? (data.kpi.risk_requests ?? 0).toLocaleString() : '—' }}
-        </RouterLink>
-      </MetricStat>
-      <MetricStat
-        :loading="loading"
-        label="疑似扫描"
-        :value="data ? (data.funnel.scan_suspected ?? 0).toLocaleString() : '—'"
-        :compare="!!data && displayedRange === 'today'"
-        :delta="data?.funnel.scan_trend"
-        :previous="data ? (data.funnel.yesterday_scan ?? 0).toLocaleString() : undefined"
-      />
+      <MetricStat :loading="loading" label="请求" :value="data?(data.kpi.total_requests??0).toLocaleString():'—'" :clickable="!!data&&!loading&&displayedRange===range" @select="openDetail('requests')"/>
+      <MetricStat :loading="loading" label="独立 IP" :value="data?(data.kpi.unique_ips??0).toLocaleString():'—'" :clickable="!!data&&!loading&&displayedRange===range" @select="openDetail('ips')"/>
+      <MetricStat :loading="loading" label="拦截" :value="data?(data.funnel.blocked_total??0).toLocaleString():'—'" :clickable="!!data&&!loading&&displayedRange===range" @select="openDetail('blocked')"/>
+      <MetricStat :loading="loading" label="疑似扫描" :value="data?(data.funnel.scan_suspected??0).toLocaleString():'—'" :clickable="!!data&&!loading&&displayedRange===range" @select="openDetail('scan')"/>
     </div>
+    <AnalyticsMetricDetail v-if="detail" :range="detail.range" :metric="detail.metric" :at="detail.at" :timezone="detail.timezone" @close="detail=null"/>
 
     <FonuCard v-if="data && showMap" flush class="insight-panel">
       <div class="insight-panel__grid">

@@ -5,6 +5,8 @@ import type {
   AuthStatus,
   AwarenessLiveSnapshot,
   AnalyticsOverview,
+  AnalyticsMetric,
+  AnalyticsMetricDetail,
   AwarenessRange,
   CertificateCAOption,
   CertExportPathHints,
@@ -175,6 +177,7 @@ export const api = {
     const q = range && range !== 'today' ? `?range=${encodeURIComponent(range)}` : ''
     return request<AwarenessLiveSnapshot>(`/api/awareness/live${q}`)
   },
+  getAnalyticsDetail: (range: AwarenessRange, metric:AnalyticsMetric, at:string, offset:number, signal?:AbortSignal) => request<AnalyticsMetricDetail>('/api/analytics/detail?'+new URLSearchParams({range,metric,at,offset:String(offset)}),{signal}),
   getAnalyticsOverview: (range: AwarenessRange = 'today', signal?: AbortSignal, compact=false) => {
     const params=new URLSearchParams()
     if(range!=='today')params.set('range',range)

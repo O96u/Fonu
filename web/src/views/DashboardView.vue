@@ -135,13 +135,13 @@ const analyticsOverview = shallowRef<AnalyticsOverview | null>(null)
 const displayedRange = computed(() => analyticsOverview.value?.range ?? awarenessRange.value)
 const awarenessLoading = ref(false)
 const awarenessError = ref('')
-const awarenessRange = ref<AwarenessRange>('today')
+const awarenessRange = ref<AwarenessRange>('1h')
 const ddnsConfigs = ref<DDNSConfig[]>([])
 const certificates = ref<CertificateRecord[]>([])
 const loading = ref(false)
 const loadError = ref('')
 let awarenessTimer: ReturnType<typeof setInterval> | null = null
-const pollInterval = () => awarenessRange.value === 'today' ? 15000 : awarenessRange.value === '7d' ? 30000 : 60000
+const pollInterval = () => awarenessRange.value === '1h' ? 5000 : awarenessRange.value === '24h' ? 15000 : 30000
 const awarenessTableScrollHeight = 520
 const notices = computed(() => {
   const rows: {title:string;detail:string;route:string}[] = []
@@ -220,32 +220,14 @@ const awarenessGatewayWarning = computed((): string | null => {
   return null
 })
 
-const awarenessPeriodLabel = computed(() => {
-  const days=analyticsOverview.value?.range_days
-  if(displayedRange.value!=='today'&&days!=null)return days===365?'近一年':'近 '+days+' 天'
-  switch (displayedRange.value) {
-    case '7d':
-      return '近 7 天'
-    case '30d':
-      return '近 30 天'
-    case 'all':
-      return '保留范围'
-    default:
-      return '当日'
-  }
-})
-
-const awarenessTrendTitle = computed(() => {
-  if (displayedRange.value === 'today') return '今日流量趋势'
-  return `${awarenessPeriodLabel.value}流量趋势`
-})
-
+const awarenessPeriodLabel = computed(() => displayedRange.value==='1h'?'最近 1 小时':displayedRange.value==='24h'?'最近 24 小时':'最近 '+(analyticsOverview.value?.range_days||7)+' 天')
+const awarenessTrendTitle = computed(() => awarenessPeriodLabel.value+'访问趋势')
 const awarenessTrendTag = computed(() => {
-  const g = analyticsOverview.value?.series?.granularity
-  if (g === 'daily') return '按日统计'
-  return '2 小时粒度 · 已过去时段'
+ const g=analyticsOverview.value?.series?.granularity
+ if(g==='minute')return '每分钟 · 每 5 秒刷新'
+ if(g==='hour')return '每小时'
+ return '按 24 小时统计'
 })
-
 
 watch([awarenessRange,activeTab], ([,tab],[,previousTab]) => {
   if(tab!==previousTab)analyticsOverview.value=null

@@ -12,10 +12,12 @@ const props = withDefaults(
     previous?: string
     compare?: boolean
     loading?: boolean
+    clickable?: boolean
   }>(),
   { compare: false, delta: null },
 )
 
+const emit=defineEmits<{select:[]}>()
 const deltaText = computed(() => {
   const n = props.delta
   if (n == null || Number.isNaN(n)) return '—'
@@ -33,10 +35,10 @@ const deltaClass = computed(() => {
 </script>
 
 <template>
-  <article class="metric" :aria-busy="loading">
+  <component :is="clickable ? 'button' : 'article'" class="metric" :class="{'metric--clickable':clickable}" :type="clickable?'button':undefined" :aria-label="clickable?label+'明细':undefined" :aria-busy="loading" @click="clickable&&emit('select')">
     <div class="metric__label">
       {{ label }}
-      <span v-if="hint" class="metric__hint">{{ hint }}</span>
+      <span v-if="hint" class="metric__hint">{{ hint }}</span><span v-if="clickable" class="metric__arrow" aria-hidden="true">›</span>
     </div>
     <div class="metric__value">
       <span v-if="loading" class="metric__loading" role="status" :aria-label="label + '正在统计'"><n-spin :size="26" /></span>
@@ -47,7 +49,7 @@ const deltaClass = computed(() => {
       <span class="metric__delta" :class="deltaClass">{{ deltaText }}</span>
       <span v-if="previous" class="metric__prev">昨日 {{ previous }}</span>
     </div>
-  </article>
+  </component>
 </template>
 
 <style scoped>
@@ -121,4 +123,5 @@ const deltaClass = computed(() => {
 .metric__value { min-height:1.15em; }
 .metric__loading { display:inline-flex; align-items:center; vertical-align:middle; }
 .metric__foot--loading { visibility:hidden; }
+.metric--clickable{font:inherit;text-align:left;cursor:pointer;width:100%;color:inherit}.metric--clickable:hover{background:var(--fonu-brand-soft)!important}.metric--clickable:focus-visible{outline:2px solid var(--fonu-brand);outline-offset:-2px}.metric__arrow{margin-left:auto;font-size:16px;line-height:1}
 </style>

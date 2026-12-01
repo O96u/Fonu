@@ -51,7 +51,10 @@ func (a *Analyzer) aggregatePeriod(period Period, bindings proxy.BindingIndex) L
 
 func newAggregateState(period Period) *aggregateState {
 	labels := make([]string, 0, period.MaxBuckets)
-	if period.BucketKind == "two_hour" {
+	if period.BucketKind=="minute"||period.BucketKind=="hour"{
+ step:=time.Minute;if period.BucketKind=="hour"{step=time.Hour}
+ for i:=0;i<period.MaxBuckets;i++{labels=append(labels,period.Start.Add(time.Duration(i)*step).Format("15:04"))}
+ } else if period.BucketKind == "two_hour" {
 		for i := 0; i < 12; i++ {
 			labels = append(labels, formatHourLabel(i*2))
 		}
@@ -160,6 +163,11 @@ func (st *aggregateState) ingestLine(line string, period Period, bindings proxy.
 }
 
 func (st *aggregateState) bucketIndex(period Period, at time.Time) int {
+ if period.BucketKind=="minute"||period.BucketKind=="hour"{
+  if at.Before(period.Start){return -1}
+  step:=time.Minute;if period.BucketKind=="hour"{step=time.Hour}
+  i:=int(at.Sub(period.Start)/step);if i>=len(st.bucketReq){return -1};return i
+ }
 	if period.BucketKind == "two_hour" {
 		b := at.Hour() / 2
 		if b >= len(st.bucketReq) {

@@ -16,7 +16,7 @@ try {
  const errors=[]
  page.on('pageerror',e=>errors.push(e.message))
  const now=new Date().toISOString()
- const analytics={updated_at:now,timezone:'Asia/Shanghai',range:'today',retention_days:30,range_days:1,backfill_active:false,realtime:{},kpi:{total_requests:1200,unique_ips:520,risk_requests:15,yesterday_total:1000,yesterday_unique_ips:400,yesterday_risk:20,bytes_total:1000},series:{labels:['00:00','02:00','04:00'],requests:[30,120,60],unique_ips:[10,55,30],bytes:[0,0,0],granularity:'two_hour',current_bucket:2},by_province:[],by_country:[{country:'中国',requests:1200,intercept:0}],region_visitors:[],top_ips:[],clients:[],status_codes:[],funnel:{safe:1185,blocked_total:15,blocked_403:15,rate_limited_429:0,auth_failed_401:0,scan_suspected:5,yesterday_scan:10},recent_events:[{at:now,service:'demo-service',domain:'demo.example.com',client_ip:'192.0.2.10',geo:'中国',path:'/',status:200,kind:'normal'}],by_service:[{service:'demo-service',requests:1200,bytes:1000,unique_ips:520}]}
+ const analytics={updated_at:now,timezone:'Asia/Shanghai',range:'1h',retention_days:30,range_days:1,backfill_active:false,realtime:{},kpi:{total_requests:1200,unique_ips:520,risk_requests:15,yesterday_total:1000,yesterday_unique_ips:400,yesterday_risk:20,bytes_total:1000},series:{labels:['00:00','02:00','04:00'],requests:[30,120,60],unique_ips:[10,55,30],bytes:[0,0,0],granularity:'minute',current_bucket:2},by_province:[],by_country:[{country:'中国',requests:1200,intercept:0}],region_visitors:[],top_ips:[],clients:[],status_codes:[],funnel:{safe:1185,blocked_total:15,blocked_403:15,rate_limited_429:0,auth_failed_401:0,scan_suspected:5,yesterday_scan:10},recent_events:[{at:now,service:'demo-service',domain:'demo.example.com',client_ip:'192.0.2.10',geo:'中国',path:'/',status:200,kind:'normal'}],by_service:[{service:'demo-service',requests:1200,bytes:1000,unique_ips:520}]}
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url())
   if(url.origin!==base)return route.abort()
@@ -27,7 +27,8 @@ try {
    case '/api/version':data={version:'2.0.0'};break
    case '/api/settings':data={theme:'light',timezone:'Asia/Shanghai'};break
    case '/api/status':data={public_ipv4:'192.0.2.1',public_ipv6:'2001:db8::1',public_ip_source:'detect',ddns_status:'ok',ddns_count:0,certificate_status:'ok',certificate_count:1,certificate_days:15,proxy_count:1,gateway_status:'running',requests_hourly:[],request_today:1200,error_today:0,avg_response_ms:20,started_at:now,uptime_seconds:1000};break
-   case '/api/analytics/overview':data=analytics;break
+   case '/api/analytics/overview':data={...analytics,range:url.searchParams.get('range')||'1h',series:{...analytics.series,granularity:url.searchParams.get('range')==='24h'?'hour':url.searchParams.get('range')==='7d'?'rolling_day':'minute'}};break
+   case '/api/analytics/detail':assert.equal(url.searchParams.get('at'),now);data={from:now,to:now,total:1,rows:[{at:now,client_ip:'192.0.2.10',geo:'中国',service:'demo-service',path:'/',status:403,kind:'blocked',requests:2}]};break
    case '/api/runtime':data={uptime_seconds:1000,rss_bytes:40000000,heap_bytes:4000000,goroutines:25,versions:{fonu:'2.0.0',go:'go1.27.4',nginx:'1.30.8',frpc:'0.72.0'},processes:{},nginx_errors:[]};break
    case '/api/certificates':data=[{id:1,domain:'demo.example.com',days_left:15,status:'ok'}];break
    case '/api/ddns':case '/api/proxies':case '/api/dnshe/accounts':data=[];break
@@ -46,8 +47,10 @@ try {
  assert.equal(await page.locator('.rank-placeholder').count(),0)
  assert.equal(await page.locator('.stats-row .stat-card').count(),3)
  const ranges=page.getByRole('tablist',{name:'时间范围'})
- assert.deepEqual(await ranges.locator('button').allTextContents(),['今天','7 天','30 天'])
+ assert.deepEqual(await ranges.locator('button').allTextContents(),['1 小时','24 小时','7 天'])
  await page.locator('.workspace-side').getByText('运行状态',{exact:true}).waitFor()
+ for(const label of ['24 小时','7 天','1 小时']){await ranges.getByRole('button',{name:label,exact:true}).click();await page.getByText('当前展示：'+label,{exact:true}).waitFor()}
+ for(const [label,metric] of [['请求','requests'],['独立 IP','ips'],['拦截','blocked'],['疑似扫描','scan']]){const [response]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/analytics/detail'),page.getByRole('button',{name:label+'明细',exact:true}).click()]);assert.equal(new URL(response.url()).searchParams.get('metric'),metric);assert.equal(new URL(response.url()).searchParams.get('range'),'1h');await page.locator('.detail-scroll').getByText('192.0.2.10',{exact:false}).waitFor();await page.keyboard.press('Escape');await page.locator('.detail-scroll').waitFor({state:'hidden'})}
  for(const width of [1720,1100,760]){
   await page.setViewportSize({width,height:800})
   await page.waitForFunction(()=>{const g=document.querySelector('.workspace-grid');return g&&getComputedStyle(g).gridTemplateColumns.split(' ').length===2})

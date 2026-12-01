@@ -223,7 +223,9 @@ export interface AwarenessTodayStats {
   abnormal_burst: number
 }
 
-export type AwarenessRange = 'today' | '7d' | '30d' | 'all'
+export type AwarenessRange = '1h' | '24h' | 'today' | '7d' | '30d' | 'all'
+export type AnalyticsMetric = 'requests'|'ips'|'blocked'|'scan'
+export interface AnalyticsMetricDetail {from:string;to:string;total:number;rows:{at:string;client_ip:string;geo:string;service:string;path:string;status:number;kind:string;requests:number}[]}
 
 export interface AnomalyMetric {
   current: number

@@ -56,13 +56,14 @@ const option = computed(() => {
       min: 0,
       splitNumber: 3,
       splitLine: { lineStyle: { color: splitColor, type: 'dashed' } },
+      minInterval: 1,
       axisLabel: { color: textColor, fontSize: 11 },
     },
     series: [
       {
         name: '访问次数',
         type: 'line',
-        smooth: true,
+        smooth: false,
         showSymbol: false,
         data: requests,
         color: palette.value.brand,
@@ -84,7 +85,7 @@ const option = computed(() => {
       {
         name: '独立 IP',
         type: 'line',
-        smooth: true,
+        smooth: false,
         showSymbol: false,
         data: uniqueIPs,
         color: palette.value.chartSecondary,

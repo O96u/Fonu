@@ -7,6 +7,8 @@ import (
 
 const (
 	RangeToday = "today"
+	Range1h = "1h"
+	Range24h = "24h"
 	Range7d    = "7d"
 	Range30d   = "30d"
 	RangeAll   = "all"
@@ -26,6 +28,10 @@ func NormalizeRange(raw string) string {
 	switch strings.TrimSpace(strings.ToLower(raw)) {
 	case "", RangeToday:
 		return RangeToday
+	case Range1h:
+		return Range1h
+	case Range24h:
+		return Range24h
 	case Range7d, "7":
 		return Range7d
 	case Range30d, "30":
@@ -47,6 +53,11 @@ func PeriodForRange(rangeKey string, now time.Time, loc *time.Location) Period {
 	end := now
 
 	switch rangeKey {
+ case Range1h,Range24h:
+  count,step,kind:=60,time.Minute,"minute"
+  if rangeKey==Range24h{count,step,kind=24,time.Hour,"hour"}
+  end=now.Truncate(time.Second)
+  return Period{Range:rangeKey,Start:end.Add(time.Second).Add(-time.Duration(count)*step),End:end,BucketKind:kind,MaxBuckets:count}
 	case Range7d:
 		start := startOfDay(now.AddDate(0, 0, -6), loc)
 		return Period{

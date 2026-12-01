@@ -22,7 +22,9 @@ func (s *Service) querySeries(ctx context.Context, period awareness.Period, ipFi
 	loc := period.Start.Location()
 	type bucket struct { start, end time.Time; label string }
 	var buckets []bucket
-	if period.BucketKind == "two_hour" {
+	if step:=rollingStep(period.BucketKind);step>0 {
+        for i:=0;i<period.MaxBuckets;i++ {start:=period.Start.Add(time.Duration(i)*step);label:=start.In(loc).Format("15:04");if step==24*time.Hour{label=start.In(loc).Format("01-02")};buckets=append(buckets,bucket{start,start.Add(step),label})}
+    } else if period.BucketKind == "two_hour" {
 		y, m, d := period.Start.Date()
 		for i := 0; i < 12; i++ {
 			buckets = append(buckets, bucket{time.Date(y,m,d,i*2,0,0,0,loc),time.Date(y,m,d,(i+1)*2,0,0,0,loc),fmt.Sprintf("%02d:00",i*2)})
@@ -33,6 +35,8 @@ func (s *Service) querySeries(ctx context.Context, period awareness.Period, ipFi
 			buckets=append(buckets,bucket{d,d.AddDate(0,0,1),d.Format("01-02")})
 		}
 	}
+ // The minute chart uses one indexed grouped scan instead of sixty queries.
+ if period.BucketKind=="minute"{return s.queryRollingMinutes(ctx,period,ipFilter)}
  // Avoid hundreds of empty index/rollup queries on new installations or
  // when log retention is shorter than the selected year.
  var earliest,latest string
