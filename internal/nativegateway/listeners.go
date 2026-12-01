@@ -7,7 +7,9 @@ import (
  "fmt"
  "net"
  "net/http"
+ "os"
  "strconv"
+ "syscall"
  "sync"
  "sync/atomic"
  "time"
@@ -47,7 +49,7 @@ func NewLoopbackManager(guard func(http.Handler)http.Handler)*ListenerManager{
 func NewDevelopmentManager(reservedPort int)*ListenerManager{
  m:=NewLoopbackManager(func(h http.Handler)http.Handler{return h})
  m.bind=func(k ListenerKey)(net.Listener,error){
-  if k.Port==reservedPort{return nil,fmt.Errorf("listener conflicts with administration port")}
+  if k.Port==reservedPort{return nil,fmt.Errorf("端口 %d 与 Fonu 管理后台端口冲突，请选择其他监听端口",k.Port)}
   host:="0.0.0.0";if k.Network=="tcp6"{host="::"}
   return net.Listen(k.Network,net.JoinHostPort(host,strconv.Itoa(k.Port)))
  };return m
@@ -100,7 +102,7 @@ func(m *ListenerManager)Prepare(candidate *Snapshot)(commit,abort func(),err err
    if existing.secure!=l.secure{rollback();return nil,nil,fmt.Errorf("protocol change requires controlled restart: %v",k)}
    continue
   }
-  ln,err:=m.bind(k);if err!=nil{rollback();return nil,nil,fmt.Errorf("reserve listener %v: %w",k,err)}
+  ln,err:=m.bind(k);if err!=nil{rollback();return nil,nil,listenerBindError(k,err)}
   handler:=m.metrics.wrap(m.guard(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
    s:=m.active.Load();if s==nil{writeGatewayError(w,r,503,"gateway not ready");return}
    s.Handler(k).ServeHTTP(w,r)
@@ -183,4 +185,16 @@ func(m *ListenerManager) RegionPrefixChanges(candidate *Snapshot)(added4,removed
   for p:=range set{if _,ok:=next[policy][p];!ok{if p.Addr().Is4(){removed4++}else{removed6++}}}
  }
  return
+}
+
+// Report the actual bind result rather than assuming all non-root processes
+// cannot bind low ports (the kernel threshold and file capabilities may differ).
+func listenerBindError(k ListenerKey,err error)error{
+ if errors.Is(err,os.ErrPermission){
+  if k.Port<1024{return fmt.Errorf("无法监听 %d 端口（%s）：系统拒绝低端口绑定权限。普通 FPK 请使用 1024–65535 的空闲端口（例如 HTTPS 9443），或由管理员选择对应 Root 版；原有配置未切换。底层错误：%w",k.Port,k.Network,err)}
+  return fmt.Errorf("无法监听 %d 端口（%s）：系统拒绝绑定权限，请检查运行用户及系统安全策略。底层错误：%w",k.Port,k.Network,err)
+ }
+ if errors.Is(err,syscall.EADDRINUSE){return fmt.Errorf("无法监听 %d 端口（%s）：端口已被其他进程或监听地址占用，请释放端口或选择其他端口。底层错误：%w",k.Port,k.Network,err)}
+ if errors.Is(err,syscall.EADDRNOTAVAIL)||errors.Is(err,syscall.EAFNOSUPPORT){return fmt.Errorf("无法监听 %d 端口（%s）：当前系统不支持该监听地址或地址族，请检查 IPv4/IPv6 配置。底层错误：%w",k.Port,k.Network,err)}
+ return fmt.Errorf("无法监听 %d 端口（%s）：%w",k.Port,k.Network,err)
 }

@@ -14,6 +14,7 @@
         </div>
       </n-form-item>
         <div class="field-grid"><n-form-item label="监听端口" required><n-input-number :value="form.listen_port" :min="1" :max="65535" @update:value="emit('patch',{listen_port:$event??0})"/></n-form-item><n-form-item label="IP 协议"><div class="ip-options"><n-checkbox :checked="form.listen_ipv4" @update:checked="emit('patch',{listen_ipv4:$event})">IPv4</n-checkbox><n-checkbox :checked="form.listen_ipv6" @update:checked="emit('patch',{listen_ipv6:$event})">IPv6</n-checkbox></div></n-form-item></div>
+      <n-alert v-if="lowPorts.length" type="warning" :bordered="false" data-testid="low-port-warning">监听 {{lowPorts.join('、')}} 需要系统低端口绑定权限。普通 FPK 默认建议使用 1024–65535 的空闲端口，例如 HTTPS 9443；必须直接监听低端口时，可使用对应 Root 版（仍需端口未被占用）。实际权限以保存时的监听结果为准。</n-alert>
       <n-form-item label="目标地址" required><div class="field-stack"><ProxyDraftInput :value="form.upstream" label="目标地址" placeholder="http://192.168.1.100:8005" @update:value="emit('patch',{upstream:$event})"/><small>支持 HTTP / HTTPS 内网服务。无需连接测试即可保存。</small><div class="target-action"><n-button size="small" :disabled="!validTarget" @click="openTarget">在浏览器打开目标</n-button><small>仅测试当前浏览器能否访问，不代表 Fonu 后端连通。</small></div></div></n-form-item>
         <div class="option-row"><div><strong>启用 HTTPS</strong><small>使用匹配前端域名的有效证书。</small></div><n-switch :value="form.https_enabled" @update:value="emit('patch',{https_enabled:$event})"/></div>
         <div class="option-row"><div><strong>HTTP 跳转 HTTPS</strong><small>将 HTTP 请求跳转至 HTTPS。</small></div><n-switch :value="form.http_redirect" :disabled="!form.https_enabled" @update:value="emit('patch',{http_redirect:$event})"/></div>
@@ -25,7 +26,7 @@
 <script setup lang="ts">
 import {computed} from 'vue'
 import ProxyDraftInput from './ProxyDraftInput.vue'
-import {NForm,NFormItem,NInputNumber,NSelect,NCheckbox,NSwitch,NButton,NIcon,type SelectGroupOption} from 'naive-ui'
+import {NForm,NFormItem,NInputNumber,NSelect,NCheckbox,NSwitch,NButton,NIcon,NAlert,type SelectGroupOption} from 'naive-ui'
 import {CopyOutline,LockClosedOutline} from '@vicons/ionicons5'
 import type {CertificateRecord,ProxyRule} from '../../api/types'
 import type {DdnsHostSelectOption} from '../../utils/ddnsHosts'
@@ -34,6 +35,12 @@ interface BasicDraft {name:string;hostsSelected:string[];listen_port:number;list
 const props=defineProps<{certificates:CertificateRecord[];certificatesLoading:boolean;certificatesError:boolean;form:BasicDraft;businessGroup:number;businessOptions:{label:string;value:number}[];copySource:ProxyRule|null;ddnsHostsLoading:boolean;hostSelectOptions:SelectGroupOption[];filterDdnsHostOption:(pattern:string,option:DdnsHostSelectOption)=>boolean}>()
 const emit=defineEmits<{patch:[value:Partial<BasicDraft>];loadHosts:[];business:[value:number]}>()
 function appendHost(value:string|null){if(!value)return;const hosts=props.form.hostsSelected.filter(h=>h.trim());if(!hosts.some(h=>h.trim().toLowerCase()===value.toLowerCase()))emit('patch',{hostsSelected:[...hosts,value]})}
+const lowPorts=computed(()=>{
+ const ports=new Set<number>()
+ if(props.form.listen_port>0&&props.form.listen_port<1024)ports.add(props.form.listen_port)
+ for(const host of props.form.hostsSelected){const match=host.trim().match(/:(\d{1,5})$/);if(match){const port=Number(match[1]);if(port>0&&port<1024)ports.add(port)}}
+ return [...ports].sort((a,b)=>a-b)
+})
 const certificatePreview=computed(()=>previewProxyCertificates(props.form.hostsSelected,props.certificates))
 const validTarget=computed(()=>{try{const u=new URL(props.form.upstream);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password}catch{return false}})
 function openTarget(){if(validTarget.value)window.open(props.form.upstream,'_blank','noopener,noreferrer')}

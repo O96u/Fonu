@@ -56,7 +56,7 @@ onMounted(()=>void refresh())
   <template v-if="compatibility">
    <n-alert :type="compatibility.ready?'success':'warning'" :bordered="false">{{compatibility.compatible}} / {{compatibility.rules}} 个服务通过当前阶段检查 · {{compatibility.listeners}} 个监听 · {{compatibility.routes}} 个路由。检查不绑定监听，也不修改生产配置。</n-alert>
    <p class="native-hint">候选 WAF：关闭 {{compatibility.waf_off??0}} · 仅检测 {{compatibility.waf_detect??0}} · 拦截 {{compatibility.waf_block??0}}（已保存配置的候选检查）</p>
-   <p v-if="compatibility.low_ports.length" class="native-hint">低端口权限需验证：{{compatibility.low_ports.join(', ')}}</p>
+   <p v-if="compatibility.low_ports.length" class="native-hint">配置涉及低端口：{{compatibility.low_ports.join(', ')}}。实际监听需系统授权且端口空闲；普通 FPK 建议使用高位端口。</p>
    <div v-for="(issue,i) in compatibility.issues" :key="i" class="native-issue"><strong>{{issue.service|| (issue.rule_id?'规则 #'+issue.rule_id:'全局配置')}}</strong><span>{{issue.message}}</span></div>
   </template>
   <div class="native-head"><div><strong>引擎自检</strong><p class="native-hint">使用内置测试请求，不访问真实服务、不写入攻击日志。</p></div><n-button type="primary" secondary :loading="busy" @click="selfTest">运行自检</n-button></div>

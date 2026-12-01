@@ -61,6 +61,8 @@ Docker 把数据放在 volume 的 `/data`（飞牛上常见为 **`/vol1/@appdata
 
 | 现象 | 原因 | 处理 |
 |------|------|------|
+| `bind: permission denied`（如 443） | 普通 FPK 的运行用户缺少低端口绑定权限，或系统安全策略拒绝 | 普通包优先改用 9443 等空闲高位端口；需要公网标准端口时由路由器转发（须 ISP 允许）；必须在 NAS 直接监听低端口时，备份后选择相应架构 Root FPK，并确认端口未被系统服务占用。不要修改全局低端口权限来绕过限制。 |
+| `address already in use` | 地址或端口已占用 | 检查 NAS 系统及其他应用监听，释放端口或改用空闲端口；Root 也不能抢占已有监听。 |
 | 原生网关启动失败 | 监听端口冲突、证书缺失或历史手动配置未转换 | 查看 `var/logs/app.log`；旧版本手动配置请先备份并转换为结构化规则，不要盲目删除旧数据 |
 | DDNS「凭据无法解密」 | FPK 在 `etc/session_secret` 生成了新密钥，与 Docker 里加密 Token 用的 `FONU_SESSION_SECRET` 不一致 | **二选一**：在 DDNS 里重新保存各服务商 API Token；或把 Docker 用的 `FONU_SESSION_SECRET` 写入 `/var/apps/fonu/etc/session_secret`（或 `fonu.env`）后重启 |
 | 通知 Telegram/SMTP 报「未配置」 | 同上，Bot Token 等也在库里加密保存 | 在 **系统设置 → 通知** 重新保存 Token，或对齐 `session_secret` |

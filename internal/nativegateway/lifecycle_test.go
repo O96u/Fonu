@@ -2,6 +2,9 @@ package nativegateway
 
 import (
  "net"
+ "errors"
+ "os"
+ "syscall"
  "io"
  "net/http"
  "net/http/httptest"
@@ -103,4 +106,19 @@ func TestNativeManagerReservesAdminPort(t *testing.T){
  candidate:=&Snapshot{listeners:map[ListenerKey]*listener{{Network:"tcp4",Port:6893}:{routes:map[string]route{}}}}
  if err:=m.Apply(candidate);err==nil{t.Fatal("admin port accepted")}
  if m.active.Load()!=nil{t.Fatal("failed publication activated")}
+}
+
+func TestListenerBindFailureExplanationAndRollback(t *testing.T){
+ m:=NewLoopbackManager(func(h http.Handler)http.Handler{return h});defer m.Close()
+ old:=&Snapshot{listeners:map[ListenerKey]*listener{}}
+ if err:=m.Apply(old);err!=nil{t.Fatal(err)}
+ m.bind=func(k ListenerKey)(net.Listener,error){return nil,&net.OpError{Op:"listen",Net:k.Network,Err:os.NewSyscallError("bind",syscall.EACCES)}}
+ key:=ListenerKey{Network:"tcp4",Port:443}
+ candidate:=&Snapshot{listeners:map[ListenerKey]*listener{key:{routes:map[string]route{}}}}
+ err:=m.Apply(candidate)
+ if err==nil||!errors.Is(err,os.ErrPermission)||!strings.Contains(err.Error(),"443")||!strings.Contains(err.Error(),"低端口绑定权限"){t.Fatalf("unexpected permission error: %v",err)}
+ if m.active.Load()!=old||m.Status().Revision!=1{t.Fatal("permission failure changed active snapshot")}
+ if err:=listenerBindError(ListenerKey{Network:"tcp6",Port:443},syscall.EADDRINUSE);!strings.Contains(err.Error(),"占用")||!errors.Is(err,syscall.EADDRINUSE){t.Fatalf("wrong conflict explanation: %v",err)}
+ if err:=listenerBindError(ListenerKey{Network:"tcp4",Port:9443},syscall.EACCES);strings.Contains(err.Error(),"低端口")||!errors.Is(err,os.ErrPermission){t.Fatalf("wrong high port explanation: %v",err)}
+ if err:=listenerBindError(ListenerKey{Network:"tcp6",Port:9443},syscall.EAFNOSUPPORT);!strings.Contains(err.Error(),"地址族"){t.Fatalf("wrong family explanation: %v",err)}
 }
