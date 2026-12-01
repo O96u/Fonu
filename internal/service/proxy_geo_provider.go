@@ -11,9 +11,11 @@ import (
 
 // ConfigureGeoProvider prepares all policies against the new data before
 // making the persisted snapshot active. Old rules and data survive any failure.
-func(s *ProxyService) ConfigureGeoProvider(ctx context.Context,mode string,c iplocate.DatasetConfig)(iplocate.DatasetStatus,error){
+func(s *ProxyService) ConfigureGeoProvider(ctx context.Context,mode string,c iplocate.DatasetConfig)(status iplocate.DatasetStatus,retErr error){
  s.applyMu.Lock();defer s.applyMu.Unlock()
  if s.geo==nil||s.live==nil{return iplocate.DatasetStatus{},fmt.Errorf("IP 数据服务尚未初始化")}
+ source:=c.Kind;if mode=="builtin"{source="xdb"}else if source==""{source="legacy-cidr"}
+ defer func(){s.geo.RecordGeoUpdate(source,"","apply",retErr==nil)}()
  var next *iplocate.RemoteDataset
  var err error
  switch mode{
@@ -24,10 +26,11 @@ func(s *ProxyService) ConfigureGeoProvider(ctx context.Context,mode string,c ipl
  if err=s.publishRemoteDatasetLocked(ctx,next);err!=nil{return s.geo.DatasetStatus(),err}
  return s.geo.DatasetStatus(),nil
 }
-func(s *ProxyService) RefreshGeoProvider(ctx context.Context,onlyDue bool)error{
+func(s *ProxyService) RefreshGeoProvider(ctx context.Context,onlyDue bool)(retErr error){
  s.applyMu.Lock();defer s.applyMu.Unlock()
  if s.geo==nil{return nil}
  old:=s.geo.RemoteDataset();if old==nil||(onlyDue&&!old.Due()){return nil}
+ source:=old.Config().Kind;if source==""{source="legacy-cidr"};defer func(){s.geo.RecordGeoUpdate(source,"","refresh",retErr==nil)}()
  if old.Config().Kind=="local"||old.Config().Kind=="local_cidr"{return fmt.Errorf("本地 CIDR 文件请重新导入更新")}
  next,err:=s.geo.FetchDataset(ctx,old.Config());if err!=nil{return err}
  return s.publishRemoteDatasetLocked(ctx,next)

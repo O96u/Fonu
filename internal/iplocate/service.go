@@ -38,6 +38,7 @@ type Service struct {
  providerError string
 	dbUpdating atomic.Bool
 	ensureMu sync.Mutex
+ historyMu sync.Mutex
 	ensureTry sync.Once
 
 	policyMu sync.Mutex

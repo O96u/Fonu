@@ -106,7 +106,8 @@ func ReadLocalCIDR(ctx context.Context,r io.Reader,ipv4,ipv6 string)(DatasetConf
  c.LocalData=&data;return c,nil
 }
 
-func(s *Service) DownloadCustomXDB(ctx context.Context,v6 bool,format,sample,url string)error{
+func(s *Service) DownloadCustomXDB(ctx context.Context,v6 bool,format,sample,url string)(retErr error){
+ defer func(){s.RecordGeoUpdate("xdb",geoFamily(v6),"download",retErr==nil)}()
  if ValidateRemoteURL(url)!=nil{return fmt.Errorf("请输入有效的 HTTP/HTTPS XDB 下载地址")}
  ctx,cancel:=context.WithTimeout(ctx,5*time.Minute);defer cancel()
  req,err:=http.NewRequestWithContext(ctx,http.MethodGet,url,nil);if err!=nil{return fmt.Errorf("无效 XDB 下载地址")}

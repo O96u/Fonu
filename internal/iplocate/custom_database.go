@@ -66,7 +66,8 @@ func verifyImport(path string,v6 bool)error{
  want:=xdb.IPv4;if v6{want=xdb.IPv6};if ver.Id!=want.Id{return fmt.Errorf("XDB 地址类型不匹配")}
  return nil
 }
-func(s *Service) ImportDatabase(ctx context.Context,v6 bool,format,sample string,body io.Reader)error{
+func(s *Service) ImportDatabase(ctx context.Context,v6 bool,format,sample string,body io.Reader)(retErr error){
+ defer func(){s.RecordGeoUpdate("xdb",geoFamily(v6),"import",retErr==nil)}()
  if !validFormat(format){return fmt.Errorf("请选择数据库字段格式")}
  ip:=net.ParseIP(strings.TrimSpace(sample));if ip==nil||(ip.To4()==nil)!=v6||!IsPublicIP(ip.String()){return fmt.Errorf("请输入匹配地址类型的公网测试 IP")}
  if !s.ensureMu.TryLock(){return fmt.Errorf("数据库正在初始化或更新")}
@@ -98,7 +99,8 @@ func(s *Service) ImportDatabase(ctx context.Context,v6 bool,format,sample string
  if old!=nil&&old.File!=selection.File{_ = os.Remove(filepath.Join(dir,old.File))}
  return nil
 }
-func(s *Service) RestoreOfficial(ctx context.Context,v6 bool)error{
+func(s *Service) RestoreOfficial(ctx context.Context,v6 bool)(retErr error){
+ defer func(){s.RecordGeoUpdate("xdb",geoFamily(v6),"restore",retErr==nil)}()
  if !s.ensureMu.TryLock(){return fmt.Errorf("数据库正在初始化或更新")}
  defer s.ensureMu.Unlock();s.dbUpdating.Store(true);defer s.dbUpdating.Store(false)
  old,err:=s.readSelection(v6);if err!=nil{return err};if old==nil{return nil}

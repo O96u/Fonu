@@ -82,7 +82,8 @@ func(s *Service) RefreshDatabase(ctx context.Context)(RefreshResult,error){
  return result,nil
 }
 func(s *Service) refreshOpenIfSelected(ctx context.Context,v6 bool)error{selection,err:=s.readSelection(v6);if err!=nil{return err};if selection!=nil{return nil};return s.refreshFamily(ctx,v6)}
-func(s *Service) refreshFamily(ctx context.Context,v6 bool)error{
+func(s *Service) refreshFamily(ctx context.Context,v6 bool)(retErr error){
+ defer func(){s.RecordGeoUpdate("xdb",geoFamily(v6),"refresh",retErr==nil)}()
  dest:=s.dbPath(v6)
  dir,err:=os.MkdirTemp(filepath.Dir(dest),".geo-refresh-")
  if err!=nil{return err}
