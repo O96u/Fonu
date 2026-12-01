@@ -9,6 +9,7 @@
 | [v3 升级与数据兼容](v3-upgrade.md) | v2 / 早期 v3 升级、备份、迁移与回滚 |
 | [IP 数据与地域访问控制](ip-geolocation.md) | 默认数据源、自定义服务协议、区县及运营商策略 |
 | [访问日志与统计](access-logging.md) | SQLite 采集、实时日志、历史文件、保留周期与排查 |
+| [beta.13 发布说明](releases/v3.0.0-beta.13.md) | CIDR/XDB 双模式、端口视图及监听权限提示 |
 | [beta.12 发布说明](releases/v3.0.0-beta.12.md) | 前端入口诊断、监听统计修复及测试范围 |
 | [beta.11 发布说明](releases/v3.0.0-beta.11.md) | 统计修复、界面优化及测试范围 |
 | [UI 界面规范](ui-guidelines.md) | 设置布局、详情帮助及交互规范 |
