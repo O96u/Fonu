@@ -71,10 +71,10 @@ func(m *ListenerManager)Status()LiveStatus{
  if m.active.Load()!=nil{state="running"}
  for _,s:=range m.servers{connections+=s.ln.Count();select{case <-s.done:state="error";default:n++}}
  retired:=0;for s:=range m.retired{retired+=s.ln.Count()}
- engines,n,v4,v6:=0,0,0,0
- if active:=m.active.Load();active!=nil{engines=len(active.engines);n=active.regionPolicies;v4=active.regionCIDRsV4;v6=active.regionCIDRsV6}
+ engines,regionPolicies,v4,v6:=0,0,0,0
+ if active:=m.active.Load();active!=nil{engines=len(active.engines);regionPolicies=active.regionPolicies;v4=active.regionCIDRsV4;v6=active.regionCIDRsV6}
  published:="";if !m.publishedAt.IsZero(){published=m.publishedAt.UTC().Format(time.RFC3339)}
- return LiveStatus{State:state,Listeners:n,Revision:m.revision,Connections:connections,Metrics:m.metrics.status(),RetiredConnections:retired,WAFEngines:engines,RegionPolicies:n,RegionCIDRsV4:v4,RegionCIDRsV6:v6,PublishedAt:published}
+ return LiveStatus{State:state,Listeners:n,Revision:m.revision,Connections:connections,Metrics:m.metrics.status(),RetiredConnections:retired,WAFEngines:engines,RegionPolicies:regionPolicies,RegionCIDRsV4:v4,RegionCIDRsV6:v6,PublishedAt:published}
 }
 // Compile uses immutable policy references from the active snapshot only.
 // No candidate can change existing policy or sockets before Prepare commits.

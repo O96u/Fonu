@@ -37,6 +37,7 @@ type DiagnosticMetrics struct{
  Protocol string `json:"protocol,omitempty"`
  TLSVersion string `json:"tls_version,omitempty"`
  CertificateExpires string `json:"certificate_expires,omitempty"`
+ Frontend *FrontendDiagnostic `json:"frontend,omitempty"`
 }
 func elapsedMS(t time.Time)*int64{if t.IsZero(){return nil};n:=time.Since(t).Milliseconds();return &n}
 
@@ -103,6 +104,13 @@ func(s *ProxyService) ProxyDiagnostics(ctx context.Context,id int64)([]ProxyDiag
 func(s *ProxyService) RunProxyDiagnostic(ctx context.Context,id int64)(ProxyDiagnostic,error){
  r,err:=s.Get(ctx,id);if err!=nil{return ProxyDiagnostic{},err}
  d:=probeProxy(ctx,r.Upstream)
+ if s.live!=nil&&r.Enabled&&ctx.Err()==nil{
+  if endpoints:=r.Endpoints();len(endpoints)>0{
+   ep:=endpoints[0]
+   front:=probeFrontend(ctx,ep.Hostname,ep.Port,r.ListenIPv4,r.ListenIPv6,r.HTTPSEnabled)
+   d.Metrics.Frontend=&front
+  }
+ }
  if ctx.Err()!=nil{return d,ctx.Err()}
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return d,err};defer tx.Rollback()
  raw,err:=json.Marshal(d.Metrics);if err!=nil{return d,err}
