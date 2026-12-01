@@ -115,7 +115,7 @@ import { DesktopOutline, GlobeOutline, GitNetworkOutline, CheckmarkCircleOutline
 
 const props=defineProps<{securityOnly?:boolean}>()
 type LogTab = 'system'|'access'|'frp'|'waf'
-type WAFEvent={id:number;time:string;service_id:number;service:string;domain:string;port:number;client_ip:string;method:string;rule_ids:number[];category:string;action:'detect'|'block';score:number;paranoia:number;duration_ms:number;partial?:boolean;geo?:string}
+type WAFEvent={id:number;time:string;service_id:number;service:string;domain:string;port:number;client_ip:string;method:string;rule_ids:number[];category:string;action:'detect'|'block'|'whitelist';score:number;paranoia:number;duration_ms:number;partial?:boolean;geo?:string}
 const wafCategory=(key:string)=>({sql_injection:'SQL 注入',xss:'XSS',path_traversal:'路径穿越',rce:'命令注入',protocol:'协议异常',scanner:'扫描',other:'其他规则'} as Record<string,string>)[key]||key
 type LogFilter = {serviceId:number|null;keyword:string;service:string;ip:string;kind:string|null;status:number|null;level:string|null;range:string;custom:[number,number]|null}
 const makeFilter=():LogFilter=>({serviceId:null,keyword:'',service:'',ip:'',kind:null,status:null,level:null,range:'all',custom:null})
@@ -138,7 +138,7 @@ const rangeOptions=[{label:'全部留存时间',value:'all'},{label:'最近 24 �
 const statusOptions=[200,201,204,301,302,304,400,401,403,404,408,429,499,500,502,503,504].map(value=>({value,label:String(value)}))
 const levelOptions=[{label:'信息',value:'INFO'},{label:'警告',value:'WARN'},{label:'错误',value:'ERROR'},{label:'调试',value:'DEBUG'},{label:'未知',value:'UNKNOWN'}]
 const kindOptions=[{label:'正常访问',value:'access'},{label:'策略拦截',value:'intercept'},{label:'403 拒绝',value:'403'},{label:'429 限流',value:'429'},{label:'401 未授权',value:'401'},{label:'疑似扫描',value:'scan'}]
-const wafActions=[{label:'已拦截',value:'block'},{label:'仅检测',value:'detect'}]
+const wafActions=[{label:'已拦截',value:'block'},{label:'仅检测',value:'detect'},{label:'白名单放行',value:'whitelist'}]
 const pageSizeOptions=[20,50,100].map(value=>({value,label:value+' 条/页'}))
 const summary=ref<Record<string,{count:number;error?:string}>>({}),summaryAt=ref(''),summaryError=ref(''),summaryLoading=ref(false)
 const loading=ref(false),error=ref(''),exporting=ref(false),autoRefresh=ref(true)
@@ -477,7 +477,7 @@ const wafColumns:DataTableColumns<WAFEvent>=[
  {title:'来源 IP',key:'client_ip',width:160,render:row=>h('div',[h('div',row.client_ip),h('small',{class:'text-muted'},displayGeoLabel(row.geo||''))])},
  {title:'攻击类型',key:'category',width:104,render:row=>wafCategory(row.category)},
  {title:'规则 ID',key:'rule_ids',width:100,render:row=>row.rule_ids.join(', ')+(row.partial?' · 部分检测':'')},
- {title:'结果',key:'action',width:96,render:row=>h(NTag,{size:'small',type:row.action==='block'?'error':'warning',bordered:false},()=>row.action==='block'?'已拦截':'仅检测')},
+ {title:'结果',key:'action',width:96,render:row=>h(NTag,{size:'small',type:row.action==='block'?'error':row.action==='whitelist'?'success':'warning',bordered:false},()=>row.action==='block'?'已拦截':row.action==='whitelist'?'白名单放行':'仅检测')},
  {title:'评分',key:'score',width:66,render:row=>row.score<0?'—':String(row.score)}
 ]
 const showDetail = ref(false)
@@ -495,7 +495,7 @@ function openDetail(kind: LogTab, row: unknown) {
     add('访问时间', formatLogTime(r.time,{timeZone:logTimeZone.value}));add('服务',resolveAccessServiceLabel(r,proxyBindingIndex.value));add('域名',r.domain);add('端口',r.server_port);add('请求方法',r.method);add('路径',r.path);add('客户端 IP',r.client_ip);add('归属地',r.geo ? displayGeoLabel(r.geo) : '');add('HTTP 状态',r.status);add(r.status===101?'连接持续时间':'请求总耗时',formatAccessDuration(r.response_time));add('上游',r.upstream);add('User-Agent',r.user_agent);add('请求字节',r.request_length);add('响应字节',r.bytes_sent);add(r.policy_reason?'拦截原因':'拦截原因（推测）',r.block_reason);ip=r.client_ip
   } else if(kind==='waf'){
     const r=row as WAFEvent
-    add('时间',formatLogTime(r.time,{timeZone:logTimeZone.value}));add('服务',r.service);add('域名',r.domain);add('端口',r.port);add('来源 IP',r.client_ip);add('归属地',displayGeoLabel(r.geo||''));add('请求方法',r.method);add('攻击类型',wafCategory(r.category));add('规则 ID',r.rule_ids.join(', '));add('结果',r.action==='block'?'已拦截':'仅检测');add('异常评分',r.score<0?'—':r.score);add('防护等级','PL'+r.paranoia);add('检测耗时',r.duration_ms+' ms');add('请求体检测',r.partial?'部分检测':'未标记超限');ip=r.client_ip;rawLabel='结构化事件（不含原始请求内容）'
+    add('时间',formatLogTime(r.time,{timeZone:logTimeZone.value}));add('服务',r.service);add('域名',r.domain);add('端口',r.port);add('来源 IP',r.client_ip);add('归属地',displayGeoLabel(r.geo||''));add('请求方法',r.method);add('攻击类型',wafCategory(r.category));add('规则 ID',r.rule_ids.join(', '));add('结果',r.action==='block'?'已拦截':r.action==='whitelist'?'白名单放行':'仅检测');add('异常评分',r.score<0?'—':r.score);add('防护等级','PL'+r.paranoia);add('检测耗时',r.duration_ms+' ms');add('请求体检测',r.partial?'部分检测':'未标记超限');ip=r.client_ip;rawLabel='结构化事件（不含原始请求内容）'
   } else if (kind === 'system') {
     const r = displaySystemLog(row as SystemLogEntry)
     add('时间',formatLogTime(r.time,{timeZone:logTimeZone.value}));add('级别',r.displayLevel);add('模块',r.displayModule);add('消息',r.message)

@@ -5,7 +5,7 @@ import ServiceSecurityDialog from './ServiceSecurityDialog.vue'
 import {resolveWAFMode} from '../composables/proxy/securityDraft'
 import { NAlert, NButton, NCheckbox, NInput, NSelect, NSpin, NTag, useDialog, useMessage } from 'naive-ui'
 import { api, asList } from '../api/client'
-import type { ProxyRule, WAFMode, WAFProfileState, RegionPolicy } from '../api/types'
+import type { ProxyRule, WAFMode, WhitelistWAFMode, WAFProfileState, RegionPolicy } from '../api/types'
 const props=defineProps<{globalMode:string;draftMode?:string;rulesOnly?:boolean;parentBusy?:boolean;globalRegion?:RegionPolicy}>()
 const emit=defineEmits<{busy:[value:boolean]}>()
 const router=useRouter(),route=useRoute()
@@ -15,6 +15,10 @@ function updated(rule:ProxyRule){rows.value=rows.value.map(r=>r.id===rule.id?rul
 const rows=ref<ProxyRule[]>([]),loading=ref(false),error=ref('')
 const profiles=ref<WAFProfileState|null>(null),query=ref(''),filter=ref('all')
 const selected=ref<number[]>([]),batchMode=ref<WAFMode|'unchanged'>('unchanged'),batchProfile=ref<string>('__unchanged'),saving=ref(false)
+const batchWhitelist=ref<'unchanged'|'replace'|'clear'>('unchanged'),batchWhitelistText=ref(''),batchWhitelistWAF=ref<WhitelistWAFMode|'unchanged'>('unchanged')
+const batchWhitelistRows=computed(()=>batchWhitelistText.value.split('\n').map(s=>s.trim()).filter(s=>s&&!s.startsWith('#')))
+const batchChanged=computed(()=>batchMode.value!=='unchanged'||batchProfile.value!=='__unchanged'||batchWhitelist.value!=='unchanged'||batchWhitelistWAF.value!=='unchanged')
+const batchValid=computed(()=>batchChanged.value&&(batchWhitelist.value!=='replace'||batchWhitelistRows.value.length>0))
 const batchProfiles=computed(()=>[{label:'规则组不变',value:'__unchanged'},{label:'继承默认规则组',value:''},...(profiles.value?.config?.profiles||[]).map(p=>({label:p.name,value:p.id}))])
 const dialog=useDialog(),message=useMessage()
 const modeOptions=[{label:'模式不变',value:'unchanged'},{label:'继承全局',value:'inherit'},{label:'关闭',value:'off'},{label:'仅检测',value:'detect'},{label:'检测并拦截',value:'block'}]
@@ -45,19 +49,21 @@ function toggle(id:number,checked:boolean){
  else selected.value=selected.value.filter(value=>value!==id)
 }
 function applyBatch(){
- if(saving.value||loading.value||props.parentBusy||editing.value||!selected.value.length||(batchMode.value==='unchanged'&&batchProfile.value==='__unchanged'))return
+ if(saving.value||loading.value||props.parentBusy||editing.value||!selected.value.length||!batchValid.value||selected.value.length>100)return
  const ids=[...selected.value],mode=batchMode.value,profile=batchProfile.value
- const changes:{mode?:WAFMode;profile_id?:string}={}
+ const changes:{mode?:WAFMode;profile_id?:string;ip_whitelist?:string[];ip_whitelist_waf?:WhitelistWAFMode}={}
  if(mode!=='unchanged')changes.mode=mode
  if(profile!=='__unchanged')changes.profile_id=profile
- dialog.warning({title:'确认批量更新防护策略',content:'将同时更新 '+ids.length+' 条独立规则。模式：'+(modeOptions.find(item=>item.value===mode)?.label||mode)+'；规则组：'+(batchProfiles.value.find(item=>item.value===profile)?.label||profile)+'。其他策略不变。',positiveText:'确认更新',negativeText:'取消',onPositiveClick:async()=>{
+ if(batchWhitelist.value!=='unchanged')changes.ip_whitelist=batchWhitelist.value==='clear'?[]:[...batchWhitelistRows.value]
+ if(batchWhitelistWAF.value!=='unchanged')changes.ip_whitelist_waf=batchWhitelistWAF.value
+ dialog.warning({title:'确认批量更新防护策略',content:'将同时更新 '+ids.length+' 条独立规则。模式：'+(modeOptions.find(item=>item.value===mode)?.label||mode)+'；规则组：'+(batchProfiles.value.find(item=>item.value===profile)?.label||profile)+'；白名单：'+(changes.ip_whitelist?(changes.ip_whitelist.length?'替换为 '+changes.ip_whitelist.length+' 条（覆盖原名单）':'清空原名单'):'不变')+'；名单 WAF：'+(changes.ip_whitelist_waf||'不变')+'。仅允许白名单访问等其他策略不变。',positiveText:'确认更新',negativeText:'取消',onPositiveClick:async()=>{
   if(saving.value||props.parentBusy||editing.value)return false
   saving.value=true;emit('busy',true)
   try{
    const changed=await api.updateWAFPolicies(ids,changes)
    const byId=new Map(changed.map(rule=>[rule.id,rule]))
    rows.value=rows.value.map(rule=>byId.get(rule.id)||rule)
-   selected.value=[];batchMode.value='unchanged';batchProfile.value='__unchanged';message.success('防护策略已更新');return true
+   selected.value=[];batchMode.value='unchanged';batchProfile.value='__unchanged';batchWhitelist.value='unchanged';batchWhitelistText.value='';batchWhitelistWAF.value='unchanged';message.success('防护策略已更新');return true
   }catch(e){message.error(e instanceof Error?e.message:'批量更新失败');return false}
   finally{saving.value=false;emit('busy',false)}
  }})
@@ -70,7 +76,7 @@ function events(rule:ProxyRule){void router.push({name:'logs',query:{tab:'waf',s
   <div class="service-head"><div class="service-summary"><span>防护覆盖 <strong>{{protectedCount}} / {{rows.filter(r=>r.enabled).length}}</strong></span><span>仅检测 <strong>{{counts.detect}}</strong></span><span>拦截 <strong>{{counts.block}}</strong></span><span>仅大陆 <strong>{{counts.region}}</strong></span></div><n-button size="small" :loading="loading" @click="load">刷新</n-button></div>
   <n-alert v-if="!rulesOnly&&draftMode&&draftMode!==globalMode" type="warning">全局模式尚未保存，将影响 {{affectedCount}} 条已启用的继承规则。列表仍显示已保存配置。</n-alert>
   <div class="service-filters"><n-input v-model:value="query" placeholder="搜索服务、域名、端口" clearable/><n-select v-if="!rulesOnly" v-model:value="filter" :options="filterOptions"/></div>
-  <div v-if="!rulesOnly" class="batch-actions"><n-checkbox :checked="allVisible" :indeterminate="someVisible" :disabled="loading||saving||!visibleRows.length" @update:checked="toggleVisible">全选当前结果（{{selected.length}} 已选）</n-checkbox><n-select v-model:value="batchMode" aria-label="批量防护模式" :options="modeOptions" :disabled="saving" class="batch-select"/><n-select v-model:value="batchProfile" aria-label="批量规则组" :options="batchProfiles" :disabled="saving||!profiles" class="batch-select"/><n-button type="primary" :loading="saving" :disabled="loading||parentBusy||!selected.length||selected.length>100||(batchMode==='unchanged'&&batchProfile==='__unchanged')" @click="applyBatch">批量应用</n-button></div>
+  <div v-if="!rulesOnly" class="batch-actions"><n-checkbox :checked="allVisible" :indeterminate="someVisible" :disabled="loading||saving||!visibleRows.length" @update:checked="toggleVisible">全选当前结果（{{selected.length}} 已选）</n-checkbox><n-select v-model:value="batchMode" aria-label="批量防护模式" :options="modeOptions" :disabled="saving" class="batch-select"/><n-select v-model:value="batchProfile" aria-label="批量规则组" :options="batchProfiles" :disabled="saving||!profiles" class="batch-select"/><n-button type="primary" :loading="saving" :disabled="loading||parentBusy||!selected.length||selected.length>100||!batchValid" @click="applyBatch">批量应用</n-button><details class="batch-whitelist"><summary>批量 IP 白名单</summary><div class="batch-whitelist-fields"><n-select v-model:value="batchWhitelist" aria-label="批量白名单操作" :disabled="saving" :options="[{label:'名单不变',value:'unchanged'},{label:'替换服务白名单',value:'replace'},{label:'清空服务白名单',value:'clear'}]"/><n-select v-model:value="batchWhitelistWAF" aria-label="批量白名单 WAF 方式" :disabled="saving" :options="[{label:'处理方式不变',value:'unchanged'},{label:'继承全局',value:'inherit'},{label:'仅检测，不拦截',value:'detect'},{label:'完全跳过检测',value:'off'}]"/><n-input v-if="batchWhitelist==='replace'" v-model:value="batchWhitelistText" type="textarea" :rows="3" placeholder="每行一个 IP 或 CIDR" :disabled="saving"/><small>仅修改选中规则，替换会覆盖原名单；不会修改仅允许白名单访问开关。若清空仍启用仅允许模式的名单，整批校验失败。</small></div></details></div>
   <n-alert v-if="error" type="error">{{error}}</n-alert>
   <n-spin :show="loading">
    <p v-if="!visibleRows.length&&!loading&&!error">{{rows.length?'没有匹配的服务':'暂无反向代理服务。'}}</p>
@@ -81,7 +87,7 @@ function events(rule:ProxyRule){void router.push({name:'logs',query:{tab:'waf',s
     <template v-if="!rulesOnly">
       <div class="service-mode"><n-tag size="small" :type="!rule.enabled?'default':effective(rule)==='block'?'success':effective(rule)==='detect'?'warning':'default'">{{rule.enabled?(modes[effective(rule)]||'未知'):'服务停用'}}</n-tag><small>{{inherited(rule)?'继承全局':'独立配置'}}</small></div>
       <div class="service-profile"><strong>{{profileName(rule)}}</strong><small>例外 {{rule.security?.waf_exceptions?.length||0}} · 上传 {{rule.security?.waf_large_body_paths?.length||0}}</small></div>
-      <div class="service-tags"><n-tag v-if="hasRegion(rule)" size="small" type="warning" :bordered="false">{{regionLabel(rule)}}</n-tag><n-tag v-if="rule.security?.ip_blacklist?.length||rule.security?.ip_whitelist_mode" size="small" :bordered="false">IP 控制</n-tag><n-tag v-if="rule.security?.basic_auth?.enabled" size="small" :bordered="false">认证</n-tag><n-tag v-if="rule.security?.rate_limit?.enabled" size="small" :bordered="false">限流</n-tag><n-tag v-if="rule.security?.conn_limit?.enabled" size="small" :bordered="false">并发</n-tag><small v-if="!hasRegion(rule)&&!rule.security?.ip_blacklist?.length&&!rule.security?.ip_whitelist_mode&&!rule.security?.basic_auth?.enabled&&!rule.security?.rate_limit?.enabled&&!rule.security?.conn_limit?.enabled">—</small></div>
+      <div class="service-tags"><n-tag v-if="hasRegion(rule)" size="small" type="warning" :bordered="false">{{regionLabel(rule)}}</n-tag><n-tag v-if="rule.security?.ip_blacklist?.length||rule.security?.ip_whitelist?.length||rule.security?.ip_whitelist_mode" size="small" :bordered="false">IP 控制</n-tag><n-tag v-if="rule.security?.basic_auth?.enabled" size="small" :bordered="false">认证</n-tag><n-tag v-if="rule.security?.rate_limit?.enabled" size="small" :bordered="false">限流</n-tag><n-tag v-if="rule.security?.conn_limit?.enabled" size="small" :bordered="false">并发</n-tag><small v-if="!hasRegion(rule)&&!rule.security?.ip_blacklist?.length&&!rule.security?.ip_whitelist?.length&&!rule.security?.ip_whitelist_mode&&!rule.security?.basic_auth?.enabled&&!rule.security?.rate_limit?.enabled&&!rule.security?.conn_limit?.enabled">—</small></div>
     </template>
     <div v-else class="service-info"><small>规则例外 {{rule.security?.waf_exceptions?.length||0}} 条 · 上传路径 {{rule.security?.waf_large_body_paths?.length||0}} 条</small><small v-for="e in rule.security?.waf_exceptions||[]" :key="e.path+' '+e.rule_id">{{e.path}} · {{e.rule_id}}</small><small v-for="path in rule.security?.waf_large_body_paths||[]" :key="path">上传：{{path}}</small></div>
     <div class="service-links"><n-button size="small" text type="primary" :disabled="saving||parentBusy" @click="edit(rule,'waf')">编辑 WAF</n-button><n-button v-if="!rulesOnly" size="small" text :disabled="saving||parentBusy" @click="edit(rule,'access')">访问控制</n-button><n-button v-if="!rulesOnly" size="small" text @click="events(rule)">安全事件</n-button></div>
@@ -111,4 +117,5 @@ function events(rule:ProxyRule){void router.push({name:'logs',query:{tab:'waf',s
 @container(max-width:940px){.service-grid{grid-template-columns:22px minmax(120px,1fr) minmax(105px,.8fr) minmax(110px,1fr) minmax(85px,.7fr) minmax(110px,auto);gap:8px}.service-links{gap:4px 8px}}
 @container(max-width:760px){.service-table-head{display:none}.service-row{grid-template-columns:22px minmax(0,1fr) minmax(0,1fr);gap:6px 10px;padding:10px 2px}.service-name{grid-column:2}.service-mode{grid-column:3;justify-items:end;text-align:right}.service-mode :deep(.n-tag){justify-self:end}.service-profile{grid-column:2}.service-tags{grid-column:3;justify-content:flex-end}.service-links{grid-column:2/-1;justify-content:flex-end}.service-info{grid-column:2/-1}}
 @container(max-width:450px){.service-filters{grid-template-columns:1fr}.batch-actions>.n-checkbox{flex-basis:100%;margin:0}.batch-select{flex:1;min-width:100px;width:auto}.service-links{justify-content:flex-start}.service-summary{gap:6px 12px}}
+.batch-whitelist{flex-basis:100%;min-width:0}.batch-whitelist summary{cursor:pointer;color:var(--fonu-brand-text);font-size:12px}.batch-whitelist-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px;padding-top:8px}.batch-whitelist-fields :deep(.n-input),.batch-whitelist-fields small{grid-column:1/-1}.batch-whitelist-fields small{color:var(--fonu-text-secondary);font-size:12px}
 </style>

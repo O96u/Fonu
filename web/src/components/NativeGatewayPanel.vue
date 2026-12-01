@@ -34,6 +34,7 @@ onMounted(()=>void refresh())
      <div><small>网关拒绝 / 限流</small><strong>{{status.live.metrics.forbidden}} / {{status.live.metrics.rate_limited}}</strong></div>
      <div><small>502 / 503 / 504</small><strong>{{status.live.metrics.bad_gateway}} / {{status.live.metrics.unavailable}} / {{status.live.metrics.gateway_timeout}}</strong></div>
      <div><small>上游返回 5xx</small><strong>{{status.live.metrics.upstream_5xx}}</strong></div>
+     <div><small>IP 白名单命中（本进程）</small><strong>{{status.live.metrics.whitelist_requests??'—'}}</strong></div><div><small>WAF 白名单检测 / 跳过</small><strong>{{status.live.metrics.waf_whitelist_detect??'—'}} / {{status.live.metrics.waf_whitelist_skip??'—'}}</strong></div>
      <div><small>WAF 检查 / 容量拒绝</small><strong>{{status.live.metrics.waf_requests}} / {{status.live.metrics.waf_overload}}</strong></div>
      <div><small>WAF 平均检测耗时</small><strong>{{status.live.metrics.waf_requests?(status.live.metrics.waf_micros/status.live.metrics.waf_requests/1000).toFixed(2):'0'}} ms</strong></div>
      <div><small>WAF 引擎组 / 退役连接</small><strong>{{status.live.waf_engines??0}} / {{status.live.retired_connections??0}}</strong></div>
@@ -42,7 +43,7 @@ onMounted(()=>void refresh())
     <div><small>Coraza</small><strong>{{status.coraza_version}}</strong></div>
     <div><small>OWASP CRS</small><strong>{{status.crs_version}}</strong></div>
     <div v-if="!props.securityOnly&&status.state==='running'"><small>测试防护模式</small><strong>{{status.mode==='block'?'检测并拦截':status.mode==='detect'?'仅检测':'关闭'}}</strong></div>
-    <div v-if="!props.securityOnly&&status.state==='running'"><small>内置自检请求体上限</small><strong>{{status.body_limit/1024}} KiB</strong></div><div v-if="props.securityOnly"><small>运行中的引擎配置</small><strong>{{status.live?.waf_engines??'—'}} 组</strong></div><template v-if="props.securityOnly&&status.live?.metrics"><div><small>WAF 平均检测耗时</small><strong>{{status.live.metrics.waf_requests?(status.live.metrics.waf_micros/status.live.metrics.waf_requests/1000).toFixed(2)+' ms':'—'}}</strong></div><div><small>检测容量拒绝（本进程）</small><strong>{{status.live.metrics.waf_overload}}</strong></div></template>
+    <div v-if="!props.securityOnly&&status.state==='running'"><small>内置自检请求体上限</small><strong>{{status.body_limit/1024}} KiB</strong></div><div v-if="props.securityOnly"><small>运行中的引擎配置</small><strong>{{status.live?.waf_engines??'—'}} 组</strong></div><template v-if="props.securityOnly&&status.live?.metrics"><div><small>WAF 平均检测耗时</small><strong>{{status.live.metrics.waf_requests?(status.live.metrics.waf_micros/status.live.metrics.waf_requests/1000).toFixed(2)+' ms':'—'}}</strong></div><div><small>IP 白名单命中（本进程）</small><strong>{{status.live.metrics.whitelist_requests??'—'}}</strong></div><div><small>WAF 白名单检测 / 跳过</small><strong>{{status.live.metrics.waf_whitelist_detect??'—'}} / {{status.live.metrics.waf_whitelist_skip??'—'}}</strong></div><div><small>检测容量拒绝（本进程）</small><strong>{{status.live.metrics.waf_overload}}</strong></div></template>
     <template v-if="!props.securityOnly && status.state==='running'">
      <div><small>规则命中</small><strong>{{status.matches}}</strong></div>
      <div><small>拦截 / 超限</small><strong>{{status.blocks}} / {{status.partial}}</strong></div>

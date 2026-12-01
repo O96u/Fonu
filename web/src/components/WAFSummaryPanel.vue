@@ -20,9 +20,10 @@ const coveragePercent=computed(()=>coverage.value?.total?Math.round(covered.valu
 const modeNames:Record<Mode,string>={off:'关闭',detect:'仅检测',block:'检测并拦截'}
 const modes:Mode[]=['block','detect','off']
 const metrics=computed(()=>[
- {key:'matches',label:'命中请求',value:summary.value?summary.value.detect+summary.value.block:null,icon:ShieldOutline,tone:'neutral',hint:'最近 24 小时 · 按请求计数'},
+ {key:'matches',label:'普通命中请求',value:summary.value?summary.value.detect+summary.value.block:null,icon:ShieldOutline,tone:'neutral',hint:'最近 24 小时 · 不含白名单'},
  {key:'detect',label:'仅检测',value:summary.value?.detect??null,icon:EyeOutline,tone:'warning',hint:'未因 WAF 拦截的命中请求'},
  {key:'block',label:'已拦截',value:summary.value?.block??null,icon:ShieldCheckmarkOutline,tone:'danger',hint:'WAF 实际拒绝的命中请求'},
+ {key:'whitelist',label:'白名单放行',value:summary.value?.whitelist??null,icon:ShieldCheckmarkOutline,tone:'neutral',hint:'最近 24 小时 · 独立命中事件，不计入攻击分布'},
  {key:'coverage',label:'配置防护的服务',value:coverage.value?covered.value+' / '+coverage.value.total:null,icon:GitNetworkOutline,tone:'brand',hint:'仅统计已启用的反代服务'},
  {key:'bans',label:'有效临时封禁',value:banCount.value,icon:LockClosedOutline,tone:'neutral',hint:'当前有效 · 非历史累计'}
 ])
@@ -99,7 +100,7 @@ onMounted(()=>void refresh())
 </template>
 <style scoped>
 .waf-summary{container-type:inline-size;display:grid;gap:12px;min-width:0}
-.waf-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0}
+.waf-metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0}
 .waf-metric{display:grid;gap:8px;padding:4px 14px;min-width:0;border-right:1px solid var(--fonu-border)}
 .waf-metric:first-child{padding-left:0}.waf-metric:last-child{border-right:0}
 .metric-label{display:flex;align-items:center;gap:7px;color:var(--fonu-text-secondary);font-size:13px;min-width:0}
