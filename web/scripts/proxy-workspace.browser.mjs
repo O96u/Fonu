@@ -42,7 +42,7 @@ try{
   else if(url.pathname==='/api/certificates')data=[{id:1,domain:'example.com',name:'测试证书',domains:['*.example.com'],cert_path:'/test/cert.pem',key_path:'/test/key.pem',expires_at:new Date(Date.now()+86400000*60).toISOString(),status:'valid'}]
   else if(url.pathname==='/api/proxies/traffic')data=traffic
   else if(url.pathname==='/api/proxies/traffic/snapshot')data={rules:traffic,total:{rule_id:0,connections:2,upload_rate:65536,download_rate:1048576,upload_total:1073741824,download_total:5368709120},sampled_at:new Date().toISOString(),active_window_seconds:65,rate_window_seconds:5}
-  else if(url.pathname==='/api/waf/summary')data={detect:2,block:1,preview:0,categories:[],trend:[],dropped:0}
+  else if(url.pathname==='/api/waf/summary')data={detect:2,block:1,whitelist:4,preview:0,categories:[],trend:[],dropped:0}
   else if(url.pathname==='/api/waf/profiles')data={config:{default_id:'default',profiles:[{id:'default',name:'默认防护',paranoia:1,inbound_threshold:5,body_limit_kib:128,overflow:'reject',webdav:false}]},files:[],revision:'test',can_rollback:false,crs_version:'4.25.0'}
   else if(url.pathname==='/api/waf/bans')data=[]
   // First response intentionally omits family objects to cover old or incomplete API responses.
@@ -161,7 +161,11 @@ try{
  await page.screenshot({path:'ui-screenshots/desktop-list.png',fullPage:true})
  await page.locator('.service-row--child').first().getByRole('button',{name:'详情',exact:true}).click()
  await Promise.all([page.waitForRequest(r=>new URL(r.url()).pathname==='/api/waf/summary'&&new URL(r.url()).searchParams.has('service_id')),page.getByRole('tab',{name:'安全',exact:true}).click()])
- await page.getByText('24 小时命中请求',{exact:true}).waitFor()
+ const securityMetrics=page.locator('.service-security .security-metrics')
+ for(const [label,value] of [['24 小时普通命中','3'],['24 小时已拦截','1'],['24 小时白名单命中','4']]){
+  const metric=securityMetrics.locator(':scope > div').filter({has:page.getByText(label,{exact:true})})
+  await metric.getByText(value,{exact:true}).waitFor()
+ }
  await page.screenshot({path:'ui-screenshots/proxy-security-detail.png',fullPage:true})
  await page.getByRole('tab',{name:'概览',exact:true}).click()
  await page.locator('.proxy-detail-modal__header').getByRole('button').last().click()
