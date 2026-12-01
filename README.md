@@ -79,9 +79,52 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Nginx 反向代理管理应用，�
 
 详细安装、权限与迁移说明见 [FPK 部署文档](packaging/fonu-fpk/README.md)。
 
-### Docker
+### Docker 部署
 
-镜像：[muxui/fonu](https://hub.docker.com/r/muxui/fonu)。默认 `latest` 为稳定镜像；候选版本请以 Releases 或镜像标签实际提供情况为准。
+统一镜像：`muxui/fonu:latest`，当前为 v2 正式版，v3 暂不提供 Docker 版本。
+
+#### Docker Compose（推荐）
+
+将以下内容保存为 `docker-compose.yml`，也可以直接使用仓库根目录的 [docker-compose.yml](docker-compose.yml)。
+
+```yaml
+services:
+  fonu:
+    image: muxui/fonu:latest
+    container_name: fonu
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    network_mode: host
+    volumes:
+      - fonu-data:/data
+    environment:
+      FONU_DATA_DIR: /data
+      FONU_LISTEN: ${FONU_LISTEN:-:6893}
+      FONU_TLS_CERT_FILE: ${FONU_TLS_CERT_FILE:-}
+      FONU_TLS_KEY_FILE: ${FONU_TLS_KEY_FILE:-}
+      # To enable HTTPS, mount a certificate directory read-only under volumes,
+      # e.g. ./console-tls:/console-tls:ro, and set both TLS file paths.
+      FONU_SESSION_SECRET: ${FONU_SESSION_SECRET:-}
+      FONU_NGINX_HTTP_PORT: ${FONU_NGINX_HTTP_PORT:-18080}
+      FONU_NGINX_HTTPS_PORT: ${FONU_NGINX_HTTPS_PORT:-9443}
+
+volumes:
+  fonu-data:
+```
+
+在该目录运行：
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+NAS 的 Compose 管理器也可直接粘贴 YAML。
+
+#### Docker Run
 
 ```bash
 docker run -d \
@@ -89,24 +132,18 @@ docker run -d \
   --network host \
   --restart unless-stopped \
   --init \
+  --stop-timeout 30 \
   --security-opt no-new-privileges:true \
-  -v ./data:/data \
+  -v fonu-data:/data \
+  -e FONU_LISTEN=:6893 \
   -e FONU_NGINX_HTTP_PORT=18080 \
   -e FONU_NGINX_HTTPS_PORT=9443 \
   muxui/fonu:latest
 ```
 
-也可使用仓库中的 [Docker Compose](docker-compose.yml)；从当前源码构建可执行 `docker compose up -d --build`。
+两种方式任选其一。访问 `http://<NAS-IP>:6893` 初始化管理员。host 网络下注意主机端口冲突。v2 的端口环境变量与已有部署兼容，已有反代规则的监听配置不会因更新文档而改变。
 
-| 入口 | 推荐默认端口 |
-| --- | --- |
-| 管理后台 | 6893 |
-| HTTP 反代 | 18080 |
-| HTTPS 反代 | 9443 |
-
-首次访问 `http://<NAS-IP>:6893` 按向导完成初始化。飞牛系统通常已占用 80/443，请避免端口冲突。其他 NAS 或 Linux 环境尚未充分测试。
-
-升级前请备份完整数据目录及原有配置，保留持久化数据；候选版请先在测试环境验证。
+更新、持久化及备份请见 [Docker 部署文档](docs/docker-deployment.md)。
 
 ## 常用环境变量
 

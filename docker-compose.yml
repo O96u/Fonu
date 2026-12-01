@@ -1,9 +1,7 @@
 # 飞牛 NAS 等已占用 80/443：host 网络 + 高位默认反代端口（18080/9443）
-# 拉取镜像：docker compose up -d
-# 本地构建：docker compose up -d --build
+# 镜像部署：docker compose pull && docker compose up -d
 services:
   fonu:
-    build: .
     image: muxui/fonu:latest
     container_name: fonu
     restart: unless-stopped
