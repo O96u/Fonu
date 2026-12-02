@@ -1,1 +1,1 @@
-v3 validation: wire verified fnpack signing CLI into manual ordinary FPK test builds
+v3 validation: numeric fnpack manifest revision mapping and deadcode warning report

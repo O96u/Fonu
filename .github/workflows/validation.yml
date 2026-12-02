@@ -61,6 +61,7 @@ jobs:
       - name: Validate FPK lifecycle shell scripts
         run: |
           bash -n packaging/fonu-fpk/scripts/build-fpk.sh
+          bash packaging/fonu-fpk/scripts/test-fpk-version.sh
           bash -n packaging/fonu-fpk/scripts/check-signing-material.sh
           bash packaging/fonu-fpk/scripts/test-signing-material.sh
           for f in packaging/fonu-fpk/cmd/*; do bash -n "$f"; done
@@ -181,7 +182,15 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          go run golang.org/x/tools/cmd/deadcode@v0.51.0 -test ./... 2>&1 | tee deadcode-report.txt
+          if go run golang.org/x/tools/cmd/deadcode@v0.51.0 -test ./... > deadcode-report.txt 2>&1; then
+            echo "Deadcode report generated"
+          else
+            echo "::warning::Deadcode scan returned nonzero; inspect go-deadcode-report artifact."
+          fi
+          count=$(grep -c 'unreachable func:' deadcode-report.txt || true)
+          if [ "$count" -gt 0 ]; then
+            echo "::warning::$count unreachable Go functions reported; inspect go-deadcode-report artifact before removing compatibility code."
+          fi
       - uses: actions/upload-artifact@v6
         if: always()
         with:

@@ -13,6 +13,7 @@ FRP_VERSION="${FRP_VERSION:-0.72.0}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PACK_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 REPO_ROOT="$(cd "${PACK_DIR}/../.." && pwd)"
+FPK_VERSION="$(bash "${SCRIPT_DIR}/fpk-version.sh" "${VERSION}")"
 STAGING="${PACK_DIR}/.build-${ARCH}"
 DIST_DIR="${REPO_ROOT}/packaging/dist"
 CACHE_DIR="${PACK_DIR}/.cache"
@@ -226,9 +227,9 @@ for name in ('fonu', 'frpc'):
 print('All payload architectures verified')
 PYELF
 
-echo "==> Updating manifest (version=${VERSION}, platform=${MANIFEST_PLATFORM})"
+echo "==> Updating manifest (app=${VERSION}, fpk=${FPK_VERSION}, platform=${MANIFEST_PLATFORM})"
 MANIFEST="${STAGING}/manifest"
-sed_inplace "s/@VERSION@/${VERSION}/g" "${MANIFEST}"
+sed_inplace "s/@VERSION@/${FPK_VERSION}/g" "${MANIFEST}"
 sed_inplace "s/@PLATFORM@/${MANIFEST_PLATFORM}/g" "${MANIFEST}"
 
 chmod +x "${STAGING}/cmd/"* "${STAGING}/app/fonu" "${STAGING}/app/frpc"
@@ -344,7 +345,7 @@ pack_variant() {
   fi
   mv "${generated}" "${DIST_DIR}/${fpk_name}"
 
-  python3 - "${DIST_DIR}/${fpk_name}" "${MANIFEST_PLATFORM}" "${VERSION}" "${run_as}" "${display_name}" "${ARCH}" "${STAGING}/app" <<'PYVERIFY'
+  python3 - "${DIST_DIR}/${fpk_name}" "${MANIFEST_PLATFORM}" "${FPK_VERSION}" "${run_as}" "${display_name}" "${ARCH}" "${STAGING}/app" <<'PYVERIFY'
 import hashlib, io, json, pathlib, struct, tarfile, sys
 fpk, platform, version, run_as, display_name, arch, staged_app = sys.argv[1:]
 with tarfile.open(fpk, 'r:gz') as outer:
