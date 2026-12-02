@@ -68,109 +68,6 @@
         </div>
       </header>
 
-      <n-modal
-        v-model:show="usernameModalOpen"
-        preset="card"
-        title="修改用户名"
-        class="user-account-modal"
-        :style="{ width: 'min(420px, calc(100vw - 32px))' }"
-        :mask-closable="!changingUsername"
-      >
-        <n-form
-          label-placement="top"
-          :show-feedback="false"
-          class="user-account-form"
-        >
-          <n-form-item label="新用户名">
-            <n-input
-              v-model:value="usernameForm.new_username"
-              autocomplete="username"
-            />
-          </n-form-item>
-          <n-form-item label="当前密码">
-            <n-input
-              v-model:value="usernameForm.password"
-              type="password"
-              show-password-on="click"
-              autocomplete="current-password"
-              placeholder="验证身份"
-            />
-          </n-form-item>
-        </n-form>
-        <template #footer>
-          <n-space justify="end">
-            <n-button
-              :disabled="changingUsername"
-              @click="usernameModalOpen = false"
-              >取消</n-button
-            >
-            <n-button
-              type="primary"
-              :loading="changingUsername"
-              :disabled="!usernameChanged"
-              @click="submitUsername"
-            >
-              保存
-            </n-button>
-          </n-space>
-        </template>
-      </n-modal>
-
-      <n-modal
-        v-model:show="passwordModalOpen"
-        preset="card"
-        title="修改密码"
-        class="user-account-modal"
-        :style="{ width: 'min(420px, calc(100vw - 32px))' }"
-        :mask-closable="!changingPassword"
-      >
-        <n-form
-          label-placement="top"
-          :show-feedback="false"
-          class="user-account-form"
-        >
-          <n-form-item label="当前密码">
-            <n-input
-              v-model:value="passwordForm.old_password"
-              type="password"
-              show-password-on="click"
-              autocomplete="current-password"
-            />
-          </n-form-item>
-          <n-form-item label="新密码">
-            <n-input
-              v-model:value="passwordForm.new_password"
-              type="password"
-              show-password-on="click"
-              autocomplete="new-password"
-            />
-          </n-form-item>
-          <n-form-item label="确认新密码">
-            <n-input
-              v-model:value="passwordForm.confirm_password"
-              type="password"
-              show-password-on="click"
-              autocomplete="new-password"
-            />
-          </n-form-item>
-        </n-form>
-        <template #footer>
-          <n-space justify="end">
-            <n-button
-              :disabled="changingPassword"
-              @click="passwordModalOpen = false"
-              >取消</n-button
-            >
-            <n-button
-              type="primary"
-              :loading="changingPassword"
-              @click="submitPassword"
-              >保存</n-button
-            >
-          </n-space>
-        </template>
-      </n-modal>
-
       <component :is="embedded ? 'main' : NLayoutContent" class="content">
         <div class="page-shell page-body">
           <router-view v-slot="{ Component }">
@@ -185,21 +82,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   NButton,
   NDropdown,
-  NForm,
-  NFormItem,
   NIcon,
-  NInput,
   NLayout,
   NLayoutContent,
   NLayoutSider,
-  NModal,
   NPopover,
-  NSpace,
   useMessage,
   type DropdownOption,
 } from "naive-ui";
@@ -270,16 +162,6 @@ const versionTitle = computed(() => hasUpdate.value && latest.value
   ? `关于 Fonu · 当前 v${appVersion.value} · 有新版本 v${latest.value.version}`
   : `关于 Fonu · 当前 v${appVersion.value} · ${statusLabel.value}`)
 const adminUsername = ref("");
-const usernameModalOpen = ref(false);
-const passwordModalOpen = ref(false);
-const changingUsername = ref(false);
-const changingPassword = ref(false);
-const usernameForm = reactive({ new_username: "", password: "" });
-const passwordForm = reactive({
-  old_password: "",
-  new_password: "",
-  confirm_password: "",
-});
 let updateTimer: number | undefined;
 let updateInterval: number | undefined;
 let layoutActive = true;
@@ -329,19 +211,12 @@ const activeKey = computed(() => {
 
 const displayUsername = computed(() => adminUsername.value.trim() || "管理员");
 
-const usernameChanged = computed(
-  () =>
-    usernameForm.new_username.trim() !== "" &&
-    usernameForm.new_username.trim() !== adminUsername.value,
-);
-
 const userMenuOptions: DropdownOption[] = [
   { label: "外观设置", key: "appearance" },
   { label: "系统设置", key: "settings" },
   { label: "版本信息", key: "version" },
   { type: "divider", key: "settings-divider" },
-  { label: "修改用户名", key: "username" },
-  { label: "修改密码", key: "password" },
+  { label: "账户安全", key: "account" },
   { type: "divider", key: "account-divider" },
   { label: "退出登录", key: "logout" },
 ];
@@ -355,76 +230,9 @@ async function loadAuthProfile() {
     const status = await routeAuthStatus();
     if (status.username) {
       adminUsername.value = status.username;
-      usernameForm.new_username = status.username;
     }
   } catch {
     // ignore
-  }
-}
-
-function openUsernameModal() {
-  usernameForm.new_username = adminUsername.value;
-  usernameForm.password = "";
-  usernameModalOpen.value = true;
-}
-
-function openPasswordModal() {
-  passwordForm.old_password = "";
-  passwordForm.new_password = "";
-  passwordForm.confirm_password = "";
-  passwordModalOpen.value = true;
-}
-
-async function submitUsername() {
-  const newUsername = usernameForm.new_username.trim();
-  if (!newUsername) {
-    message.warning("请填写登录用户名");
-    return;
-  }
-  if (!usernameForm.password) {
-    message.warning("修改用户名需填写当前密码");
-    return;
-  }
-  changingUsername.value = true;
-  try {
-    await api.changeUsername(usernameForm.password, newUsername);
-    adminUsername.value = newUsername;
-    usernameForm.new_username = newUsername;
-    usernameForm.password = "";
-    usernameModalOpen.value = false;
-    message.success("用户名已更新");
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : "更新用户名失败");
-  } finally {
-    changingUsername.value = false;
-  }
-}
-
-async function submitPassword() {
-  if (!passwordForm.old_password || !passwordForm.new_password) {
-    message.warning("请填写当前密码和新密码");
-    return;
-  }
-  if (passwordForm.new_password !== passwordForm.confirm_password) {
-    message.warning("两次输入的新密码不一致");
-    return;
-  }
-  changingPassword.value = true;
-  try {
-    await api.changePassword(
-      passwordForm.old_password,
-      passwordForm.new_password,
-    );
-    passwordForm.old_password = "";
-    passwordForm.new_password = "";
-    passwordForm.confirm_password = "";
-    passwordModalOpen.value = false;
-    invalidateRouteAuth();
-    message.success("密码已更新");
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : "更新密码失败");
-  } finally {
-    changingPassword.value = false;
   }
 }
 
@@ -433,12 +241,8 @@ async function handleUserMenu(key: string) {
     await router.push({ name: 'settings', query: { tab: key === 'version' ? 'version' : 'general' } });
     return;
   }
-  if (key === "username") {
-    openUsernameModal();
-    return;
-  }
-  if (key === "password") {
-    openPasswordModal();
+  if (key === "account") {
+    await router.push({name:'settings',query:{tab:'account'}});
     return;
   }
   if (key === "logout") {
@@ -632,14 +436,6 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.user-account-form :deep(.n-form-item) {
-  margin-bottom: var(--fonu-space-4);
-}
-
-.user-account-form :deep(.n-form-item:last-child) {
-  margin-bottom: 0;
 }
 
 .content {

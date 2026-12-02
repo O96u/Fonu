@@ -223,11 +223,13 @@ function escapeHtml(value: string): string {
 }
 
 function renderInline(escaped: string): string {
-  return escaped
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/__([^_]+)__/g, '<strong>$1</strong>')
+  // A single token pass prevents generated markup from being reinterpreted in attributes.
+  return escaped.replace(/`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*\*([^*]+)\*\*|__([^_]+)__/g,
+    (_, code, label, href, bold, underlineBold) => {
+      if (code !== undefined) return '<code>' + code + '</code>'
+      if (href !== undefined) return '<a href="' + href + '" target="_blank" rel="noopener noreferrer">' + label + '</a>'
+      return '<strong>' + (bold ?? underlineBold) + '</strong>'
+    })
 }
 
 /** 把 Release 正文渲染成预览。先转义 HTML，再还原常用 Markdown。 */

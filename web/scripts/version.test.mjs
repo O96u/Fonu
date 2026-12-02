@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises'
 import ts from 'typescript'
 const source=(await readFile(new URL('../src/utils/version.ts',import.meta.url),'utf8')).replace(/import \{ GITHUB_REPO \} from ['"][^'"]+['"]/,"const GITHUB_REPO='O96u/Fonu'")
 const {outputText}=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}})
-const {compareVersions,isNewerVersion,pickReleaseNotes}=await import('data:text/javascript;base64,'+Buffer.from(outputText).toString('base64'))
+const {compareVersions,isNewerVersion,pickReleaseNotes,renderReleaseMarkdown}=await import('data:text/javascript;base64,'+Buffer.from(outputText).toString('base64'))
 test('stable ignores beta and beta can upgrade to stable',()=>{
  assert.equal(isNewerVersion('2.0.2-beta.3','2.0.1'),false)
  assert.equal(isNewerVersion('2.0.2','2.0.2-beta.3'),true)
@@ -41,3 +41,10 @@ test('beta.19 receives beta.20 on its own track',()=>{
  assert.equal(isNewerVersion('3.0.0-beta.20','3.0.0'),false)
  assert.equal(isNewerVersion('2.0.2','3.0.0-beta.19'),false)
 })
+
+ test('release markdown does not reparse generated tags inside attributes',()=>{
+ const html=renderReleaseMarkdown('[safe](https://example.test/`x`) **ok** <img src=x onerror=alert(1)>')
+ assert.match(html,/<a href="https:\/\/example\.test\/`x`"/)
+ assert.doesNotMatch(html,/<img|href="[^"]*<code>/)
+ assert.match(html,/<strong>ok<\/strong>/)
+ })

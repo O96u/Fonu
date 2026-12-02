@@ -95,7 +95,7 @@ try {
   }
   return route.fulfill({json:data})
  })
- await page.addInitScript(()=>{localStorage.setItem('fonu-theme','system');localStorage.setItem('fonu-nav-collapsed','true')})
+ await page.addInitScript(()=>{localStorage.setItem('fonu-theme','system');localStorage.setItem('fonu-nav-collapsed','false')})
  await page.goto(base+'/settings')
  const save=page.getByTestId('settings-save-bar').getByRole('button',{name:'保存设置',exact:true})
  // Wait for the specific PUT and durable clean state, not overlapping transient toasts.

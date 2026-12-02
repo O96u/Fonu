@@ -11,10 +11,10 @@ let lastAttempt = 0
 let inFlight: Promise<void> | null = null
 const channelNotes = computed(() => releaseChannelNotes(remoteNotes.value ?? [], currentVersion.value))
 const latest = computed(() => channelNotes.value[0])
-const hasUpdate = computed(() => !!latest.value && isNewerVersion(latest.value.version, currentVersion.value))
+const hasUpdate = computed(() => !checkFailed.value && !!latest.value && isNewerVersion(latest.value.version, currentVersion.value))
 const fromGitHub = computed(() => !checkFailed.value && !!latest.value)
 const notes = computed(() => pickReleaseNotes(remoteNotes.value ?? FALLBACK_RELEASE_NOTES, currentVersion.value, 5))
-const statusLabel = computed(() => hasUpdate.value ? '有新版本' : checking.value ? '检查中…' : fromGitHub.value ? '已是最新' : '未确认更新')
+const statusLabel = computed(() => checking.value ? '检查中…' : checkFailed.value ? '检查更新失败' : hasUpdate.value ? '有新版本' : fromGitHub.value ? '已是最新' : '未确认更新')
 
 function refreshVersion(force = false): Promise<void> {
   if (inFlight) return inFlight
