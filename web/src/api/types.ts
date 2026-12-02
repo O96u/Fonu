@@ -570,6 +570,9 @@ export interface NotifyTestPayload {
   on_cert_renew_success: boolean
   on_cert_renew_failure: boolean
   on_ip_frequent_access: boolean
+  on_public_ip_change?: boolean
+  on_waf_block?: boolean
+  on_waf_ban?: boolean
   on_scan: boolean
   on_cc: boolean
   on_login_failure: boolean
@@ -751,3 +754,5 @@ export interface ProxyBusinessChange { action:'create'|'rename'|'delete'|'assign
 
 export interface ProxyTrafficSnapshot {rules:ProxyTraffic[];total:ProxyTraffic;sampled_at:string;active_window_seconds:number;rate_window_seconds:number}
 export interface ProxyDiagnostic {id:number;upstream:string;checked_at:string;state:string;duration_ms:number;http_status:number;detail:string;metrics?:{dns_ms?:number;tcp_ms?:number;tls_ms?:number;ttfb_ms?:number;remote_address?:string;protocol?:string;tls_version?:string;certificate_expires?:string;frontend?:{host:string;port:number;ipv4:string[];ipv6:string[];dns_error?:string;warnings:string[];listeners:{family:string;state:string;detail:string}[]}}}
+
+export interface NotificationNotice {id:number;at:string;event:string;title:string;detail:string;route:string;read_at:string}

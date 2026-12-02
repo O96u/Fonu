@@ -549,7 +549,7 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 	if !cfg.Enabled || cfg.AcmeOnly { return fmt.Errorf("该 DDNS 配置未启用或仅用于证书申请") }
 	localSaveOnly := false
 	defer func() {
-		if runErr != nil && s.notify != nil && ctx.Err() == nil {
+		if runErr != nil && s.notify != nil && !errors.Is(runErr,context.Canceled) {
 			title := "DDNS 更新失败"
 			if localSaveOnly {
 				title = "DDNS 同步状态保存失败"
@@ -735,7 +735,7 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 			msg:=formatDNSChanges(cfg.RootDomain,changes)
 			if overallStatus!="ok"{msg+="\n同步状态："+overallError}
 			if persistErr!=nil{msg+="\nDNS 已修改，但本地状态保存失败，请检查系统日志。"}
-			s.notify.Alert(ctx,notify.EventDDNSIPChange,"DDNS IP 已变更",msg)
+			s.notify.Alert(ctx,notify.EventDDNSIPChange,"DDNS 记录已同步",msg)
 		}else{s.logger.Warn("ddns notification service unavailable","domain",cfg.RootDomain)}
 	}
 	if persistErr != nil {

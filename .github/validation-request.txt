@@ -1,1 +1,1 @@
-v3 unified validation: CRS P0-P2 catalog policy provenance multipart and opt-in response inspection
+v3 unified validation: WAF UI, expanded service layout, persistent notification inbox, public IP and WAF alerts

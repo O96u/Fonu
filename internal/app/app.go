@@ -215,6 +215,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
           paths:=[]string{filepath.Join(cfg.LogsDir(),"app.log"),filepath.Join(cfg.LogsDir(),"access.log"),cfg.FrpLogPath()}
           return logstore.PruneHistoryArchives(ctx,paths,time.Now().AddDate(0,0,-days))
         }},
+        scheduler.Job{Name:"public_ip_notification",Interval:time.Duration(intervalMinutes)*time.Minute,Timeout:90*time.Second,IntervalOf:func(ctx context.Context)time.Duration{m,_:=settingsStore.GetInt(ctx,settings.KeyDDNSCheckInterval);if m<=0{m=5};return time.Duration(m)*time.Minute},RunErr:func(ctx context.Context)error{v4,v6,err:=ddnsSvc.DetectPublicIP(ctx);if v4==""&&v6==""{return err};return notifySvc.ObservePublicIPs(ctx,v4,v6)}},
 		scheduler.Job{
 			Name:     "ddns",
 			Timeout: 2 * time.Minute,

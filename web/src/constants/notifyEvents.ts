@@ -14,12 +14,13 @@ export interface NotifyEventGroup {
 
 export const NOTIFY_EVENT_GROUPS: NotifyEventGroup[] = [
   {
-    title: 'DDNS',
+    title: '网络与 DDNS',
     events: [
+      {key:'on_public_ip_change',label:'公网 IP 变化',hint:'独立检测公网 IPv4 / IPv6，首次建立基线，不依赖 DNS 写入'},
       {
         key: 'on_ddns_ip_change',
-        label: 'IP 变更',
-        hint: '公网 IP 变更并成功同步到 DNS',
+        label: 'DNS 记录同步',
+        hint: 'DNS 记录实际更新成功时提醒',
       },
       {
         key: 'on_ddns_failure',
@@ -49,20 +50,27 @@ export const NOTIFY_EVENT_GROUPS: NotifyEventGroup[] = [
     ],
   },
   {
-    title: '安全',
+    title: 'WAF 防护',
+    events: [
+      {key:'on_waf_block',label:'WAF 拒绝请求',hint:'真实拒绝，按服务 5 分钟合并提醒；仅检测与白名单不推送'},
+      {key:'on_waf_ban',label:'WAF 自动封禁',hint:'达到封禁条件并实际建立封禁时提醒，不重复通知后续拒绝'},
+    ],
+  },
+  {
+    title: '访问异常与账号安全',
     events: [
       {
         key: 'on_ip_frequent_access',
-        label: 'IP 频繁访问',
-        hint: '超过访问阈值时提醒',
+        label: '单 IP 高频访问',
+        hint: '流量异常提醒，独立于 WAF 攻击检测（默认关闭）',
         detail: '同一 IP 在设定的统计窗口内达到访问次数阈值时告警；仅提醒，不自动封禁。',
         hasThreshold: true,
         thresholdKey: 'ip_frequent',
       },
       {
         key:'on_scan',
-        label:'疑似恶意扫描',
-        hint:'发现疑似扫描行为时提醒',
+        label:'访问日志扫描特征',
+        hint:'基于访问日志的启发式提醒，不等同 WAF 命中',
         detail: '60 秒内同一公网 IP 命中 5 次探测特征，或单入口累计 20 次；同类告警全局冷却 5 分钟。',
       },
       {

@@ -55,6 +55,7 @@ func (m Mode) Valid() bool { return m==Off||m==Detect||m==Block }
 type Decision struct {
  Status int `json:"status"`
  Reason string `json:"reason,omitempty"`
+ AutoBanned bool `json:"auto_banned,omitempty"`
  ResponseState string `json:"response_state,omitempty"`
  OutboundScore *int `json:"outbound_score,omitempty"`
  OutboundThreshold *int `json:"outbound_threshold,omitempty"`

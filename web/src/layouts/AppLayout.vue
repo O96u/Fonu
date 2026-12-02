@@ -57,7 +57,7 @@
             </div>
           </n-popover>
           <n-dropdown trigger="click" :options="modeOptions" @select="setThemeMode"><n-button quaternary circle aria-label="主题模式" title="主题模式"><template #icon><n-icon :component="isDark ? MoonOutline : SunnyOutline" /></template></n-button></n-dropdown>
-          <n-popover trigger="click" placement="bottom-end" @update:show="loadNotifications"><template #trigger><n-button quaternary circle aria-label="通知" title="通知"><template #icon><n-icon :component="NotificationsOutline"/></template></n-button></template><div class="notification-pop"><strong>状态提醒</strong><p v-if="notificationLoading">正在获取状态…</p><p v-else-if="notificationError">状态获取失败，请重新打开。</p><template v-else><router-link v-for="n in notificationRows" :key="n.title" :to="{name:n.route}"><strong>{{ n.title }}</strong><small>{{ n.detail }}</small></router-link><p v-if="!notificationRows.length">暂无待处理事项</p></template><router-link :to="{name:'settings',query:{tab:'notify'}}">通知渠道设置</router-link></div></n-popover>
+          <n-popover trigger="click" placement="bottom-end" @update:show="loadNotifications"><template #trigger><n-button quaternary circle aria-label="通知" title="通知"><template #icon><span class="notification-bell"><n-icon :component="NotificationsOutline"/><span v-if="notificationUnread" class="notification-badge" :aria-label="notificationUnread+' 条未读'">{{notificationUnread>99?'99+':notificationUnread}}</span></span></template></n-button></template><div class="notification-pop"><div class="notification-head"><strong>消息通知</strong><n-button text size="tiny" @click="refreshNotifications(true)">刷新</n-button></div><p v-if="notificationLoading&&!notificationRows.length">正在获取消息…</p><p v-if="notificationError">读取或更新失败，请重试。</p><div class="notification-list"><router-link v-for="n in notificationRows" :key="n.id" :to="noticeTarget(n)" :class="{'notice-new':openedUnread.has(n.id)}"><div class="notice-title"><strong>{{n.title}}</strong><span v-if="openedUnread.has(n.id)" class="notice-dot"/></div><small class="notice-detail">{{n.detail}}</small><small>{{noticeTime(n.at)}}</small></router-link><p v-if="!notificationLoading&&!notificationRows.length">暂无消息</p></div><router-link class="notification-settings" :to="{name:'settings',query:{tab:'notify'}}">通知事件与推送设置</router-link></div></n-popover>
           <n-button tag="a" :href="GITHUB_REPO_URL" target="_blank" rel="noopener noreferrer" quaternary circle title="GitHub 项目" aria-label="GitHub 项目"><template #icon><n-icon :component="LogoGithub"/></template></n-button>
           <n-dropdown :options="userMenuOptions" @select="handleUserMenu">
             <n-button quaternary class="user-btn">
@@ -224,7 +224,8 @@ import {
   SunnyOutline,
   SwapHorizontalOutline,
 } from "@vicons/ionicons5";
-import { api, asList } from "../api/client";
+import { api } from "../api/client";
+import type {NotificationNotice} from "../api/types";
 import { routeAuthStatus, invalidateRouteAuth } from "../router";
 import { GITHUB_REPO_URL } from "../constants/app";
 import { useTheme, themePresets, previewTheme } from "../composables/useTheme";
@@ -311,17 +312,30 @@ const menuDefs = [
 ];
 
 
-const notificationRows = ref<{title:string;detail:string;route:string}[]>([]);
-const notificationLoading = ref(false);
-const notificationError = ref(false);
-async function loadNotifications(show:boolean) {
-  if (!show || notificationLoading.value) return;
-  notificationLoading.value=true; notificationError.value=false;
-  try { const [status,certs]=await Promise.all([api.getStatus(),api.listCertificates()]);
-    notificationRows.value=asList(certs).filter(c=>c.days_left<=30).map(c=>({title:c.domain,detail:c.days_left<0?'证书已过期':'证书剩余 '+c.days_left+' 天',route:'certificates'}));
-    if(status.gateway_status==='stopped') notificationRows.value.push({title:'Go 网关已停止',detail:'检查反向代理',route:'proxies'});
-  } catch {notificationError.value=true;} finally {notificationLoading.value=false;}
+const notificationRows=ref<NotificationNotice[]>([])
+const notificationUnread=ref(0),notificationLoading=ref(false),notificationError=ref(false)
+const openedUnread=ref(new Set<number>()),notificationOpen=ref(false)
+let notificationTimer:number|undefined
+let notificationGeneration=0
+function noticeTime(at:string){const d=new Date(at);return Number.isNaN(d.getTime())?at:d.toLocaleString('zh-CN',{hour12:false})}
+function noticeTarget(n:NotificationNotice){
+ if(n.event==='waf_block')return {name:'logs',query:{tab:'waf'}}
+ if(n.event==='waf_ban')return {name:'security',query:{tab:'rules'}}
+ return {name:['ddns','certificates','proxies','logs','security'].includes(n.route)?n.route:'logs'}
 }
+async function refreshNotifications(mark=false){
+ const generation=++notificationGeneration
+ notificationLoading.value=true;notificationError.value=false
+ try{
+  const data=await api.getNotifications();if(generation!==notificationGeneration||!layoutActive)return
+  notificationRows.value=Array.isArray(data.rows)?data.rows:[];notificationUnread.value=data.unread||0
+  if(mark&&notificationOpen.value&&notificationRows.value.length){
+   openedUnread.value=new Set(notificationRows.value.filter(n=>!n.read_at).map(n=>n.id))
+   if(notificationUnread.value){await api.readNotifications(notificationRows.value[0].id);if(generation===notificationGeneration){notificationUnread.value=0}}
+  }
+ }catch{if(generation===notificationGeneration)notificationError.value=true}finally{if(generation===notificationGeneration)notificationLoading.value=false}
+}
+function loadNotifications(show:boolean){notificationOpen.value=show;if(show){openedUnread.value=new Set();void refreshNotifications(true)}else{openedUnread.value=new Set()}}
 const activeKey = computed(() => {
   const name = route.name;
   return typeof name === "string" ? name : "dashboard";
@@ -452,11 +466,12 @@ async function handleUserMenu(key: string) {
 onMounted(() => {
   loadVersion();
   loadAuthProfile();
+  void refreshNotifications();notificationTimer=window.setInterval(()=>{if(!notificationOpen.value&&!notificationLoading.value)void refreshNotifications()},15000);
   window.addEventListener("resize", updateViewport, { passive: true });
 });
 
 onUnmounted(() => {
-  layoutActive = false;
+  layoutActive = false;notificationGeneration++;if(notificationTimer!==undefined)window.clearInterval(notificationTimer);
   if (updateTimer !== undefined) window.clearTimeout(updateTimer);
   window.removeEventListener("resize", updateViewport);
 });
@@ -810,4 +825,5 @@ onUnmounted(() => {
   .app-layout--fpk :deep(.settings-nav-item) { font-size:12px; }
   .app-layout--fpk :deep(.settings-nav-item .n-icon) { font-size:16px; }
 }
+.notification-bell{position:relative;display:inline-flex;align-items:center}.notification-badge{position:absolute;top:-7px;right:-11px;min-width:15px;height:15px;border-radius:10px;background:var(--fonu-error);color:white;font-size:10px;font-weight:600;line-height:15px;text-align:center;padding:0 3px;pointer-events:none}.notification-pop{width:min(360px,calc(100vw - 48px));gap:8px}.notification-head{display:flex;align-items:center;justify-content:space-between;padding:4px 6px}.notification-list{max-height:min(400px,60vh);overflow:auto}.notification-list a{color:var(--fonu-text);padding:10px 8px;border-top:1px solid var(--fonu-border);border-radius:6px}.notification-list a:hover,.notification-list a.notice-new{background:var(--fonu-bg-muted)}.notice-title{display:flex;align-items:center;gap:6px;justify-content:space-between}.notice-dot{height:7px;width:7px;border-radius:50%;background:var(--fonu-brand);flex-shrink:0}.notification-pop .notice-detail{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.notification-settings{font-size:12px}
 </style>

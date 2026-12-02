@@ -47,18 +47,19 @@ func(b *wafBanState)prune(now time.Time){
 		if !e.Until.After(now)&&(!e.Until.IsZero()||!e.Start.Add(b.window).After(now)){delete(b.entries,ip)}
 	}
 }
-func(b *wafBanState)record(r *http.Request,now time.Time){
-	ip:=banIP(r);if !ip.IsValid(){return}
+func(b *wafBanState)record(r *http.Request,now time.Time)bool{
+	ip:=banIP(r);if !ip.IsValid(){return false}
 	b.mu.Lock();defer b.mu.Unlock()
  // Old in-flight transactions must not recreate a newly exempted ban.
- if b.whitelist.exemptsBan(ip){return}
+ if b.whitelist.exemptsBan(ip){return false}
 	e,ok:=b.entries[ip]
-	if e.Until.After(now){return}
-	if !ok&&len(b.entries)>=maxTrackedWAFIPs{b.prune(now);if len(b.entries)>=maxTrackedWAFIPs{return}}
+	if e.Until.After(now){return false}
+	if !ok&&len(b.entries)>=maxTrackedWAFIPs{b.prune(now);if len(b.entries)>=maxTrackedWAFIPs{return false}}
 	if !e.Start.Add(b.window).After(now)||!e.Until.IsZero(){e=wafBanEntry{Start:now}}
 	e.Count++
 	if e.Count>=b.hits{e.Until=now.Add(b.duration)}
 	b.entries[ip]=e
+ return e.Until.After(now)
 }
 func(b *wafBanState)blocked(ip netip.Addr,now time.Time)bool{
 	if !ip.IsValid(){return false}

@@ -90,7 +90,7 @@
               </button>
             </div>
           </div>
-          <div class="form-switch-row"><div class="form-switch-row__text"><div class="form-switch-row__label">启用通知</div><div class="form-switch-row__hint">关闭后保留配置，不再推送告警</div></div><n-switch v-model:value="notifyEnabled" data-testid="notify-enabled" /></div>
+          <div class="form-switch-row"><div class="form-switch-row__text"><div class="form-switch-row__label">启用第三方推送</div><div class="form-switch-row__hint">关闭后仍保留站内事件通知，不向第三方发送</div></div><n-switch v-model:value="notifyEnabled" data-testid="notify-enabled" /></div>
           <div class="notify-config-panel">
           <h3>{{channelOptions.find(item=>item.key===selectedChannel)?.label}} 配置</h3>
           <div v-if="selectedNotifyType === 'email'" class="settings-fields settings-fields--compact">
@@ -219,8 +219,8 @@
           </div>
 
           <div class="notify-test-row"><n-button :loading="notifyTesting" :disabled="!notifyEnabled" @click="testNotify">测试通知</n-button><p class="field-hint">使用当前表单发送测试消息，无需保存；正式事件仍按已保存的设置发送</p></div>
-          </div></div><div class="notify-events" :class="{'notify-events-disabled':!notifyEnabled}">
-            <div class="notify-events__title">告警事件</div>
+          </div></div><div class="notify-events">
+            <div class="notify-events__title">通知事件</div><p class="field-hint">勾选的事件进入顶部通知中心；开启第三方推送时同时发送到已选通道。</p>
             <div v-for="group in NOTIFY_EVENT_GROUPS" :key="group.title" class="notify-event-group">
               <div class="notify-event-group__title">{{ group.title }}</div>
               <div class="form-switch-list">
@@ -729,6 +729,9 @@ const savedWebhookAPIBase=ref('')
 const savedWebhookSigned=ref(false)
 
 const notifyEventFlags = reactive<Record<string, boolean>>({
+  on_public_ip_change:true,
+  on_waf_block:true,
+  on_waf_ban:true,
   on_ddns_ip_change: true,
   on_ddns_failure: true,
   on_cert_expiry: true,
@@ -1062,6 +1065,9 @@ function applyNotifySettings(settings: Record<string, string>) {
   const flagOn = (key: string) => settings[key] !== '0' && settings[key] !== 'false'
   const flagOptIn = (key: string) => settings[key] === '1' || settings[key] === 'true'
 
+  notifyEventFlags.on_public_ip_change=flagOn('notify_on_public_ip_change')
+  notifyEventFlags.on_waf_block=flagOn('notify_on_waf_block')
+  notifyEventFlags.on_waf_ban=flagOn('notify_on_waf_ban')
   notifyEventFlags.on_scan=flagOptIn('notify_on_scan')
   notifyEventFlags.on_cc=flagOptIn('notify_on_cc')
   const hasNewNotifyEvents =
@@ -1152,6 +1158,9 @@ function buildNotifyTestPayload(): NotifyTestPayload {
     email: JSON.parse(buildNotifyEmailJSON()) as NotifyEmailConfig,
     webhook: JSON.parse(buildNotifyWebhookJSON()) as NotifyWebhookConfig,
     telegram: JSON.parse(buildNotifyTelegramJSON()) as NotifyTelegramConfig,
+    on_public_ip_change:notifyEventFlags.on_public_ip_change,
+    on_waf_block:notifyEventFlags.on_waf_block,
+    on_waf_ban:notifyEventFlags.on_waf_ban,
     on_ddns_ip_change: notifyEventFlags.on_ddns_ip_change,
     on_ddns_failure: notifyEventFlags.on_ddns_failure,
     on_cert_expiry: notifyEventFlags.on_cert_expiry,
@@ -1200,6 +1209,9 @@ function buildSavePayload() {
     notify_webhook_secret: buildWebhookSecret(),
     notify_telegram_json: buildNotifyTelegramJSON(),
     notify_telegram_token: resolveSecretInput(notifyTelegramToken.value, notifyTelegram.has_bot_token),
+    notify_on_public_ip_change:notifyEventFlags.on_public_ip_change?'1':'0',
+    notify_on_waf_block:notifyEventFlags.on_waf_block?'1':'0',
+    notify_on_waf_ban:notifyEventFlags.on_waf_ban?'1':'0',
     notify_on_ddns_ip_change: notifyEventFlags.on_ddns_ip_change ? '1' : '0',
     notify_on_ddns_failure: notifyEventFlags.on_ddns_failure ? '1' : '0',
     notify_on_cert_expiry: notifyEventFlags.on_cert_expiry ? '1' : '0',
