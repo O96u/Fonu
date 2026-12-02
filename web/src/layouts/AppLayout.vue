@@ -28,11 +28,12 @@
 
       <div class="sider-footer" :class="{'sider-footer--compact':collapsed}">
         <router-link class="sider-footer__version-chip"
-          :class="{'sider-footer__version-chip--update':hasUpdate}"
           :to="{name:'settings',query:{tab:'version'}}"
           :title="versionTitle" :aria-label="versionTitle" data-testid="sidebar-version">
-          <span class="sider-footer__brand"><span class="sider-footer__wordmark">Fonu</span><span v-if="hasUpdate" class="sider-footer__update-dot" aria-label="有新版本"/></span>
-          <span v-if="!collapsed" class="sider-footer__version">v{{appVersion}}</span>
+          <span v-if="!collapsed" class="sider-footer__version">{{ versionDisplay.core }}</span>
+          <span v-if="!collapsed && versionDisplay.label" class="sider-footer__channel">{{ versionDisplay.label }}</span>
+          <n-icon v-if="hasUpdate" class="sider-footer__update" :component="ArrowUpCircleOutline" aria-hidden="true"/>
+          <n-icon v-else-if="collapsed" class="sider-footer__info" :component="InformationCircleOutline" aria-hidden="true"/>
         </router-link>
       </div>
     </n-layout-sider>
@@ -203,6 +204,8 @@ import {
   type DropdownOption,
 } from "naive-ui";
 import {
+  ArrowUpCircleOutline,
+  InformationCircleOutline,
   ChevronDownOutline,
   CloudOutline,
   CogOutline,
@@ -253,7 +256,19 @@ function setNavigation(value: boolean) { manualCollapsed.value = value; try { lo
 function updateViewport() { viewportWidth.value = window.innerWidth; }
 
 const {currentVersion:appVersion,latest,hasUpdate,statusLabel,refreshVersion}=useVersionUpdate();
-const versionTitle=computed(()=>hasUpdate.value&&latest.value?`当前 v${appVersion.value}，有新版本 v${latest.value.version}，查看更新日志`:`当前 v${appVersion.value} · ${statusLabel.value}`);
+const versionDisplay = computed(() => {
+  const raw = appVersion.value.replace(/^v/i, '').trim()
+  const match = /^(\d+\.\d+\.\d+)(?:-([^+]+))?(?:\+.+)?$/.exec(raw)
+  if (!match) return { core: raw ? 'v' + raw : '—', label: '' }
+  const pre = match[2] || ''
+  const known = /^(beta|rc|pr|alpha)(?:[.-](.+))?$/i.exec(pre)
+  const names: Record<string, string> = { beta: 'Beta', rc: 'RC', pr: 'PR', alpha: 'Alpha' }
+  const label = known ? names[known[1].toLowerCase()] + (known[2] ? ' ' + known[2] : '') : pre
+  return { core: 'v' + match[1], label }
+})
+const versionTitle = computed(() => hasUpdate.value && latest.value
+  ? `关于 Fonu · 当前 v${appVersion.value} · 有新版本 v${latest.value.version}`
+  : `关于 Fonu · 当前 v${appVersion.value} · ${statusLabel.value}`)
 const adminUsername = ref("");
 const usernameModalOpen = ref(false);
 const passwordModalOpen = ref(false);
@@ -556,17 +571,15 @@ onUnmounted(() => {
   display: none !important;
 }
 
-.sider-footer{flex-shrink:0;padding:9px 12px 10px;border-top:1px solid var(--fonu-border);min-width:0}
-.sider-footer__version-chip{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;min-height:32px;padding:5px 4px;box-sizing:border-box;border-radius:6px;color:var(--fonu-text-secondary);text-decoration:none}
-.sider-footer__version-chip:focus-visible{outline:2px solid var(--fonu-brand);outline-offset:2px}
-.sider-footer__brand{display:inline-flex;align-items:center;gap:5px;flex-shrink:0}
-.sider-footer__wordmark{font-size:14px;font-weight:700;line-height:1.4;letter-spacing:-.25px;color:var(--fonu-brand-text)}
-.sider-footer__version{min-width:0;text-align:right;font-size:11px;font-weight:400;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;transition:color .15s}
-.sider-footer__version-chip--update,.sider-footer__version-chip:hover{color:var(--fonu-brand-text)}
-.sider-footer__update-dot{width:6px;height:6px;border-radius:50%;background:var(--fonu-brand);flex-shrink:0}
-.sider-footer--compact{padding:8px 6px}
-.sider-footer--compact .sider-footer__version-chip{justify-content:center;padding:7px 0}
-.sider-footer--compact .sider-footer__wordmark{font-size:12px}
+.sider-footer{flex-shrink:0;padding:0;border-top:1px solid var(--fonu-border);min-width:0}
+.sider-footer__version-chip{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;height:52px;padding:0 8px;box-sizing:border-box;color:var(--fonu-text-secondary);text-decoration:none;transition:background-color .15s;cursor:pointer}
+.sider-footer__version-chip:hover{background:color-mix(in srgb,var(--fonu-text-secondary) 8%,transparent)}
+.sider-footer__version-chip:focus-visible{outline:2px solid var(--fonu-brand);outline-offset:-3px}
+.sider-footer__version{min-width:0;font-size:12px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.sider-footer__channel{min-width:0;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 6px;border-radius:4px;background:color-mix(in srgb,var(--fonu-brand) 12%,transparent);color:var(--fonu-brand-text);font-size:10px;font-weight:500;line-height:1.5}
+.sider-footer__update{flex-shrink:0;font-size:18px;color:#dc2626}
+.sider-footer__info{font-size:18px}
+.sider-footer--compact .sider-footer__version-chip{padding:0}
 .app-main {
   display: flex;
   flex-direction: column;
@@ -726,9 +739,7 @@ onUnmounted(() => {
 .app-layout--fpk .side-nav button[aria-current=page] {color:var(--fonu-brand-text);font-weight:600;}
 .app-layout--fpk.app-layout--compact .side-nav { padding:16px 0; gap:7px; }
 .app-layout--fpk.app-layout--compact .side-nav button { width:42px; padding:0; justify-content:center; }
-.app-layout--fpk .sider-footer { padding:12px; }
-.app-layout--fpk .sider-footer--compact { padding:8px 6px; }
-.app-layout--fpk .sider-footer:not(.sider-footer--compact){padding:10px 8px;}
+
 .app-layout--fpk .app-sider :deep(.n-layout-toggle-bar) { z-index:3; }
 .app-layout--fpk .topbar { justify-content:space-between; padding-inline:16px; height:44px; box-sizing:border-box; gap:8px; }
 .app-layout--fpk .topbar__page { font-size:14px; }
