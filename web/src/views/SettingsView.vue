@@ -741,6 +741,7 @@ const notifyEventFlags = reactive<Record<string, boolean>>({
   on_scan:false,
   on_cc:false,
   on_login_failure: false,
+  on_maintenance_failure:true,
   on_gateway_publication_failure: true,
 })
 const notifyIPFrequentThreshold = ref(100)
@@ -1068,6 +1069,7 @@ function applyNotifySettings(settings: Record<string, string>) {
   notifyEventFlags.on_public_ip_change=flagOn('notify_on_public_ip_change')
   notifyEventFlags.on_waf_block=flagOn('notify_on_waf_block')
   notifyEventFlags.on_waf_ban=flagOn('notify_on_waf_ban')
+  notifyEventFlags.on_maintenance_failure=flagOn('notify_on_maintenance_failure')
   notifyEventFlags.on_scan=flagOptIn('notify_on_scan')
   notifyEventFlags.on_cc=flagOptIn('notify_on_cc')
   const hasNewNotifyEvents =
@@ -1170,6 +1172,7 @@ function buildNotifyTestPayload(): NotifyTestPayload {
     on_scan:notifyEventFlags.on_scan,
     on_cc:notifyEventFlags.on_cc,
     on_login_failure: notifyEventFlags.on_login_failure,
+    on_maintenance_failure:notifyEventFlags.on_maintenance_failure,
     on_gateway_publication_failure: notifyEventFlags.on_gateway_publication_failure,
     ip_frequent_threshold: notifyIPFrequentThreshold.value,
     ip_frequent_window_sec: notifyIPFrequentWindowSec.value,
@@ -1221,6 +1224,7 @@ function buildSavePayload() {
     notify_on_scan:notifyEventFlags.on_scan?'1':'0',
     notify_on_cc:notifyEventFlags.on_cc?'1':'0',
     notify_on_login_failure: notifyEventFlags.on_login_failure ? '1' : '0',
+    notify_on_maintenance_failure:notifyEventFlags.on_maintenance_failure?'1':'0',
     notify_on_gateway_publication_failure: notifyEventFlags.on_gateway_publication_failure ? '1' : '0',
     notify_ip_frequent_threshold: String(notifyIPFrequentThreshold.value || 100),
     notify_ip_frequent_window_sec: String(notifyIPFrequentWindowSec.value || 60),

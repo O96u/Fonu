@@ -353,6 +353,7 @@ func (s *Service) enabledFor(cfg RuntimeConfig, event string) bool {
  case EventCC:return cfg.OnCC
 	case EventLoginFailure:
 		return cfg.OnLoginFailure
+	case EventMaintenanceFailure:return cfg.OnMaintenanceFailure
 	case EventGatewayPublicationFailure:
 		return cfg.OnGatewayPublicationFailure
 	default:

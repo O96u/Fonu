@@ -99,6 +99,7 @@ func (s *Store) load(ctx context.Context, decrypt bool, strict ...bool) (Config,
  cfg.OnScan=flagValue(settings.KeyNotifyOnScan,false)
  cfg.OnCC=flagValue(settings.KeyNotifyOnCC,false)
  cfg.OnLoginFailure=flagValue(settings.KeyNotifyOnLoginFailure,false)
+ cfg.OnMaintenanceFailure=flagValue(settings.KeyNotifyOnMaintenanceFailure,true)
  cfg.OnGatewayPublicationFailure=flagValue(settings.KeyNotifyOnGatewayPublicationFailure,true)
 
 	smtpEnc, _ := get(settings.KeyNotifySMTPPassword)
@@ -171,6 +172,7 @@ func hasNotifyEventSettings(ctx context.Context, store *settings.Store) bool {
  settings.KeyNotifyOnCC,
 		settings.KeyNotifyOnCertRenewFailure,
 		settings.KeyNotifyOnLoginFailure,
+		settings.KeyNotifyOnMaintenanceFailure,
 		settings.KeyNotifyOnGatewayPublicationFailure,
 	}
 	for _, key := range keys {
@@ -229,6 +231,7 @@ func (s *Store) PrepareSave(ctx context.Context, in SaveInput) (map[string]strin
  values[settings.KeyNotifyOnCC]=strconv.FormatBool(in.OnCC)
 	values[settings.KeyNotifyOnCertRenewFailure] = strconv.FormatBool(in.OnCertRenewFailure)
 	values[settings.KeyNotifyOnLoginFailure] = strconv.FormatBool(in.OnLoginFailure)
+	values[settings.KeyNotifyOnMaintenanceFailure] = strconv.FormatBool(in.OnMaintenanceFailure)
 	values[settings.KeyNotifyOnGatewayPublicationFailure] = strconv.FormatBool(in.OnGatewayPublicationFailure)
 	threshold := in.IPFrequentThreshold
 	if threshold <= 0 {
@@ -454,6 +457,7 @@ func ParseSaveInputFromMap(values map[string]string, existing Config) (SaveInput
  in.OnCC=boolFromMapOr(values,settings.KeyNotifyOnCC,existing.OnCC)
 	in.OnCertRenewFailure = boolFromMapOr(values, settings.KeyNotifyOnCertRenewFailure, existing.OnCertRenewFailure)
 	in.OnLoginFailure = boolFromMapOr(values, settings.KeyNotifyOnLoginFailure, existing.OnLoginFailure)
+	in.OnMaintenanceFailure = boolFromMapOr(values,settings.KeyNotifyOnMaintenanceFailure,existing.OnMaintenanceFailure)
 	in.OnGatewayPublicationFailure = boolFromMapOr(values, settings.KeyNotifyOnGatewayPublicationFailure, existing.OnGatewayPublicationFailure)
 	in.IPFrequentThreshold = intSettingFromMapOr(values, settings.KeyNotifyIPFrequentThreshold, existing.IPFrequentThreshold, DefaultIPFrequentThreshold)
 	in.IPFrequentWindowSec = intSettingFromMapOr(values, settings.KeyNotifyIPFrequentWindowSec, existing.IPFrequentWindowSec, DefaultIPFrequentWindowSec)
@@ -486,6 +490,7 @@ func mapHasNotifySavePayload(values map[string]string) bool {
  settings.KeyNotifyOnCC,
 		settings.KeyNotifyOnCertRenewFailure,
 		settings.KeyNotifyOnLoginFailure,
+		settings.KeyNotifyOnMaintenanceFailure,
 		settings.KeyNotifyOnGatewayPublicationFailure,
 		settings.KeyNotifyIPFrequentThreshold,
 		settings.KeyNotifyIPFrequentWindowSec,

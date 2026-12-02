@@ -13,6 +13,7 @@ const (
  EventScan="suspected_scan"
  EventCC="suspected_cc"
 	EventLoginFailure       = "login_failure"
+	EventMaintenanceFailure = "maintenance_failure"
 	EventGatewayPublicationFailure = "gateway_publication_failure"
 
 	MaskedSecret = "********"
@@ -97,6 +98,7 @@ type Config struct {
  OnScan bool `json:"on_scan"`
  OnCC bool `json:"on_cc"`
 	OnLoginFailure         bool `json:"on_login_failure"`
+	OnMaintenanceFailure bool `json:"on_maintenance_failure"`
 	OnGatewayPublicationFailure   bool `json:"on_gateway_publication_failure"`
 	IPFrequentThreshold    int  `json:"ip_frequent_threshold"`
 	IPFrequentWindowSec    int  `json:"ip_frequent_window_sec"`
@@ -131,6 +133,7 @@ type SaveInput struct {
  OnScan bool
  OnCC bool
 	OnLoginFailure         bool
+	OnMaintenanceFailure bool
 	OnGatewayPublicationFailure   bool
 	IPFrequentThreshold    int
 	IPFrequentWindowSec    int

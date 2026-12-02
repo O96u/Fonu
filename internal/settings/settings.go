@@ -63,6 +63,7 @@ const (
  KeyNotifyOnCC = "notify_on_cc"
 	KeyNotifyOnCertRenewFailure     = "notify_on_cert_renew_failure"
 	KeyNotifyOnLoginFailure         = "notify_on_login_failure"
+	KeyNotifyOnMaintenanceFailure = "notify_on_maintenance_failure"
 	KeyNotifyOnGatewayPublicationFailure   = "notify_on_gateway_publication_failure"
 	KeyNotifyIPFrequentThreshold    = "notify_ip_frequent_threshold"
 	KeyNotifyIPFrequentWindowSec    = "notify_ip_frequent_window_sec"

@@ -5,7 +5,8 @@ import {api} from '../api/client'
 import FonuCard from './FonuCard.vue'
 import {formatLogTime} from '../utils/format'
 import {useAppTimezone} from '../composables/useAppTimezone'
-type RecentEvent={id:number;time:string;service_id:number;service:string;domain:string;client_ip:string;rule_ids:number[];action:'detect'|'block'|'whitelist'}
+import type { WAFEvent } from '../api/types'
+type RecentEvent=Pick<WAFEvent,'id'|'time'|'service_id'|'service'|'domain'|'client_ip'|'rule_ids'|'action'>
 const props=withDefaults(defineProps<{limit?:number;compact?:boolean}>(),{limit:10,compact:false})
 const rows=ref<RecentEvent[]>([]),loading=ref(false),error=ref('')
 const logTimeZone=useAppTimezone()

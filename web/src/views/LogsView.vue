@@ -123,7 +123,7 @@ import { DesktopOutline, GlobeOutline, GitNetworkOutline, CheckmarkCircleOutline
 
 const props=defineProps<{securityOnly?:boolean}>()
 type LogTab = 'system'|'access'|'frp'|'waf'
-type WAFEvent={id:number;time:string;service_id:number;service:string;domain:string;port:number;client_ip:string;method:string;rule_ids:number[];category:string;action:'detect'|'block'|'whitelist';score:number;paranoia:number;detection_paranoia?:number;detection_score?:number;level_scores?:[number,number,number,number];review?:string;duration_ms:number;partial?:boolean;geo?:string;inbound_threshold?:number;threshold_reached?:boolean;would_block?:boolean;effective_mode?:string;crs_version?:string;coraza_version?:string;profile_id?:string;profile_name?:string;policy_revision?:string;reason?:string;interrupt_rule_id?:number;response_state?:string;outbound_score?:number;outbound_threshold?:number;path?:string;request_id?:string;matches?:{rule_id:number;name:string;targets?:{variable:string;field?:string}[]}[]}
+import type { WAFEvent } from '../api/types'
 import {wafCategory,wafReviewLabel} from '../utils/wafDisplay'
 type LogFilter = {serviceId:number|null;ruleId:string;requestId:string;review:string|null;keyword:string;service:string;ip:string;kind:string|null;status:number|null;level:string|null;range:string;custom:[number,number]|null}
 const makeFilter=():LogFilter=>({serviceId:null,ruleId:'',requestId:'',review:null,keyword:'',service:'',ip:'',kind:null,status:null,level:null,range:'all',custom:null})

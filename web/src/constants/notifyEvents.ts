@@ -98,6 +98,7 @@ export const NOTIFY_EVENT_GROUPS: NotifyEventGroup[] = [
         hint: '网关配置应用失败时提醒',
         detail: '收到告警后可在反向代理运行诊断查看状态，并检查系统日志。',
       },
+      {key:'on_maintenance_failure',label:'自动维护失败',hint:'自动备份、IP 数据更新或域名续期失败时提醒，同类任务 6 小时去重'},
     ],
   },
 ]

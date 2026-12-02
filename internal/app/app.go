@@ -194,9 +194,11 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	if intervalMinutes <= 0 {
 		intervalMinutes = 5
 	}
+ maintenanceFailed:=func(ctx context.Context,key,title string,err error){if err!=nil&&ctx.Err()!=context.Canceled{notifySvc.AlertOnce(ctx,notify.EventMaintenanceFailure,title,"自动维护任务未完成，请查看系统日志。",key,6*time.Hour)}}
  firstGeoRefresh:=true
  	sched := scheduler.New(
-        scheduler.Job{Name:"geo_database",Interval:24*time.Hour,Timeout:5*time.Minute,RunErr:func(ctx context.Context)error{
+        scheduler.Job{Name:"geo_database",Interval:24*time.Hour,Timeout:5*time.Minute,RunErr:func(ctx context.Context)(err error){
+          defer func(){maintenanceFailed(ctx,"geo_database","IP 数据更新失败",err)}()
           // Ensure loads the installed databases at startup; do not race it
           // with an unnecessary download on the scheduler's first invocation.
           if firstGeoRefresh{firstGeoRefresh=false;return nil}
@@ -204,7 +206,8 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
           if result.IPv4Error!=""||result.IPv6Error!=""{return fmt.Errorf("%s %s",result.IPv4Error,result.IPv6Error)}
           return nil
         }},
- scheduler.Job{Name:"local_backup",Interval:time.Minute,Timeout:10*time.Minute,RunErr:func(ctx context.Context)error{
+ scheduler.Job{Name:"local_backup",Interval:time.Minute,Timeout:10*time.Minute,RunErr:func(ctx context.Context)(err error){
+ defer func(){maintenanceFailed(ctx,"local_backup","自动备份失败",err)}()
  enabled,err:=settingsStore.GetBool(ctx,settings.KeyLocalBackupEnabled);if err!=nil||!enabled{return err}
  keep,err:=settingsStore.GetInt(ctx,settings.KeyLocalBackupKeep);if err!=nil{return err}
  return backupSvc.AutoBackup(ctx,keep)
@@ -245,7 +248,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 			Name:     "dnshe_renew",
 			Timeout: 5 * time.Minute,
 			Interval: 24 * time.Hour,
-			RunErr: dnsheRenewSvc.TickErr,
+			RunErr: func(ctx context.Context)error{err:=dnsheRenewSvc.TickErr(ctx);maintenanceFailed(ctx,"dnshe_renew","域名自动续期失败",err);return err},
 			RetryMin: 15*time.Minute,
 			RetryMax: 2*time.Hour,
 		},

@@ -82,6 +82,7 @@ func eventGuidance(event string) (status, action string) {
 		return "疑似异常", "前往日志中心的访问日志，按入口及来源 IP 核对流量；确认真实客户端 IP 后，可从访问记录管理黑名单：匹配服务时仅限制该规则，未匹配服务时才提供全局封禁确认。分布式高频访问建议结合限流与 CDN 防护。"
 	case EventLoginFailure:
 		return "登录异常", "核查登录日志；如非本人操作，请检查账号安全。"
+	case EventMaintenanceFailure:return "维护任务失败", "前往系统日志查看任务失败原因。"
 	case EventGatewayPublicationFailure:
 		return "需要处理", "查看原生网关运行状态和系统日志，确认实际运行配置。"
 	case "test":
@@ -111,6 +112,7 @@ func eventMetaFor(event string) eventMeta {
 		return eventMeta{"🛡️", "安全"}
 	case EventLoginFailure:
 		return eventMeta{"🔐", "安全"}
+	case EventMaintenanceFailure:return eventMeta{"⚙️","系统维护"}
 	case EventGatewayPublicationFailure:
 		return eventMeta{"⚙️", "系统"}
 	case "test":

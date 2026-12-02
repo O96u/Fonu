@@ -40,6 +40,7 @@ func noticeFor(event,title,detail string)Notice{
  case EventCertRenewFailure:route="certificates";detail="证书续签失败，请查看证书任务详情。"
  case EventGatewayPublicationFailure:route="proxies";detail="原生网关配置未能应用，请查看运行诊断。"
  case EventWAFBan:route="security"
+ case EventMaintenanceFailure:route="logs"
  }
  return Notice{At:time.Now().UTC().Format(time.RFC3339Nano),Event:event,Title:noticeText(title,120),Detail:noticeText(detail,1500),Route:route}
 }

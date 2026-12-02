@@ -576,6 +576,7 @@ export interface NotifyTestPayload {
   on_scan: boolean
   on_cc: boolean
   on_login_failure: boolean
+  on_maintenance_failure?: boolean
   on_gateway_publication_failure: boolean
   ip_frequent_threshold: number
   ip_frequent_window_sec: number
@@ -756,3 +757,5 @@ export interface ProxyTrafficSnapshot {rules:ProxyTraffic[];total:ProxyTraffic;s
 export interface ProxyDiagnostic {id:number;upstream:string;checked_at:string;state:string;duration_ms:number;http_status:number;detail:string;metrics?:{dns_ms?:number;tcp_ms?:number;tls_ms?:number;ttfb_ms?:number;remote_address?:string;protocol?:string;tls_version?:string;certificate_expires?:string;frontend?:{host:string;port:number;ipv4:string[];ipv6:string[];dns_error?:string;warnings:string[];listeners:{family:string;state:string;detail:string}[]}}}
 
 export interface NotificationNotice {id:number;at:string;event:string;title:string;detail:string;route:string;read_at:string}
+
+export type WAFEvent={id:number;time:string;service_id:number;service:string;domain:string;port:number;client_ip:string;method:string;rule_ids:number[];category:string;action:'detect'|'block'|'whitelist';score:number;paranoia:number;detection_paranoia?:number;detection_score?:number;level_scores?:[number,number,number,number];review?:string;duration_ms:number;partial?:boolean;geo?:string;inbound_threshold?:number;threshold_reached?:boolean;would_block?:boolean;effective_mode?:string;crs_version?:string;coraza_version?:string;profile_id?:string;profile_name?:string;policy_revision?:string;reason?:string;interrupt_rule_id?:number;response_state?:string;outbound_score?:number;outbound_threshold?:number;path?:string;request_id?:string;matches?:{rule_id:number;name:string;targets?:{variable:string;field?:string}[]}[]}
