@@ -4,7 +4,7 @@
 
 - [完整发布说明](docs/releases/v3.0.0-beta.26.md)
 - 恢复原应用包名 fonu、原用户组、桌面入口和共享目录；普通版显示 Fonu，Root 版显示 Fonu Root。
-- 保留已有数据库和加密密钥的重装保护，提供临时包名迁回 fonu 的说明及离线工具。
+- 保留已有数据库和加密密钥的重装保护，保留离线数据迁移工具。
 - 普通签名及 Root 未签名双架构发布策略不变。
 
 ## [v3.0.0-beta.25]
@@ -279,7 +279,6 @@ All notable changes to this project will be documented in this file.
 
 [与 v2.0.2 的完整变更](https://github.com/O96u/Fonu/compare/v2.0.2...v3.0.0-beta.1) · [问题反馈](https://github.com/O96u/Fonu/issues)
 
-
 ## [v2.0.2] - 2026-11-30
 
 ### 动态域名与证书
@@ -357,7 +356,6 @@ All notable changes to this project will be documented in this file.
 
 使用 `SHA256SUMS.txt` 校验安装包。详细部署与使用说明见 [README](https://github.com/O96u/Fonu/blob/v2/README.md)。
 
-
 ## [v2.0.0-rc.01] - 2026-11-26
 
 ### 主要更新
@@ -381,7 +379,6 @@ All notable changes to this project will be documented in this file.
 ### 校验
 
 SHA256SUMS.txt 提供四个 FPK 文件的 SHA-256。此次 RC 不覆盖稳定版 Latest，也不覆盖 Docker Hub latest。
-
 
 ## [v2.0.0-beta.29] - 2026-11-26
 
@@ -428,7 +425,6 @@ SHA256SUMS.txt 提供四个 FPK 文件的 SHA-256。此次 RC 不覆盖稳定版
 
 Beta 23 未单独发布，以下主页面重构并入 Beta 24。
 
-
 ### 反向代理主页面
 
 - 全新的服务中心布局，列表/卡片切换并记忆，业务分组独立持久化；监听入口保留独立管理窗口。
@@ -437,7 +433,6 @@ Beta 23 未单独发布，以下主页面重构并入 Beta 24。
 - 业务分组新增、重命名、排序、移动及删除，不触发 Nginx 重载；删除分组不会删除代理规则。
 - 根据实际内容区域宽度自适应布局，主列表不使用固定高度内层滚动。
 - 新增业务分组数据库迁移 027，兼容既有规则，默认未分组。
-
 
 ## [v2.0.0-beta.22] - 2026-11-26
 

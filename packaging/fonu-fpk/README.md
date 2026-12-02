@@ -15,12 +15,9 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
   shares/etc/      可选共享配置
 ```
 
-
 模板与脚本在 Git 仓库中；**`.cache/`、`packaging/dist/`** 不提交。
 
 ## 构建
-
-> v3 开发版恢复原应用包名 `fonu`，beta.22–25 临时包名 `com.muxui.fonu` 用户请参考 [应用迁移说明](../../docs/fpk-identity-migration.md)。
 
 [`scripts/build-fpk.sh`](scripts/build-fpk.sh) 在 Ubuntu 24.04 / 24.04-arm 上构建 Go 网关，再打出两个包：`fonu_<version>_<arch>_unsigned.fpk`（应用用户）和 `fonu_<version>_<arch>_root_unsigned.fpk`（root）。公开 Beta 同时提供普通签名包与 Root 未签名包；普通未签名仅供调试。只要其中一个时设置 `FPK_VARIANT=package` 或 `FPK_VARIANT=root`。
 
@@ -164,4 +161,4 @@ Fonu **不能**直接写入系统证书库。推荐：
 
 新版 fnpack 仅接受数字 Manifest 版本；例如应用 `3.0.0-beta.21` 对应 FPK `3.0.0-21`，文件名和应用界面保留 Beta 版本。
 
-> 当前开发版恢复包名 `fonu` 和原用户组。beta.22–25 的 `com.muxui.fonu` 用户须先迁移数据；旧 `fonu` 用户须备份后升级，勿直接降级 v2 使用已迁移数据库。共享文件不主动清理。详见 [应用迁移说明](../../docs/fpk-identity-migration.md)。
+> 升级前请完整备份数据，勿直接降级 v2 使用已迁移数据库。共享文件不主动清理。
