@@ -224,7 +224,7 @@ func readFaviconDisk(dir,key string)faviconEntry{
  file,err:=os.Open(faviconDiskPath(dir,key));if err!=nil{return faviconEntry{}};defer file.Close()
  var entry faviconEntry
  if json.NewDecoder(io.LimitReader(file,2*faviconMax)).Decode(&entry)!=nil||len(entry.Data)>faviconMax||entry.SavedAt.IsZero()||time.Since(entry.SavedAt)>30*24*time.Hour{return faviconEntry{}}
- if len(entry.Data)>0&&faviconImageMIME(entry.Data)!=entry.MIME{return faviconEntry{}}
+ if len(entry.Data)>0&&(entry.MIME==""||faviconImageMIME(entry.Data)!=entry.MIME){return faviconEntry{}}
  return entry
 }
 var faviconDiskMu sync.Mutex
