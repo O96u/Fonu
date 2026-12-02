@@ -3,7 +3,6 @@ package analytics
 import (
 	"context"
 	"database/sql"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -23,11 +22,18 @@ type Service struct {
 
 	overviewMu     sync.Mutex
  overviewGate chan struct{}
-	overviewCache  map[string]overviewCacheItem
-	overviewFlight map[string]*overviewCall
+	overviewCache  map[overviewKey]overviewCacheItem
+	overviewFlight map[overviewKey]*overviewCall
 	eventGeo       func([]awareness.Event)
 }
 
+// A typed key avoids allocations from concatenation and splitting on cache hits.
+type overviewKey struct {
+ rangeKey, timezone string
+ excludePrivate, compact bool
+ retention int
+}
+const maxOverviewCacheEntries=32
 type overviewCacheItem struct {
 	at time.Time
 	ov Overview
@@ -169,9 +175,9 @@ func (s *Service) OverviewFor(ctx context.Context,rangeKey string,compact bool)(
 	excludePrivate := false
 	if s.settings != nil { excludePrivate, _ = s.settings.GetBool(ctx, settings.KeyAnalyticsExcludePrivateIPs) }
 	retention := s.retentionDays(ctx)
-	cacheKey := rangeKey + "|" + tz + "|" + strconv.FormatBool(excludePrivate)+"|"+strconv.FormatBool(compact)+"|"+strconv.Itoa(retention)
+	cacheKey := overviewKey{rangeKey:rangeKey,timezone:tz,excludePrivate:excludePrivate,compact:compact,retention:retention}
 	s.overviewMu.Lock()
-	for key, item := range s.overviewCache { if time.Since(item.at) >= rangeCacheTTL(strings.SplitN(key,"|",2)[0]) { delete(s.overviewCache, key) } }
+	for key, item := range s.overviewCache { if time.Since(item.at) >= rangeCacheTTL(key.rangeKey) { delete(s.overviewCache, key) } }
 	if item, ok := s.overviewCache[cacheKey]; ok && time.Since(item.at) < rangeCacheTTL(rangeKey) {
 		s.overviewMu.Unlock()
 		return item.ov, nil
@@ -187,7 +193,7 @@ func (s *Service) OverviewFor(ctx context.Context,rangeKey string,compact bool)(
 	}
 	call := &overviewCall{done: make(chan struct{})}
 	if s.overviewFlight == nil {
-		s.overviewFlight = map[string]*overviewCall{}
+		s.overviewFlight = map[overviewKey]*overviewCall{}
 	}
 	s.overviewFlight[cacheKey] = call
 	s.overviewMu.Unlock()
@@ -203,16 +209,26 @@ func (s *Service) OverviewFor(ctx context.Context,rangeKey string,compact bool)(
 
 	s.overviewMu.Lock()
 	if err == nil {
-		if s.overviewCache == nil {
-			s.overviewCache = map[string]overviewCacheItem{}
-		}
-		s.overviewCache[cacheKey] = overviewCacheItem{at: time.Now(), ov: ov}
+  s.storeOverviewLocked(cacheKey,overviewCacheItem{at:time.Now(),ov:ov})
 	}
 	call.ov, call.err = ov, err
 	delete(s.overviewFlight, cacheKey)
 	close(call.done)
 	s.overviewMu.Unlock()
 	return ov, err
+}
+
+// Caller holds overviewMu. Cap retained snapshots even if settings change rapidly.
+func(s *Service) storeOverviewLocked(key overviewKey,item overviewCacheItem){
+ if s.overviewCache==nil{s.overviewCache=map[overviewKey]overviewCacheItem{}}
+ if _,exists:=s.overviewCache[key];!exists&&len(s.overviewCache)>=maxOverviewCacheEntries{
+  var oldest overviewKey
+  var at time.Time
+  first:=true
+  for k,v:=range s.overviewCache{if first||v.at.Before(at){oldest,at,first=k,v.at,false}}
+  delete(s.overviewCache,oldest)
+ }
+ s.overviewCache[key]=item
 }
 
 func (s *Service) computeOverview(ctx context.Context, rangeKey string, loc *time.Location, tz string, excludePrivate bool, compactOnly ...bool) (Overview, error) {

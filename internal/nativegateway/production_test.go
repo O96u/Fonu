@@ -82,6 +82,14 @@ func TestPublicationReusesLimitsAndWAF(t *testing.T){
  r.Name="renamed"
  next:=compile(r)
  if next.limits[r.ID]!=old{t.Fatal("rate state lost")}
+ if first.admissions[r.ID]==nil||next.admissions[r.ID]!=first.admissions[r.ID]{t.Fatal("WAF admission state lost")}
+ var releases []func()
+ for i:=0;i<cap(first.admissions[r.ID].responses);i++{
+  release,ok:=tryWAFSlot(first.admissions[r.ID].responses);if !ok{t.Fatal("unexpected rejection")}
+  releases=append(releases,release)
+ }
+ if _,ok:=tryWAFSlot(next.admissions[r.ID].responses);ok{t.Fatal("reload reset WAF capacity")}
+ for _,release:=range releases{release()}
  for key,e:=range first.engines{if next.engines[key]!=e{t.Fatal("WAF recompiled")}}
  commit,abort,err:=m.Prepare(next);if err!=nil{t.Fatal(err)};abort();commit()
  if m.active.Load()!=first{t.Fatal("abort changed live snapshot")}

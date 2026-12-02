@@ -28,8 +28,11 @@ func tryWAFSlot(slots chan struct{})(func(),bool){
 }
 const wafRequestReadTimeout=30*time.Second
 func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decision),transport http.RoundTripper,upstreamHost,skipTLSVerify bool,admissions ...*wafAdmission) http.Handler {
- admission:=newWAFAdmission()
- if len(admissions)>0&&admissions[0]!=nil{admission=admissions[0]}
+ var admission *wafAdmission
+ if engine!=nil{
+  if len(admissions)>0{admission=admissions[0]}
+  if admission==nil{admission=newWAFAdmission()}
+ }
  if transport==nil{transport=newUpstreamTransport(skipTLSVerify)}
  proxy:=&httputil.ReverseProxy{
   Transport:transport,
@@ -57,6 +60,8 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
    writeGatewayError(w,r,http.StatusBadGateway,"upstream unavailable")
   },
  }
+ // Services without WAF use the reverse proxy directly.
+ if engine==nil{return proxy}
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   if engine!=nil{
    publish:=func(decision Decision,err error){

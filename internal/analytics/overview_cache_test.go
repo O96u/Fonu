@@ -162,3 +162,20 @@ func TestServiceRankingExcludesUnmatchedRequestHostsBeforeLimit(t *testing.T){
  rows,err=svc.byService(ctx,"2026-11-30T00:00:00Z","2026-12-01T00:00:00Z","")
  if err!=nil||len(rows)!=0{t.Fatalf("no configured rules: %+v %v",rows,err)}
 }
+
+func TestOverviewCacheBoundAndIdentity(t *testing.T){
+ s:=New(nil,nil,nil)
+ now:=time.Now()
+ for i:=0;i<maxOverviewCacheEntries+5;i++{
+  key:=overviewKey{rangeKey:awareness.Range1h,timezone:"UTC",retention:i}
+  s.storeOverviewLocked(key,overviewCacheItem{at:now.Add(time.Duration(i)*time.Second)})
+ }
+ if len(s.overviewCache)!=maxOverviewCacheEntries{t.Fatal(len(s.overviewCache))}
+ if _,ok:=s.overviewCache[overviewKey{rangeKey:awareness.Range1h,timezone:"UTC",retention:0}];ok{t.Fatal("old snapshot retained")}
+ k:=overviewKey{rangeKey:awareness.Range1h,timezone:"UTC",retention:99}
+ s.storeOverviewLocked(k,overviewCacheItem{at:now.Add(time.Hour)})
+ k.compact=true
+ s.storeOverviewLocked(k,overviewCacheItem{at:now.Add(time.Hour)})
+ k.compact=false
+ if _,ok:=s.overviewCache[k];!ok{t.Fatal("full and compact cache collide")}
+}

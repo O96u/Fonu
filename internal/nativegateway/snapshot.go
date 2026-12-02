@@ -69,6 +69,7 @@ type Snapshot struct {
  transports map[bool]*http.Transport
  retired atomic.Bool
  limits map[int64]*requestLimits
+ admissions map[int64]*wafAdmission
  engines map[string]*Engine
  whitelistEngines map[string]*Engine
  whitelistPolicies map[int64]whitelistPolicy
@@ -196,7 +197,7 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
 func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
  opts.compiledRegionSets=map[string]prefixes{}
  report:=Compatibility{Issues:[]Issue{},LowPorts:[]int{}}
- snap:=&Snapshot{listeners:map[ListenerKey]*listener{},transports:map[bool]*http.Transport{},limits:map[int64]*requestLimits{},engines:map[string]*Engine{},whitelistEngines:map[string]*Engine{},whitelistPolicies:map[int64]whitelistPolicy{},bans:map[int64]*wafBanState{}}
+ snap:=&Snapshot{listeners:map[ListenerKey]*listener{},transports:map[bool]*http.Transport{},limits:map[int64]*requestLimits{},admissions:map[int64]*wafAdmission{},engines:map[string]*Engine{},whitelistEngines:map[string]*Engine{},whitelistPolicies:map[int64]whitelistPolicy{},bans:map[int64]*wafBanState{}}
  issue:=func(r proxy.Rule,code,msg string){report.Issues=append(report.Issues,Issue{r.ID,r.Name,code,msg})}
  if err:=proxy.ValidateRegionPolicy(opts.GlobalRegion,false);err!=nil{issue(proxy.Rule{},"global_region",err.Error())}else if opts.RegionCIDRs!=nil&&(opts.GlobalRegion.Mode=="china"||opts.GlobalRegion.Mode=="allow"||opts.GlobalRegion.Mode=="deny"){
   if _,err:=opts.RegionCIDRs(opts.GlobalRegion);err!=nil{issue(proxy.Rule{},"global_region",err.Error())}
@@ -268,7 +269,13 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
   policyHash:=fmt.Sprintf("%x",sha256.Sum256([]byte(wafEngineKey(Block,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,profile))))
   onDecision:=func(req *http.Request,d Decision){d.ProfileID=profile.ID;d.ProfileName=profile.Name;d.PolicyRevision=policyHash;captureWAFTrace(req,rr.ID,&d);if bans!=nil&&shouldCountWAFBan(d){d.AutoBanned=bans.record(req,time.Now())};if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}}
   transport:=snap.transport(opts.Transport,skipVerify)
-  admission:=newWAFAdmission()
+  // Preserve in-flight admission counters across configuration publication.
+  var admission *wafAdmission
+  if selected!=nil{
+   if r.ID>0&&opts.previous!=nil{admission=opts.previous.admissions[r.ID]}
+   if admission==nil{admission=newWAFAdmission()}
+   if r.ID>0{snap.admissions[r.ID]=admission}
+  }
   h:=newProxy(target,selected,onDecision,transport,r.Security.ProxyHostUpstream,skipVerify,admission)
   if selected!=nil&&(len(ga)>0||len(r.Security.IPWhitelist)>0){
    skip:=newProxy(target,nil,nil,transport,r.Security.ProxyHostUpstream,skipVerify)
