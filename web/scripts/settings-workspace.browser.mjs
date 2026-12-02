@@ -174,6 +174,16 @@ try {
  releaseFailed=false
  await page.getByRole('button',{name:'检查更新',exact:true}).click()
  await sidebarVersion.locator('.sider-footer__update').waitFor()
+ const navToggle=page.locator('.app-sider .n-layout-toggle-bar')
+ await navToggle.click()
+ await page.locator('.app-layout--compact').waitFor()
+ assert.equal(await sidebarVersion.locator('.sider-footer__version').count(),0)
+ await sidebarVersion.locator('.sider-footer__update').waitFor()
+ await page.getByTestId('settings-tab-general').click()
+ await sidebarVersion.click()
+ await page.getByRole('button',{name:'检查更新',exact:true}).waitFor()
+ await navToggle.click()
+ await sidebarVersion.locator('.sider-footer__version').waitFor()
  assert.equal(await page.getByTestId('settings-save-bar').count(),0)
  assert.equal(await page.getByTestId('settings-tab-security').count(),0)
  assert.equal(await page.getByTestId('settings-tab-advanced').count(),0)
@@ -622,7 +632,10 @@ try {
   assert.equal(await page.getByTestId('settings-tab-acme').locator('.settings-nav-label').evaluate(el=>getComputedStyle(el).whiteSpace),'nowrap')
   assert.ok(Math.max(...dims.rows)-Math.min(...dims.rows)<2,JSON.stringify(dims))
   assert.ok(dims.pageScroll<=dims.pageWidth+2,JSON.stringify(dims))
-  if(width===520)assert.ok(dims.scrollWidth>dims.width,JSON.stringify(dims))
+  if(width===520){
+   await page.locator('.app-layout--compact').waitFor()
+   assert.ok(dims.scrollWidth>dims.width,JSON.stringify(dims))
+  }
   await page.getByTestId('settings-tab-version').click()
   await page.getByRole('button',{name:'检查更新',exact:true}).waitFor()
   await page.getByTestId('settings-tab-general').click()

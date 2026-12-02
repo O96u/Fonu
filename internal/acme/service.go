@@ -270,6 +270,7 @@ func (s *Service) runApplyJob(ctx context.Context, job *Job, dnsZone string, dom
 
 	rec, err := s.obtain(ctx, job, ca, email, provider, cred, primary, domains)
 	if err != nil {
+  if ctx.Err()!=nil{job.Finish(JobDonePayload{OK:false,Error:ctx.Err().Error(),Domain:primary});return}
 		s.markCertError(ctx, primary, domains, ca, err)
 		s.setCertName(ctx, primary, name)
 		job.Error(err.Error())
@@ -882,8 +883,10 @@ func (s *Service) obtain(ctx context.Context, job *Job, ca, email, provider stri
 		return certstore.Record{}, fmt.Errorf("证书申请失败：%w", err)
 	}
 
+ if err:=ctx.Err();err!=nil{return certstore.Record{},err}
 	unlockPublication:=s.proxySvc.LockCertificateMutation()
 	defer unlockPublication()
+ if err:=ctx.Err();err!=nil{return certstore.Record{},err}
 	certPath, keyPath, finishFiles, err := stageCertFiles(s.cfg.CertsDir(), domains, cert.Certificate, cert.PrivateKey)
 	if err != nil {
 		return certstore.Record{}, err

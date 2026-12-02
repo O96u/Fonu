@@ -29,7 +29,7 @@
       <div class="sider-footer" :class="{'sider-footer--compact':collapsed}">
         <router-link class="sider-footer__version-chip"
           :to="{name:'settings',query:{tab:'version'}}"
-          :title="versionTitle" :aria-label="versionTitle" data-testid="sidebar-version">
+          :title="versionTitle" :aria-label="versionTitle" data-testid="sidebar-version" @click="narrowExpanded=false">
           <span v-if="!collapsed" class="sider-footer__version">{{ versionDisplay.core }}</span>
           <span v-if="!collapsed && versionDisplay.label" class="sider-footer__channel">{{ versionDisplay.label }}</span>
           <n-icon v-if="hasUpdate" class="sider-footer__update" :component="ArrowUpCircleOutline" aria-hidden="true"/>
@@ -143,9 +143,19 @@ const compactViewport = computed(() => viewportWidth.value < (embedded ? 800 : 1
 const navigationStorageKey = embedded ? 'fonu-fpk-nav-collapsed' : 'fonu-nav-collapsed';
 function readNavigation(): boolean | null { try { const v = localStorage.getItem(navigationStorageKey); return v === null ? null : v === 'true' } catch { return null } }
 const manualCollapsed = ref<boolean | null>(readNavigation());
-const collapsed = computed(() => manualCollapsed.value ?? compactViewport.value);
-function setNavigation(value: boolean) { manualCollapsed.value = value; try { localStorage.setItem(navigationStorageKey, String(value)) } catch { /* storage unavailable */ } }
-function updateViewport() { viewportWidth.value = window.innerWidth; }
+// A narrow standalone window starts collapsed even if desktop navigation is expanded.
+const narrowOverlay = computed(() => !embedded && viewportWidth.value <= 600);
+const narrowExpanded = ref(false);
+const collapsed = computed(() => narrowOverlay.value ? !narrowExpanded.value : (manualCollapsed.value ?? compactViewport.value));
+function setNavigation(value: boolean) {
+  if(narrowOverlay.value){narrowExpanded.value=!value;return}
+  manualCollapsed.value = value; try { localStorage.setItem(navigationStorageKey, String(value)) } catch { /* storage unavailable */ }
+}
+function updateViewport() {
+  const wasNarrow=narrowOverlay.value;
+  viewportWidth.value=window.innerWidth;
+  if(wasNarrow!==narrowOverlay.value)narrowExpanded.value=false;
+}
 
 const {currentVersion:appVersion,latest,hasUpdate,statusLabel,refreshVersion}=useVersionUpdate();
 const versionDisplay = computed(() => {
@@ -221,6 +231,7 @@ const userMenuOptions: DropdownOption[] = [
 ];
 
 function handleMenu(key: string) {
+  narrowExpanded.value=false;
   router.push({ name: key });
 }
 

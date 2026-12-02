@@ -166,7 +166,6 @@ func(s *Service) restoreLocked(ctx context.Context,archivePath,originalKey strin
 
 	gr, err := gzip.NewReader(file)
 	if err != nil {
-		_ = os.RemoveAll(stage)
 		return fmt.Errorf("无效的备份文件")
 	}
 	defer gr.Close()
@@ -178,7 +177,6 @@ func(s *Service) restoreLocked(ctx context.Context,archivePath,originalKey strin
 	seen := make(map[string]bool)
 	for {
 		if err := ctx.Err(); err != nil {
-			_ = os.RemoveAll(stage)
 			return err
 		}
 		header, err := tr.Next()
@@ -186,12 +184,10 @@ func(s *Service) restoreLocked(ctx context.Context,archivePath,originalKey strin
 			break
 		}
 		if err != nil {
-			_ = os.RemoveAll(stage)
 			return err
 		}
 		count++
 		if count > 100000 || header.Size < 0 || header.Size > (2<<30)-total {
-			_ = os.RemoveAll(stage)
 			return fmt.Errorf("备份解压大小或文件数量超出限制")
 		}
 		total += header.Size
@@ -203,7 +199,6 @@ func(s *Service) restoreLocked(ctx context.Context,archivePath,originalKey strin
 		}
 		target, err := safeJoin(stage, header.Name)
 		if err != nil {
-			_ = os.RemoveAll(stage)
 			return err
 		}
 		if seen[target] { return fmt.Errorf("备份包含重复条目") }
@@ -211,28 +206,23 @@ func(s *Service) restoreLocked(ctx context.Context,archivePath,originalKey strin
 		switch header.Typeflag {
 		case tar.TypeDir:
 			if err := os.MkdirAll(target, 0o755); err != nil {
-				_ = os.RemoveAll(stage)
 				return err
 			}
 		case tar.TypeReg:
    if err:=checkRestoreSpace(stage,header.Size);err!=nil{return err}
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				_ = os.RemoveAll(stage)
 				return err
 			}
 			out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 			if err != nil {
-				_ = os.RemoveAll(stage)
 				return err
 			}
 			if _, err := io.Copy(out, contextReader{ctx:ctx,r:tr}); err != nil {
 				out.Close()
-				_ = os.RemoveAll(stage)
 				return err
 			}
 			if err := out.Sync(); err != nil { out.Close(); return err }
 			if err := out.Close(); err != nil {
-				_ = os.RemoveAll(stage)
 				return err
 			}
 			if filepath.ToSlash(header.Name) == "fonu.db" {
@@ -243,21 +233,17 @@ func(s *Service) restoreLocked(ctx context.Context,archivePath,originalKey strin
 	// Consume the gzip footer to verify its checksum, even after tar EOF.
 	if n, err := io.Copy(io.Discard, io.LimitReader(gr, (1<<20)+1)); err != nil { return err } else if n > 1<<20 { return fmt.Errorf("备份包含过多尾部数据") }
 	if !wroteDB {
-		_ = os.RemoveAll(stage)
 		return fmt.Errorf("备份里没有数据库")
 	}
 	if key, err := os.ReadFile(filepath.Join(stage, secret.KeyFileName)); err == nil {
 		if err := secret.ValidateStoredKey(strings.TrimSpace(string(key))); err != nil && originalKey=="" && (s.explicitKey==""||s.explicitKey!=string(key)) {
-			_ = os.RemoveAll(stage)
 			return err
 		}
 	} else if !os.IsNotExist(err) {
-		_ = os.RemoveAll(stage)
 		return err
 	}
 	// 进程还占着正在使用的库。先放到旁边校验，下次启动、打开数据库之前再换上去。
 	if err := db.PrepareRestore(filepath.Join(stage, "fonu.db")); err != nil {
-		_ = os.RemoveAll(stage)
 		return fmt.Errorf("备份里的数据库不可用")
 	}
  report,err:=processCredentials(ctx,stage,s.dataDir,s.explicitKey,originalKey,true);if err!=nil{return err}
