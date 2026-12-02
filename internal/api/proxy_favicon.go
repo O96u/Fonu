@@ -208,9 +208,6 @@ func (h *ProxyHandler) Favicon(w http.ResponseWriter,r *http.Request) {
  if err!=nil {http.NotFound(w,r);return}
  rule,err:=h.svc.Get(r.Context(),id)
  if err!=nil{http.NotFound(w,r);return}
- custom,err:=h.svc.CustomFavicon(r.Context(),id)
- if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取自定义图标失败");return}
- if len(custom)>0{writeFaviconImage(w,r,faviconEntry{Data:custom,MIME:"image/png"});return}
  if !rule.Enabled {w.Header().Set("Cache-Control","private, max-age=300");http.NotFound(w,r);return}
  domain,port:=rule.Domain,rule.ListenPort
  if len(rule.Hosts)>0 {domain=rule.Hosts[0].Hostname;if rule.Hosts[0].ListenPort!=nil {port=*rule.Hosts[0].ListenPort}}

@@ -82,8 +82,6 @@ func NewRouter(deps Deps) http.Handler {
 	protect("GET /api/waf/bans", r.proxyHandler.WAFBans)
 	protect("POST /api/waf/bans/release", r.proxyHandler.ReleaseWAFBan)
 	protect("GET /api/proxies/{id}/favicon", r.proxyHandler.Favicon)
-	protect("PUT /api/proxies/{id}/favicon", r.proxyHandler.SetFavicon)
-	protect("DELETE /api/proxies/{id}/favicon", r.proxyHandler.ResetFavicon)
 	protect("GET /api/proxy-entries", r.proxyHandler.ListEntries)
 	protect("POST /api/proxy-entries", r.proxyHandler.CreateEntry)
 	protect("PUT /api/proxy-entries/reorder", r.proxyHandler.ReorderEntries)

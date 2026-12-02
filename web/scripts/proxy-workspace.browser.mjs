@@ -192,6 +192,10 @@ try{
  assert.equal(await page.locator('.service-row--child').first().getByRole('link',{name:'在新窗口打开'}).getAttribute('target'),'_blank')
  await page.screenshot({path:'ui-screenshots/desktop-list.png',fullPage:true})
  await page.locator('.service-row--child').first().getByRole('button',{name:'详情',exact:true}).click()
+ const detailIcon=page.locator('.proxy-detail-modal__intro .service-favicon')
+ await detailIcon.waitFor({state:'visible'})
+ assert.equal(await page.getByRole('button',{name:'更换服务图标'}).count(),0)
+ assert.equal(await page.locator('.proxy-detail-modal input[type="file"][accept*="image/"]').count(),0)
  await Promise.all([page.waitForRequest(r=>new URL(r.url()).pathname==='/api/waf/summary'&&new URL(r.url()).searchParams.has('service_id')),page.getByRole('tab',{name:'安全',exact:true}).click()])
  const securityMetrics=page.locator('.service-security .security-metrics')
  for(const [label,value] of [['24 小时普通命中','3'],['24 小时已拦截','1'],['24 小时白名单命中','4']]){

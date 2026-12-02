@@ -6,7 +6,7 @@ import { computed, ref, watch } from 'vue'
 import { NIcon } from 'naive-ui'
 import { GitNetworkOutline } from '@vicons/ionicons5'
 const props = defineProps<{ ruleId?: number; revision?: string }>()
-const src = computed(() => '/api/proxies/'+props.ruleId+'/favicon'+(props.revision?'?v='+encodeURIComponent(props.revision):''))
+const src = computed(() => '/api/proxies/'+props.ruleId+'/favicon?source=auto'+(props.revision?'&v='+encodeURIComponent(props.revision):''))
 const failed = ref(false)
 watch(src, value => { failed.value=(failedIcons.get(value)||0)>Date.now() }, { immediate:true })
 function onError(){failed.value=true;if(failedIcons.size>=256)failedIcons.delete(failedIcons.keys().next().value!);failedIcons.set(src.value,Date.now()+5*60*1000)}
