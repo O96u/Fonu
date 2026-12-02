@@ -150,7 +150,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 
 	wafLogs:=waflog.New(conn,settingsStore)
  native:=nativegateway.NewPreview(wafLogs)
- // v2.1 has one production engine.
+ // v3 has one production engine; historical logs are import-only.
  ingestSvc.EnableDirectAccess()
  if err:=proxySvc.EnableNativeDirect(wafLogs,ingestSvc.WriteAccessBatch);err!=nil{conn.Close();return nil,err}
  serverGeo.Warm()
@@ -215,7 +215,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
           paths:=[]string{filepath.Join(cfg.LogsDir(),"app.log"),filepath.Join(cfg.LogsDir(),"access.log"),cfg.FrpLogPath()}
           return logstore.PruneHistoryArchives(ctx,paths,time.Now().AddDate(0,0,-days))
         }},
-        scheduler.Job{Name:"public_ip_notification",Interval:time.Duration(intervalMinutes)*time.Minute,Timeout:90*time.Second,IntervalOf:func(ctx context.Context)time.Duration{m,_:=settingsStore.GetInt(ctx,settings.KeyDDNSCheckInterval);if m<=0{m=5};return time.Duration(m)*time.Minute},RunErr:func(ctx context.Context)error{v4,v6,err:=ddnsSvc.DetectPublicIP(ctx);if v4==""&&v6==""{return err};return notifySvc.ObservePublicIPs(ctx,v4,v6)}},
+        scheduler.Job{Name:"public_ip_probe",Interval:time.Duration(intervalMinutes)*time.Minute,Timeout:90*time.Second,IntervalOf:func(ctx context.Context)time.Duration{m,_:=settingsStore.GetInt(ctx,settings.KeyDDNSCheckInterval);if m<=0{m=5};return time.Duration(m)*time.Minute},RunErr:func(ctx context.Context)error{_,_,err:=ddnsSvc.DetectPublicIP(ctx);return err}},
 		scheduler.Job{
 			Name:     "ddns",
 			Timeout: 2 * time.Minute,

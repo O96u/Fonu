@@ -17,6 +17,7 @@ import (
 
 type Service struct {
 	updateMu sync.Mutex
+ publicIPCache publicip.Cache
 	store     *Store
 	settings  *settings.Store
 	secretBox *secret.Box

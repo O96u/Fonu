@@ -128,23 +128,13 @@ func (h *StatusHandler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 func(h *StatusHandler) resolvePublicIPs(ctx context.Context)(ipv4,ipv6,source string){
- if h.ddnsSvc!=nil{
-  ipv4,ipv6,_=h.ddnsSvc.PublicIPs(ctx)
-  if ipv4==""||ipv6==""{v4,v6,_:=h.ddnsSvc.LastKnownPublicIPs(ctx);if ipv4==""{ipv4=v4};if ipv6==""{ipv6=v6}}
- }
- if ipv4!=""&&ipv6!=""{return ipv4,ipv6,"ddns"}
- source="none";if ipv4!=""||ipv6!=""{source="ddns"}
- // Prefer existing DDNS information; fill the missing family from a cached
- // independent exit probe, with a short deadline for the dashboard.
  detectCtx,cancel:=context.WithTimeout(ctx,1500*time.Millisecond);defer cancel()
- v4,v6,_:=h.detectPublicIPs(detectCtx,false)
- filled:=false
- if ipv4==""&&v4!=""{ipv4=v4;filled=true}
- if ipv6==""&&v6!=""{ipv6=v6;filled=true}
- if filled{if source=="ddns"{source="mixed"}else{source="detect"}}
- return
+ ipv4,ipv6,_=h.detectPublicIPs(detectCtx,false)
+ if ipv4!=""||ipv6!=""{return ipv4,ipv6,"detect"}
+ return "","","none"
 }
 func(h *StatusHandler) detectPublicIPs(ctx context.Context,force bool)(v4,v6 string,checked time.Time){
+ if h.ddnsSvc!=nil&&h.publicIPDetect==nil{v:=h.ddnsSvc.ProbePublicIP(ctx,force);return v.IPv4,v.IPv6,v.CheckedAt}
  h.publicIPMu.Lock()
  if !force&&h.publicIPFlight==nil&&!h.publicIPCachedAt.IsZero()&&time.Since(h.publicIPCachedAt)<time.Minute{
   v4,v6,checked=h.publicIPv4,h.publicIPv6,h.publicIPCachedAt;h.publicIPMu.Unlock();return

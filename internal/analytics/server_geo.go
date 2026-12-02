@@ -63,6 +63,11 @@ func (c *ServerGeoCache) Resolve(ctx context.Context) ServerNode {
 	if c == nil {
 		return ServerNode{}
 	}
+ // The production DDNS service exposes the shared probe; never prefer stale DNS records.
+ if probe,ok:=c.ips.(interface{DetectPublicIP(context.Context)(string,string,error)});ok{
+  pctx,cancel:=context.WithTimeout(ctx,1500*time.Millisecond);defer cancel()
+  v4,v6,_:=probe.DetectPublicIP(pctx);return c.regionForIP(pickPublicIP(v4,v6))
+ }
 	c.mu.Lock()
 	if c.valid && time.Now().Before(c.until) {
 		node := c.node
@@ -122,6 +127,9 @@ func (c *ServerGeoCache) lookup(ctx context.Context) ServerNode {
 			ip = pickPublicIP(v4, v6)
 		}
 	}
+	return c.regionForIP(ip)
+}
+func(c *ServerGeoCache)regionForIP(ip string)ServerNode{
 	if ip == "" || c.regions == nil {
 		return ServerNode{}
 	}
