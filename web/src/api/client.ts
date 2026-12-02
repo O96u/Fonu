@@ -555,10 +555,11 @@ export const api = {
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
   },
 
-  restoreBackup(file: File, onProgress?: (percent: number) => void) {
+  restoreBackup(file: File, onProgress?: (percent: number) => void, originalKey = '') {
     return new Promise<{ message: string }>((resolve, reject) => {
       const form = new FormData()
       form.append('file', file)
+      if(originalKey)form.append('original_key',originalKey)
       const xhr = new XMLHttpRequest()
       xhr.open('POST', '/api/backup/restore')
       xhr.withCredentials = true

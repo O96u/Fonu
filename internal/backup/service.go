@@ -99,13 +99,13 @@ func(s *Service) exportLocked(ctx context.Context)(string,error){
 	return outPath, nil
 }
 
-func (s *Service) Restore(ctx context.Context, archivePath string) error {
+func (s *Service) Restore(ctx context.Context, archivePath string, originalKey ...string) error {
 	if !s.mu.TryLock(){return ErrBusy}
  defer s.mu.Unlock()
- return s.restoreLocked(ctx,archivePath)
+ return s.restoreLocked(ctx,archivePath,originalKey...)
 }
 
-func(s *Service) restoreLocked(ctx context.Context,archivePath string)error{
+func(s *Service) restoreLocked(ctx context.Context,archivePath string,originalKey ...string)error{
  file, err := os.Open(archivePath)
 	if err != nil {
 		return err
@@ -200,7 +200,7 @@ func(s *Service) restoreLocked(ctx context.Context,archivePath string)error{
 		return fmt.Errorf("备份里没有数据库")
 	}
 	if key, err := os.ReadFile(filepath.Join(stage, secret.KeyFileName)); err == nil {
-		if err := secret.ValidateStoredKey(string(key)); err != nil {
+		if err := secret.ValidateStoredKey(strings.TrimSpace(string(key))); err != nil && (len(originalKey)==0||strings.TrimSpace(originalKey[0])=="") {
 			_ = os.RemoveAll(stage)
 			return err
 		}
@@ -213,7 +213,7 @@ func(s *Service) restoreLocked(ctx context.Context,archivePath string)error{
 		_ = os.RemoveAll(stage)
 		return fmt.Errorf("备份里的数据库不可用")
 	}
-	if err:=validateRestoreCredentials(ctx,stage,s.dataDir,s.explicitKey);err!=nil{return err}
+	if err:=validateRestoreCredentials(ctx,stage,s.dataDir,s.explicitKey,originalKey...);err!=nil{return err}
 	// Publish only a complete, verified archive; interrupted extraction is never applied.
 	return os.Rename(stage, pending)
 }

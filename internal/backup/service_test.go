@@ -288,3 +288,52 @@ func TestRestoreRejectsMismatchedCredentialKey(t *testing.T){
  if err:=New(target).Restore(ctx,archive);err!=nil{t.Fatal(err)}
  if err:=ApplyPending(target);err!=nil{t.Fatal(err)}
 }
+
+func TestRestoreKeylessBackupWithLegacyAndManualKey(t *testing.T){
+ ctx:=context.Background()
+ key:="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+ fresh:="abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+ src:=t.TempDir()
+ conn,err:=db.Open(filepath.Join(src,"fonu.db"));if err!=nil{t.Fatal(err)}
+ box,err:=secret.NewBox(key);if err!=nil{t.Fatal(err)}
+ enc,err:=box.Encrypt("original-token");if err!=nil{t.Fatal(err)}
+ if _,err=conn.Exec("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT);");err!=nil{t.Fatal(err)}
+ if _,err=conn.Exec("INSERT INTO settings VALUES('frp_auth_token',?)",enc);err!=nil{t.Fatal(err)}
+ if err=conn.Close();err!=nil{t.Fatal(err)}
+ raw,err:=os.ReadFile(filepath.Join(src,"fonu.db"));if err!=nil{t.Fatal(err)}
+ for _,mode:=range []string{"legacy","manual","wrong-embedded","wrong-manual","explicit-conflict"}{
+  t.Run(mode,func(t *testing.T){
+   target:=t.TempDir()
+   if err:=secret.SaveStoredKey(target,fresh);err!=nil{t.Fatal(err)}
+   archive:=filepath.Join(t.TempDir(),"backup.tar.gz")
+   contents:=map[string][]byte{"fonu.db":raw}
+   if mode=="wrong-embedded"{contents[secret.KeyFileName]=[]byte(fresh)}
+   if err:=writeArchive(archive,contents);err!=nil{t.Fatal(err)}
+   t.Setenv("FONU_LEGACY_FPK_KEY_FILE","")
+   svc:=New(target);manual:=""
+   switch mode{
+   case "legacy":
+    legacy:=filepath.Join(t.TempDir(),"session_secret")
+    if err:=os.WriteFile(legacy,[]byte(key+"\n"),0600);err!=nil{t.Fatal(err)}
+    t.Setenv("FONU_LEGACY_FPK_KEY_FILE",legacy)
+   case "manual","wrong-embedded":manual=key
+   case "wrong-manual":manual=fresh
+   case "explicit-conflict":svc=New(target,fresh);manual=key
+   }
+   err:=svc.Restore(ctx,archive,manual)
+   if mode=="wrong-manual"||mode=="explicit-conflict"{
+    if err==nil{t.Fatal("invalid key accepted")}
+    if _,e:=os.Stat(filepath.Join(target,pendingDirName));!os.IsNotExist(e){t.Fatal("failed restore staged")}
+   }else{
+    if err!=nil{t.Fatal(err)}
+    if err=ApplyPending(target);err!=nil{t.Fatal(err)}
+    saved,e:=os.ReadFile(filepath.Join(target,secret.KeyFileName));if e!=nil||string(saved)!=key{t.Fatalf("wrong restored key: %v",e)}
+    restored,e:=db.Open(filepath.Join(target,"fonu.db"));if e!=nil{t.Fatal(e)};defer restored.Close()
+    var value string;if e=restored.QueryRow("SELECT value FROM settings WHERE key='frp_auth_token'").Scan(&value);e!=nil{t.Fatal(e)}
+    restoredBox,e:=secret.NewBox(string(saved));if e!=nil{t.Fatal(e)}
+    if plain,e:=restoredBox.Decrypt(value);e!=nil||plain!="original-token"{t.Fatal("restored credential failed")}
+   }
+   if mode=="wrong-manual"||mode=="explicit-conflict"{saved,e:=os.ReadFile(filepath.Join(target,secret.KeyFileName));if e!=nil||string(saved)!=fresh{t.Fatal("live key changed after failure")}}
+  })
+ }
+}

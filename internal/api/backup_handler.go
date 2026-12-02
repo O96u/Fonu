@@ -5,6 +5,7 @@ import (
  "errors"
  "context"
  "time"
+ "strings"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -76,7 +77,9 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
 	}
 	if err:=out.Close();err!=nil{_ = os.Remove(tmpPath);writeError(r,w,http.StatusInternalServerError,"保存上传文件失败");return}
 
-	if err := h.svc.Restore(r.Context(), tmpPath); err != nil {
+	originalKey:=strings.TrimSpace(r.FormValue("original_key"))
+	if len(originalKey)>4096{_ = os.Remove(tmpPath);writeError(r,w,http.StatusBadRequest,"原始密钥过长");return}
+	if err := h.svc.Restore(r.Context(), tmpPath, originalKey); err != nil {
 		_ = os.Remove(tmpPath)
 		if backupBusy(w,r,err){return}
   writeError(r, w, http.StatusBadRequest, err.Error())

@@ -14,7 +14,7 @@ import (
 )
 
 // Verify that the staged database and effective encryption key agree.
-func validateRestoreCredentials(ctx context.Context,stage,live,explicit string)error{
+func validateRestoreCredentials(ctx context.Context,stage,live,explicit string, supplied ...string)error{
  u:=url.URL{Scheme:"file",Path:filepath.ToSlash(filepath.Join(stage,"fonu.db")),RawQuery:"mode=ro"}
  conn,err:=sql.Open("sqlite",u.String());if err!=nil{return err};defer conn.Close()
  conn.SetMaxOpenConns(1)
@@ -49,13 +49,21 @@ func validateRestoreCredentials(ctx context.Context,stage,live,explicit string)e
    return nil
   });err!=nil{return err}
  }
- if len(ciphertexts)==0{return nil}
  matches:=func(key string)bool{
   box,err:=secret.NewBox(key);if err!=nil{return false}
   for _,enc:=range ciphertexts{if _,err:=box.Decrypt(enc);err!=nil{return false}}
   return true
  }
- mismatch:=fmt.Errorf("备份加密凭证与密钥不匹配，已拒绝恢复；请使用原始备份及对应密钥")
+ mismatch:=fmt.Errorf("备份加密凭证与密钥不匹配；请提供导出备份时使用的原始密钥（旧应用 var/.secret_key 或 etc/session_secret），当前数据未修改")
+ manual:="";if len(supplied)>0{manual=strings.TrimSpace(supplied[0])}
+ if manual!=""{
+  if explicit!=""&&explicit!=secret.LegacyDefaultKey&&manual!=explicit{return fmt.Errorf("当前服务使用环境变量指定的加密密钥；请先对齐原备份密钥，当前数据未修改")}
+  if !matches(manual){return mismatch}
+  if explicit!=""&&explicit!=secret.LegacyDefaultKey{return nil}
+  if err:=secret.ValidateStoredKey(manual);err!=nil{return fmt.Errorf("原始密钥不是可保存的 FPK 密钥格式；自定义环境变量密钥需在部署配置中保持一致")}
+  return secret.SaveStoredKey(stage,manual)
+ }
+ if len(ciphertexts)==0{return nil}
  if explicit!=""&&explicit!=secret.LegacyDefaultKey{
   if !matches(explicit){return mismatch};return nil
  }
@@ -65,11 +73,14 @@ func validateRestoreCredentials(ctx context.Context,stage,live,explicit string)e
  }
  if !os.IsNotExist(err){return err}
  raw,err=os.ReadFile(filepath.Join(live,secret.KeyFileName))
- if err==nil&&matches(strings.TrimSpace(string(raw))){return nil}
+ if err==nil&&matches(strings.TrimSpace(string(raw))){return secret.SaveStoredKey(stage,strings.TrimSpace(string(raw)))}
  if err!=nil&&!os.IsNotExist(err){return err}
- if os.IsNotExist(err){
-  if legacyFile:=os.Getenv("FONU_LEGACY_FPK_KEY_FILE");legacyFile!=""{
-   if raw,e:=os.ReadFile(legacyFile);e==nil&&matches(strings.TrimSpace(string(raw))){return nil}
+ // A new installation already has a key. Still try the historical FPK key
+ // for keyless backups, and persist it in staging only after verification.
+ if legacyFile:=os.Getenv("FONU_LEGACY_FPK_KEY_FILE");legacyFile!=""{
+  if raw,e:=os.ReadFile(legacyFile);e==nil{
+   key:=strings.TrimSpace(string(raw))
+   if matches(key){return secret.SaveStoredKey(stage,key)}
   }
  }
  // Old exports without a key can be accepted only after successful decryption.

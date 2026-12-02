@@ -587,7 +587,7 @@
   <n-modal :show="restoring" :mask-closable="false" :close-on-esc="false" preset="card" :title="restoreTitle" :closable="false" style="width:420px"><div class="restore-progress"><n-spin size="small" /><p>{{ restoreDetail }}</p></div></n-modal>
 </template>
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import {
   NAlert,
@@ -1417,16 +1417,25 @@ function restoreRequest({ file, onFinish, onError }: UploadCustomRequestOptions)
     return
   }
   if(!/\.(tar\.gz|tgz)$/i.test(raw.name)||raw.size===0||raw.size>511*1024*1024){message.warning('请选择非空的 tar.gz / tgz 备份文件（最大 511 MiB）');onError();return}
+  const originalKey=ref('')
   dialog.warning({
     title: '恢复配置',
-    content: '文件：'+raw.name+'（'+(raw.size/1024/1024).toFixed(2)+' MiB）。将校验备份并覆盖当前数据库、证书和历史配置，完成后需要重新登录。',
+    content: () => h('div', {style:'display:grid;gap:12px'}, [
+      h('p', '文件：'+raw.name+'（'+(raw.size/1024/1024).toFixed(2)+' MiB）。将校验备份并覆盖当前数据库、证书和历史配置，完成后需要重新登录。'),
+      h('div', [
+        h('p', '原始加密密钥（可选）'),
+        h(NInput, {value:originalKey.value, 'onUpdate:value':(v:string)=>{originalKey.value=v}, type:'password', maxlength:4096, placeholder:'旧应用的 .secret_key 或 session_secret', inputProps:{autocomplete:'off','aria-label':'原始加密密钥'}}),
+        h('p', {class:'field-hint'}, '通常留空即可。旧备份缺少密钥或校验不匹配时填写导出时的原始密钥；请勿使用新安装生成的密钥。建议使用可信的本地连接。')
+      ])
+    ]),
     positiveText: '恢复',
     negativeText: '取消',
     onNegativeClick: () => {
-      onError()
+      originalKey.value='';onError()
     },
     onPositiveClick: () => {
-      void runRestore(raw, onFinish, onError)
+      const key=originalKey.value.trim();originalKey.value=''
+      void runRestore(raw, onFinish, onError, key)
     },
   })
 }
@@ -1435,6 +1444,7 @@ async function runRestore(
   raw: File,
   onFinish: () => void,
   onError: () => void,
+  originalKey = '',
 ) {
   restorePhase.value = 'upload'
   restorePercent.value = 0
@@ -1443,7 +1453,7 @@ async function runRestore(
     await api.restoreBackup(raw, (percent) => {
       restorePercent.value = percent
       if (percent >= 100) restorePhase.value = 'check'
-    })
+    }, originalKey)
     onFinish()
     restoring.value = false
     initialized.value=false

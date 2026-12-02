@@ -1,1 +1,1 @@
-v3 validation: clear HTTP policy extras with confirmation, split signed ordinary and unsigned Root FPK release distribution
+v3 validation: restore legacy FPK backups with verified original key, preserve live database on mismatch
