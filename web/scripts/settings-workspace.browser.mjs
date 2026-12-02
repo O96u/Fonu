@@ -143,6 +143,9 @@ try {
  const sidebarVersion=page.getByTestId('sidebar-version')
  await page.locator('.version-card__badge').filter({hasText:/^已是最新$/}).waitFor()
  assert.equal(await sidebarVersion.locator('.sider-footer__update-dot').count(),0)
+ assert.equal(await sidebarVersion.locator('.sider-footer__status').count(),0)
+ assert.equal(await sidebarVersion.locator('.sider-footer__icon').count(),1)
+ assert.equal(await sidebarVersion.evaluate(el=>getComputedStyle(el).display),'flex')
  assert.doesNotMatch(await sidebarVersion.getAttribute('title'),/正式版|测试版|候选版/)
  assert.equal(await page.locator('.version-card__current .version-card__badge').filter({hasText:/正式版|测试版|候选版/}).count(),0)
  const beforeUpdateRequests=releaseRequests

@@ -1,1 +1,1 @@
-v3 validation: restore single-column WAF editor and polish rule download actions
+v3 validation: compact single-line sidebar version and update indicator
