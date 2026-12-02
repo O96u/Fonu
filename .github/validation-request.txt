@@ -1,1 +1,1 @@
-v3 validation: package identity and offline migration, HTTP policy UI, IP observation and WAF batching, custom icons
+v3 validation: checksum-verified offline migration and rollback, WebDAV manual selection, automatic icons only, ordered IP observations and wake-driven WAF notifications
