@@ -1,9 +1,9 @@
 import { computed, ref } from 'vue'
 import { api } from '../api/client'
-import { FALLBACK_RELEASE_NOTES, fetchRecentReleases, isNewerVersion, pickReleaseNotes, releaseChannelNotes, type ReleaseNote } from '../utils/version'
+import { fetchRecentReleases, isNewerVersion, isValidVersion, normalizeVersion, pickReleaseNotes, releaseChannelNotes, type ReleaseNote } from '../utils/version'
 
 // Layout and About must observe the same result, including manual checks.
-const currentVersion = ref(__APP_VERSION__.replace(/^v/i, '').trim())
+const currentVersion = ref(normalizeVersion(__APP_VERSION__))
 const remoteNotes = ref<ReleaseNote[] | null>(null)
 const checking = ref(false)
 const checkFailed = ref(false)
@@ -13,7 +13,7 @@ const channelNotes = computed(() => releaseChannelNotes(remoteNotes.value ?? [],
 const latest = computed(() => channelNotes.value[0])
 const hasUpdate = computed(() => !checkFailed.value && !!latest.value && isNewerVersion(latest.value.version, currentVersion.value))
 const fromGitHub = computed(() => !checkFailed.value && !!latest.value)
-const notes = computed(() => pickReleaseNotes(remoteNotes.value ?? FALLBACK_RELEASE_NOTES, currentVersion.value, 5))
+const notes = computed(() => pickReleaseNotes(remoteNotes.value ?? [], currentVersion.value, 5))
 const statusLabel = computed(() => checking.value ? '检查中…' : checkFailed.value ? '检查更新失败' : hasUpdate.value ? '有新版本' : fromGitHub.value ? '已是最新' : '未确认更新')
 
 function refreshVersion(force = false): Promise<void> {
@@ -24,8 +24,8 @@ function refreshVersion(force = false): Promise<void> {
     try {
       try {
         const { version } = await api.getVersion()
-        const clean = version?.replace(/^v/i, '').trim()
-        if (clean && /^\d+\.\d+\.\d+(?:[-+].+)?$/.test(clean)) currentVersion.value = clean
+        const clean = normalizeVersion(version ?? '')
+        if (isValidVersion(clean)) currentVersion.value = clean
       } catch { /* retain last known installed version */ }
       const remote = await fetchRecentReleases(30)
       if (remote?.length) {

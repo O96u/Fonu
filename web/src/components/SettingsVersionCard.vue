@@ -2,13 +2,14 @@
 import { computed, onMounted } from 'vue'
 import { NButton } from 'naive-ui'
 import { GITHUB_RELEASES_URL } from '../constants/app'
-import { renderReleaseMarkdown } from '../utils/version'
+import { normalizeVersion, renderReleaseMarkdown } from '../utils/version'
 import { useVersionUpdate } from '../composables/useVersionUpdate'
 import FonuCard from './FonuCard.vue'
 
 const SHOW_COUNT = 5
 const {currentVersion,notes,fromGitHub,checking,checkFailed,latest,hasUpdate,statusLabel,refreshVersion}=useVersionUpdate()
-function sameVersion(a:string,b:string){return a.replace(/^v/i,'').trim()===b.replace(/^v/i,'').trim()}
+function sameVersion(a:string,b:string){return normalizeVersion(a)===normalizeVersion(b)}
+const renderedNotes=computed(()=>notes.value.map(item=>({...item,html:renderReleaseMarkdown(item.markdown)})))
 const currentIsOlder=computed(()=>notes.value.length>SHOW_COUNT&&sameVersion(notes.value[notes.value.length-1]?.version??'',currentVersion.value))
 onMounted(()=>void refreshVersion())
 </script>
@@ -28,19 +29,20 @@ onMounted(()=>void refreshVersion())
       </div>
     </div>
 
-    <ol class="version-card__list">
-      <li v-for="item in notes" :key="item.version" class="version-card__item">
+    <p v-if="!notes.length" class="version-card__hint">{{ checking ? '正在读取 GitHub 更新说明…' : '暂无可用的更新说明，请重新检查或前往 GitHub 查看。' }}</p>
+    <ol v-else class="version-card__list">
+      <li v-for="item in renderedNotes" :key="item.version" class="version-card__item">
         <div class="version-card__item-head">
           <a class="version-card__tag" :href="item.url" target="_blank" rel="noreferrer">v{{ item.version }}</a>
           <span v-if="item.date" class="version-card__date">{{ item.date }}</span>
           <span v-if="sameVersion(item.version, currentVersion)" class="version-card__badge">当前版本</span>
         </div>
-        <div class="version-card__md" v-html="renderReleaseMarkdown(item.markdown)" />
+        <div class="version-card__md" v-html="item.html" />
       </li>
     </ol>
 
     <p v-if="currentIsOlder" class="version-card__hint">当前版本早于最近五次，已附在列表末尾。</p>
-    <p class="version-card__hint">{{ fromGitHub ? '更新说明来自 GitHub Releases；仅检查当前版本所属发布线。' : checkFailed ? '暂未确认当前发布线最新版本，保留最近可用说明；可手动重新检查。' : '正在获取更新说明，暂不代表最新版本。' }}</p>
+    <p class="version-card__hint">{{ fromGitHub ? '更新说明来自 GitHub Releases；仅检查当前版本所属发布线。' : checkFailed ? '暂未确认当前发布线最新版本；如有上次成功获取的说明则继续展示，可手动重新检查。' : '正在获取更新说明，暂不代表最新版本。' }}</p>
     <a class="version-card__more" :href="GITHUB_RELEASES_URL" target="_blank" rel="noreferrer">
       更早的更新在 GitHub Releases 查看
     </a>

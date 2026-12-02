@@ -120,6 +120,7 @@ import { routeAuthStatus, routeAuthUsername, invalidateRouteAuth } from "../rout
 import { GITHUB_REPO_URL } from "../constants/app";
 import { useTheme, themePresets, previewTheme } from "../composables/useTheme";
 import { useVersionUpdate } from "../composables/useVersionUpdate";
+import { formatVersionDisplay } from "../utils/version";
 import logoImg from "../assets/brand/logo.png";
 
 const route = useRoute();
@@ -158,16 +159,7 @@ function updateViewport() {
 }
 
 const {currentVersion:appVersion,latest,hasUpdate,statusLabel,refreshVersion}=useVersionUpdate();
-const versionDisplay = computed(() => {
-  const raw = appVersion.value.replace(/^v/i, '').trim()
-  const match = /^(\d+\.\d+\.\d+)(?:-([^+]+))?(?:\+.+)?$/.exec(raw)
-  if (!match) return { core: raw ? 'v' + raw : '—', label: '' }
-  const pre = match[2] || ''
-  const known = /^(beta|rc|pr|alpha)(?:[.-](.+))?$/i.exec(pre)
-  const names: Record<string, string> = { beta: 'Beta', rc: 'RC', pr: 'PR', alpha: 'Alpha' }
-  const label = known ? names[known[1].toLowerCase()] + (known[2] ? ' ' + known[2] : '') : pre
-  return { core: 'v' + match[1], label }
-})
+const versionDisplay = computed(() => formatVersionDisplay(appVersion.value));
 const versionTitle = computed(() => hasUpdate.value && latest.value
   ? `关于 Fonu · 当前 v${appVersion.value} · 有新版本 v${latest.value.version}`
   : `关于 Fonu · 当前 v${appVersion.value} · ${statusLabel.value}`)

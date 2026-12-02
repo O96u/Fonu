@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises'
 import ts from 'typescript'
 const source=(await readFile(new URL('../src/utils/version.ts',import.meta.url),'utf8')).replace(/import \{ GITHUB_REPO \} from ['"][^'"]+['"]/,"const GITHUB_REPO='O96u/Fonu'")
 const {outputText}=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}})
-const {compareVersions,isNewerVersion,pickReleaseNotes,renderReleaseMarkdown}=await import('data:text/javascript;base64,'+Buffer.from(outputText).toString('base64'))
+const {compareVersions,isNewerVersion,pickReleaseNotes,renderReleaseMarkdown,formatVersionDisplay,isValidVersion}=await import('data:text/javascript;base64,'+Buffer.from(outputText).toString('base64'))
 test('stable ignores beta and beta can upgrade to stable',()=>{
  assert.equal(isNewerVersion('2.0.2-beta.3','2.0.1'),false)
  assert.equal(isNewerVersion('2.0.2','2.0.2-beta.3'),true)
@@ -47,4 +47,14 @@ test('beta.19 receives beta.20 on its own track',()=>{
  assert.match(html,/<a href="https:\/\/example\.test\/`x`"/)
  assert.doesNotMatch(html,/<img|href="[^"]*<code>/)
  assert.match(html,/<strong>ok<\/strong>/)
+ })
+
+ test('footer uses the same version grammar as update comparisons',()=>{
+ assert.deepEqual(formatVersionDisplay('v3.0.0'),{core:'v3.0.0',label:''})
+ assert.deepEqual(formatVersionDisplay('3.0.0-beta.27+build.1'),{core:'v3.0.0',label:'Beta 27'})
+ assert.deepEqual(formatVersionDisplay('3.0.0-rc.2'),{core:'v3.0.0',label:'RC 2'})
+ assert.deepEqual(formatVersionDisplay('3.0.0-pr.9'),{core:'v3.0.0',label:'PR 9'})
+ assert.equal(isValidVersion('invalid'),false)
+ assert.equal(isNewerVersion('3.0.0','invalid'),false)
+ assert.deepEqual(pickReleaseNotes([{version:'invalid'},{version:'3.0.0'}],'3.0.0').map(n=>n.version),['3.0.0'])
  })
