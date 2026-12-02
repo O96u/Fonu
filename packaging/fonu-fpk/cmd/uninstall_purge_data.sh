@@ -34,6 +34,17 @@ purge_fonu_user_data() {
       log_msg "purge: refused unrecognized $kind directory"
       continue
     fi
+    # Refuse nested mountpoints, including bind mounts, before deleting data.
+    if ! python3 - "$dir" <<'PY'
+import re, sys
+from pathlib import Path
+root=Path(sys.argv[1])
+for line in Path("/proc/self/mountinfo").read_text().splitlines():
+    path=Path(re.sub(r"\\([0-7]{3})",lambda m: chr(int(m.group(1),8)),line.split()[4]))
+    if root in path.parents:
+        raise SystemExit(1)
+PY
+    then log_msg "purge: refused nested mount or unreadable mount information"; return 1; fi
     # Retain the system-created directory itself; do not follow child links.
     if find "$dir" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>>"$log"; then
       log_msg "purge: removed package $kind contents"

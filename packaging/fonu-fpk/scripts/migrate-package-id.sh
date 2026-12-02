@@ -20,6 +20,18 @@ for app in old new; do
     roots["$app-$kind"]="$path"
   done
 done
+# Reject nested mounts (including bind mounts) rather than copying/deleting
+# data outside the declared package directory.
+python3 - "${roots[@]}" <<'PY'
+import re, sys
+from pathlib import Path
+roots=[Path(p) for p in sys.argv[1:]]
+for line in Path('/proc/self/mountinfo').read_text().splitlines():
+    raw=line.split()[4]
+    path=Path(re.sub(r'\\([0-7]{3})',lambda m: chr(int(m.group(1),8)),raw))
+    if any(root in path.parents for root in roots):
+        raise SystemExit("Nested mount in package data; use manual migration")
+PY
 # No overlapping data roots, no backups inside either application.
 keys=(old-var old-etc new-var new-etc)
 for k in "${keys[@]}"; do
@@ -63,7 +75,7 @@ for app in "$old" "$new"; do
 done
 backup="$(mktemp -d "$backup_parent/fonu-id-migration.XXXXXXXX")"
 chmod 700 "$backup"
-copy=(rsync -a --no-links --no-devices --no-specials --exclude=/.lifecycle.lock)
+copy=(rsync -a --one-file-system --no-links --no-devices --no-specials --exclude=/.lifecycle.lock)
 for k in "${keys[@]}"; do
   mkdir "$backup/$k"
   "${copy[@]}" "${roots[$k]}/" "$backup/$k/"

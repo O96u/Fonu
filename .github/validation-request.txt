@@ -1,1 +1,1 @@
-v3 validation: reactive WebDAV preset feedback and full-width HTTP policy editor
+v3 validation: package identity and offline migration, HTTP policy UI, IP observation and WAF batching, custom icons
