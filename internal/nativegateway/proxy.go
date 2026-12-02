@@ -49,7 +49,7 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   if engine!=nil{
    decision,err:=engine.Inspect(r)
-   if requestWhitelistMode(r)!=""&&engine.mode==Detect{decision.Whitelisted=true;ids:=decision.RuleIDs[:0];for _,id:=range decision.RuleIDs{if id<949000||id>=950000{ids=append(ids,id)}};decision.RuleIDs=ids}
+   if requestWhitelistMode(r)!=""&&engine.mode==Detect{decision.Whitelisted=true;ids:=decision.RuleIDs[:0];for _,id:=range decision.RuleIDs{if id<949000||id>=950000{ids=append(ids,id)}};decision.RuleIDs=ids;matches:=decision.Matches[:0];for _,match:=range decision.Matches{if match.RuleID<949000||match.RuleID>=950000{matches=append(matches,match)}};decision.Matches=matches}
    if m:=metricsFor(r);m!=nil{m.wafRequests.Add(1);if decision.Partial{m.wafPartial.Add(1)};if errors.Is(err,errWAFCapacity){m.wafOverload.Add(1)};if decision.Status>=400{m.wafBlocked.Add(1)};m.wafMicros.Add(uint64(decision.DurationMS*1000))}
    if err!=nil{
     var tooLarge *http.MaxBytesError

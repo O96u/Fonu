@@ -232,11 +232,11 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
   if opts.WAFDefaultMode!=""||r.Security.WAFMode!=""||len(r.Security.WAFExceptions)>0||len(r.Security.WAFLargeBodyPaths)>0||r.Security.WAFProfileID!=""{
    mode:=Mode(proxy.EffectiveWAFMode(r.Security.WAFMode,opts.WAFDefaultMode))
    if err:=proxy.ValidateWAFMode(string(mode),false);err!=nil{issue(r,"waf_mode","WAF 模式无效");continue}
-   if err:=proxy.ValidateWAFExceptions(r.Security.WAFExceptions);err!=nil{issue(r,"waf_exception",err.Error());continue}
+   if err:=validateCatalogExceptions(r.Security.WAFExceptions);err!=nil{issue(r,"waf_exception",err.Error());continue}
    switch mode{
    case Off: selected=nil;report.WAFOff++
    case Detect,Block:
-    keyBytes,_:=json.Marshal(struct{Exceptions []proxy.WAFException;Paths []string;Profile proxy.WAFProfile}{r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,profile});key:=string(mode)+":"+string(keyBytes)
+    key:=wafEngineKey(mode,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,profile)
     selected=engines[key]
     if selected==nil{
      if len(engines)>=8{issue(r,"waf_capacity","当前开发版最多支持 8 组不同的启用规则配置");continue}
@@ -250,16 +250,17 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
      report.WAFBlock++
      if profile.BanHits>0&&r.ID>0{
       bans=newWAFBanState(profile)
-      if opts.previous!=nil{if old:=opts.previous.bans[r.ID];old!=nil&&old.samePolicy(profile){bans=old}}
+       bans.policyKey=key
+      if opts.previous!=nil{if old:=opts.previous.bans[r.ID];old!=nil&&old.samePolicy(profile)&&old.policyKey==key{bans=old}}
       snap.bans[r.ID]=bans
      }
     }
    }
   }else{report.WAFOff++}
   if selected!=nil&&selected.mode==Block&&detectCompanion==nil&&((len(ga)>0&&proxy.EffectiveWhitelistWAF("",opts.GlobalWhitelistWAF)=="detect")||(len(r.Security.IPWhitelist)>0&&proxy.EffectiveWhitelistWAF(r.Security.IPWhitelistWAF,opts.GlobalWhitelistWAF)=="detect")){
-   keyBytes,_:=json.Marshal(struct{Exceptions []proxy.WAFException;Paths []string;Profile proxy.WAFProfile}{r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,selected.profile});key:=string(Detect)+":"+string(keyBytes)
+   key:=wafEngineKey(Detect,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,profile)
    detectCompanion=engines[key];if detectCompanion==nil{detectCompanion=snap.whitelistEngines[key]};if detectCompanion==nil&&opts.previous!=nil{detectCompanion=opts.previous.engines[key];if detectCompanion==nil{detectCompanion=opts.previous.whitelistEngines[key]}}
-   if detectCompanion==nil{detectCompanion,err=newProfileEngine(Detect,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,selected.profile)}
+   if detectCompanion==nil{detectCompanion,err=newProfileEngine(Detect,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,profile)}
    if err!=nil{issue(r,"whitelist_waf_compile","白名单检测引擎编译失败");continue};snap.whitelistEngines[key]=detectCompanion
   }
   skipVerify:=!r.Security.ProxySSLVerifyConfigured||r.Security.ProxySSLVerifyOff
@@ -309,6 +310,12 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
  snap.regionPolicies=len(opts.compiledRegionSets)
  for _,set:=range opts.compiledRegionSets{for prefix:=range set{if prefix.Addr().Is4(){snap.regionCIDRsV4++}else{snap.regionCIDRsV6++}}}
  return snap,report
+}
+// Names, IDs and ban settings do not affect the compiled inspection engine.
+func wafEngineKey(mode Mode,exceptions []proxy.WAFException,paths []string,profile proxy.WAFProfile)string{
+ profile.ID="";profile.Name="";profile.BanHits=0;profile.BanWindowSeconds=0;profile.BanDurationSeconds=0
+ profile.DetectionParanoia=profile.DetectionLevel()
+ data,_:=json.Marshal(struct{Exceptions []proxy.WAFException;Paths []string;Profile proxy.WAFProfile}{exceptions,paths,profile});return string(mode)+":"+string(data)
 }
 func(s *Snapshot)Handler(key ListenerKey)http.Handler{
  l:=s.listeners[key]

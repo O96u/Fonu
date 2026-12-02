@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"sort"
  "regexp"
+ "sync"
 	"strconv"
 	"strings"
 
@@ -19,11 +20,22 @@ type RuleFile struct {
 	Size int64 `json:"size"`
 	Locked bool `json:"locked"`
 	Active bool `json:"active"`
+ RuleIDs []int `json:"rule_ids,omitempty"`
 }
 
 // RuleCatalog reads the exact version-pinned embedded filesystem.
 // Setup, evaluation, and inactive response files cannot be disabled.
+var catalogOnce sync.Once
+var cachedCatalog []RuleFile
+var catalogErr error
 func RuleCatalog() ([]RuleFile,error) {
+ catalogOnce.Do(func(){cachedCatalog,catalogErr=readRuleCatalog()})
+ out:=append([]RuleFile(nil),cachedCatalog...)
+ for i:=range out{out[i].RuleIDs=append([]int(nil),out[i].RuleIDs...)}
+ return out,catalogErr
+}
+var ruleIDAction=regexp.MustCompile(`(?:^|[",[:space:]])id:[[:space:]]*([0-9]+)(?:[,[:space:]"]|$)`)
+func readRuleCatalog() ([]RuleFile,error) {
 	entries,err:=fs.ReadDir(crs.FS,"@owasp_crs")
 	if err!=nil{return nil,err}
 	out:=make([]RuleFile,0,len(entries))
@@ -35,7 +47,14 @@ func RuleCatalog() ([]RuleFile,error) {
 		if len(parts)>1{group,_=strconv.Atoi(parts[1])}
 		active:=strings.HasPrefix(name,"REQUEST-")
 		info,err:=e.Info();if err!=nil{return nil,err}
-		out=append(out,RuleFile{Name:name,Group:group,Size:info.Size(),Locked:!active||group<911||group>944,Active:active})
+  data,err:=fs.ReadFile(crs.FS,"@owasp_crs/"+name);if err!=nil{return nil,err}
+  ids:=map[int]bool{}
+  for _,line:=range strings.Split(string(data),"\n"){
+   if strings.HasPrefix(strings.TrimSpace(line),"#"){continue}
+   for _,m:=range ruleIDAction.FindAllStringSubmatch(line,-1){id,_:=strconv.Atoi(m[1]);if id/1000==group{ids[id]=true}}
+  }
+  var ruleIDs []int;for id:=range ids{ruleIDs=append(ruleIDs,id)};sort.Ints(ruleIDs)
+		out=append(out,RuleFile{Name:name,Group:group,Size:info.Size(),Locked:!active||group<911||group>944,Active:active,RuleIDs:ruleIDs})
 	}
 	sort.Slice(out,func(i,j int)bool{return out[i].Name<out[j].Name})
 	if len(out)==0{return nil,fmt.Errorf("内置 CRS 规则清单为空")}
@@ -52,6 +71,15 @@ func ReadRuleFile(name string) ([]byte, error) {
 		}
 	}
 	return nil, fs.ErrNotExist
+}
+
+// Validate against the pinned official catalog, not only the legacy numeric range.
+func validateCatalogExceptions(exceptions []proxy.WAFException) error {
+ if err:=proxy.ValidateWAFExceptions(exceptions);err!=nil{return err};if len(exceptions)==0{return nil}
+ catalog,err:=RuleCatalog();if err!=nil{return err};allowed:=map[int]bool{}
+ for _,f:=range catalog{if !f.Locked{for _,id:=range f.RuleIDs{allowed[id]=true}}}
+ for _,e:=range exceptions{if !allowed[e.RuleID]{return fmt.Errorf("CRS %s 中不存在可排除规则 %d",CRSVersion,e.RuleID)}}
+ return nil
 }
 
 func ValidateWAFProfiles(s proxy.WAFProfiles) error {
@@ -120,6 +148,7 @@ func profileDirectives(p proxy.WAFProfile)(string,error){
 	return b.String(),nil
 }
 
+var restrictedHeaderName=regexp.MustCompile(`^/[a-z0-9-]+/$`)
 var restrictedHeaderDefault=regexp.MustCompile(`setvar:'tx\.restricted_headers_basic=([^'%]+)'`)
 func compatibilityRestrictedHeaders()(string,error){
  data,err:=fs.ReadFile(crs.FS,"@owasp_crs/REQUEST-901-INITIALIZATION.conf");if err!=nil{return "",err}
@@ -127,7 +156,7 @@ func compatibilityRestrictedHeaders()(string,error){
  var out []string
  for _,header:=range strings.Fields(m[1]){
   switch header{case "/lock-token/","/content-range/","/if/":continue}
-  if !regexp.MustCompile(`^/[a-z0-9-]+/$`).MatchString(header){return "",fmt.Errorf("unexpected CRS header policy format")}
+  if !restrictedHeaderName.MatchString(header){return "",fmt.Errorf("unexpected CRS header policy format")}
   out=append(out,header)
  }
  if len(out)==0{return "",fmt.Errorf("CRS restricted headers default empty")}

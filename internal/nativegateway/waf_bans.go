@@ -23,6 +23,7 @@ type wafBanEntry struct {
 }
 type wafBanState struct {
 	mu sync.Mutex
+ policyKey string
 	hits int
 	window,duration time.Duration
 	entries map[netip.Addr]wafBanEntry

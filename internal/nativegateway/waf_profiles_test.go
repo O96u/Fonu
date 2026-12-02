@@ -256,3 +256,13 @@ func TestWAFIndependentParanoia(t *testing.T){
  p.Paranoia=3
  if _,err:=newProfileEngine(Block,nil,nil,p);err==nil{t.Fatal("detection PL below blocking PL accepted")}
 }
+
+func TestCatalogExceptionAndEngineKey(t *testing.T) {
+ if err:=validateCatalogExceptions([]proxy.WAFException{{Path:"/api",RuleID:942290}});err!=nil{t.Fatal(err)}
+ if err:=validateCatalogExceptions([]proxy.WAFException{{Path:"/api",RuleID:942999}});err==nil{t.Fatal("nonexistent rule accepted")}
+ p:=proxy.DefaultWAFProfile();key:=wafEngineKey(Block,nil,nil,p)
+ p.Name="renamed";p.ID="other";p.BanHits=5
+ if key!=wafEngineKey(Block,nil,nil,p){t.Fatal("metadata caused recompilation")}
+ p.InboundThreshold++
+ if key==wafEngineKey(Block,nil,nil,p){t.Fatal("different thresholds reused engine")}
+}

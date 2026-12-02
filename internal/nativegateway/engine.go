@@ -13,6 +13,7 @@ import (
  "runtime/debug"
  "strings"
  "sync"
+ "sync/atomic"
  "time"
 
  corazaconf "github.com/corazawaf/coraza-coreruleset/coraza/v3"
@@ -34,6 +35,13 @@ const BodyLimit = 128 * 1024
 // Bound aggregate CRS transactions, even with several configured rule sets.
 const maxWAFTransactions=32
 var wafSlots=make(chan struct{},maxWAFTransactions)
+// Conservative admission budget for concurrent request inspection buffers.
+// This is not a process-wide heap limit or a limit on streamed uploads.
+const maxWAFBodyBudget int64 = 128 * 1024 * 1024
+var wafBodyBudget atomic.Int64
+func reserveWAFBody(n int64) bool {
+ for { used:=wafBodyBudget.Load(); if n>maxWAFBodyBudget-used{return false}; if wafBodyBudget.CompareAndSwap(used,used+n){return true} }
+}
 var errWAFCapacity=errors.New("WAF capacity exceeded")
 
 type Mode string
@@ -76,7 +84,7 @@ func newEngine(mode Mode,exceptions []proxy.WAFException)(*Engine,error){return 
 func newConfiguredEngine(mode Mode,exceptions []proxy.WAFException,paths []string)(*Engine,error){return newProfileEngine(mode,exceptions,paths,proxy.DefaultWAFProfile())}
 func newProfileEngine(mode Mode,exceptions []proxy.WAFException,paths []string,profile proxy.WAFProfile)(*Engine,error){
  if err:=proxy.ValidateWAFLargeBodyPaths(paths);err!=nil{return nil,err}
- if err:=proxy.ValidateWAFExceptions(exceptions);err!=nil{return nil,err}
+ if err:=validateCatalogExceptions(exceptions);err!=nil{return nil,err}
  if !mode.Valid(){return nil,fmt.Errorf("invalid WAF mode")}
  profileRules,err:=profileDirectives(profile);if err!=nil{return nil,err}
  limit:=profile.BodyLimitKiB*1024
@@ -99,7 +107,7 @@ SecResponseBodyAccess Off
 Include @crs-setup.conf.example
 %s
 %s
-`,ruleEngine,limit+1,limit+1,exceptionDirectives(exceptions),profileRules)
+`,ruleEngine,limit,limit,exceptionDirectives(exceptions),profileRules)
  w,err:=coraza.NewWAF(coraza.NewWAFConfig().WithRootFS(mergefs.Merge(crs.FS, corazaconf.FS)).WithDirectives(directives).WithErrorCallback(func(types.MatchedRule){}))
  if err!=nil{return nil,fmt.Errorf("compile embedded CRS: %w",err)}
  e.waf=w
@@ -119,6 +127,10 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
  if e.mode==Block&&!partialAllowed&&r.ContentLength>int64(e.bodyLimit){d.Status=http.StatusRequestEntityTooLarge;d.Partial=true;v:=true;d.WouldBlock=&v;return d,nil}
  select{case e.slots<-struct{}{}:defer func(){<-e.slots}();default:return d,errWAFCapacity}
  select{case wafSlots<-struct{}{}:defer func(){<-wafSlots}();default:return d,errWAFCapacity}
+ if r.Body!=nil&&r.Body!=http.NoBody {
+  reserve:=int64(e.bodyLimit)*2+2
+  if !reserveWAFBody(reserve){return d,errWAFCapacity};defer wafBodyBudget.Add(-reserve)
+ }
  tx:=e.waf.NewTransaction()
  defer func(){tx.ProcessLogging();_ = tx.Close()}()
  peer,port,_:=net.SplitHostPort(r.RemoteAddr)
@@ -148,12 +160,13 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
    r.Body=&replayBody{Reader:io.MultiReader(bytes.NewReader(prefix),original),original:original}
    d.Partial=len(prefix)>e.bodyLimit
    if d.Partial&&e.mode==Block&&!partialAllowed{d.Status=http.StatusRequestEntityTooLarge;v:=true;d.WouldBlock=&v;return d,nil}
-   if len(prefix)>e.bodyLimit{prefix=prefix[:e.bodyLimit]}
+   // Pass the sentinel byte to Coraza so its native ProcessPartial path
+   // sets INBOUND_DATA_ERROR and handles truncated multipart correctly.
    if len(prefix)>0{
     var n int
     it,n,err=tx.WriteRequestBody(prefix)
     if err!=nil{return d,err}
-    if n!=len(prefix)&&it==nil{return d,fmt.Errorf("incomplete WAF body inspection")}
+    if n!=len(prefix)&&!(d.Partial&&n==e.bodyLimit)&&it==nil{return d,fmt.Errorf("incomplete WAF body inspection")}
    }
   }
   if it==nil{it,err=tx.ProcessRequestBody();if err!=nil{return d,err}}
@@ -167,6 +180,11 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
   // Ignore internal CRS initialization and non-logging control rules.
   if (id>=900000&&id<902000)||strings.TrimSpace(m.Message())==""{continue}
   add(id)
+ }
+ if e.mode==Detect {
+  if x,ok:=tx.(interface{DetectionOnlyInterruption() *types.Interruption});ok{
+   predicted:=x.DetectionOnlyInterruption();if predicted!=nil{add(predicted.RuleID);v:=true;d.WouldBlock=&v}else if !d.Partial{v:=false;d.WouldBlock=&v}
+  }
  }
  if it!=nil{
   add(it.RuleID)

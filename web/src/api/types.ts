@@ -27,7 +27,7 @@ export interface WAFException {path:string;rule_id:number;variable?:string;field
 export interface CustomWAFRule {name:string;content:string;enabled:boolean}
 export interface WAFProfile {custom_rules?:CustomWAFRule[];id:string;name:string;disabled_files:string[];paranoia:number;detection_paranoia?:number;inbound_threshold:number;body_limit_kib:number;overflow:"reject"|"partial";webdav:boolean;ban_hits:number;ban_window_seconds:number;ban_duration_seconds:number}
 export interface WAFProfiles {default_id:string;profiles:WAFProfile[]}
-export interface WAFRuleFile {name:string;group:number;size:number;locked:boolean;active:boolean}
+export interface WAFRuleFile {name:string;group:number;size:number;locked:boolean;active:boolean;rule_ids?:number[]}
 export interface WAFProfileState {config:WAFProfiles;revision:string;can_rollback:boolean;files:WAFRuleFile[];crs_version:string}
 export interface WAFBan {service_id:number;ip:string;until:string}
 export interface RegionPolicy {mode:"inherit"|"off"|"china"|"allow"|"deny";regions?:{province:string;city?:string;district?:string;isp?:string}[]}

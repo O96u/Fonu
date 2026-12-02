@@ -37,8 +37,6 @@ func collectDiagnostics(tx types.Transaction,d *Decision){
  for _,m:=range tx.MatchedRules(){
   if m==nil||m.Rule()==nil{continue}
   id:=m.Rule().ID()
-  if id==949110||id==949111||id==200002||id==200003||id==200004||id==200005||id==200009{v:=true;d.WouldBlock=&v}
-  if id>=100000&&id<=199999&&explicitDeny(m.Rule().Raw()){v:=true;d.WouldBlock=&v}
   if seen[id]||len(d.Matches)>=16||id>=900000&&id<902000||strings.TrimSpace(m.Message())==""{continue}
   seen[id]=true
   name:="CRS 规则"
@@ -57,21 +55,7 @@ func collectDiagnostics(tx types.Transaction,d *Decision){
   d.Matches=append(d.Matches,detail)
  }
  if d.Status!=0{v:=true;d.WouldBlock=&v}
- // A complete non-disruptive CRS inspection below threshold is not an
- // interruption; custom rules may use direct actions, so do not guess.
  if d.WouldBlock==nil&&d.Mode==Block&&d.Status==0&&!d.Partial{v:=false;d.WouldBlock=&v}
- if d.WouldBlock==nil&&d.ThresholdReached!=nil&&!*d.ThresholdReached&&!d.Partial{
-  custom:=false;for _,id:=range d.RuleIDs{if id<900000||id>=1000000{custom=true}}
-  if !custom{v:=false;d.WouldBlock=&v}
- }
-}
-
-// Only parse the final quoted action list of the validated single-line custom rule.
-func explicitDeny(raw string)bool{
- raw=strings.TrimSpace(raw);if !strings.HasSuffix(raw,"\""){return false}
- raw=raw[:len(raw)-1];i:=strings.LastIndexByte(raw,'"');if i<0{return false}
- for _,action:=range strings.Split(raw[i+1:],","){if strings.TrimSpace(action)=="deny"{return true}}
- return false
 }
 
 // Only known structural route segments / field names are retained. Arbitrary
