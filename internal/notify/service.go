@@ -32,6 +32,7 @@ type Service struct {
  accessConfig RuntimeConfig
  accessConfigUntil time.Time
  alertSlots chan struct{}
+ noticeSlots chan struct{}
  historyMu sync.Mutex
  history []Delivery
  historyDB *sql.DB
@@ -55,6 +56,7 @@ func New(settingsStore *settings.Store, secretBox *secret.Box, logger *slog.Logg
 		loginHits:     map[string][]time.Time{},
 		loginAlerted:  map[string]time.Time{},
  alertSlots:make(chan struct{},4),
+ noticeSlots:make(chan struct{},32),
 	}
 	if len(historyDB)>0 {svc.historyDB=historyDB[0]}
 	return svc
@@ -133,9 +135,12 @@ func(s *Service) Alert(ctx context.Context,event,title,message string){
  // An event emitted just before a scheduled/manual context expires still deserves
  // an independent bounded delivery attempt.
  sendCtx,cancel:=context.WithTimeout(context.WithoutCancel(ctx),20*time.Second);defer cancel()
- cfgView,viewErr:=s.store.Load(sendCtx)
- if viewErr==nil&&s.enabledFor(cfgView.Runtime("","",""),event){if err:=s.appendNotice(sendCtx,event,title,message);err!=nil{s.logger.Warn("notification inbox write failed","error",err.Error())}}
+ s.saveNotice(sendCtx,event,title,message)
  s.deliver(sendCtx,event,title,message)
+}
+func(s *Service)saveNotice(ctx context.Context,event,title,message string){
+ cfgView,viewErr:=s.store.Load(ctx)
+ if viewErr==nil&&s.enabledFor(cfgView.Runtime("","",""),event){if err:=s.appendNotice(ctx,event,title,message);err!=nil{s.logger.Warn("notification inbox write failed","error",err.Error())}}
 }
 func(s *Service) deliver(sendCtx context.Context,event,title,message string){
  cfg,err:=s.store.LoadRuntime(sendCtx)

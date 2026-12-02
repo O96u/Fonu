@@ -220,6 +220,8 @@ try{
  await page.locator('.expanded-panel').waitFor()
  assert.equal(await page.locator('.expanded-panel .service-row--child').count(),3)
  assert.equal(await page.locator('.expanded-panel .service-row--card').count(),0)
+  assert.equal(await page.locator('.expanded-panel .rule-drag').count(),0)
+  assert.equal(await page.locator('.expanded-panel .expanded-rule[draggable=true]').count(),3)
  await page.screenshot({path:'ui-screenshots/desktop-cards-expanded.png',fullPage:true})
  await page.locator('.summary-identity').first().click()
  await page.getByRole('button',{name:'列表',exact:true}).click()

@@ -44,6 +44,7 @@ try {
    }
    data=saved
   }
+  else if(url.pathname==='/api/notifications')data={rows:[],unread:0}
   else if(url.pathname==='/api/settings/notify/history')data=Array.from({length:12},(_,i)=>({at:new Date(Date.UTC(2026,10,28,0,i)).toISOString(),event:i===1?'ddns_failure':'test',channel:i===1?'wecom_app':'telegram',state:i===1?'failed':'sent',detail:i===1?'通道未确认接收':'测试消息已获通道确认'}))
   else if(url.pathname==='/api/native-gateway/compatibility')data={rules:2,compatible:1,listeners:1,routes:1,low_ports:[],issues:[{rule_id:2,service:'Test service',code:'custom_rule',message:'历史手动规则需要转换'}],ready:false}
   else if(url.pathname==='/api/native-gateway/status')data={production_engine:'go',state:'disabled',mode:'off',coraza_version:'3.8.1',crs_version:'4.31.0',requests:0,matches:0,blocks:0,partial:0,dropped_events:0,body_limit:131072,live:{state:'running',listeners:1,revision:1,waf_engines:1,metrics:{waf_requests:10,waf_micros:25000,waf_overload:0}}}

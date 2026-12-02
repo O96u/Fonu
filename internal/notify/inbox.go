@@ -4,6 +4,7 @@ import (
  "context"
  "database/sql"
  "fmt"
+ "net/netip"
  "strings"
  "time"
  "unicode"
@@ -72,6 +73,7 @@ func(s *Service)ObservePublicIPs(ctx context.Context,v4,v6 string)error{
  var changes []string
  for _,v:=range []struct{family int;address string;valid bool}{{4,v4,publicip.IsPublicIPv4(v4)},{6,v6,publicip.IsPublicIPv6(v6)}}{
   if !v.valid{continue}
+  addr,parseErr:=netip.ParseAddr(v.address);if parseErr!=nil{continue};v.address=addr.String()
   var old string;err=tx.QueryRowContext(ctx,"SELECT address FROM notification_public_ip WHERE family=?",v.family).Scan(&old)
   if err!=nil&&err!=sql.ErrNoRows{return err}
   if old==v.address{continue}

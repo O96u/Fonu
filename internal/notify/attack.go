@@ -20,11 +20,17 @@ func(s *Service) cachedAccessConfig(ctx context.Context)(RuntimeConfig,error){
  s.accessConfig=cfg;s.accessConfigUntil=now.Add(5*time.Second);return cfg,nil
 }
 func(s *Service) enqueueAlert(event,title,detail string){
- if s.alertSlots==nil{return}
- select{case s.alertSlots<-struct{}{}:
-  go func(){defer func(){<-s.alertSlots}();ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel();s.Alert(ctx,event,title,detail)}()
- default: // bounded concurrency: never delay log ingestion during an attack.
- s.record(event,"","skipped","告警发送并发已满")
+ if s.noticeSlots==nil{return}
+ select{
+ case s.noticeSlots<-struct{}{}:
+  go func(){
+   // Local persistence is not held behind slow third-party deliveries.
+   func(){defer func(){<-s.noticeSlots}();ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();s.saveNotice(ctx,event,title,detail)}()
+   select{case s.alertSlots<-struct{}{}:
+    defer func(){<-s.alertSlots}();ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel();s.deliver(ctx,event,title,detail)
+   default:s.record(event,"","skipped","第三方推送并发已满，站内消息已单独处理")}
+  }()
+ default:s.record(event,"","skipped","通知事件队列已满，请查看原始日志")
  }
 }
 func publicAttackIP(raw string)(string,bool){
@@ -60,6 +66,6 @@ func(st *attackState) observe(entry logstore.AccessEntry,now time.Time,scan,cc b
 func(s *Service) ObserveAttack(ctx context.Context,entry logstore.AccessEntry,now time.Time){
  if s==nil||s.store==nil{return}
  cfg,err:=s.cachedAccessConfig(ctx);if err!=nil||(!cfg.OnScan&&!cfg.OnCC){return}
- s.securityMu.Lock();alerts:=s.securityState.observe(entry,now,cfg.OnScan,cfg.OnCC);s.securityMu.Unlock()
+ s.securityMu.Lock();alerts:=s.securityState.observe(entry,now,cfg.OnScan&&!entry.WAFHit,cfg.OnCC);s.securityMu.Unlock()
  for _,a:=range alerts{s.enqueueAlert(a.event,a.title,a.detail)}
 }

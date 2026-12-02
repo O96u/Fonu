@@ -320,7 +320,7 @@ let notificationGeneration=0
 function noticeTime(at:string){const d=new Date(at);return Number.isNaN(d.getTime())?at:d.toLocaleString('zh-CN',{hour12:false})}
 function noticeTarget(n:NotificationNotice){
  if(n.event==='waf_block')return {name:'logs',query:{tab:'waf'}}
- if(n.event==='waf_ban')return {name:'security',query:{tab:'rules'}}
+ if(n.event==='waf_ban')return {name:'security',query:{tab:'events'}}
  return {name:['ddns','certificates','proxies','logs','security'].includes(n.route)?n.route:'logs'}
 }
 async function refreshNotifications(mark=false){
@@ -331,7 +331,7 @@ async function refreshNotifications(mark=false){
   notificationRows.value=Array.isArray(data.rows)?data.rows:[];notificationUnread.value=data.unread||0
   if(mark&&notificationOpen.value&&notificationRows.value.length){
    openedUnread.value=new Set(notificationRows.value.filter(n=>!n.read_at).map(n=>n.id))
-   if(notificationUnread.value){await api.readNotifications(notificationRows.value[0].id);if(generation===notificationGeneration){notificationUnread.value=0}}
+   if(notificationUnread.value){await api.readNotifications(notificationRows.value[0].id);if(generation===notificationGeneration){notificationUnread.value=0;const readAt=new Date().toISOString();notificationRows.value=notificationRows.value.map(n=>({...n,read_at:n.read_at||readAt}))}}
   }
  }catch{if(generation===notificationGeneration)notificationError.value=true}finally{if(generation===notificationGeneration)notificationLoading.value=false}
 }
