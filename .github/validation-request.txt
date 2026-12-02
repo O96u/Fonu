@@ -1,1 +1,1 @@
-v3 validation: compact single-line sidebar version and update indicator
+v3 validation: minimal single-line brand signature and version update dot
