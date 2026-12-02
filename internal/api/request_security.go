@@ -45,6 +45,10 @@ func protectRequests(next http.Handler) http.Handler {
 				}
 				if r.URL.Path != "/api/backup/restore" {
 					r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
+     if r.Body!=nil&&r.Body!=http.NoBody{
+      controller:=http.NewResponseController(w)
+      if controller.SetReadDeadline(time.Now().Add(60*time.Second))==nil{defer controller.SetReadDeadline(time.Time{})}
+     }
 				}
 			}
 			if r.Method == http.MethodPost && (r.URL.Path == "/api/auth/login" || r.URL.Path == "/api/auth/setup") {

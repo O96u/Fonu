@@ -44,7 +44,7 @@ func NewRouter(deps Deps) http.Handler {
 	mux.HandleFunc("POST /api/auth/logout", r.authHandler.Logout)
 
 	protect := func(pattern string, handler http.HandlerFunc) {
-		mux.Handle(pattern, SessionMiddleware(deps.Auth)(RequireAuth(deps.Auth)(http.HandlerFunc(handler))))
+		mux.Handle(pattern, RequireAuth(deps.Auth)(http.HandlerFunc(handler)))
 	}
 
 	protect("POST /api/auth/password", r.authHandler.ChangePassword)

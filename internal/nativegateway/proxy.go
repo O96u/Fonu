@@ -20,7 +20,16 @@ func NewProxy(target *url.URL, engine *Engine, onDecision func(*http.Request,Dec
  return newProxy(target,engine,onDecision,transport,true,false)
 }
 
-func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decision),transport http.RoundTripper,upstreamHost,skipTLSVerify bool) http.Handler {
+// Admission is per service, shared with its whitelist-detection path.
+type wafAdmission struct{ requests, responses chan struct{} }
+func newWAFAdmission()*wafAdmission{return &wafAdmission{make(chan struct{},8),make(chan struct{},2)}}
+func tryWAFSlot(slots chan struct{})(func(),bool){
+ select{case slots<-struct{}{}:var once sync.Once;return func(){once.Do(func(){<-slots})},true;default:return func(){},false}
+}
+const wafRequestReadTimeout=30*time.Second
+func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decision),transport http.RoundTripper,upstreamHost,skipTLSVerify bool,admissions ...*wafAdmission) http.Handler {
+ admission:=newWAFAdmission()
+ if len(admissions)>0&&admissions[0]!=nil{admission=admissions[0]}
  if transport==nil{transport=newUpstreamTransport(skipTLSVerify)}
  proxy:=&httputil.ReverseProxy{
   Transport:transport,
@@ -61,20 +70,43 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
     if err==nil&&onDecision!=nil{onDecision(r,decision)}
    }
    var state *responseInspection
-   if engine.profile.ResponseInspection&&engine.mode!=Off{state=&responseInspection{}}
-   decision,err:=engine.inspect(r,state)
+   releaseRequest,ok:=tryWAFSlot(admission.requests)
+   if !ok{publish(Decision{},errWAFCapacity);writeGatewayError(w,r,http.StatusServiceUnavailable,"request inspection unavailable");return}
+   defer releaseRequest()
+   releaseResponse:=func(){}
+   if engine.profile.ResponseInspection&&engine.mode!=Off{
+    var admitted bool
+    releaseResponse,admitted=tryWAFSlot(admission.responses)
+    if !admitted{publish(Decision{},errWAFCapacity);writeGatewayError(w,r,http.StatusServiceUnavailable,"response inspection unavailable");return}
+    defer releaseResponse()
+    state=&responseInspection{}
+   }
+   // Time only the inspection prefix, not the streamed upload.
+   decision,err:=func()(Decision,error){
+    if engine.mode!=Off&&r.Body!=nil&&r.Body!=http.NoBody{
+     controller:=http.NewResponseController(w)
+     if controller.SetReadDeadline(time.Now().Add(wafRequestReadTimeout))==nil{defer controller.SetReadDeadline(time.Time{})}
+    }
+    return engine.inspect(r,state)
+   }()
+   releaseRequest()
    if err!=nil{
     publish(decision,err)
     var tooLarge *http.MaxBytesError
     if errors.As(err,&tooLarge){http.Error(w,"request body too large",http.StatusRequestEntityTooLarge);return}
+    var timeout net.Error
+    if errors.As(err,&timeout)&&timeout.Timeout(){writeGatewayError(w,r,http.StatusRequestTimeout,"request inspection timed out");return}
     writeGatewayError(w,r,http.StatusServiceUnavailable,"request inspection unavailable");return
    }
    if state!=nil&&state.tx!=nil{
+    originalRelease:=state.release
+    state.release=func(){defer releaseResponse();originalRelease()}
     state.decision=decision;state.publish=func(d Decision){publish(d,nil)}
     defer state.finish()
      defer func(){if state.cancelUpstream!=nil{state.cancelUpstream()}}()
     proxy.ServeHTTP(w,r.WithContext(context.WithValue(r.Context(),responseInspectionKey{},state)));return
    }
+   releaseResponse()
    publish(decision,nil)
    if decision.Status!=0{writeGatewayError(w,r,decision.Status,http.StatusText(decision.Status));return}
   }

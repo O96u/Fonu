@@ -268,11 +268,12 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
   policyHash:=fmt.Sprintf("%x",sha256.Sum256([]byte(wafEngineKey(Block,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,profile))))
   onDecision:=func(req *http.Request,d Decision){d.ProfileID=profile.ID;d.ProfileName=profile.Name;d.PolicyRevision=policyHash;captureWAFTrace(req,rr.ID,&d);if bans!=nil&&shouldCountWAFBan(d){d.AutoBanned=bans.record(req,time.Now())};if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}}
   transport:=snap.transport(opts.Transport,skipVerify)
-  h:=newProxy(target,selected,onDecision,transport,r.Security.ProxyHostUpstream,skipVerify)
+  admission:=newWAFAdmission()
+  h:=newProxy(target,selected,onDecision,transport,r.Security.ProxyHostUpstream,skipVerify,admission)
   if selected!=nil&&(len(ga)>0||len(r.Security.IPWhitelist)>0){
    skip:=newProxy(target,nil,nil,transport,r.Security.ProxyHostUpstream,skipVerify)
    detect:=h
-   if detectCompanion!=nil{detect=newProxy(target,detectCompanion,onDecision,transport,r.Security.ProxyHostUpstream,skipVerify)}
+   if detectCompanion!=nil{detect=newProxy(target,detectCompanion,onDecision,transport,r.Security.ProxyHostUpstream,skipVerify,admission)}
    h=chooseWhitelistProxy(h,detect,skip,selected.mode==Detect||detectCompanion!=nil)
   }
   if bans!=nil{h=bans.wrap(h);allow,_:=parsePrefixes(r.Security.IPWhitelist);snap.whitelistPolicies[r.ID]=whitelistPolicy{global:ga,local:allow,globalMode:proxy.EffectiveWhitelistWAF("",opts.GlobalWhitelistWAF),localMode:proxy.EffectiveWhitelistWAF(r.Security.IPWhitelistWAF,opts.GlobalWhitelistWAF),trusted:tr}}
