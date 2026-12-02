@@ -115,6 +115,28 @@ func(s *Service) exportLocked(ctx context.Context)(string,error){
 	return outPath, nil
 }
 
+// RestoreUpload reserves the operation lock before consuming any upload.
+func(s *Service) RestoreUpload(ctx context.Context,receive func(io.Writer)(string,error))([]string,error){
+ if !s.mu.TryLock(){return nil,ErrBusy}
+ defer s.mu.Unlock()
+ if _,err:=os.Lstat(filepath.Join(s.dataDir,pendingDirName));err==nil{return nil,fmt.Errorf("已有待恢复备份，请等待重启")}else if !os.IsNotExist(err){return nil,err}
+ if err:=checkRestoreSpace(s.dataDir,0);err!=nil{return nil,err}
+ f,err:=os.CreateTemp(s.dataDir,".restore-upload-*");if err!=nil{return nil,err}
+ defer os.Remove(f.Name())
+ key,err:=receive(restoreUploadWriter{Writer:f,dir:s.dataDir,ctx:ctx})
+ closeErr:=f.Close()
+ if err!=nil{return nil,err};if closeErr!=nil{return nil,closeErr}
+ var ignored []string
+ err=s.restoreLocked(ctx,f.Name(),strings.TrimSpace(key),&ignored)
+ return ignored,err
+}
+type restoreUploadWriter struct{io.Writer;dir string;ctx context.Context}
+func(w restoreUploadWriter)Write(p []byte)(int,error){
+ if err:=w.ctx.Err();err!=nil{return 0,err}
+ if err:=checkRestoreSpace(w.dir,int64(len(p)));err!=nil{return 0,err}
+ return w.Writer.Write(p)
+}
+
 func (s *Service) Restore(ctx context.Context, archivePath string, originalKey ...string) error {
  _,err:=s.RestoreWithReport(ctx,archivePath,originalKey...)
  return err
@@ -193,6 +215,7 @@ func(s *Service) restoreLocked(ctx context.Context,archivePath,originalKey strin
 				return err
 			}
 		case tar.TypeReg:
+   if err:=checkRestoreSpace(stage,header.Size);err!=nil{return err}
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				_ = os.RemoveAll(stage)
 				return err

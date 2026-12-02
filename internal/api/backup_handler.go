@@ -60,44 +60,38 @@ func (h *BackupHandler) Export(w http.ResponseWriter, r *http.Request) {
 
 func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
  w.Header().Set("Cache-Control","no-store")
-	r.Body = http.MaxBytesReader(w, r.Body, 512 << 20)
-	if err := r.ParseMultipartForm(8 << 20); err != nil {
-		writeError(r, w, http.StatusBadRequest, "上传文件无效")
-		return
-	}
-	defer r.MultipartForm.RemoveAll()
-	file, _, err := r.FormFile("file")
-	if err != nil {
-		writeError(r, w, http.StatusBadRequest, "请选择备份文件")
-		return
-	}
-	defer file.Close()
-
-	out, err := os.CreateTemp("", "fonu-restore-*.tar.gz")
-	if err != nil {
-		writeError(r, w, http.StatusInternalServerError, "保存上传文件失败")
-		return
-	}
-	tmpPath := out.Name()
-	if _, err := io.Copy(out, file); err != nil {
-		out.Close()
-		_ = os.Remove(tmpPath)
-		writeError(r, w, http.StatusInternalServerError, "保存上传文件失败")
-		return
-	}
-	if err:=out.Close();err!=nil{_ = os.Remove(tmpPath);writeError(r,w,http.StatusInternalServerError,"保存上传文件失败");return}
-
-	originalKey:=strings.TrimSpace(r.FormValue("original_key"))
-	if len(originalKey)>4096{_ = os.Remove(tmpPath);writeError(r,w,http.StatusBadRequest,"原始密钥过长");return}
-	ignored,err:=h.svc.RestoreWithReport(r.Context(),tmpPath,originalKey)
-	if err != nil {
-		_ = os.Remove(tmpPath)
-		if backupBusy(w,r,err){return}
-  writeError(r, w, http.StatusBadRequest, err.Error())
-		return
-	}
-	_ = os.Remove(tmpPath)
+ ctx,cancel:=context.WithTimeout(r.Context(),10*time.Minute);defer cancel()
+ r.Body=http.MaxBytesReader(w,r.Body,512<<20)
+ controller:=http.NewResponseController(w)
+ if controller.SetReadDeadline(time.Now().Add(10*time.Minute))==nil{defer controller.SetReadDeadline(time.Time{})}
+ ignored,err:=h.svc.RestoreUpload(ctx,func(dst io.Writer)(string,error){return receiveRestoreMultipart(r,dst)})
+ if err!=nil{if backupBusy(w,r,err){return};writeError(r,w,http.StatusBadRequest,err.Error());return}
  h.restored(w,ignored)
+}
+
+// Stream one archive directly to the restore service; no multipart spool file.
+func receiveRestoreMultipart(r *http.Request,dst io.Writer)(string,error){
+ reader,err:=r.MultipartReader();if err!=nil{return "",errors.New("上传文件无效")}
+ var key string
+ seenFile,seenKey:=false,false
+ for{
+  part,err:=reader.NextPart()
+  if err==io.EOF{break}
+  if err!=nil{return "",errors.New("上传文件无效")}
+  switch part.FormName(){
+  case "file":
+   if seenFile{return "",errors.New("只能上传一个备份文件")};seenFile=true
+   if _,err:=io.Copy(dst,part);err!=nil{return "",err}
+  case "original_key":
+   if seenKey{return "",errors.New("原始密钥重复")};seenKey=true
+   raw,err:=io.ReadAll(io.LimitReader(part,4097));if err!=nil||len(raw)>4096{return "",errors.New("原始密钥过长或无效")}
+   key=strings.TrimSpace(string(raw))
+  default:return "",errors.New("未知的备份上传字段")
+  }
+  if err:=part.Close();err!=nil{return "",err}
+ }
+ if !seenFile{return "",errors.New("请选择备份文件")}
+ return key,nil
 }
 
 func(h *BackupHandler)restored(w http.ResponseWriter,ignored []string){
