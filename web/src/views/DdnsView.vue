@@ -1459,17 +1459,14 @@ async function updateOne(row: DDNSConfig) {
 async function updateAll() {
   updatingAll.value = true
   try {
-    configs.value = await api.updateAllDDNS()
+    const report = await api.updateAllDDNS()
+    configs.value = report.configs
     ensureSelection()
-    const errors = configs.value.filter((c) => c.enabled && c.last_status === 'error')
-    const warnings = configs.value.filter((c) => c.enabled && c.last_status === 'warning')
-    if (errors.length > 0) {
-      message.error(errors.length === 1 ? errors[0].last_error || '部分任务更新失败' : `${errors.length} 个任务更新失败`)
-    } else if (warnings.length > 0) {
-      message.warning(warnings.length === 1 ? warnings[0].last_error || '部分域名同步失败' : `${warnings.length} 个任务存在域名同步失败`)
-    } else {
-      message.success('全部 DDNS 已更新')
-    }
+    const summary = `成功 ${report.succeeded} · 失败 ${report.failed} · 跳过 ${report.skipped}`
+    const warnings = configs.value.filter(c => report.details.some(d=>d.id===c.id&&d.state==='success') && c.last_status === 'warning')
+    if (report.failed || warnings.length) message.warning(summary + (warnings.length ? ` · ${warnings.length} 个任务部分同步失败` : ''))
+    else if (report.skipped || !report.succeeded) message.info(summary)
+    else message.success(summary)
   } catch (error) {
     message.error(error instanceof Error ? error.message : '更新失败')
     await refreshLiveDNS()

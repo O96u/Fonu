@@ -180,31 +180,9 @@ func (s *Service) AdminIDForSession(ctx context.Context, sessionID string) (int,
 }
 
 func (s *Service) ChangePassword(ctx context.Context, adminID int, oldPassword, newPassword string) error {
-	if err := validate.Password(newPassword); err != nil {
-		return err
-	}
-	var hash string
-	err := s.db.QueryRowContext(ctx, `SELECT password_hash FROM admins WHERE id = ?`, adminID).Scan(&hash)
-	if err != nil {
-		return err
-	}
-	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(oldPassword)); err != nil {
-		return fmt.Errorf("当前密码不正确")
-	}
-	newHash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
-	if err != nil {
-		return err
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil { return err }
-	defer tx.Rollback()
-	result, err := tx.ExecContext(ctx, `UPDATE admins SET password_hash = ? WHERE id = ? AND password_hash = ?`, string(newHash), adminID, hash)
-	if err != nil { return err }
-	n, err := result.RowsAffected()
-	if err != nil { return err }
-	if n != 1 { return ErrUnauthorized }
-	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE admin_id = ?`, adminID); err != nil { return err }
-	return tx.Commit()
+ if err:=validate.Password(newPassword);err!=nil{return err}
+ _,_,err:=s.UpdateAccount(ctx,adminID,oldPassword,"",newPassword)
+ return err
 }
 
 func (s *Service) Username(ctx context.Context, adminID int) (string, error) {
@@ -214,40 +192,10 @@ func (s *Service) Username(ctx context.Context, adminID int) (string, error) {
 }
 
 func (s *Service) ChangeUsername(ctx context.Context, adminID int, password, newUsername string) error {
-	newUsername = strings.TrimSpace(newUsername)
-	if err := validate.Username(newUsername); err != nil {
-		return err
-	}
-	var hash string
-	err := s.db.QueryRowContext(ctx, `SELECT password_hash FROM admins WHERE id = ?`, adminID).Scan(&hash)
-	if err != nil {
-		return err
-	}
-	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)); err != nil {
-		return fmt.Errorf("当前密码不正确")
-	}
-	current, err := s.Username(ctx, adminID)
-	if err != nil {
-		return err
-	}
-	if current == newUsername {
-		return nil
-	}
-	result, err := s.db.ExecContext(ctx, `UPDATE admins SET username = ? WHERE id = ? AND password_hash = ?`, newUsername, adminID, hash)
-	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE") {
-			return fmt.Errorf("用户名已被使用")
-		}
-		return err
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n != 1 {
-		return ErrUnauthorized
-	}
-	return nil
+ newUsername=strings.TrimSpace(newUsername)
+ if err:=validate.Username(newUsername);err!=nil{return err}
+ _,_,err:=s.UpdateAccount(ctx,adminID,password,newUsername,"")
+ return err
 }
 
 // UpdateAccount applies optional credential changes in one transaction.
@@ -264,8 +212,8 @@ func (s *Service) UpdateAccount(ctx context.Context, adminID int, password, newU
  var current, hash string
  if err := s.db.QueryRowContext(ctx, "SELECT username, password_hash FROM admins WHERE id = ?", adminID).Scan(&current, &hash); err != nil { return "", false, err }
  if newUsername == "" { newUsername = current }
- if newUsername == current && newPassword == "" { return current, false, nil }
  if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)); err != nil { return "", false, fmt.Errorf("当前密码不正确") }
+ if newUsername == current && newPassword == "" { return current, false, nil }
  newHash := hash
  if newPassword != "" {
   encoded, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)

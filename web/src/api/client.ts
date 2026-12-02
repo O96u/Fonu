@@ -248,7 +248,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  updateAllDDNS: () => request<DDNSConfig[]>('/api/ddns/update', { method: 'POST' }),
+  updateAllDDNS: () => request<{configs:DDNSConfig[];succeeded:number;failed:number;skipped:number;details:{id:number;state:string}[]}>('/api/ddns/update?report=1', { method: 'POST' }),
   updateDDNSOne: (id: number) => request<DDNSConfig>(`/api/ddns/${id}/update`, { method: 'POST' }),
 
   // ---- DNSHE 多账户 ----

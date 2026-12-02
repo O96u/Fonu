@@ -341,33 +341,37 @@ func (s *Service) UpdateNow(ctx context.Context, id int64) (Config, error) {
 	return s.Get(ctx, id)
 }
 
-func (s *Service) UpdateAll(ctx context.Context) ([]Config, error) {
-	configs, err := s.store.List(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var lastErr error
-	var failCount int
-	var runCount int
-	for _, cfg := range configs {
-		if !cfg.Enabled || cfg.AcmeOnly {
-			continue
-		}
-		runCount++
-		if err := s.runUpdate(ctx, cfg); err != nil {
-			lastErr = err
-			failCount++
-			s.logger.Error("ddns update failed", "domain", cfg.RootDomain, "error", err.Error())
-		}
-	}
-	list, listErr := s.List(ctx)
-	if listErr != nil {
-		return nil, listErr
-	}
-	if failCount > 0 && failCount == runCount {
-		return list, lastErr
-	}
-	return list, nil
+type BatchUpdateResult struct{
+ Configs []Config `json:"configs"`
+ Succeeded int `json:"succeeded"`
+ Failed int `json:"failed"`
+ Skipped int `json:"skipped"`
+ Details []BatchUpdateDetail `json:"details"`
+}
+type BatchUpdateDetail struct{
+ ID int64 `json:"id"`
+ State string `json:"state"`
+}
+func(s *Service) UpdateAllReport(ctx context.Context)(BatchUpdateResult,error){
+ result:=BatchUpdateResult{Details:[]BatchUpdateDetail{},Configs:[]Config{}}
+ configs,err:=s.store.List(ctx);if err!=nil{return result,err}
+ for _,cfg:=range configs{
+  if ctx.Err()!=nil{return result,ctx.Err()}
+  detail:=BatchUpdateDetail{ID:cfg.ID,State:"skipped"}
+  if !cfg.Enabled||cfg.AcmeOnly{result.Skipped++}else if err:=s.runUpdate(ctx,cfg);err!=nil{
+   if errors.Is(err,ErrUpdateBusy){result.Skipped++}else{result.Failed++;detail.State="failed";s.logger.Error("ddns update failed","domain",cfg.RootDomain,"error",err.Error())}
+  }else{result.Succeeded++;detail.State="success"}
+  result.Details=append(result.Details,detail)
+ }
+ result.Configs,err=s.List(ctx)
+ if result.Configs==nil{result.Configs=[]Config{}}
+ return result,err
+}
+// Legacy API clients still receive the configuration list.
+func(s *Service) UpdateAll(ctx context.Context)([]Config,error){
+ result,err:=s.UpdateAllReport(ctx);if err!=nil{return result.Configs,err}
+ if result.Failed>0&&result.Succeeded==0{return result.Configs,fmt.Errorf("%d 个 DDNS 任务更新失败",result.Failed)}
+ return result.Configs,nil
 }
 
 func (s *Service) Tick(ctx context.Context) { _ = s.TickErr(ctx) }

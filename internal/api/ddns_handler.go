@@ -153,6 +153,9 @@ func (h *DDNSHandler) UpdateOne(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *DDNSHandler) UpdateAll(w http.ResponseWriter, r *http.Request) {
+ if r.URL.Query().Get("report")=="1"{
+  report,err:=h.svc.UpdateAllReport(r.Context());if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return};writeJSON(w,http.StatusOK,report);return
+ }
 	configs, err := h.svc.UpdateAll(r.Context())
 	if err != nil {
 		writeError(r, w, http.StatusBadRequest, err.Error())
