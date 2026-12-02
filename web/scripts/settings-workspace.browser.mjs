@@ -53,7 +53,7 @@ try {
    const profile={id:'default',name:'默认防护',disabled_files:[],paranoia:1,inbound_threshold:5,body_limit_kib:128,overflow:'reject',webdav:false,ban_hits:0,ban_window_seconds:120,ban_duration_seconds:3600}
    const payload=route.request().method()==='PUT'?route.request().postDataJSON():null
    if(payload){assert.equal(payload.revision,'test-revision');assert.equal(payload.config.profiles.length,2);assert.equal(payload.config.profiles[1].body_limit_kib,11264);assert.equal(payload.config.profiles[1].overflow,'reject');assert.equal(payload.config.profiles[1].custom_rules[0].name,'local.conf');assert.equal(payload.config.profiles[1].custom_rules[0].enabled,true)}
-   data={config:payload?.config||{default_id:'default',profiles:[profile]},revision:payload?'next-revision':'test-revision',can_rollback:!!payload,files:[{name:'REQUEST-901-INITIALIZATION.conf',group:901,size:100,locked:true,active:true},{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',group:942,size:200,locked:false,active:true},{name:'REQUEST-941-APPLICATION-ATTACK-XSS.conf',group:941,size:200,locked:false,active:true},{name:'RESPONSE-951-DATA-LEAKAGES-SQL.conf',group:951,size:200,locked:true,active:false}],crs_version:'4.31.0'}
+   data={config:payload?.config||{default_id:'default',profiles:[profile]},revision:payload?'next-revision':'test-revision',can_rollback:!!payload,files:[{name:'REQUEST-901-INITIALIZATION.conf',group:901,size:100,locked:true,active:true},{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',group:942,size:200,locked:false,active:true,rule_ids:[942100]},{name:'REQUEST-941-APPLICATION-ATTACK-XSS.conf',group:941,size:200,locked:false,active:true},{name:'RESPONSE-951-DATA-LEAKAGES-SQL.conf',group:951,size:200,locked:true,active:false}],crs_version:'4.31.0'}
   }
   else if(url.pathname==='/api/waf/bans')data=[]
   else if(url.pathname==='/api/waf/summary')data={from:'2026-11-30T00:00:00Z',to:'2026-12-01T00:00:00Z',detect:2,block:1,whitelist:4,preview:0,inspected:100,inspected_hits:7,threshold_hits:5,would_block_hits:3,score_known:100,categories:[{category:'other',count:3}],trend:[{from:'2026-11-30T00:00:00Z',detect:2,block:1,whitelist:4}],dropped:0}
@@ -258,7 +258,8 @@ try {
  await page.getByRole('dialog',{name:'编辑 WAF 策略'}).locator('summary').filter({hasText:'高级兼容与误拦截处理'}).click()
  await page.getByRole('dialog',{name:'编辑 WAF 策略'}).getByRole('button',{name:'添加例外',exact:true}).click()
  await page.getByRole('textbox',{name:'例外路径'}).fill('/api/example')
- await page.getByRole('textbox',{name:'例外规则 ID'}).fill('942100')
+ await page.locator('[aria-label="例外规则 ID"]').click()
+ await page.locator('.n-base-select-option:visible').filter({hasText:'942100'}).click()
  await page.getByRole('dialog',{name:'编辑 WAF 策略'}).getByRole('button',{name:'取消',exact:true}).click()
  await page.getByRole('button',{name:'放弃更改',exact:true}).click()
  await page.getByRole('dialog',{name:'编辑 WAF 策略'}).waitFor({state:'hidden'})

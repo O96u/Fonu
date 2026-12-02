@@ -40,11 +40,16 @@ type WAFProfileState struct {
 	CanRollback bool `json:"can_rollback"`
 	Files []nativegateway.RuleFile `json:"files"`
 	CRSVersion string `json:"crs_version"`
+ CompatibilityIssues []string `json:"compatibility_issues,omitempty"`
 }
 func profileState(raw,previous string)(WAFProfileState,error){
-	cfg,err:=nativegateway.ParseWAFProfiles(raw);if err!=nil{return WAFProfileState{},err}
+	cfg:=proxy.DefaultWAFProfiles()
+ if raw!=""{cfg=proxy.WAFProfiles{};if err:=json.Unmarshal([]byte(raw),&cfg);err!=nil{return WAFProfileState{},err}}
+ if err:=cfg.Validate();err!=nil{return WAFProfileState{},err}
+ var issues []string
+ if err:=nativegateway.ValidateWAFProfiles(cfg);err!=nil{issues=append(issues,err.Error())}
 	files,err:=nativegateway.RuleCatalog();if err!=nil{return WAFProfileState{},err}
-	return WAFProfileState{Config:cfg,Revision:fmt.Sprintf("%x",sha256.Sum256([]byte(raw))),CanRollback:previous!="",Files:files,CRSVersion:nativegateway.CRSVersion},nil
+	return WAFProfileState{Config:cfg,Revision:fmt.Sprintf("%x",sha256.Sum256([]byte(raw))),CanRollback:previous!="",Files:files,CRSVersion:nativegateway.CRSVersion,CompatibilityIssues:issues},nil
 }
 func(s *ProxyService) WAFProfiles(ctx context.Context)(WAFProfileState,error){
 	s.applyMu.Lock();defer s.applyMu.Unlock()

@@ -114,6 +114,7 @@ onMounted(()=>void load())
 </script>
 <template>
  <FonuCard title="规则组管理" :subtitle="'OWASP CRS '+(state?.crs_version||'')+' · 内置规则包'">
+  <p v-if="state?.compatibility_issues?.length" role="alert" class="profile-hint">旧配置与当前 CRS 不兼容，请修复后保存：{{state.compatibility_issues.join('；')}}</p>
   <n-alert v-if="error" type="error">{{error}} <n-button text @click="load">重试</n-button></n-alert>
   <n-spin :show="loading||saving">
    <fieldset v-if="draft&&active" :disabled="saving" class="profile-fields">

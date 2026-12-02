@@ -25,6 +25,6 @@ func RuleEventSink(store *waflog.Store)func(proxy.Rule,*http.Request,Decision){
    if _,p,err:=net.SplitHostPort(addr.String());err==nil{if n,e:=strconv.Atoi(p);e==nil{port=n}}
   }
   action:="detect";if d.Status!=0{action="block"}else if d.Whitelisted{action="whitelist"}
-  store.Record(waflog.Event{ServiceID:rule.ID,Service:rule.Name,Domain:host,Port:port,ClientIP:ip,Method:r.Method,RuleIDs:d.RuleIDs,Category:d.Category,Action:action,Score:d.Score,Threshold:d.Threshold,ThresholdReached:d.ThresholdReached,WouldBlock:d.WouldBlock,EffectiveMode:string(d.Mode),Matches:d.Matches,Path:diagnosticPath(r),RequestID:d.RequestID,Paranoia:d.Paranoia,DetectionParanoia:d.DetectionParanoia,DetectionScore:d.DetectionScore,LevelScores:d.LevelScores,DurationMS:d.DurationMS,Partial:d.Partial})
+  store.Record(waflog.Event{ServiceID:rule.ID,Service:rule.Name,Domain:host,Port:port,ClientIP:ip,Method:r.Method,RuleIDs:d.RuleIDs,Category:d.Category,Action:action,Score:d.Score,Threshold:d.Threshold,ThresholdReached:d.ThresholdReached,WouldBlock:d.WouldBlock,EffectiveMode:string(d.Mode),CRSVersion:CRSVersion,CorazaVersion:CorazaVersion,ProfileID:d.ProfileID,ProfileName:d.ProfileName,PolicyRevision:d.PolicyRevision,Reason:d.Reason,InterruptRuleID:d.InterruptRuleID,Matches:d.Matches,Path:diagnosticPath(r),RequestID:d.RequestID,Paranoia:d.Paranoia,DetectionParanoia:d.DetectionParanoia,DetectionScore:d.DetectionScore,LevelScores:d.LevelScores,DurationMS:d.DurationMS,Partial:d.Partial})
  }
 }

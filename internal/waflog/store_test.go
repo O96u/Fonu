@@ -82,13 +82,13 @@ func TestDiagnosticRoundTripClearAndSummary(t *testing.T){
  if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
  s:=New(conn,nil)
  yes:=true
- event:=Event{ServiceID:7,ClientIP:"192.0.2.1",Method:"POST",RuleIDs:[]int{942290,949110},Action:"detect",Category:"sql_injection",Score:5,Threshold:5,ThresholdReached:&yes,WouldBlock:&yes,EffectiveMode:"detect",Path:"/api/[已隐藏]",RequestID:"0123456789abcdef0123456789abcdef",Matches:[]Match{{RuleID:942290,Name:"MongoDB injection",Targets:[]Target{{Variable:"ARGS",Field:"q"}}}}}
+ event:=Event{ServiceID:7,ClientIP:"192.0.2.1",Method:"POST",RuleIDs:[]int{942290,949110},Action:"detect",Category:"sql_injection",Score:5,Threshold:5,ThresholdReached:&yes,WouldBlock:&yes,EffectiveMode:"detect",CRSVersion:"4.31.0",CorazaVersion:"3.8.1",ProfileID:"default",ProfileName:"默认防护",PolicyRevision:"abc",Reason:"inbound_threshold",InterruptRuleID:949110,Path:"/api/[已隐藏]",RequestID:"0123456789abcdef0123456789abcdef",Matches:[]Match{{RuleID:942290,Name:"MongoDB injection",Targets:[]Target{{Variable:"ARGS",Field:"q"}}}}}
  if !s.Record(event){t.Fatal("diagnostic event rejected")}
  if err=s.flush(ctx,[]Event{<-s.queue});err!=nil{t.Fatal(err)}
  rows,_,err:=s.Query(ctx,Filter{RuleID:942290,Limit:10})
  if err!=nil||len(rows)!=1{t.Fatalf("query: %+v %v",rows,err)}
  got:=rows[0]
- if got.Score!=5||got.Threshold!=5||got.ThresholdReached==nil||!*got.ThresholdReached||got.WouldBlock==nil||!*got.WouldBlock||got.EffectiveMode!="detect"||got.RequestID!=event.RequestID||len(got.Matches)!=1||got.Matches[0].Targets[0].Field!="q"{t.Fatalf("round trip: %+v",got)}
+ if got.Score!=5||got.Threshold!=5||got.ThresholdReached==nil||!*got.ThresholdReached||got.WouldBlock==nil||!*got.WouldBlock||got.EffectiveMode!="detect"||got.RequestID!=event.RequestID||got.CRSVersion!=event.CRSVersion||got.CorazaVersion!=event.CorazaVersion||got.ProfileID!=event.ProfileID||got.ProfileName!=event.ProfileName||got.PolicyRevision!=event.PolicyRevision||got.Reason!=event.Reason||got.InterruptRuleID!=event.InterruptRuleID||len(got.Matches)!=1||got.Matches[0].Targets[0].Field!="q"{t.Fatalf("round trip: %+v",got)}
  rows,_,err=s.Query(ctx,Filter{RuleID:94229,Limit:10});if err!=nil||len(rows)!=0{t.Fatal("rule filter must be exact")}
  legacy:=event;legacy.RuleIDs=[]int{901340};legacy.Score=-1;legacy.Threshold=0;legacy.ThresholdReached=nil;legacy.WouldBlock=nil;legacy.Matches=nil
  if !s.Record(legacy){t.Fatal("legacy fixture rejected")}

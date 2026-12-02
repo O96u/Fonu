@@ -38,6 +38,13 @@ type Event struct {
  ThresholdReached *bool `json:"threshold_reached,omitempty"`
  WouldBlock *bool `json:"would_block,omitempty"`
  EffectiveMode string `json:"effective_mode,omitempty"`
+ CRSVersion string `json:"crs_version,omitempty"`
+ CorazaVersion string `json:"coraza_version,omitempty"`
+ ProfileID string `json:"profile_id,omitempty"`
+ ProfileName string `json:"profile_name,omitempty"`
+ PolicyRevision string `json:"policy_revision,omitempty"`
+ Reason string `json:"reason,omitempty"`
+ InterruptRuleID int `json:"interrupt_rule_id,omitempty"`
  Path string `json:"path,omitempty"`
  RequestID string `json:"request_id,omitempty"`
  Matches []Match `json:"matches,omitempty"`
@@ -91,6 +98,7 @@ func(s *Store) record(e Event,preview bool)bool{
  e.Service=bounded(e.Service,128);e.Domain=bounded(e.Domain,253);e.Method=bounded(e.Method,16)
  if e.Port<1||e.Port>65535{e.Port=0}
  if !ValidCategory(e.Category){e.Category="other"}
+ e.CRSVersion=bounded(e.CRSVersion,64);e.CorazaVersion=bounded(e.CorazaVersion,64);e.ProfileID=bounded(e.ProfileID,40);e.ProfileName=bounded(e.ProfileName,128);e.PolicyRevision=bounded(e.PolicyRevision,64);e.Reason=bounded(e.Reason,40)
  e.Review=""
  if len(e.RuleIDs)>32{e.RuleIDs=e.RuleIDs[:32]}
  ids:=make([]int,0,len(e.RuleIDs));seen:=map[int]bool{}
@@ -120,7 +128,7 @@ func(s *Store) flush(ctx context.Context,events []Event)error{
   matches,_:=json.Marshal(e.Matches)
   levels,_:=json.Marshal(e.LevelScores)
   action,white:=e.Action,e.Action=="whitelist";if white{action="detect"}
-  if _,err=tx.ExecContext(ctx,"INSERT INTO waf_events(at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,action,score,paranoia,duration_ms,partial,whitelisted,inbound_threshold,threshold_reached,would_block,effective_mode,path,request_id,matches,detection_paranoia,detection_score,level_scores) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",e.Time.UnixMilli(),e.ServiceID,e.Service,e.Domain,e.Port,e.ClientIP,e.Method,string(ids),e.Category,action,e.Score,e.Paranoia,e.DurationMS,e.Partial,white,e.Threshold,e.ThresholdReached,e.WouldBlock,e.EffectiveMode,e.Path,e.RequestID,string(matches),e.DetectionParanoia,e.DetectionScore,string(levels));err!=nil{return err}
+  if _,err=tx.ExecContext(ctx,"INSERT INTO waf_events(at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,action,score,paranoia,duration_ms,partial,whitelisted,inbound_threshold,threshold_reached,would_block,effective_mode,path,request_id,matches,detection_paranoia,detection_score,level_scores,crs_version,coraza_version,profile_id,profile_name,policy_revision,reason,interrupt_rule_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",e.Time.UnixMilli(),e.ServiceID,e.Service,e.Domain,e.Port,e.ClientIP,e.Method,string(ids),e.Category,action,e.Score,e.Paranoia,e.DurationMS,e.Partial,white,e.Threshold,e.ThresholdReached,e.WouldBlock,e.EffectiveMode,e.Path,e.RequestID,string(matches),e.DetectionParanoia,e.DetectionScore,string(levels),e.CRSVersion,e.CorazaVersion,e.ProfileID,e.ProfileName,e.PolicyRevision,e.Reason,e.InterruptRuleID);err!=nil{return err}
  }
  if _,err=tx.ExecContext(ctx,"DELETE FROM waf_events WHERE id <= (SELECT id FROM waf_events ORDER BY id DESC LIMIT 1 OFFSET ?)",maxRows);err!=nil{return err}
  return tx.Commit()
@@ -185,12 +193,12 @@ func(s *Store) Query(ctx context.Context,f Filter)([]Event,bool,error){
  if f.Service!=""{add("instr(lower(service || ' ' || domain),lower(?))>0",f.Service)}
  if f.Keyword!=""{add("instr(lower(service || ' ' || domain || ' ' || client_ip || ' ' || rule_ids || ' ' || category || ' ' || method || ' ' || path),lower(?))>0",f.Keyword)}
  args=append(args,f.Limit+1,f.Offset)
- rows,err:=s.db.QueryContext(ctx,"SELECT id,at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,CASE WHEN whitelisted=1 THEN 'whitelist' ELSE action END,score,paranoia,duration_ms,partial,inbound_threshold,threshold_reached,would_block,effective_mode,path,request_id,matches,detection_paranoia,detection_score,level_scores,review FROM waf_events WHERE "+strings.Join(clauses," AND ")+" ORDER BY at_ms DESC,id DESC LIMIT ? OFFSET ?",args...)
+ rows,err:=s.db.QueryContext(ctx,"SELECT id,at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,CASE WHEN whitelisted=1 THEN 'whitelist' ELSE action END,score,paranoia,duration_ms,partial,inbound_threshold,threshold_reached,would_block,effective_mode,path,request_id,matches,detection_paranoia,detection_score,level_scores,review,crs_version,coraza_version,profile_id,profile_name,policy_revision,reason,interrupt_rule_id FROM waf_events WHERE "+strings.Join(clauses," AND ")+" ORDER BY at_ms DESC,id DESC LIMIT ? OFFSET ?",args...)
  if err!=nil{return nil,false,err};defer rows.Close()
  out:=make([]Event,0,f.Limit)
  for rows.Next(){
   var e Event;var ms int64;var ids,matches,levels string;var reached,would sql.NullBool;var detection sql.NullInt64
-  if err=rows.Scan(&e.ID,&ms,&e.ServiceID,&e.Service,&e.Domain,&e.Port,&e.ClientIP,&e.Method,&ids,&e.Category,&e.Action,&e.Score,&e.Paranoia,&e.DurationMS,&e.Partial,&e.Threshold,&reached,&would,&e.EffectiveMode,&e.Path,&e.RequestID,&matches,&e.DetectionParanoia,&detection,&levels,&e.Review);err!=nil{return nil,false,err}
+  if err=rows.Scan(&e.ID,&ms,&e.ServiceID,&e.Service,&e.Domain,&e.Port,&e.ClientIP,&e.Method,&ids,&e.Category,&e.Action,&e.Score,&e.Paranoia,&e.DurationMS,&e.Partial,&e.Threshold,&reached,&would,&e.EffectiveMode,&e.Path,&e.RequestID,&matches,&e.DetectionParanoia,&detection,&levels,&e.Review,&e.CRSVersion,&e.CorazaVersion,&e.ProfileID,&e.ProfileName,&e.PolicyRevision,&e.Reason,&e.InterruptRuleID);err!=nil{return nil,false,err}
   e.Time=time.UnixMilli(ms).UTC();if err=json.Unmarshal([]byte(ids),&e.RuleIDs);err!=nil{return nil,false,err}
   if reached.Valid{e.ThresholdReached=&reached.Bool};if would.Valid{e.WouldBlock=&would.Bool}
   if err=json.Unmarshal([]byte(matches),&e.Matches);err!=nil{return nil,false,err}

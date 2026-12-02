@@ -54,6 +54,11 @@ func (m Mode) Valid() bool { return m==Off||m==Detect||m==Block }
 
 type Decision struct {
  Status int `json:"status"`
+ Reason string `json:"reason,omitempty"`
+ InterruptRuleID int `json:"interrupt_rule_id,omitempty"`
+ ProfileID string `json:"profile_id,omitempty"`
+ ProfileName string `json:"profile_name,omitempty"`
+ PolicyRevision string `json:"policy_revision,omitempty"`
  Score int `json:"score"`
  Threshold int `json:"inbound_threshold"`
  ThresholdReached *bool `json:"threshold_reached,omitempty"`
@@ -122,9 +127,9 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
  defer func(){d.DurationMS=float64(time.Since(start).Microseconds())/1000}()
  if e.mode==Off{return d,nil}
  d.Paranoia=e.profile.Paranoia;d.DetectionParanoia=e.profile.DetectionLevel()
- d.Score=-1;d.Threshold=e.profile.InboundThreshold;d.Mode=e.mode
+ d.Score=-1;d.Threshold=e.profile.InboundThreshold;d.Mode=e.mode;d.ProfileID=e.profile.ID;d.ProfileName=e.profile.Name
  partialAllowed:=e.profile.Overflow=="partial"||(e.largePaths[r.URL.EscapedPath()]&&(r.Method=="POST"||r.Method=="PUT"||r.Method=="PATCH"))
- if e.mode==Block&&!partialAllowed&&r.ContentLength>int64(e.bodyLimit){d.Status=http.StatusRequestEntityTooLarge;d.Partial=true;v:=true;d.WouldBlock=&v;return d,nil}
+ if e.mode==Block&&!partialAllowed&&r.ContentLength>int64(e.bodyLimit){d.Status=http.StatusRequestEntityTooLarge;d.Reason="body_limit";d.Partial=true;v:=true;d.WouldBlock=&v;return d,nil}
  select{case e.slots<-struct{}{}:defer func(){<-e.slots}();default:return d,errWAFCapacity}
  select{case wafSlots<-struct{}{}:defer func(){<-wafSlots}();default:return d,errWAFCapacity}
  if r.Body!=nil&&r.Body!=http.NoBody {
@@ -159,7 +164,7 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
    if readErr!=nil{return d,readErr}
    r.Body=&replayBody{Reader:io.MultiReader(bytes.NewReader(prefix),original),original:original}
    d.Partial=len(prefix)>e.bodyLimit
-   if d.Partial&&e.mode==Block&&!partialAllowed{d.Status=http.StatusRequestEntityTooLarge;v:=true;d.WouldBlock=&v;return d,nil}
+   if d.Partial&&e.mode==Block&&!partialAllowed{d.Status=http.StatusRequestEntityTooLarge;d.Reason="body_limit";v:=true;d.WouldBlock=&v;return d,nil}
    // Pass the sentinel byte to Coraza so its native ProcessPartial path
    // sets INBOUND_DATA_ERROR and handles truncated multipart correctly.
    if len(prefix)>0{
@@ -183,12 +188,13 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
  }
  if e.mode==Detect {
   if x,ok:=tx.(interface{DetectionOnlyInterruption() *types.Interruption});ok{
-   predicted:=x.DetectionOnlyInterruption();if predicted!=nil{add(predicted.RuleID);v:=true;d.WouldBlock=&v}else if !d.Partial{v:=false;d.WouldBlock=&v}
+   predicted:=x.DetectionOnlyInterruption();if predicted!=nil{add(predicted.RuleID);d.InterruptRuleID=predicted.RuleID;d.Reason=interruptionReason(predicted.RuleID);v:=true;d.WouldBlock=&v}else if !d.Partial{v:=false;d.WouldBlock=&v}
   }
  }
  if it!=nil{
   add(it.RuleID)
   if e.mode==Block{
+   d.InterruptRuleID=it.RuleID;d.Reason=interruptionReason(it.RuleID)
    d.Status=it.Status
    if d.Status<400||d.Status>599{d.Status=http.StatusForbidden}
   }
@@ -200,7 +206,7 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
  if it!=nil&&it.RuleID>=200000&&it.RuleID<200010{
   d.Score=-1;d.DetectionScore=nil;d.ThresholdReached=nil;d.LevelScores=nil
  }
- if d.Partial&&!partialAllowed{v:=true;d.WouldBlock=&v}
+ if d.Partial&&!partialAllowed{v:=true;d.WouldBlock=&v;if d.Reason==""{d.Reason="body_limit"}}
  return d,nil
 }
 
@@ -231,4 +237,13 @@ func exceptionDirectives(exceptions []proxy.WAFException)string{
   fmt.Fprintf(&b,"SecRule REQUEST_URI_RAW \"@rx ^%s(?:[?]|$)\" \"id:%d,phase:1,pass,nolog,t:none,ctl:%s\"\n",literal,10000+i,action)
  }
  return b.String()
+}
+
+func interruptionReason(id int) string {
+ switch {
+ case id>=949000&&id<950000:return "inbound_threshold"
+ case id>=200000&&id<201000:return "request_parser"
+ case id>=100000&&id<200000:return "custom_rule"
+ default:return "rule_interruption"
+ }
 }
