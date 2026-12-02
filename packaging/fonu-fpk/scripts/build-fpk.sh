@@ -320,7 +320,7 @@ PY
 pack_variant() {
   local variant="$1"
   local run_as="package"
-  local display_name="Fonu"
+  local display_name="Fonu 反代"
   local suffix=""
   local sign_suffix="$SIGN_SUFFIX"
   local -a sign_args=("${SIGN_ARGS[@]}")
