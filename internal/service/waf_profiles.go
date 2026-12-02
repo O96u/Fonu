@@ -30,7 +30,8 @@ func validateWAFBindings(ctx context.Context,tx *sql.Tx,profiles proxy.WAFProfil
 		var raw string
 		if err=rows.Scan(&id,&raw);err!=nil{return err}
 		sec,err:=proxy.ParseSecurityJSON(raw);if err!=nil{return err}
-		if _,err=profiles.Resolve(sec.WAFProfileID);err!=nil{return fmt.Errorf("服务 #%d：%w",id,err)}
+		profile,err:=profiles.Resolve(sec.WAFProfileID);if err!=nil{return fmt.Errorf("服务 #%d：%w",id,err)}
+ if err=nativegateway.ValidateProfileExceptions(sec.WAFExceptions,profile);err!=nil{return fmt.Errorf("服务 #%d：%w",id,err)}
 	}
 	return rows.Err()
 }

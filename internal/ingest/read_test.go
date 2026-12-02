@@ -107,7 +107,7 @@ func TestLegacyImportResumesOnce(t *testing.T) {
 		t.Fatalf("rows=%d want %d", n, want)
 	}
 	// A second import resumes the persisted offset without duplicating facts.
-	if svc.BackfillActive(){t.Fatal("import has not finished")}
+	select{case <-svc.backfillDone:case <-time.After(time.Second):t.Fatal("import has not finished")}
 	svc.importLegacyAccess(ctx)
 	if err := conn.QueryRow(`SELECT COUNT(*) FROM access_facts`).Scan(&n); err != nil {
 		t.Fatal(err)

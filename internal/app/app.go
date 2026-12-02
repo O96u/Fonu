@@ -46,7 +46,6 @@ type App struct {
 	cfg        config.Config
 	logger     *slog.Logger
 	server     *http.Server
- native *nativegateway.Preview
  proxySvc *service.ProxyService
 	frp        *frp.Manager
 	scheduler  *scheduler.Scheduler
@@ -274,7 +273,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		cfg:        cfg,
 		logger:     logger,
 		server:     server,
- native: native,proxySvc:proxySvc,
+ proxySvc:proxySvc,
 		frp:        frpMgr,
 		scheduler:  sched,
 		shutdownFn: cancel,
@@ -298,7 +297,6 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
   _ = app.Shutdown(cleanup);stop()
 		return nil, err
 	}
-	if err:=native.StartFromEnv(ctx);err!=nil{logger.Warn("native preview failed","module","NATIVE_GATEWAY","error",err.Error())}
 	if err := frpMgr.Bootstrap(context.Background()); err != nil {
 		logger.Warn("initial frpc bootstrap skipped", "module", "FRP", "error", err.Error())
 	}
@@ -327,7 +325,6 @@ func (a *App) Shutdown(ctx context.Context) error {
  var result error
  if a.proxySvc!=nil{result=errors.Join(result,a.proxySvc.CloseNative())}
  if a.shutdownFn!=nil{a.shutdownFn()}
- if a.native!=nil{result=errors.Join(result,a.native.Close())}
  workersStopped:=true
  if err:=a.server.Shutdown(ctx);err!=nil{
   workersStopped=false

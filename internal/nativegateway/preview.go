@@ -1,17 +1,9 @@
 package nativegateway
 
 import (
- "context"
- "fmt"
- "net"
  "net/http"
  "net/http/httptest"
  "net/url"
- "os"
- "strings"
- "sync"
- "sync/atomic"
- "time"
 
  "github.com/fonu/fonu/internal/waflog"
 )
@@ -31,57 +23,14 @@ type Status struct{
  Dropped uint64 `json:"dropped_events"`
  BodyLimit int `json:"body_limit"`
 }
-type Preview struct{
- mu sync.Mutex
- state Status
- server *http.Server
- engines Engines
- logs *waflog.Store
- requests,matches,blocks,partial atomic.Uint64
-}
-func NewPreview(logs *waflog.Store)*Preview{
- return &Preview{logs:logs,state:Status{ProductionEngine:"go",State:"disabled",Mode:Off,Coraza:CorazaVersion,CRS:CRSVersion,BodyLimit:BodyLimit}}
-}
+// Preview retains the legacy diagnostics API name, but no longer opens a
+// secondary listener. Self-test uses only an isolated in-memory transport.
+type Preview struct { engines Engines; logs *waflog.Store }
+func NewPreview(logs *waflog.Store)*Preview{return &Preview{logs:logs}}
 func(p *Preview)Status()Status{
- p.mu.Lock();s:=p.state;p.mu.Unlock()
- s.Requests=p.requests.Load();s.Matches=p.matches.Load();s.Blocks=p.blocks.Load();s.Partial=p.partial.Load()
+ s:=Status{ProductionEngine:"go",State:"disabled",Mode:Off,Coraza:CorazaVersion,CRS:CRSVersion,BodyLimit:BodyLimit}
  if p.logs!=nil{s.Dropped=p.logs.Dropped()}
  return s
-}
-func(p *Preview)StartFromEnv(ctx context.Context)error{
- addr:=strings.TrimSpace(os.Getenv("FONU_NATIVE_PREVIEW_ADDR"))
- if addr==""{return nil}
- p.mu.Lock()
- defer p.mu.Unlock()
- fail:=func(err error)error{p.state.State="error";p.state.Error="原生网关测试监听启动失败，请检查系统日志";return err}
- if p.server!=nil{return fmt.Errorf("preview already running")}
- mode:=Mode(os.Getenv("FONU_NATIVE_PREVIEW_WAF"));if mode==""{mode=Off}
- p.state.Mode=mode
- target,err:=validatePreview(addr,os.Getenv("FONU_NATIVE_PREVIEW_UPSTREAM"),os.Getenv("FONU_NATIVE_PREVIEW_TOKEN"))
- if err!=nil{return fail(err)}
- engine,err:=p.engines.Get(mode);if err!=nil{return fail(err)}
- ln,err:=net.Listen("tcp",addr);if err!=nil{return fail(err)}
- handler:=NewProxy(target,engine,func(r *http.Request,d Decision){
-  p.requests.Add(1)
-  if d.Partial{p.partial.Add(1)}
-  if d.Status!=0{p.blocks.Add(1)}
-  if len(d.RuleIDs)==0&&!(d.Partial&&d.WouldBlock!=nil&&*d.WouldBlock){return}
-  if len(d.RuleIDs)==0{d.Category="protocol"}
-  p.matches.Add(1)
-  if p.logs==nil{return}
-  ip,_,_:=net.SplitHostPort(r.RemoteAddr)
-  action:="detect";if d.Status!=0{action="block"}
-  p.logs.RecordPreview(waflog.Event{ClientIP:ip,Method:r.Method,RuleIDs:d.RuleIDs,Category:d.Category,Action:action,Score:d.Score,Threshold:d.Threshold,ThresholdReached:d.ThresholdReached,WouldBlock:d.WouldBlock,EffectiveMode:string(d.Mode),CRSVersion:CRSVersion,CorazaVersion:CorazaVersion,ProfileID:d.ProfileID,ProfileName:d.ProfileName,PolicyRevision:d.PolicyRevision,Reason:d.Reason,InterruptRuleID:d.InterruptRuleID,ResponseState:d.ResponseState,OutboundScore:d.OutboundScore,OutboundThreshold:d.OutboundThreshold,Matches:d.Matches,Path:diagnosticPath(r),Paranoia:d.Paranoia,DetectionParanoia:d.DetectionParanoia,DetectionScore:d.DetectionScore,LevelScores:d.LevelScores,DurationMS:d.DurationMS,Partial:d.Partial})
- },nil)
- srv:=&http.Server{Handler:protectedPreview(handler,addr,os.Getenv("FONU_NATIVE_PREVIEW_TOKEN")),ReadHeaderTimeout:5*time.Second,ReadTimeout:20*time.Second,IdleTimeout:60*time.Second,MaxHeaderBytes:64*1024,BaseContext:withBaseContext(ctx)}
- p.server=srv;p.state.State="running";p.state.Address=addr;p.state.Error=""
- go func(){err:=srv.Serve(ln);p.mu.Lock();defer p.mu.Unlock();if err!=nil&&err!=http.ErrServerClosed{p.state.State="error";p.state.Error="测试监听异常退出"}else{p.state.State="disabled"}}()
- return nil
-}
-func(p *Preview)Close()error{
- p.mu.Lock();srv:=p.server;p.mu.Unlock()
- if srv==nil{return nil}
- return srv.Close()
 }
 
 type TestResult struct {

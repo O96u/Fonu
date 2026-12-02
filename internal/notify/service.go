@@ -26,8 +26,6 @@ type Service struct {
 
  securityMu sync.Mutex
  securityState attackState
- wafNoticeMu sync.Mutex
- wafNoticeBuckets map[int64]wafNoticeBucket
  accessConfigMu sync.Mutex
  accessConfig RuntimeConfig
  accessConfigUntil time.Time
@@ -128,7 +126,6 @@ func(s *Service) InvalidateConfig(){
  s.accessMu.Lock();clear(s.accessHits);clear(s.accessAlerted);s.accessMu.Unlock()
  s.loginMu.Lock();clear(s.loginHits);clear(s.loginAlerted);s.loginMu.Unlock()
  s.securityMu.Lock();s.securityState=attackState{};s.securityMu.Unlock()
- s.wafNoticeMu.Lock();s.wafNoticeBuckets=nil;s.wafNoticeMu.Unlock()
 }
 func(s *Service) Alert(ctx context.Context,event,title,message string){
  s.AlertOnce(ctx,event,title,message,"",0)
