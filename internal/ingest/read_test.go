@@ -53,7 +53,7 @@ func TestReadFromDoesNotSkipBufferedLines(t *testing.T) {
 	}
 }
 
-func TestTailLoopReadsEachLineOnce(t *testing.T) {
+func TestLegacyImportResumesOnce(t *testing.T) {
 	dir := t.TempDir()
 	conn, err := db.Open(filepath.Join(dir, "test.db"))
 	if err != nil {
@@ -106,7 +106,9 @@ func TestTailLoopReadsEachLineOnce(t *testing.T) {
 	if n != want {
 		t.Fatalf("rows=%d want %d", n, want)
 	}
-	time.Sleep(1200 * time.Millisecond)
+	// A second import resumes the persisted offset without duplicating facts.
+	if svc.BackfillActive(){t.Fatal("import has not finished")}
+	svc.importLegacyAccess(ctx)
 	if err := conn.QueryRow(`SELECT COUNT(*) FROM access_facts`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +185,8 @@ func TestDispatchKeepsPortAndByteCounts(t *testing.T) {
 
 	var got logstore.AccessEntry
 	svc.OnLine(func(p ParsedLine) { got = p.Entry })
-	svc.dispatch([]FactRow{row})
+	entry,ok:=logstore.ParseAccess(line);if !ok{t.Fatal("invalid fixture")}
+	if err:=svc.WriteAccessBatch([]logstore.AccessEntry{entry});err!=nil{t.Fatal(err)}
 	if got.Domain != "speedtest.muxui.com" || got.ServerPort != 8007 || got.RequestLength != 128 || got.BytesSent != 4096 || got.ClientIP != "192.168.1.8" {
 		t.Fatalf("dispatched entry = %+v", got)
 	}

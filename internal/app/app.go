@@ -151,7 +151,6 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	wafLogs:=waflog.New(conn,settingsStore)
  native:=nativegateway.NewPreview(wafLogs)
  // v3 has one production engine; historical logs are import-only.
- ingestSvc.EnableDirectAccess()
  if err:=proxySvc.EnableNativeDirect(wafLogs,ingestSvc.WriteAccessBatch);err!=nil{conn.Close();return nil,err}
  serverGeo.Warm()
  trafficCollector.SetNativeLive()

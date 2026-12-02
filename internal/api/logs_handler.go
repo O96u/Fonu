@@ -81,7 +81,7 @@ func (h *LogsHandler) Access(w http.ResponseWriter, r *http.Request) {
 		filter:=awareness.AccessLogFilter{Limit:limit,Keyword:keyword,Status:status,ClientIP:clientIP,Kind:kind}
   var entries []awareness.EnrichedAccessLog
   var err error
-  if h.ingest.DirectAccess(){
+  if h.ingest!=nil{
    var lines []string
    lines,err=h.ingest.TailAccessLines(r.Context(),awareness.AccessScanLimit(filter))
    if err==nil{entries=awareness.FilterAccessLines(lines,filter,bindings)}
@@ -97,7 +97,7 @@ func (h *LogsHandler) Access(w http.ResponseWriter, r *http.Request) {
 
 	var entries []logstore.AccessEntry
  var err error
- if h.ingest.DirectAccess(){
+ if h.ingest!=nil{
   var lines []string
   lines,err=h.ingest.TailAccessLines(r.Context(),limit*4)
   if err==nil{entries=logstore.ReadAccessLines(lines,limit,keyword,status)}
@@ -150,7 +150,7 @@ func (h *LogsHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	}
  out:=deadlineWriter{w:w,controller:controller}
  flush:=func()error{err:=controller.Flush();_ = controller.SetWriteDeadline(time.Time{});return err}
- if h.ingest.DirectAccess(){_ = h.ingest.StreamAccess(r.Context(),out,flush,tail,filter);return}
+ if h.ingest!=nil{_ = h.ingest.StreamAccess(r.Context(),out,flush,tail,filter);return}
  _ = logstore.StreamFile(r.Context(),path,out,flush,tail,filter)
 }
 
@@ -176,7 +176,7 @@ func (h *LogsHandler) StreamAccessForEndpoints(w http.ResponseWriter, r *http.Re
 	filter := logstore.AccessEndpointFilter(endpoints)
  out:=deadlineWriter{w:w,controller:controller}
  flush:=func()error{err:=controller.Flush();_ = controller.SetWriteDeadline(time.Time{});return err}
- if h.ingest.DirectAccess(){_ = h.ingest.StreamAccess(r.Context(),out,flush,tail,filter);return}
+ if h.ingest!=nil{_ = h.ingest.StreamAccess(r.Context(),out,flush,tail,filter);return}
  _ = logstore.StreamFile(r.Context(),path,out,flush,tail,filter)
 }
 

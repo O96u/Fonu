@@ -31,8 +31,6 @@ type AccessQuery struct{
  RequestID string
 }
 
-func(s *Service) EnableDirectAccess(){s.directAccess=true}
-func(s *Service) DirectAccess()bool{return s!=nil&&s.directAccess}
 
 // WriteAccessBatch is called by one bounded native queue worker. Persist raw
 // history and facts atomically, then fan out to traffic and live subscribers.

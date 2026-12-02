@@ -69,7 +69,7 @@ func (h *LogsHandler) Summary(w http.ResponseWriter,r *http.Request){
  result:=historySummary{Sources:map[string]logCount{}}
  for _,source:=range historySources{
   count:=0
-  if source=="access"&&h.ingest.DirectAccess(){
+  if source=="access"&&h.ingest!=nil{
    var err error
    count,err=h.ingest.CountAccessEvents(ctx)
    if err!=nil{result.Sources[source]=logCount{Error:"访问日志统计失败"};continue}
@@ -132,7 +132,7 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
   writeJSON(w,http.StatusOK,result);return
  }
  requestID:=q.Get("request_id")
- if requestID!=""{raw,e:=hex.DecodeString(requestID);if e!=nil||len(raw)!=16||source!="access"||!h.ingest.DirectAccess(){writeError(r,w,http.StatusBadRequest,"无效关联请求 ID");return}}
+ if requestID!=""{raw,e:=hex.DecodeString(requestID);if e!=nil||len(raw)!=16||source!="access"||h.ingest==nil{writeError(r,w,http.StatusBadRequest,"无效关联请求 ID");return}}
  var bindings proxy.BindingIndex
  if source=="access"&&h.proxySvc!=nil{if rules,err:=h.proxySvc.List(ctx);err==nil{bindings=proxy.BuildBindingIndex(rules)}}
  result:=historyPage{Rows:make([]any,0,limit),Offset:offset,Limit:limit}
@@ -157,7 +157,7 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
   result.Rows=append(result.Rows,row.value);return true
  }
  var err error
- if source=="access"&&h.ingest.DirectAccess(){
+ if source=="access"&&h.ingest!=nil{
   err=h.ingest.VisitAccessHistory(ctx,ingest.AccessQuery{From:from,To:to,Snapshot:snapshot,IP:ip,Status:status,RequestID:requestID},visit)
  }else{err=logstore.VisitHistory(ctx,path,visit)}
  if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取历史日志失败或超时，请缩小范围后重试");return}

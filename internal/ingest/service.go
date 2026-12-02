@@ -19,7 +19,6 @@ import (
 
 const (
 	batchSize       = 100
-	backfillSleep   = 5 * time.Millisecond
 	geoTickInterval = 15 * time.Second
 	retentionTick   = 6 * time.Hour
 )
@@ -42,8 +41,6 @@ type Service struct {
 	backfillDone chan struct{}
  startOnce sync.Once
  done chan struct{}
- wake chan struct{}
- directAccess bool
  directMu sync.Mutex
  accessMu sync.Mutex
  accessSubscribers map[chan []AccessEvent]struct{}
@@ -72,13 +69,10 @@ func NewService(
 		realtime:     NewRealtimeRing(60 * time.Second),
 		backfillDone: make(chan struct{}),
  done:make(chan struct{}),
- wake:make(chan struct{},1),
  accessSubscribers:make(map[chan []AccessEvent]struct{}),
 	}
 }
 
-// WakeAccess is nonblocking; multiple flushed batches coalesce into one read.
-func(s *Service) WakeAccess(){select{case s.wake<-struct{}{}:default:}}
 func (s *Service) Realtime() *RealtimeRing {
 	return s.realtime
 }
@@ -103,11 +97,7 @@ func (s *Service) Start(ctx context.Context) {
   s.refreshBindings(ctx)
   var wg sync.WaitGroup
   jobs:=[]func(context.Context){s.bindingLoop,s.geoLoop,s.retentionLoop}
-  if s.directAccess{
-   jobs=append(jobs,func(ctx context.Context){defer close(s.backfillDone);s.importLegacyAccess(ctx)})
-  }else{
-   jobs=append(jobs,func(ctx context.Context){defer close(s.backfillDone);s.runBackfill(ctx)},s.tailLoop)
-  }
+  jobs=append(jobs,func(ctx context.Context){defer close(s.backfillDone);s.importLegacyAccess(ctx)})
   for _,job:=range jobs{wg.Add(1);go func(run func(context.Context)){defer wg.Done();run(ctx)}(job)}
   go func(){wg.Wait();close(s.done)}()
  })
@@ -141,41 +131,6 @@ func (s *Service) refreshBindings(ctx context.Context) {
 	s.mu.Lock()
 	s.bindings = proxy.BuildBindingIndex(rules)
 	s.mu.Unlock()
-}
-
-func (s *Service) tailLoop(ctx context.Context) {
-	select {
-	case <-s.backfillDone:
-	case <-ctx.Done():
-		return
-	}
-	s.rewindSkippedTail(ctx)
-	st, _ := s.store.LoadState(ctx, s.path)
-	offset := st.Offset
-
-	for {
-		if ctx.Err() != nil {
-			return
-		}
-		// 必须把新偏移赋给外层 offset。写成 offset, batch := 会在 for 里重新声明，
-		// 外层偏移停住，同一段日志会按每批反复写入。
-		next,batch:=s.readFrom(offset)
-		if next!=offset || len(batch)>0 {
-			if err:=s.commitRead(ctx,next,batch);err!=nil{
-				s.logger.Warn("insert batch failed","error",err.Error())
-				time.Sleep(500*time.Millisecond)
-				continue
-			}
-			for _,row:=range batch{s.realtime.Add(row)}
-			s.dispatch(batch)
-			offset=next
-		}
-		if next!=offset || len(batch)>=batchSize{continue}
-        // New native writes notify the reader. A slow fallback still picks
-        // up externally copied legacy logs and avoids idle disk polling.
-        timer:=time.NewTimer(5*time.Second)
-        select{case <-ctx.Done():timer.Stop();return;case <-s.wake:timer.Stop();case <-timer.C:}
-	}
 }
 
 func (s *Service) commitRead(ctx context.Context,offset int64,rows []FactRow)error{
@@ -288,33 +243,6 @@ func (s *Service) firstByteAfter(maxTS time.Time) (int64, bool) {
 		}
 		if err != nil {
 			return 0, false
-		}
-	}
-}
-
-func (s *Service) dispatch(rows []FactRow) {
-	for _, row := range rows {
-		entry := logstore.AccessEntry{
-			Time:          row.TS.UTC().Format(time.RFC3339),
-			Domain:        row.Host,
-			ServerPort:    row.ServerPort,
-			Method:        row.Method,
-			Path:          row.Path,
-			Status:        row.Status,
-			ResponseTime:  row.RequestMS / 1000,
-			ClientIP:      row.ClientIP,
-			RequestLength: row.RequestLength,
-			BytesSent:     row.BytesSent,
-			UserAgent:     row.UserAgent,
-		}
-		p := ParsedLine{Entry: entry, At: row.TS}
-		s.mu.RLock()
-		handlers := append([]LineHandler(nil), s.handlers...)
-		s.mu.RUnlock()
-		for _, h := range handlers {
-			if h != nil {
-				h(p)
-			}
 		}
 	}
 }
@@ -450,58 +378,11 @@ func (s *Service) purgeRetention(ctx context.Context) {
 		days = 30
 	}
 	cutoff := time.Now().UTC().AddDate(0, 0, -days)
- if s.directAccess{
-   days,err:=s.settings.GetInt(ctx,settings.KeyLogRetentionDays);if err!=nil||days<1||days>365{days=30}
-   if err:=s.store.PurgeAccessEvents(ctx,time.Now().UTC().AddDate(0,0,-days));err!=nil{s.logger.Warn("purge raw access events failed","error",err.Error())}
- }
+ logDays,err:=s.settings.GetInt(ctx,settings.KeyLogRetentionDays);if err!=nil||logDays<1||logDays>365{logDays=30}
+ if err:=s.store.PurgeAccessEvents(ctx,time.Now().UTC().AddDate(0,0,-logDays));err!=nil{s.logger.Warn("purge raw access events failed","error",err.Error())}
 	if n, err := s.store.PurgeBefore(ctx, cutoff); err == nil && n > 0 {
 		s.logger.Info("purged access analytics rows", "count", n, "before", cutoff.Format(time.RFC3339))
 	}
-}
-
-func (s *Service) runBackfill(ctx context.Context) {
-	st, err := s.store.LoadState(ctx, s.path)
-	if err != nil {
-		s.seekEOF(ctx)
-		return
-	}
-	if st.Offset > 0 {
-		return
-	}
-	skip:=false
- if s.settings!=nil{skip,_=s.settings.GetBool(ctx,settings.KeyAnalyticsSkipHistoryBackfill)}
-	if skip {
-		s.seekEOF(ctx)
-		return
-	}
-
-	offset := int64(0)
-	for {
-		if ctx.Err() != nil {
-			return
-		}
-		info, err := os.Stat(s.path)
-		if err != nil {
-			return
-		}
-		if offset >= info.Size() {
-			break
-		}
-		next, batch := s.readFrom(offset)
-		if next<=offset && len(batch)==0 {break}
-		if err:=s.commitRead(ctx,next,batch);err!=nil{
-			s.logger.Warn("backfill batch failed","error",err.Error())
-			return
-		}
-		for _,row:=range batch{s.realtime.Add(row)}
-		offset=next
-		// 这一轮已经读到当时的文件尾。后面若还在追加，交给 tail。
-		if len(batch) < batchSize {
-			break
-		}
-		time.Sleep(backfillSleep)
-	}
-	s.logger.Info("access analytics backfill finished", "offset", offset)
 }
 
 func (s *Service) seekEOF(ctx context.Context) {

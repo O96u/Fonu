@@ -21,7 +21,6 @@ func TestDirectAccessAtomicHistoryAndMigration(t *testing.T){
  legacy:=testAccessLine(time.Now().Add(-time.Hour),1)
  if err=os.WriteFile(path,[]byte(legacy),0600);err!=nil{t.Fatal(err)}
  s:=NewService(NewStore(conn),path,nil,nil,nil,nil,nil)
- s.EnableDirectAccess()
  s.importLegacyAccess(ctx)
  s.importLegacyAccess(ctx)
  ch,unsubscribe:=s.subscribeAccess();defer unsubscribe()
