@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+ "strconv"
 
 	"github.com/fonu/fonu/internal/notify"
 )
@@ -43,11 +44,13 @@ func(h *NotifyHandler) History(w http.ResponseWriter,r *http.Request){
 
 func(h *NotifyHandler) Inbox(w http.ResponseWriter,r *http.Request){
  if h.notify==nil{writeError(r,w,http.StatusServiceUnavailable,"通知服务未初始化");return}
- w.Header().Set("Cache-Control","no-store");rows,err:=h.notify.Inbox(r.Context());if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取站内通知失败");return};writeJSON(w,http.StatusOK,rows)
+ w.Header().Set("Cache-Control","no-store");before,_:=strconv.ParseInt(r.URL.Query().Get("before"),10,64);if before<0{writeError(r,w,http.StatusBadRequest,"无效分页");return};rows,err:=h.notify.InboxPage(r.Context(),before);if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取站内通知失败");return};writeJSON(w,http.StatusOK,rows)
 }
 func(h *NotifyHandler) ReadInbox(w http.ResponseWriter,r *http.Request){
  if h.notify==nil{writeError(r,w,http.StatusServiceUnavailable,"通知服务未初始化");return}
- var req struct{Through int64 `json:"through"`};if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,1024)).Decode(&req);err!=nil||req.Through<=0{writeError(r,w,http.StatusBadRequest,"无效通知编号");return}
- if err:=h.notify.ReadInbox(r.Context(),req.Through);err!=nil{writeError(r,w,http.StatusInternalServerError,"更新通知已读状态失败");return}
- writeJSON(w,http.StatusOK,map[string]int64{"through":req.Through})
+ var req struct{IDs []int64 `json:"ids"`}
+ if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,4096)).Decode(&req);err!=nil||len(req.IDs)==0||len(req.IDs)>100{writeError(r,w,http.StatusBadRequest,"无效通知编号");return}
+ for _,id:=range req.IDs{if id<=0{writeError(r,w,http.StatusBadRequest,"无效通知编号");return}}
+ unread,err:=h.notify.ReadInboxIDs(r.Context(),req.IDs);if err!=nil{writeError(r,w,http.StatusInternalServerError,"更新通知已读状态失败");return}
+ writeJSON(w,http.StatusOK,map[string]int{"unread":unread})
 }

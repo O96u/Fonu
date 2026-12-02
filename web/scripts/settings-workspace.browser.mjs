@@ -54,9 +54,9 @@ try {
   }
   else if(url.pathname==='/api/notifications')data={rows:noticeRows,unread:noticeRows.filter(n=>!n.read_at).length}
   else if(url.pathname==='/api/notifications/read'){
-   const body=route.request().postDataJSON();noticeReads.push(body.through);assert.equal(body.through,101)
-   for(const n of noticeRows)if(n.id<=body.through&&!n.read_at)n.read_at=new Date().toISOString()
-   data={through:body.through}
+   const body=route.request().postDataJSON();noticeReads.push(...body.ids);assert.deepEqual(body.ids,[101])
+   for(const n of noticeRows)if(body.ids.includes(n.id)&&!n.read_at)n.read_at=new Date().toISOString()
+   data={unread:noticeRows.filter(n=>!n.read_at).length}
   }
   else if(url.pathname==='/api/settings/notify/history')data=Array.from({length:12},(_,i)=>({at:new Date(Date.UTC(2026,10,28,0,i)).toISOString(),event:i===1?'ddns_failure':'test',channel:i===1?'wecom_app':'telegram',state:i===1?'failed':'sent',detail:i===1?'通道未确认接收':'测试消息已获通道确认'}))
   else if(url.pathname==='/api/native-gateway/compatibility')data={rules:2,compatible:1,listeners:1,routes:1,low_ports:[],issues:[{rule_id:2,service:'Test service',code:'custom_rule',message:'历史手动规则需要转换'}],ready:false}

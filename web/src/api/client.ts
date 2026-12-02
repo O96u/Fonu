@@ -184,8 +184,8 @@ export const api = {
   getStatus: () => request<DashboardStatus>('/api/status'),
   getPublicIP: (refresh=false) => request<{public_ipv4:string;public_ipv6:string;checked_at:string}>(`/api/public-ip${refresh?'?refresh=1':''}`),
   getRuntime: (signal?:AbortSignal) => request<{proxy_engine?:string;native_live?:NativeLiveStatus;access_completed?:number;access_failed?:number;uptime_seconds:number;rss_bytes?:number;heap_bytes:number;goroutines:number;host_cpu_total?:number;host_cpu_idle?:number;host_memory_total?:number;host_memory_available?:number;versions?:Record<string,string>;processes?:Record<string,{running:boolean;rss_bytes:number;processes:{pid:number;start:number;ticks:number;rss_bytes:number;fd_count?:number}[]}>}>('/api/runtime',{signal}),
-  getNotifications: () => request<{rows:import("./types").NotificationNotice[];unread:number}>("/api/notifications"),
-  readNotifications: (through:number) => request<{through:number}>("/api/notifications/read",{method:"POST",body:JSON.stringify({through})}),
+  getNotifications: (before=0) => request<{rows:import("./types").NotificationNotice[];unread:number;next_before?:number}>("/api/notifications"+(before?"?before="+before:"")),
+  readNotifications: (ids:number[]) => request<{unread:number}>("/api/notifications/read",{method:"POST",body:JSON.stringify({ids})}),
   getNotifyHistory: (signal?:AbortSignal) => request<{at:string;event:string;channel:string;state:string;detail:string}[]>('/api/settings/notify/history',{signal}),
   getAwarenessLive: (range: AwarenessRange = 'today') => {
     const q = range && range !== 'today' ? `?range=${encodeURIComponent(range)}` : ''

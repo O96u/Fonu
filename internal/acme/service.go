@@ -44,8 +44,7 @@ type Service struct {
 	jobs     *JobManager
 
 	operationMu sync.Mutex
-	expiryAlertMu sync.Mutex
-	expiryAlerted map[string]string
+
 }
 
 func NewService(cfg config.Config, store *certstore.Store, ddnsSvc *ddns.Service, settings *settings.Store, proxySvc *service.ProxyService, certExport *certexport.Service, logger *slog.Logger, notifySvc *notify.Service) *Service {
@@ -59,7 +58,6 @@ func NewService(cfg config.Config, store *certstore.Store, ddnsSvc *ddns.Service
 		logger:     logger.With("module", "ACME"),
 		notify:          notifySvc,
 		jobs:            NewJobManager(),
-		expiryAlerted:   map[string]string{},
 	}
 }
 
@@ -698,20 +696,11 @@ func (s *Service) maybeAlertCertExpiry(ctx context.Context, domain string, daysL
 	if s.notify == nil {
 		return
 	}
-	today := time.Now().Format("2006-01-02")
-	s.expiryAlertMu.Lock()
-	if s.expiryAlerted[domain] == today {
-		s.expiryAlertMu.Unlock()
-		return
-	}
-	s.expiryAlerted[domain] = today
-	s.expiryAlertMu.Unlock()
-
 	msg := fmt.Sprintf("%s 剩余 %d 天到期", domain, daysLeft)
 	if daysLeft <= 0 {
 		msg = fmt.Sprintf("%s 已到期或即将失效", domain)
 	}
-	s.notify.Alert(ctx, notify.EventCertExpiry, "证书即将到期", msg)
+	s.notify.AlertOnce(ctx, notify.EventCertExpiry, "证书即将到期", msg,domain+":"+time.Now().Format("2006-01-02"),48*time.Hour)
 }
 
 // setCertName 保存证书自定义名称（仅本地识别用途）；名称为空则跳过，保留原名。

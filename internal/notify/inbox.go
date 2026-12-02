@@ -24,6 +24,7 @@ type Notice struct{
 type Inbox struct{
  Rows []Notice `json:"rows"`
  Unread int `json:"unread"`
+ NextBefore int64 `json:"next_before,omitempty"`
 }
 func noticeText(v string,limit int)string{
  v=strings.Map(func(r rune)rune{if r=='\n'||r=='\t'{return ' '};if unicode.IsControl(r){return -1};return r},v)
@@ -51,18 +52,28 @@ func(s *Service)appendNotice(ctx context.Context,event,title,detail string)error
  tx,err:=s.historyDB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  if err=insertNotice(ctx,tx,noticeFor(event,title,detail));err!=nil{return err};return tx.Commit()
 }
-func(s *Service)Inbox(ctx context.Context)(Inbox,error){
+func(s *Service)Inbox(ctx context.Context)(Inbox,error){return s.InboxPage(ctx,0)}
+func(s *Service)InboxPage(ctx context.Context,before int64)(Inbox,error){
  result:=Inbox{Rows:[]Notice{}}
  if s.historyDB==nil{return result,nil}
  tx,err:=s.historyDB.BeginTx(ctx,&sql.TxOptions{ReadOnly:true});if err!=nil{return result,err};defer tx.Rollback()
  if err=tx.QueryRowContext(ctx,"SELECT COUNT(*) FROM notification_inbox WHERE read_at=''").Scan(&result.Unread);err!=nil{return result,err}
- rows,err:=tx.QueryContext(ctx,"SELECT id,at,event,title,detail,route,read_at FROM notification_inbox ORDER BY id DESC LIMIT 100");if err!=nil{return result,err}
+ rows,err:=tx.QueryContext(ctx,"SELECT id,at,event,title,detail,route,read_at FROM notification_inbox WHERE (?=0 OR id<?) ORDER BY id DESC LIMIT 101",before,before);if err!=nil{return result,err}
  for rows.Next(){var n Notice;if err=rows.Scan(&n.ID,&n.At,&n.Event,&n.Title,&n.Detail,&n.Route,&n.ReadAt);err!=nil{rows.Close();return result,err};result.Rows=append(result.Rows,n)}
- err=rows.Err();rows.Close();if err!=nil{return result,err};return result,tx.Commit()
+ err=rows.Err();rows.Close();if err!=nil{return result,err};if len(result.Rows)>100{result.Rows=result.Rows[:100];result.NextBefore=result.Rows[99].ID};return result,tx.Commit()
 }
 func(s *Service)ReadInbox(ctx context.Context,through int64)error{
  if through<=0||s.historyDB==nil{return nil}
  _,err:=s.historyDB.ExecContext(ctx,"UPDATE notification_inbox SET read_at=? WHERE id<=? AND read_at=''",time.Now().UTC().Format(time.RFC3339Nano),through);return err
+}
+// Acknowledge exactly the displayed rows, not unseen older notifications.
+func(s *Service)ReadInboxIDs(ctx context.Context,ids []int64)(int,error){
+ if s.historyDB==nil{return 0,nil}
+ if len(ids)==0||len(ids)>100{return 0,fmt.Errorf("invalid notification IDs")}
+ tx,err:=s.historyDB.BeginTx(ctx,nil);if err!=nil{return 0,err};defer tx.Rollback()
+ at:=time.Now().UTC().Format(time.RFC3339Nano)
+ for _,id:=range ids{if id<=0{return 0,fmt.Errorf("invalid notification ID")};if _,err=tx.ExecContext(ctx,"UPDATE notification_inbox SET read_at=? WHERE id=? AND read_at=''",at,id);err!=nil{return 0,err}}
+ var unread int;if err=tx.QueryRowContext(ctx,"SELECT COUNT(*) FROM notification_inbox WHERE read_at=''").Scan(&unread);err!=nil{return 0,err};return unread,tx.Commit()
 }
 // Baseline and local notification commit together; failed probes preserve
 // baseline, first observation is silent, unchanged addresses do not alert.
@@ -81,11 +92,7 @@ func(s *Service)ObservePublicIPs(ctx context.Context,v4,v6 string)error{
   if old!=""{changes=append(changes,fmt.Sprintf("IPv%d: %s → %s",v.family,old,v.address))}
  }
  detail:=strings.Join(changes,"\n")
- if len(changes)>0&&cfg.OnPublicIPChange{if err=insertNotice(ctx,tx,noticeFor(EventPublicIPChange,"公网 IP 已变化",detail));err!=nil{return err}}
+ if len(changes)>0&&cfg.OnPublicIPChange{if err=insertEvent(ctx,tx,noticeFor(EventPublicIPChange,"公网 IP 已变化",detail),cfg.Runtime("","",""));err!=nil{return err}}
  if err=tx.Commit();err!=nil{return err}
- if len(changes)>0&&cfg.OnPublicIPChange{
-  sendCtx,cancel:=context.WithTimeout(context.WithoutCancel(ctx),20*time.Second);defer cancel()
-  s.deliver(sendCtx,EventPublicIPChange,"公网 IP 已变化",detail)
- }
  return nil
 }

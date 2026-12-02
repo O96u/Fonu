@@ -32,7 +32,7 @@ type Service struct {
  accessConfig RuntimeConfig
  accessConfigUntil time.Time
  alertSlots chan struct{}
- noticeSlots chan struct{}
+ outboxMu sync.Mutex
  historyMu sync.Mutex
  history []Delivery
  historyDB *sql.DB
@@ -56,7 +56,7 @@ func New(settingsStore *settings.Store, secretBox *secret.Box, logger *slog.Logg
 		loginHits:     map[string][]time.Time{},
 		loginAlerted:  map[string]time.Time{},
  alertSlots:make(chan struct{},4),
- noticeSlots:make(chan struct{},32),
+
 	}
 	if len(historyDB)>0 {svc.historyDB=historyDB[0]}
 	return svc
@@ -131,25 +131,25 @@ func(s *Service) InvalidateConfig(){
  s.wafNoticeMu.Lock();s.wafNoticeBuckets=nil;s.wafNoticeMu.Unlock()
 }
 func(s *Service) Alert(ctx context.Context,event,title,message string){
+ s.AlertOnce(ctx,event,title,message,"",0)
+}
+// AlertOnce records the notice and pending third-party delivery in one
+// transaction. The external transport is never called on the production event path.
+func(s *Service)AlertOnce(ctx context.Context,event,title,message,key string,ttl time.Duration){
  if s==nil||s.store==nil{return}
- // An event emitted just before a scheduled/manual context expires still deserves
- // an independent bounded delivery attempt.
- sendCtx,cancel:=context.WithTimeout(context.WithoutCancel(ctx),20*time.Second);defer cancel()
- s.saveNotice(sendCtx,event,title,message)
- s.deliver(sendCtx,event,title,message)
+ c,cancel:=context.WithTimeout(context.WithoutCancel(ctx),5*time.Second);defer cancel()
+ if s.historyDB==nil{s.deliver(c,event,title,message,"");return}
+ if err:=s.persistEvent(c,event,title,message,key,ttl);err!=nil{s.logger.Error("notification persistence failed","event",event,"error",err.Error())}
 }
-func(s *Service)saveNotice(ctx context.Context,event,title,message string){
- cfgView,viewErr:=s.store.Load(ctx)
- if viewErr==nil&&s.enabledFor(cfgView.Runtime("","",""),event){if err:=s.appendNotice(ctx,event,title,message);err!=nil{s.logger.Warn("notification inbox write failed","error",err.Error())}}
-}
-func(s *Service) deliver(sendCtx context.Context,event,title,message string){
+// Return true when delivery is terminal (including a disabled/replaced channel).
+func(s *Service) deliver(sendCtx context.Context,event,title,message,expectedChannel string)bool{
  cfg,err:=s.store.LoadRuntime(sendCtx)
- if err!=nil{s.record(event,"","failed","无法读取通知配置或解密凭证，请检查已保存的设置");return}
+ if err!=nil{s.record(event,"","failed","无法读取通知配置或解密凭证，请检查已保存的设置");return false}
  channel:=deliveryChannel(cfg)
- if cfg.Type==""{s.record(event,channel,"skipped","通知通道未启用，本次未发送");return}
- if !s.enabledFor(cfg,event){s.record(event,channel,"skipped","该事件未启用或无法识别，本次未发送");return}
- if err:=s.send(sendCtx,cfg,event,title,message);err!=nil{s.record(event,channel,"failed","通道未确认接收，请检查凭证、网络及通知服务状态");s.logger.Warn("notify send failed","event",event,"type",channel,"error",err.Error());return}
- s.record(event,channel,"sent","通知通道已确认接收")
+ if cfg.Type==""||expectedChannel!=""&&channel!=expectedChannel{s.record(event,channel,"skipped","通知通道未启用或已变更，本次未发送");return true}
+ if !s.enabledFor(cfg,event){s.record(event,channel,"skipped","该事件未启用或无法识别，本次未发送");return true}
+ if err:=s.send(sendCtx,cfg,event,title,message);err!=nil{s.record(event,channel,"failed","通道未确认接收，请检查凭证、网络及通知服务状态");s.logger.Warn("notify send failed","event",event,"type",channel,"error",err.Error());return false}
+ s.record(event,channel,"sent","通知通道已确认接收");return true
 }
 
 func (s *Service) RecordAccessHit(ctx context.Context, ip string) {

@@ -20,18 +20,10 @@ func(s *Service) cachedAccessConfig(ctx context.Context)(RuntimeConfig,error){
  s.accessConfig=cfg;s.accessConfigUntil=now.Add(5*time.Second);return cfg,nil
 }
 func(s *Service) enqueueAlert(event,title,detail string){
- if s.noticeSlots==nil{return}
- select{
- case s.noticeSlots<-struct{}{}:
-  go func(){
-   // Local persistence is not held behind slow third-party deliveries.
-   func(){defer func(){<-s.noticeSlots}();ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();s.saveNotice(ctx,event,title,detail)}()
-   select{case s.alertSlots<-struct{}{}:
-    defer func(){<-s.alertSlots}();ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel();s.deliver(ctx,event,title,detail)
-   default:s.record(event,"","skipped","第三方推送并发已满，站内消息已单独处理")}
-  }()
- default:s.record(event,"","skipped","通知事件队列已满，请查看原始日志")
- }
+ // Persist before returning; no goroutine queue can silently drop local events.
+ // The persistent outbox handles slow third-party I/O separately.
+ if s.historyDB!=nil{s.Alert(context.Background(),event,title,detail);return}
+ select{case s.alertSlots<-struct{}{}:go func(){defer func(){<-s.alertSlots}();s.Alert(context.Background(),event,title,detail)}();default:}
 }
 func publicAttackIP(raw string)(string,bool){
  ip,err:=netip.ParseAddr(strings.TrimSpace(raw));if err!=nil{return "",false};ip=ip.Unmap()
@@ -54,7 +46,7 @@ func(st *attackState) observe(entry logstore.AccessEntry,now time.Time,scan,cc b
   if _,ok:=st.scans[ip];ok||len(st.scans)<4096{st.scans[ip]++}
   if (st.scans[ip]>=5||bucket.probes>=20)&&now.Sub(st.lastScan)>=attackCooldown{
    st.lastScan=now
-   out=append(out,attackNotice{EventScan,"疑似恶意扫描",fmt.Sprintf("入口 %s，来源 IP %s，当前 60 秒统计窗该 IP 命中 %d 次探测特征，入口命中 %d 次。请查看日志并确认是否需要封禁。",host,ip,st.scans[ip],bucket.probes)})
+   out=append(out,attackNotice{EventScan,"访问日志扫描特征",fmt.Sprintf("入口 %s，来源 IP %s，当前 60 秒统计窗该 IP 命中 %d 次探测特征，入口命中 %d 次。请查看日志并确认是否需要封禁。",host,ip,st.scans[ip],bucket.probes)})
   }
  }
  if cc&&(((bucket.requests>=600&&len(bucket.ips)>=10)||bucket.requests>=1200)||bucket.limited>=100)&&now.Sub(st.lastCC)>=attackCooldown{
