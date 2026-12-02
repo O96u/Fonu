@@ -115,13 +115,26 @@ func(s *Service) exportLocked(ctx context.Context)(string,error){
 	return outPath, nil
 }
 
-func (s *Service) Restore(ctx context.Context, archivePath string, originalKey ...string) error {
-	if !s.mu.TryLock(){return ErrBusy}
- defer s.mu.Unlock()
- return s.restoreLocked(ctx,archivePath,originalKey...)
+type RestoreOptions struct {
+ OriginalKey string
+ ResetUnreadableFRP bool
 }
 
-func(s *Service) restoreLocked(ctx context.Context,archivePath string,originalKey ...string)error{
+func (s *Service) Restore(ctx context.Context, archivePath string, originalKey ...string) error {
+ opts:=RestoreOptions{}
+ if len(originalKey)>0{opts.OriginalKey=originalKey[0]}
+ return s.RestoreWithOptions(ctx,archivePath,opts)
+}
+
+func (s *Service) RestoreWithOptions(ctx context.Context, archivePath string, opts RestoreOptions) error {
+ if !s.mu.TryLock(){return ErrBusy}
+ defer s.mu.Unlock()
+ return s.restoreLocked(ctx,archivePath,opts)
+}
+
+func(s *Service) restoreLocked(ctx context.Context,archivePath string,opts RestoreOptions)error{
+ originalKey:=strings.TrimSpace(opts.OriginalKey)
+ if opts.ResetUnreadableFRP&&originalKey==""{return fmt.Errorf("重置无法解密的 FRP 凭据时必须提供原始加密密钥")}
  file, err := os.Open(archivePath)
 	if err != nil {
 		return err
@@ -216,7 +229,7 @@ func(s *Service) restoreLocked(ctx context.Context,archivePath string,originalKe
 		return fmt.Errorf("备份里没有数据库")
 	}
 	if key, err := os.ReadFile(filepath.Join(stage, secret.KeyFileName)); err == nil {
-		if err := secret.ValidateStoredKey(strings.TrimSpace(string(key))); err != nil && (len(originalKey)==0||strings.TrimSpace(originalKey[0])=="") && (s.explicitKey==""||s.explicitKey!=string(key)) {
+		if err := secret.ValidateStoredKey(strings.TrimSpace(string(key))); err != nil && originalKey=="" && (s.explicitKey==""||s.explicitKey!=string(key)) {
 			_ = os.RemoveAll(stage)
 			return err
 		}
@@ -229,7 +242,14 @@ func(s *Service) restoreLocked(ctx context.Context,archivePath string,originalKe
 		_ = os.RemoveAll(stage)
 		return fmt.Errorf("备份里的数据库不可用")
 	}
-	if err:=validateRestoreCredentials(ctx,stage,s.dataDir,s.explicitKey,originalKey...);err!=nil{return err}
+ if opts.ResetUnreadableFRP{
+  if s.explicitKey!=""&&s.explicitKey!=secret.LegacyDefaultKey&&originalKey!=s.explicitKey{return fmt.Errorf("当前部署指定的加密密钥与原始密钥不一致")}
+  if s.explicitKey==""||s.explicitKey==secret.LegacyDefaultKey{
+   if err:=secret.ValidateStoredKey(originalKey);err!=nil{return fmt.Errorf("原始密钥格式无效")}
+  }
+  if err:=resetUnreadableFRP(ctx,stage,originalKey);err!=nil{return err}
+ }
+	if err:=validateRestoreCredentials(ctx,stage,s.dataDir,s.explicitKey,originalKey);err!=nil{return err}
  // An arbitrary external key is valid only with that same deployment setting;
  // never install it as a generated data-directory key.
  if raw,e:=os.ReadFile(filepath.Join(stage,secret.KeyFileName));e==nil&&secret.ValidateStoredKey(strings.TrimSpace(string(raw)))!=nil{

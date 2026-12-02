@@ -1,1 +1,1 @@
-v3 validation: diagnose failed backup credential fields without exposing secrets or bypassing validation
+v3 validation: explicit repair of unreadable FRP backup token, preserve other credentials and reject wrong keys

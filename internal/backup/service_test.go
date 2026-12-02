@@ -385,3 +385,49 @@ func TestRestoreReportsMixedCredentialsWithoutLeakingSecrets(t *testing.T){
  for _,v:=range []string{key,other,a,b,"private-token","private-password"}{if strings.Contains(msg,v){t.Fatal("secret leaked")}}
  if _,e=os.Stat(filepath.Join(target,pendingDirName));!os.IsNotExist(e){t.Fatal("failed restore staged")}
 }
+
+
+func TestExplicitFRPRecoveryPreservesOtherCredentialsAndConfig(t *testing.T){
+ ctx:=context.Background()
+ key:="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+ wrong:="abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+ for _,mode:=range []string{"reset","legacy","valid","other-invalid","no-consent","wrong-key"}{
+  t.Run(mode,func(t *testing.T){
+   dir:=t.TempDir()
+   box,e:=secret.NewBox(key);if e!=nil{t.Fatal(e)}
+   good,e:=box.Encrypt("notify-fixture");if e!=nil{t.Fatal(e)}
+   frpKey:=wrong
+   if mode=="legacy"{frpKey=secret.LegacyDefaultKey}
+   if mode=="valid"{frpKey=key}
+   frpBox,e:=secret.NewBox(frpKey);if e!=nil{t.Fatal(e)}
+   token,e:=frpBox.Encrypt("frp-fixture");if e!=nil{t.Fatal(e)}
+   if mode=="other-invalid"{good=token}
+   c,e:=db.Open(filepath.Join(dir,"fonu.db"));if e!=nil{t.Fatal(e)}
+   if _,e=c.Exec("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT)");e!=nil{t.Fatal(e)}
+   if _,e=c.Exec("INSERT INTO settings VALUES('frp_auth_token',?),('frp_enabled','true'),('frp_started_at','old'),('frp_server_addr','test.invalid'),('notify_telegram_token',?)",token,good);e!=nil{t.Fatal(e)}
+   if e=c.Close();e!=nil{t.Fatal(e)}
+   raw,e:=os.ReadFile(filepath.Join(dir,"fonu.db"));if e!=nil{t.Fatal(e)}
+   archive:=filepath.Join(t.TempDir(),"original.tar.gz")
+   if e=writeArchive(archive,map[string][]byte{"fonu.db":raw,secret.KeyFileName:[]byte(key)});e!=nil{t.Fatal(e)}
+   target:=t.TempDir();if e=secret.SaveStoredKey(target,wrong);e!=nil{t.Fatal(e)}
+   opts:=RestoreOptions{OriginalKey:key,ResetUnreadableFRP:mode!="no-consent"}
+   if mode=="wrong-key"{opts.OriginalKey=wrong}
+   e=New(target).RestoreWithOptions(ctx,archive,opts)
+   if mode=="other-invalid"||mode=="no-consent"||mode=="wrong-key"{
+    if e==nil{t.Fatal("invalid restore accepted")}
+    if _,e=os.Stat(filepath.Join(target,pendingDirName));!os.IsNotExist(e){t.Fatal("failed restore staged")}
+    return
+   }
+   if e!=nil{t.Fatal(e)}
+   if e=ApplyPending(target);e!=nil{t.Fatal(e)}
+   restored,e:=db.Open(filepath.Join(target,"fonu.db"));if e!=nil{t.Fatal(e)};defer restored.Close()
+   get:=func(k string)string{t.Helper();var v string;if e:=restored.QueryRow("SELECT value FROM settings WHERE key=?",k).Scan(&v);e!=nil{t.Fatal(e)};return v}
+   if get("frp_server_addr")!="test.invalid"||get("notify_telegram_token")!=good{t.Fatal("unrelated config changed")}
+   if mode=="reset"{
+    if get("frp_auth_token")!=""||get("frp_enabled")!="false"||get("frp_started_at")!=""{t.Fatal("invalid FRP not disabled")}
+   }else{
+    if p,e:=box.Decrypt(get("frp_auth_token"));e!=nil||p!="frp-fixture"||get("frp_enabled")!="true"{t.Fatal("recoverable FRP not preserved")}
+   }
+  })
+ }
+}

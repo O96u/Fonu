@@ -89,7 +89,7 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
 
 	originalKey:=strings.TrimSpace(r.FormValue("original_key"))
 	if len(originalKey)>4096{_ = os.Remove(tmpPath);writeError(r,w,http.StatusBadRequest,"原始密钥过长");return}
-	if err := h.svc.Restore(r.Context(), tmpPath, originalKey); err != nil {
+	if err := h.svc.RestoreWithOptions(r.Context(), tmpPath, backup.RestoreOptions{OriginalKey:originalKey,ResetUnreadableFRP:r.FormValue("reset_unreadable_frp")=="true"}); err != nil {
 		_ = os.Remove(tmpPath)
 		if backupBusy(w,r,err){return}
   writeError(r, w, http.StatusBadRequest, err.Error())

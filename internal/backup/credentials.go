@@ -98,3 +98,38 @@ func validateRestoreCredentials(ctx context.Context,stage,live,explicit string, 
  if matches(secret.LegacyDefaultKey){return secret.SaveStoredKey(stage,secret.LegacyDefaultKey)}
  return mismatch()
 }
+
+
+// Only the extracted database is changed, and only after explicit consent.
+// A readable FRP token is never reset. The caller still validates every
+// remaining credential before publishing the pending restore.
+func resetUnreadableFRP(ctx context.Context,stage,key string)error{
+ u:=url.URL{Scheme:"file",Path:filepath.ToSlash(filepath.Join(stage,"fonu.db")),RawQuery:"mode=rw"}
+ conn,err:=sql.Open("sqlite",u.String());if err!=nil{return err};defer conn.Close()
+ conn.SetMaxOpenConns(1)
+ var tables int
+ if err=conn.QueryRowContext(ctx,"SELECT count(*) FROM sqlite_master WHERE type='table' AND name='settings'").Scan(&tables);err!=nil{return err}
+ if tables==0{return nil}
+ var enc string
+ err=conn.QueryRowContext(ctx,"SELECT value FROM settings WHERE key='frp_auth_token'").Scan(&enc)
+ if err==sql.ErrNoRows{return nil};if err!=nil{return err};if enc==""{return nil}
+ box,err:=secret.NewBox(key);if err!=nil{return err}
+ if _,err=box.Decrypt(enc);err==nil{return nil}
+ // Recover a credential still encrypted with the historical default key
+ // instead of discarding it if authenticated decryption succeeds.
+ legacy,err:=secret.NewBox(secret.LegacyDefaultKey);if err!=nil{return err}
+ if plain,e:=legacy.Decrypt(enc);e==nil&&plain!=""{
+  replacement,e:=box.Encrypt(plain);if e!=nil{return e}
+  if _,e=conn.ExecContext(ctx,"UPDATE settings SET value=? WHERE key='frp_auth_token'",replacement);e!=nil{return e}
+ }else{
+  tx,e:=conn.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
+  if _,e=tx.ExecContext(ctx,"UPDATE settings SET value='' WHERE key='frp_auth_token'");e!=nil{return e}
+  if _,e=tx.ExecContext(ctx,"INSERT INTO settings(key,value) VALUES('frp_enabled','false'),('frp_started_at','') ON CONFLICT(key) DO UPDATE SET value=excluded.value");e!=nil{return e}
+  if e=tx.Commit();e!=nil{return e}
+ }
+ // The pending swap installs fonu.db, never the staged WAL sidecar.
+ var busy,logFrames,checkpointed int
+ if err=conn.QueryRowContext(ctx,"PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy,&logFrames,&checkpointed);err!=nil{return err}
+ if busy!=0{return fmt.Errorf("备份数据库写入检查失败")}
+ return conn.Close()
+}

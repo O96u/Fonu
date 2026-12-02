@@ -1450,7 +1450,7 @@ function restoreRequest({ file, onFinish, onError }: UploadCustomRequestOptions)
     return
   }
   if(!/\.(tar\.gz|tgz)$/i.test(raw.name)||raw.size===0||raw.size>511*1024*1024){message.warning('请选择非空的 tar.gz / tgz 备份文件（最大 511 MiB）');onError();return}
-  const originalKey=ref('')
+  const originalKey=ref(''), resetUnreadableFRP=ref(false)
   dialog.warning({
     title: '恢复配置',
     content: () => h('div', {style:'display:grid;gap:12px'}, [
@@ -1459,7 +1459,9 @@ function restoreRequest({ file, onFinish, onError }: UploadCustomRequestOptions)
         h('p', '原始加密密钥（可选）'),
         h(NInput, {value:originalKey.value, 'onUpdate:value':(v:string)=>{originalKey.value=v}, type:'password', maxlength:4096, placeholder:'旧应用的 .secret_key 或 session_secret', inputProps:{autocomplete:'off','aria-label':'原始加密密钥'}}),
         h('p', {class:'field-hint'}, '通常留空即可。旧备份缺少密钥或校验不匹配时填写导出时的原始密钥；请勿使用新安装生成的密钥。建议使用可信的本地连接。')
-      ])
+      ]),
+      h(NCheckbox,{checked:resetUnreadableFRP.value,'onUpdate:checked':(v:boolean)=>{resetUnreadableFRP.value=v}},()=> '修复无法解密的 FRP Token'),
+      resetUnreadableFRP.value?h(NAlert,{type:'warning',bordered:false},()=> '必须提供原始密钥。仅尝试修复无法解密的 FRP Token；如果仍无法解密，将清空该 Token 并关闭 FRP，保留服务器与映射配置，恢复后重新填写。其他凭据仍须正常通过校验。'):null
     ]),
     positiveText: '恢复',
     negativeText: '取消',
@@ -1467,8 +1469,10 @@ function restoreRequest({ file, onFinish, onError }: UploadCustomRequestOptions)
       originalKey.value='';onError()
     },
     onPositiveClick: () => {
-      const key=originalKey.value.trim();originalKey.value=''
-      void runRestore(raw, onFinish, onError, key)
+      const key=originalKey.value.trim()
+      if(resetUnreadableFRP.value&&!key){message.warning('请填写原始加密密钥');return false}
+      originalKey.value=''
+      void runRestore(raw, onFinish, onError, key, resetUnreadableFRP.value)
     },
   })
 }
@@ -1478,6 +1482,7 @@ async function runRestore(
   onFinish: () => void,
   onError: () => void,
   originalKey = '',
+  resetUnreadableFRP = false,
 ) {
   restorePhase.value = 'upload'
   restorePercent.value = 0
@@ -1486,7 +1491,7 @@ async function runRestore(
     await api.restoreBackup(raw, (percent) => {
       restorePercent.value = percent
       if (percent >= 100) restorePhase.value = 'check'
-    }, originalKey)
+    }, originalKey, resetUnreadableFRP)
     onFinish()
     restoring.value = false
     initialized.value=false
