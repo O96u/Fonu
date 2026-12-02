@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build Fonu native .fpk for fnOS (linux/amd64 or linux/arm64).
 # Usage: ./scripts/build-fpk.sh <amd64|arm64> [version]
-# FPK_VARIANT=package|root|both (default both). Unsigned output is for developer device testing only.
+# FPK_VARIANT=package|root|both (default both). Root is always unsigned;
+# ordinary unsigned packages are for local debugging, signed ordinary for distribution.
 # Intended for Linux CI. Requires curl, go, node/pnpm, python3, fnpack.
 set -euo pipefail
 
@@ -117,10 +118,14 @@ if [ "$MODE" != payload ]; then
   if [[ "$FNPACK_BIN" != /* ]]; then FNPACK_BIN="$(cd "$(dirname "$FNPACK_BIN")" && pwd)/$(basename "$FNPACK_BIN")"; fi
   "${FNPACK_BIN}" build --help | grep -q -- --nosign || { echo "fnpack must support explicit --nosign (1.3.3); no legacy fallback" >&2; exit 1; }
   FPK_SIGN_MODE="${FPK_SIGN_MODE:-unsigned}"
+  # Root is never signed, even if the caller requests signing.
+  if [[ "${FPK_VARIANT:-both}" == root ]]; then
+    FPK_SIGN_MODE=unsigned
+  fi
   case "$FPK_SIGN_MODE" in
     unsigned) SIGN_ARGS=(--nosign); SIGN_SUFFIX=unsigned ;;
     signed)
-      [[ "${FPK_VARIANT:-both}" == package ]] || { echo "Signed device tests currently support ordinary packages only" >&2; exit 1; }
+      [[ "${FPK_VARIANT:-both}" == package || "${FPK_VARIANT:-both}" == both ]] || { echo "Invalid ordinary package signing variant" >&2; exit 1; }
       : "${FPK_KEY_FILE:?Set absolute developer key path}" "${FPK_CERT_FILE:?Set absolute developer certificate path}"
       [[ "$FPK_KEY_FILE" == /* && "$FPK_CERT_FILE" == /* ]] || { echo "Signing files must use absolute paths" >&2; exit 1; }
       bash "$SCRIPT_DIR/check-signing-material.sh" "$FPK_KEY_FILE" "$FPK_CERT_FILE"
@@ -317,10 +322,14 @@ pack_variant() {
   local run_as="package"
   local display_name="Fonu"
   local suffix=""
+  local sign_suffix="$SIGN_SUFFIX"
+  local -a sign_args=("${SIGN_ARGS[@]}")
   if [ "${variant}" = "root" ]; then
     run_as="root"
     display_name="Fonu Root"
     suffix="_root"
+    sign_suffix=unsigned
+    sign_args=(--nosign)
   elif [ "${variant}" != "package" ]; then
     echo "unsupported FPK variant: ${variant}" >&2
     exit 1
@@ -329,11 +338,11 @@ pack_variant() {
   write_privilege "${run_as}"
   sed_inplace "s/^display_name=.*/display_name=${display_name}/" "${STAGING}/manifest"
 
-  local fpk_name="fonu_${VERSION}_${ARCH}${suffix}_${SIGN_SUFFIX}.fpk"
+  local fpk_name="fonu_${VERSION}_${ARCH}${suffix}_${sign_suffix}.fpk"
   rm -f "${DIST_DIR}/com.muxui.fonu.fpk" "${DIST_DIR}/${fpk_name}" "${STAGING}/com.muxui.fonu.fpk"
   (
     cd "${DIST_DIR}"
-    "${FNPACK_BIN}" build "${SIGN_ARGS[@]}" --directory "${STAGING}"
+    "${FNPACK_BIN}" build "${sign_args[@]}" --directory "${STAGING}"
   )
   local generated="" candidate
   for candidate in "${DIST_DIR}/com.muxui.fonu.fpk" "${STAGING}/com.muxui.fonu.fpk"; do
@@ -392,7 +401,7 @@ PYVERIFY
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum "${DIST_DIR}/${fpk_name}"
   fi
-  echo "==> ${SIGN_SUFFIX} device-test artifact: ${DIST_DIR}/${fpk_name}"
+  echo "==> ${variant} ${sign_suffix} FPK: ${DIST_DIR}/${fpk_name}"
 }
 
 FPK_VARIANT="${FPK_VARIANT:-both}"

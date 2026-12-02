@@ -20,13 +20,13 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 
 ## 构建
 
-> v3 正在迁移 fnpack 1.3.3 开发者签名体系。当前支持普通包 `_signed-test` 签名测试和 `_unsigned` 调试包，已恢复普通签名 Beta Release，详见 [签名迁移](../../docs/fnos-signing.md)。历史包不受影响。
+> v3 正在迁移 fnpack 1.3.3 开发者签名体系。普通包使用开发者签名作为商店送审候选，Root 版始终未签名，仅 GitHub 分发，详见 [签名迁移](../../docs/fnos-signing.md)。历史包不受影响。
 
-[`scripts/build-fpk.sh`](scripts/build-fpk.sh) 在 Ubuntu 24.04 / 24.04-arm 上构建 Go 网关，再打出两个包：`fonu_<version>_<arch>_unsigned.fpk`（应用用户）和 `fonu_<version>_<arch>_root_unsigned.fpk`（root）。本地未签名调试才提供两种权限包；公开 Beta 仅普通签名包。只要其中一个时设置 `FPK_VARIANT=package` 或 `FPK_VARIANT=root`。
+[`scripts/build-fpk.sh`](scripts/build-fpk.sh) 在 Ubuntu 24.04 / 24.04-arm 上构建 Go 网关，再打出两个包：`fonu_<version>_<arch>_unsigned.fpk`（应用用户）和 `fonu_<version>_<arch>_root_unsigned.fpk`（root）。公开 Beta 同时提供普通签名包与 Root 未签名包；普通未签名仅供调试。只要其中一个时设置 `FPK_VARIANT=package` 或 `FPK_VARIANT=root`。
 
 | 方式 | 说明 |
 |------|------|
-| **测试版发布** | 仅发布普通签名 Beta 包；正式版与 RC 暂不发布 |
+| **测试版发布** | 发布双架构普通签名包及 Root 未签名包；正式版与 RC 暂不发布 |
 | **手动试包** | Actions → **Release** → **Run workflow**，选择 `v3`，填写 `tag`（如 `v3.0.0-beta.2`）；不勾选 `publish` 时只构建测试包，产物在 Actions Artifacts 中 |
 | **本地 Linux** | 准备 Go、Node.js、pnpm、fnpack 1.3.3、curl、rsync、Python 3 等构建依赖后执行 `packaging/fonu-fpk/scripts/build-fpk.sh amd64 3.0.0-beta.2` |
 
@@ -34,14 +34,14 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 
 ## 普通包和 root 包
 
-两个包的 `appname` 都是 `fonu`，安装目录都是 `/var/apps/fonu`。**只安装其中一个。** 已经装了其中一个再装另一个，会替换应用，已有数据还在 `var/`。
+从 beta.22 起两个包的 `appname` 都是 `com.muxui.fonu`，安装目录都是 `/var/apps/com.muxui.fonu`。**只安装其中一个。** 切换权限变体前请备份、停止应用并检查权限和签名安装限制。旧 `fonu` 包不能直接覆盖安装。
 
 | 文件 | `config/privilege` | 应用中心显示名 | 分发 |
 |------|--------------------|----------------|------|
-| `fonu_<version>_<arch>.fpk` | `run-as: package`，用户和组都是 `fonu` | Fonu | 默认推荐包；测试版在 GitHub Release 分发，不代表已上架。 |
-| `fonu_<version>_<arch>_root.fpk` | `run-as: root`，仍会创建用户 `fonu` | Fonu Root | **不上架飞牛商店。** 第三方 root 包无法在应用中心发布，只放在 GitHub Release，由用户自行下载安装。 |
+| `fonu_<version>_<arch>.fpk` | `run-as: package`，用户和组都是 `fonu_v3` | Fonu | 默认推荐包；测试版在 GitHub Release 分发，不代表已上架。 |
+| `fonu_<version>_<arch>_root_unsigned.fpk` | `run-as: root`，仍会创建用户 `fonu_v3` | Fonu Root | **不上架飞牛商店。** 不使用开发者签名，只放在 GitHub Release，由用户自行下载安装；系统可能拒绝未签名包。 |
 
-普通包下，管理端、Go 网关和 frpc 都以用户 `fonu` 运行。要映射证书或读写其他文件夹，在 **应用设置 → 访问权限** 里授权，不要把目标写成 `/etc` 或飞牛系统证书目录。
+普通包下，管理端、Go 网关和 frpc 都以用户 `fonu_v3` 运行。要映射证书或读写其他文件夹，在 **应用设置 → 访问权限** 里授权，不要把目标写成 `/etc` 或飞牛系统证书目录。
 
 root 包下，这些进程以 root 运行，因此可以写普通用户写不进的系统路径，也可以监听 1024 以下未占用的端口。Web 管理端和反代一旦被攻破，影响的是整台 NAS。Go 原生网关及 WAF 不需要 Root。没有特殊外部部署权限或低端口需求时，使用普通包。
 

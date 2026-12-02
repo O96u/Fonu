@@ -1,1 +1,1 @@
-v3 validation: accessible HTTP policy controls, retired settings API, bounded IP probe cancellation and retry, WAF expiry efficiency, enforce deadcode gate
+v3 validation: clear HTTP policy extras with confirmation, split signed ordinary and unsigned Root FPK release distribution

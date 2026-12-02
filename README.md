@@ -77,13 +77,13 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用�
 | 文件 | 适用场景 |
 | --- | --- |
 | `fonu_<version>_amd64.fpk` / `fonu_<version>_arm64.fpk` | 普通权限包，推荐日常使用 |
-| `fonu_<version>_amd64_root.fpk` / `fonu_<version>_arm64_root.fpk` | 确需 root 权限的场景；风险更高，仅 GitHub 提供 |
+| `fonu_<version>_amd64_root_unsigned.fpk` / `fonu_<version>_arm64_root_unsigned.fpk` | 确需 root 权限的场景；风险更高，仅 GitHub 提供 |
 
 两种权限包使用同一应用名，只需安装其中一个。默认数据目录为 `/var/apps/com.muxui.fonu/var/`。证书部署至其他目录时，请先授予应用访问权限。
 
 详细安装、权限与迁移说明见 [FPK 部署文档](packaging/fonu-fpk/README.md)。
 
-从 v3.0.0-beta.21 起，GitHub Release 仅提供使用 fnpack 1.3.3 开发者证书签名的普通 AMD64/ARM64 FPK；Root 暂仅提供未签名本地调试构建，不公开发布。飞牛真机验签及覆盖升级仍需验证，详见 [签名迁移](docs/fnos-signing.md)。v2 不受影响。
+从 beta.22 起的 v3 Release 工作流构建四个 FPK：普通 AMD64/ARM64 使用 fnpack 1.3.3 开发者证书签名（飞牛商店送审候选），Root AMD64/ARM64 始终使用 --nosign，仅在 GitHub 分发。未签名 Root 包可能被系统拒绝安装；签名不等于商店审核通过。飞牛真机验签及迁移仍需验证，详见 [签名迁移](docs/fnos-signing.md)。v2 不受影响。
 
 ### Docker 部署
 
