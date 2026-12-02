@@ -31,7 +31,7 @@ type WAFProfile struct {
 	InboundThreshold int `json:"inbound_threshold"`
 	BodyLimitKiB int `json:"body_limit_kib"`
 	Overflow string `json:"overflow"`
-	WebDAV bool `json:"webdav"`
+	WebDAV bool `json:"webdav,omitempty"` // legacy input only
  ResponseInspection bool `json:"response_inspection,omitempty"`
  HTTPPolicy *WAFHTTPPolicy `json:"http_policy,omitempty"`
 	BanHits int `json:"ban_hits"`
@@ -40,6 +40,7 @@ type WAFProfile struct {
 }
 type WAFProfiles struct {
 	DefaultID string `json:"default_id"`
+ CRSVersion string `json:"crs_version,omitempty"`
 	Profiles []WAFProfile `json:"profiles"`
 }
 func(p WAFProfile) DetectionLevel() int {if p.DetectionParanoia==0{return p.Paranoia};return p.DetectionParanoia}

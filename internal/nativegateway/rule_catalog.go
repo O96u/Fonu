@@ -73,6 +73,7 @@ func ReadRuleFile(name string) ([]byte, error) {
 
 // Validate against the pinned official catalog, not only the legacy numeric range.
 func validateCatalogExceptions(exceptions []proxy.WAFException)error{return validateProfileExceptions(exceptions,proxy.DefaultWAFProfile())}
+func ValidateProfileExceptions(exceptions []proxy.WAFException,profile proxy.WAFProfile)error{return validateProfileExceptions(exceptions,profile)}
 func validateProfileExceptions(exceptions []proxy.WAFException,profile proxy.WAFProfile)error{
  if err:=proxy.ValidateWAFExceptions(exceptions);err!=nil{return err};if len(exceptions)==0{return nil}
  catalog,err:=RuleCatalog();if err!=nil{return err}
@@ -112,7 +113,8 @@ func ParseWAFProfiles(raw string)(proxy.WAFProfiles,error){
 		s=proxy.WAFProfiles{}
 		if err:=json.Unmarshal([]byte(raw),&s);err!=nil{return s,fmt.Errorf("规则组配置格式无效")}
 	}
-	return s,ValidateWAFProfiles(s)
+	s.NormalizeHTTPPolicies()
+ return s,ValidateWAFProfiles(s)
 }
 
 // CheckWAFProfiles compiles unassigned profiles before saving them.

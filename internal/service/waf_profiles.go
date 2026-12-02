@@ -45,6 +45,7 @@ type WAFProfileState struct {
 func profileState(raw,previous string)(WAFProfileState,error){
 	cfg:=proxy.DefaultWAFProfiles()
  if raw!=""{cfg=proxy.WAFProfiles{};if err:=json.Unmarshal([]byte(raw),&cfg);err!=nil{return WAFProfileState{},err}}
+ cfg.NormalizeHTTPPolicies()
  if err:=cfg.Validate();err!=nil{return WAFProfileState{},err}
  var issues []string
  if err:=nativegateway.ValidateWAFProfiles(cfg);err!=nil{issues=append(issues,err.Error())}
@@ -67,7 +68,9 @@ func(s *ProxyService) SaveWAFProfiles(ctx context.Context,config proxy.WAFProfil
 		if previous==""{return WAFProfileState{},fmt.Errorf("没有可回滚版本")}
 		config,err=nativegateway.ParseWAFProfiles(previous);if err!=nil{return WAFProfileState{},err}
 	}
-	if err=nativegateway.CheckWAFProfiles(config);err!=nil{return WAFProfileState{},err}
+	config.NormalizeHTTPPolicies()
+ config.CRSVersion=nativegateway.CRSVersion
+ if err=nativegateway.CheckWAFProfiles(config);err!=nil{return WAFProfileState{},err}
 	next,err:=json.Marshal(config);if err!=nil{return WAFProfileState{},err}
 	old,err:=json.Marshal(current.Config);if err!=nil{return WAFProfileState{},err}
 	if string(old)==string(next){return current,nil}

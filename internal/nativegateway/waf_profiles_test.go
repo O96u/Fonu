@@ -310,3 +310,12 @@ func TestCatalogRejectsDisabledAndControlExceptions(t *testing.T){
  rules:=parseRuleMetadata("SecRule ARGS|!ARGS:secret|REQUEST_HEADERS \"@rx test\" \"id:942290,phase:2,pass\"",942)
  if len(rules)!=1||len(rules[0].Targets)!=2||rules[0].Targets[0]!="ARGS"{t.Fatalf("targets %+v",rules)}
 }
+
+func TestLegacyHTTPPolicyNormalization(t *testing.T){
+ p:=proxy.DefaultWAFProfile();p.WebDAV=true;p.HTTPPolicy=&proxy.WAFHTTPPolicy{Methods:[]string{"CUSTOM"}}
+ want:=p.EffectiveHTTPPolicy();s:=proxy.WAFProfiles{DefaultID:p.ID,Profiles:[]proxy.WAFProfile{p}}
+ s.NormalizeHTTPPolicies()
+ got:=s.Profiles[0]
+ if got.WebDAV||got.HTTPPolicy==nil||strings.Join(got.HTTPPolicy.Methods,",")!=strings.Join(want.Methods,",")||strings.Join(got.HTTPPolicy.Headers,",")!=strings.Join(want.Headers,",")||strings.Join(got.HTTPPolicy.ContentTypes,",")!=strings.Join(want.ContentTypes,","){t.Fatalf("normalization changed allowances: %+v",got)}
+ if err:=ValidateWAFProfiles(s);err!=nil{t.Fatal(err)}
+}
