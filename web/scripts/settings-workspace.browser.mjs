@@ -19,6 +19,7 @@ try {
  const writes=[]
  let remoteVersion='2.0.0-beta.42'
  let releaseRequests=0
+ let releaseFailed=false
  const noticeRows=[{id:101,at:'2026-12-02T00:00:00Z',event:'public_ip_change',title:'公网 IP 已变化',detail:'IPv4: 8.8.8.8 → 1.1.1.1',route:'ddns',read_at:''}]
  const noticeReads=[]
  let fail=false
@@ -32,6 +33,7 @@ try {
   const url=new URL(route.request().url())
   if(url.origin==='https://api.github.com'&&url.pathname==='/repos/O96u/Fonu/releases'){
    releaseRequests++
+   if(releaseFailed)return route.fulfill({status:503,headers:{'access-control-allow-origin':'*'},json:{message:'temporary failure'}})
    return route.fulfill({headers:{'access-control-allow-origin':'*'},json:[{tag_name:'v'+remoteVersion,html_url:'https://github.com/O96u/Fonu/releases/tag/v'+remoteVersion,published_at:'2026-12-02T00:00:00Z',body:'测试版本说明',prerelease:true,draft:false}]})
   }
   if(url.origin!==base)return route.abort()
@@ -165,6 +167,13 @@ try {
  await sidebarVersion.click()
  await page.getByText('有新版本 v2.0.0-beta.43',{exact:true}).waitFor()
  assert.equal(releaseRequests,beforeUpdateRequests+1)
+ releaseFailed=true
+ await page.getByRole('button',{name:'检查更新',exact:true}).click()
+ await page.locator('.version-card__badge').filter({hasText:/^检查更新失败$/}).waitFor()
+ assert.equal(await sidebarVersion.locator('.sider-footer__update').count(),0)
+ releaseFailed=false
+ await page.getByRole('button',{name:'检查更新',exact:true}).click()
+ await sidebarVersion.locator('.sider-footer__update').waitFor()
  assert.equal(await page.getByTestId('settings-save-bar').count(),0)
  assert.equal(await page.getByTestId('settings-tab-security').count(),0)
  assert.equal(await page.getByTestId('settings-tab-advanced').count(),0)
@@ -432,6 +441,7 @@ try {
  accountFail=false
  await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/auth/account'&&r.status()===200),save.click()])
  await page.waitForFunction(()=>document.querySelector('[aria-label="登录用户名"]')?.placeholder==='new-admin')
+ await page.locator('.user-name').filter({hasText:'new-admin'}).waitFor()
  assert.equal(await username.inputValue(),'')
  assert.equal(await save.isDisabled(),true)
  await account.getByPlaceholder('验证当前密码',{exact:true}).fill('old-password')

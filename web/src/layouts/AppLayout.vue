@@ -116,7 +116,7 @@ import {
 } from "@vicons/ionicons5";
 import { api } from "../api/client";
 import type {NotificationNotice} from "../api/types";
-import { routeAuthStatus, invalidateRouteAuth } from "../router";
+import { routeAuthStatus, routeAuthUsername, invalidateRouteAuth } from "../router";
 import { GITHUB_REPO_URL } from "../constants/app";
 import { useTheme, themePresets, previewTheme } from "../composables/useTheme";
 import { useVersionUpdate } from "../composables/useVersionUpdate";
@@ -161,7 +161,6 @@ const versionDisplay = computed(() => {
 const versionTitle = computed(() => hasUpdate.value && latest.value
   ? `关于 Fonu · 当前 v${appVersion.value} · 有新版本 v${latest.value.version}`
   : `关于 Fonu · 当前 v${appVersion.value} · ${statusLabel.value}`)
-const adminUsername = ref("");
 let updateTimer: number | undefined;
 let updateInterval: number | undefined;
 let layoutActive = true;
@@ -209,7 +208,7 @@ const activeKey = computed(() => {
   return typeof name === "string" ? name : "dashboard";
 });
 
-const displayUsername = computed(() => adminUsername.value.trim() || "管理员");
+const displayUsername = computed(() => routeAuthUsername.value.trim() || "管理员");
 
 const userMenuOptions: DropdownOption[] = [
   { label: "外观设置", key: "appearance" },
@@ -223,17 +222,6 @@ const userMenuOptions: DropdownOption[] = [
 
 function handleMenu(key: string) {
   router.push({ name: key });
-}
-
-async function loadAuthProfile() {
-  try {
-    const status = await routeAuthStatus();
-    if (status.username) {
-      adminUsername.value = status.username;
-    }
-  } catch {
-    // ignore
-  }
 }
 
 async function handleUserMenu(key: string) {
@@ -258,7 +246,7 @@ onMounted(() => {
   updateInterval=window.setInterval(checkVisibleVersion,15*60_000);
   document.addEventListener('visibilitychange',checkVisibleVersion);
   window.addEventListener('focus',checkVisibleVersion);
-  loadAuthProfile();
+  void routeAuthStatus().catch(()=>{});
   void refreshNotifications();notificationTimer=window.setInterval(()=>{if(!notificationLoading.value&&(!notificationOpen.value||!notificationBefore.value))void refreshNotifications(notificationOpen.value)},15000);
   window.addEventListener("resize", updateViewport, { passive: true });
 });

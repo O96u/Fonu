@@ -589,6 +589,7 @@
 <script setup lang="ts">
 import { computed, h, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { invalidateRouteAuth, setRouteAuthUsername } from '../router'
 import {
   NAlert,
   NButton,
@@ -1379,11 +1380,12 @@ async function saveAccount(){
   adminUsername.value=result.username
   resetAccountForm()
   if(result.relogin){
+   invalidateRouteAuth()
    message.success('密码已更新，请重新登录')
    initialized.value=false
    saving.value=false
    await router.replace({name:'login'})
-  }else{message.success('当前分类已保存')}
+  }else{setRouteAuthUsername(result.username);message.success('当前分类已保存')}
  }catch(error){message.error(error instanceof Error?error.message:'保存账户失败')}
  finally{saving.value=false}
 }

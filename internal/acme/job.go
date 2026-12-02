@@ -117,21 +117,6 @@ func (j *Job) emit(ev JobEvent) {
 	j.mu.Unlock()
 }
 
-func (j *Job) Snapshot() []JobEvent {
-	j.mu.Lock()
-	out := append([]JobEvent(nil), j.events...)
-	j.mu.Unlock()
-	return out
-}
-
-func (j *Job) Subscribe() chan JobEvent {
-	ch := make(chan JobEvent, 32)
-	j.mu.Lock()
-	j.waiters[ch] = struct{}{}
-	j.mu.Unlock()
-	return ch
-}
-
 // Snapshot and subscription share a lock so events cannot be replayed twice.
 func(j *Job) subscribeSnapshot()([]JobEvent,chan JobEvent){
  j.mu.Lock();defer j.mu.Unlock()

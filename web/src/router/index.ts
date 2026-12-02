@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { ref, readonly } from 'vue'
 import { api } from '../api/client'
 
 const router = createRouter({
@@ -71,6 +72,9 @@ let lastStatus: Awaited<ReturnType<typeof api.authStatus>> | undefined
 let statusAt = 0
 let pending: ReturnType<typeof api.authStatus> | undefined
 let authGeneration = 0
+const username = ref('')
+export const routeAuthUsername = readonly(username)
+export function setRouteAuthUsername(value:string){ invalidateRouteAuth(); username.value=value }
 export function invalidateRouteAuth() {
   authGeneration++
   lastStatus = undefined
@@ -84,6 +88,7 @@ export function routeAuthStatus(): ReturnType<typeof api.authStatus> {
     const request = api.authStatus().then(status => {
       if (generation !== authGeneration) return routeAuthStatus()
       lastStatus = status
+      username.value = status.authenticated ? status.username ?? '' : ''
       statusAt = Date.now()
       return status
     }).finally(() => {
