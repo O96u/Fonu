@@ -44,11 +44,7 @@ type Service struct {
 	policyMu sync.Mutex
  policyRevision string
  policyCache map[string]Region
- remoteMu sync.Mutex
-	remoteOptions RemoteOptions
-	optionsUntil time.Time
-	remoteCache map[string]remoteCacheEntry
-	remotePending map[string]struct{}
+
 }
 
 func New(cfg config.Config) *Service {

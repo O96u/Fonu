@@ -125,10 +125,6 @@ var Defaults = map[string]string{
 	KeyLegacyGlobalConfigMode:              "auto",
 	KeyAnalyticsRetentionDays:       "30",
 	KeyAnalyticsExcludePrivateIPs:   "true",
-	KeyAnalyticsGeoRemoteEnabled:    "false",
-	KeyAnalyticsGeoMode:             "local",
-	KeyAnalyticsGeoRemoteFallback:   "true",
-	KeyAnalyticsGeoRemoteURL:        "http://ip-api.com/batch?fields=status,country,regionName,city,query&lang=zh-CN",
 	KeyAnalyticsSkipHistoryBackfill: "false",
 }
 

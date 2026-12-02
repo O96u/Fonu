@@ -215,6 +215,5 @@ func(s *Service) CommitRemoteDataset(d *RemoteDataset)error{
   if err=os.Rename(f.Name(),path);err!=nil{return err}
  }
  s.mu.Lock();s.providerError="";s.provider.Store(d);s.mu.Unlock()
- s.remoteMu.Lock();s.optionsUntil=time.Time{};s.remoteMu.Unlock()
  return nil
 }

@@ -362,7 +362,7 @@ func (s *Service) resolveGeo(ip string) FactRow {
 		return FactRow{GeoPending: false}
 	}
 	ctx := context.Background()
-	opt:=iplocate.RemoteOptions{Fallback:true}
+	opt:=iplocate.LocalOptions{}
 	if s.geo!=nil{opt=s.geo.Options()}
 	cacheKey:=opt.CacheKey(ip)
 	if cached, ok, _ := s.store.LoadGeoCache(ctx, cacheKey); ok && cached.GeoLabel != "" {
@@ -375,10 +375,7 @@ func (s *Service) resolveGeo(ip string) FactRow {
 		}
 	}
 	if s.geo != nil {
-		reg:=iplocate.Region{}
-		if opt.Enabled&&iplocate.IsPublicIP(ip){
-			if cached,ok:=s.geo.RemoteCached(opt,ip);ok{reg=cached}
-		}else{reg=s.geo.LocalRegion(ip)}
+		reg:=s.geo.LocalRegion(ip)
 		if reg.Label != "" {
 			row := FactRow{
 				GeoCountry:  reg.Country,
@@ -423,21 +420,14 @@ func (s *Service) runGeoEnrich(ctx context.Context) {
 	ips,err:=s.store.PendingIPs(ctx,100)
 	if err!=nil||len(ips)==0{return}
 	opt:=s.geo.Options()
-	found:=map[string]iplocate.Region{}
-	if opt.Enabled{
-		batch,cancel:=context.WithTimeout(ctx,2*time.Second)
-		found=s.geo.ResolveRemoteBatch(batch,opt,ips);cancel()
-		if s.geo.Options()!=opt{return}
-	}
 	for _,ip:=range ips{
-		reg:=found[ip]
-		remoteHit:=reg.Label!=""
-		if !remoteHit&&(!opt.Enabled||opt.Fallback||!iplocate.IsPublicIP(ip)){reg=s.geo.LocalRegion(ip)}
-		if reg.Label==""{continue}
-		row:=FactRow{GeoCountry:reg.Country,GeoProvince:reg.Province,GeoCity:reg.City,GeoLabel:reg.Label}
-		if remoteHit||!opt.Enabled{_ = s.store.SaveGeoCache(ctx,opt.CacheKey(ip),row)}
-		_ = s.store.ApplyGeo(ctx,ip,row)
-	}
+  reg:=s.geo.LocalRegion(ip)
+  if s.geo.Options()!=opt{return}
+  if reg.Label==""{continue}
+  row:=FactRow{GeoCountry:reg.Country,GeoProvince:reg.Province,GeoCity:reg.City,GeoLabel:reg.Label}
+  _ = s.store.SaveGeoCache(ctx,opt.CacheKey(ip),row)
+  _ = s.store.ApplyGeo(ctx,ip,row)
+ }
 }
 
 func (s *Service) retentionLoop(ctx context.Context) {

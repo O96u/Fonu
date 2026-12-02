@@ -2,7 +2,7 @@
 import { computed, onMounted } from 'vue'
 import { NButton } from 'naive-ui'
 import { GITHUB_RELEASES_URL } from '../constants/app'
-import { LOCAL_PREVIEW_RELEASE, renderReleaseMarkdown } from '../utils/version'
+import { renderReleaseMarkdown } from '../utils/version'
 import { useVersionUpdate } from '../composables/useVersionUpdate'
 import FonuCard from './FonuCard.vue'
 
@@ -40,7 +40,6 @@ onMounted(()=>void refreshVersion())
     </ol>
 
     <p v-if="currentIsOlder" class="version-card__hint">当前版本早于最近五次，已附在列表末尾。</p>
-    <p v-if="LOCAL_PREVIEW_RELEASE" class="version-card__hint">v{{ LOCAL_PREVIEW_RELEASE.version }} 只在本地预览，没有发布到 GitHub。</p>
     <p class="version-card__hint">{{ fromGitHub ? '更新说明来自 GitHub Releases；仅检查当前版本所属发布线。' : checkFailed ? '暂未确认当前发布线最新版本，保留最近可用说明；可手动重新检查。' : '正在获取更新说明，暂不代表最新版本。' }}</p>
     <a class="version-card__more" :href="GITHUB_RELEASES_URL" target="_blank" rel="noreferrer">
       更早的更新在 GitHub Releases 查看
