@@ -101,11 +101,4 @@ kill "$foreign"
 wait "$foreign" || true
 echo "FPK stale PID checks passed"
 
-# Exact canonical package directories only; never touch legacy or external data.
-. "$cmd/uninstall_purge_data.sh"
-mkdir -p "$root/fonu/var" "$root/com.muxui.fonu/var" "$root/external/var"
-test "$(owned_package_dir "$root/fonu/var" "$root/fonu/var" "$root/com.muxui.fonu/var")" = "$root/fonu/var"
-for bad in / "$root/com.muxui.fonu/var" "$root/external/var"; do
-  if owned_package_dir "$bad" "$root/fonu/var" "$root/com.muxui.fonu/var"; then echo "unsafe purge candidate" >&2; exit 1; fi
-done
-echo "FPK purge path checks passed"
+bash "$(dirname "$cmd")/scripts/test-uninstall.sh"

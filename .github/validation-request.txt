@@ -1,1 +1,1 @@
-v3 validation: remove unused default FPK shares and recommend authorized certificate export paths
+v3 validation: verify safe full application-data uninstall, retained data, process and mount guards

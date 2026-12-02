@@ -1,19 +1,25 @@
 [
   {
-    "stepTitle": "确认",
+    "stepTitle": "卸载 Fonu",
     "items": [
       {
         "type": "tips",
-        "helpText": "卸载将停止 Fonu 并从应用中心移除。默认保留数据库、证书、运行日志和配置。运行数据位于 /var/apps/fonu/var/，应用配置位于 /var/apps/fonu/etc/。外部证书部署及用户文件不由 Fonu 清理。"
+        "helpText": "卸载将移除 Fonu。默认保留应用数据。自行下载的备份、外部数据目录、外部部署证书及历史共享文件不由 Fonu 清理。请先备份重要数据。"
       },
       {
         "type": "radio",
         "field": "wizard_delete_data",
-        "label": "是否删除应用运行数据",
+        "label": "应用数据处理",
         "initValue": "no",
         "options": [
-          { "label": "保留数据", "value": "no" },
-          { "label": "删除应用运行数据（数据库、证书、日志、配置；外部文件不主动清理，不可恢复）", "value": "yes" }
+          {
+            "label": "保留应用数据",
+            "value": "no"
+          },
+          {
+            "label": "删除全部应用数据（数据库、配置、证书、密钥、日志、缓存及本地备份，不可恢复）",
+            "value": "yes"
+          }
         ]
       }
     ]

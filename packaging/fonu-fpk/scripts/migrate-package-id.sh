@@ -59,6 +59,9 @@ lock_one() {
   if [[ ! -e "$lock" ]]; then (set -o noclobber; : > "$lock") || return 1; chown --reference="$dir" "$lock"; fi
   [[ -f "$lock" && ! -L "$lock" ]]
 }
+# Directory locks also survive deletion of a historical lock file.
+exec 6<"${roots[old-var]}"; flock -n 6 || { echo "Source lifecycle busy"; exit 1; }
+exec 7<"${roots[new-var]}"; flock -n 7 || { echo "Destination lifecycle busy"; exit 1; }
 lock_one "${roots[old-var]}"; lock_one "${roots[new-var]}"
 exec 8<>"${roots[old-var]}/.lifecycle.lock"; flock -n 8 || { echo "Legacy lifecycle busy"; exit 1; }
 exec 9<>"${roots[new-var]}/.lifecycle.lock"; flock -n 9 || { echo "New lifecycle busy"; exit 1; }

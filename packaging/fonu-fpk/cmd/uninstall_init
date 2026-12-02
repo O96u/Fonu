@@ -1,11 +1,10 @@
 #!/bin/bash
 set -euo pipefail
+umask 077
 
-# shellcheck source=uninstall_purge_data.sh
+# fnOS stops the service before uninstall_init. The purge independently
+# verifies process state and both private roots before deleting anything.
 . "$(dirname "$0")/uninstall_purge_data.sh"
-
 if should_purge_fonu_data; then
   purge_fonu_user_data
 fi
-
-exit 0

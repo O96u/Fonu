@@ -109,6 +109,15 @@ stop_child_pidfile() {
   if check_process "$pid" "$expected"; then
     kill -KILL "$pid" 2>>"$LOG_FILE" || true
   fi
+  count=0
+  while check_process "$pid" "$expected" && [ "$count" -lt 5 ]; do
+    sleep 1
+    count=$((count + 1))
+  done
+  if check_process "$pid" "$expected"; then
+    log_msg "${name} did not stop"
+    return 1
+  fi
   rm -f "$file"
 }
 
@@ -139,7 +148,7 @@ start_app() {
   fi
   log_msg "Starting Fonu..."
   cd "${TRIM_APPDEST}"
-  nohup "$APP_BIN" >>"$LOG_FILE" 2>&1 9>&- &
+  nohup "$APP_BIN" >>"$LOG_FILE" 2>&1 8>&- 9>&- &
   local pid=$!
   local pid_tmp
   pid_tmp="$(mktemp "${PID_FILE}.XXXXXX")"
@@ -191,6 +200,15 @@ stop_app() {
     if check_process "$pid" "$APP_BIN"; then
       kill -KILL "$pid" 2>>"$LOG_FILE" || true
     fi
+    count=0
+    while check_process "$pid" "$APP_BIN" && [ "$count" -lt 5 ]; do
+      sleep 1
+      count=$((count + 1))
+    done
+    if check_process "$pid" "$APP_BIN"; then
+      log_msg "Fonu did not stop"
+      return 1
+    fi
     rm -f "$PID_FILE"
   fi
   stop_child_pidfile "$FRPC_PID" "frpc" "${FONU_FRPC_BIN:-${TRIM_APPDEST}/frpc}"
@@ -199,7 +217,10 @@ stop_app() {
 if [[ "${1:-}" = start || "${1:-}" = stop ]]; then
   mkdir -p "${TRIM_PKGVAR}"
   command -v flock >/dev/null 2>&1 || { echo 'flock required for safe lifecycle' >&2; exit 1; }
-  exec 9>"${TRIM_PKGVAR}/.lifecycle.lock"
+  exec 8<"${TRIM_PKGVAR}"
+  flock -w 60 8 || { echo "Fonu lifecycle operation busy" >&2; exit 1; }
+  [[ ! -L "${TRIM_PKGVAR}/.lifecycle.lock" ]] || { echo "Invalid lifecycle lock" >&2; exit 1; }
+  exec 9<>"${TRIM_PKGVAR}/.lifecycle.lock"
   flock -w 60 9 || { echo 'Fonu lifecycle operation busy' >&2; exit 1; }
 fi
 
