@@ -2,7 +2,6 @@ package analytics
 
 import (
 	"context"
-	"sync"
 	"time"
 
 	"github.com/fonu/fonu/internal/iplocate"
@@ -18,116 +17,29 @@ type ServerNode struct {
 }
 
 type publicIPLookup interface {
-	PublicIPs(ctx context.Context) (ipv4, ipv6 string, ok bool)
-	LastKnownPublicIPs(ctx context.Context) (ipv4, ipv6 string, ok bool)
+ DetectPublicIP(context.Context)(string,string,error)
 }
-
 type regionLookup interface {
-	ParseRegion(ip string) iplocate.Region
+ ParseRegion(ip string) iplocate.Region
 }
-
-// ServerGeoCache resolves and caches this machine's geo for the access map.
+// ServerGeoCache resolves regions using the shared public IP probe and the
+// installed XDB. No separate IP cache or fallback to DNS history is needed.
 type ServerGeoCache struct {
-	ips     publicIPLookup
-	regions regionLookup
-	detect  func(context.Context) (ipv4, ipv6 string, err error)
-
-	mu       sync.Mutex
-	until    time.Time
-	node     ServerNode
-	valid    bool
-	inflight chan struct{}
+ ips publicIPLookup
+ regions regionLookup
 }
-
-func NewServerGeo(ips publicIPLookup, regions regionLookup) *ServerGeoCache {
-	return &ServerGeoCache{
-		ips:     ips,
-		regions: regions,
-		detect:  publicip.Detect,
-	}
+func NewServerGeo(ips publicIPLookup,regions regionLookup)*ServerGeoCache{
+ return &ServerGeoCache{ips:ips,regions:regions}
 }
-
-// Warm resolves the public IP in the background so the first homepage request does not wait on it.
-func (c *ServerGeoCache) Warm() {
-	if c == nil {
-		return
-	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		c.Resolve(ctx)
-	}()
+func(c *ServerGeoCache)Warm(){
+ if c==nil{return}
+ go func(){ctx,cancel:=context.WithTimeout(context.Background(),2*time.Second);defer cancel();c.Resolve(ctx)}()
 }
-
-func (c *ServerGeoCache) Resolve(ctx context.Context) ServerNode {
-	if c == nil {
-		return ServerNode{}
-	}
- // The production DDNS service exposes the shared probe; never prefer stale DNS records.
- if probe,ok:=c.ips.(interface{DetectPublicIP(context.Context)(string,string,error)});ok{
-  pctx,cancel:=context.WithTimeout(ctx,1500*time.Millisecond);defer cancel()
-  v4,v6,_:=probe.DetectPublicIP(pctx);return c.regionForIP(pickPublicIP(v4,v6))
- }
-	c.mu.Lock()
-	if c.valid && time.Now().Before(c.until) {
-		node := c.node
-		c.mu.Unlock()
-		return node
-	}
-	if c.inflight != nil {
-		wait := c.inflight
-		c.mu.Unlock()
-		select {
-		case <-wait:
-		case <-ctx.Done():
-			return ServerNode{}
-		}
-		c.mu.Lock()
-		node := c.node
-		c.mu.Unlock()
-		return node
-	}
-	done := make(chan struct{})
-	c.inflight = done
-	c.mu.Unlock()
-
-	node := c.lookup(ctx)
-
-	c.mu.Lock()
-	c.node = node
-	c.valid = true
-	if node.Country != "" || node.Province != "" {
-		c.until = time.Now().Add(5 * time.Minute)
-	} else {
-		c.until = time.Now().Add(30 * time.Second)
-	}
-	c.inflight = nil
-	close(done)
-	c.mu.Unlock()
-	return node
-}
-
-func (c *ServerGeoCache) lookup(ctx context.Context) ServerNode {
-	ip := ""
-	if c.ips != nil {
-		if v4, v6, ok := c.ips.PublicIPs(ctx); ok {
-			ip = pickPublicIP(v4, v6)
-		}
-		if ip == "" {
-			if v4, v6, ok := c.ips.LastKnownPublicIPs(ctx); ok {
-				ip = pickPublicIP(v4, v6)
-			}
-		}
-	}
-	if ip == "" && c.detect != nil {
-		detectCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
-		defer cancel()
-		v4, v6, err := c.detect(detectCtx)
-		if err == nil {
-			ip = pickPublicIP(v4, v6)
-		}
-	}
-	return c.regionForIP(ip)
+func(c *ServerGeoCache)Resolve(ctx context.Context)ServerNode{
+ if c==nil||c.ips==nil{return ServerNode{}}
+ pctx,cancel:=context.WithTimeout(ctx,1500*time.Millisecond);defer cancel()
+ v4,v6,_:=c.ips.DetectPublicIP(pctx)
+ return c.regionForIP(pickPublicIP(v4,v6))
 }
 func(c *ServerGeoCache)regionForIP(ip string)ServerNode{
 	if ip == "" || c.regions == nil {

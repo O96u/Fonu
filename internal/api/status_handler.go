@@ -27,12 +27,7 @@ type StatusHandler struct {
 	startedAt    string
 
 
-	publicIPMu       sync.Mutex
-	publicIPv4       string
-	publicIPv6       string
-	publicIPSource   string
-	publicIPCachedAt time.Time
- publicIPFlight chan struct{}
+ publicIPCache publicip.Cache
  publicIPDetect func(context.Context)(string,string,error)
  runtimeMu sync.Mutex
  runtimeVersions map[string]string
@@ -135,43 +130,13 @@ func(h *StatusHandler) resolvePublicIPs(ctx context.Context)(ipv4,ipv6,source st
 }
 func(h *StatusHandler) detectPublicIPs(ctx context.Context,force bool)(v4,v6 string,checked time.Time){
  if h.ddnsSvc!=nil&&h.publicIPDetect==nil{v:=h.ddnsSvc.ProbePublicIP(ctx,force);return v.IPv4,v.IPv6,v.CheckedAt}
- h.publicIPMu.Lock()
- if !force&&h.publicIPFlight==nil&&!h.publicIPCachedAt.IsZero()&&time.Since(h.publicIPCachedAt)<time.Minute{
-  v4,v6,checked=h.publicIPv4,h.publicIPv6,h.publicIPCachedAt;h.publicIPMu.Unlock();return
- }
- flight:=h.publicIPFlight
- if flight==nil{
-  flight=make(chan struct{});h.publicIPFlight=flight
-  detect:=h.publicIPDetect
-  if detect==nil {
-   if h.ddnsSvc!=nil { detect=h.ddnsSvc.DetectPublicIP } else { detect=publicip.Detect }
-  }
-  // Dashboard callers have a short budget, but a shared probe can finish
-  // independently for DDNS and subsequent requests. At most one is active.
-  go func(done chan struct{}){
-   probeCtx,cancel:=context.WithTimeout(context.Background(),6*time.Second);defer cancel()
-   a,b,_:=detect(probeCtx)
-   h.publicIPMu.Lock()
-   if h.publicIPFlight==done {
-    h.publicIPv4,h.publicIPv6=a,b;h.publicIPCachedAt=time.Now()
-    h.publicIPFlight=nil
-   }
-   close(done);h.publicIPMu.Unlock()
-  }(flight)
- }
- h.publicIPMu.Unlock()
- select{case <-flight:case <-ctx.Done():}
- h.publicIPMu.Lock();v4,v6,checked=h.publicIPv4,h.publicIPv6,h.publicIPCachedAt;h.publicIPMu.Unlock()
- return
+ detect:=h.publicIPDetect
+ if detect==nil{detect=publicip.Detect}
+ v:=h.publicIPCache.Get(ctx,"default",force,detect,nil)
+ return v.IPv4,v.IPv6,v.CheckedAt
 }
-// InvalidatePublicIP drops cached results and prevents an older probe from publishing.
-func(h *StatusHandler) InvalidatePublicIP() {
- h.publicIPMu.Lock()
- defer h.publicIPMu.Unlock()
- h.publicIPv4,h.publicIPv6="",""
- h.publicIPCachedAt=time.Time{}
- h.publicIPFlight=nil
-}
+// The DDNS configuration setter invalidates the shared production cache.
+func(h *StatusHandler) InvalidatePublicIP(){h.publicIPCache.Invalidate()}
 func(h *StatusHandler) PublicIP(w http.ResponseWriter,r *http.Request){
  v4,v6,checked:=h.detectPublicIPs(r.Context(),r.URL.Query().Get("refresh")=="1")
  w.Header().Set("Cache-Control","no-store")

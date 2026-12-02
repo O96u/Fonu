@@ -17,7 +17,8 @@ func TestRemoteDatasetValidationAndPersistence(t *testing.T){
  }}
  cfg:=config.Config{DataDir:t.TempDir()}
  s:=New(cfg)
- input:=DatasetConfig{Kind:"local_cidr",LocalData:&payload}
+ if _,err:=s.FetchDataset(context.Background(),DatasetConfig{Kind:"local_cidr",LocalData:&payload});err==nil{t.Fatal("country-only source accepted regional data")}
+ input:=DatasetConfig{Kind:"local",LocalData:&payload}
  d,err:=s.FetchDataset(context.Background(),input);if err!=nil{t.Fatal(err)}
  if s.RemoteDataset()!=nil{t.Fatal("test activated provider")}
  if st:=d.Status();st.IPv4!=2||st.IPv6!=1||!st.DistrictV4||st.DistrictV6||st.HasToken{t.Fatalf("bad capabilities: %+v",st)}

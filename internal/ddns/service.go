@@ -582,37 +582,10 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 	if !publicip.IsPublicIPv6(storeIPv6) {
 		storeIPv6 = ""
 	}
-	ipv4DetectFallback := false
-	ipv6DetectFallback := false
-	if cfg.IPv4Enabled && detectedIPv4 == "" && storeIPv4 != "" {
-		detectedIPv4 = storeIPv4
-		ipv4DetectFallback = true
-	}
-	if cfg.IPv6Enabled && detectedIPv6 == "" && storeIPv6 != "" {
-		detectedIPv6 = storeIPv6
-		ipv6DetectFallback = true
-	}
-	if cfg.IPv4Enabled && detectedIPv4 != "" && !ipv4DetectFallback {
-		storeIPv4 = detectedIPv4
-	}
-	if cfg.IPv6Enabled && detectedIPv6 != "" && !ipv6DetectFallback {
-		storeIPv6 = detectedIPv6
-	}
-
-	if cfg.IPv4Enabled && detectedIPv4 == "" {
-		msg := "无法获取公网 IPv4，已跳过更新（不会写入内网 IP）"
-		_ = s.store.UpdateStatus(ctx, cfg.ID, storeIPv4, storeIPv6, "error", msg)
-		return fmt.Errorf("%s", msg)
-	}
-	if cfg.IPv6Enabled && detectedIPv6 == "" {
-		msg := "无法获取公网 IPv6，已跳过更新"
-		_ = s.store.UpdateStatus(ctx, cfg.ID, storeIPv4, storeIPv6, "error", msg)
-		return fmt.Errorf("%s", msg)
-	}
-	if ipv4DetectFallback || ipv6DetectFallback {
-		s.logger.Warn("ddns using last known public ip after detect failure",
-			"domain", cfg.RootDomain, "ipv4_fallback", ipv4DetectFallback, "ipv6_fallback", ipv6DetectFallback)
-	}
+	// A last-known address is display history only. Never send it to a DNS
+	// provider after a failed probe. The other family can still synchronize.
+	if cfg.IPv4Enabled && detectedIPv4 != "" { storeIPv4 = detectedIPv4 }
+	if cfg.IPv6Enabled && detectedIPv6 != "" { storeIPv6 = detectedIPv6 }
 
 	recordNames := cfg.RecordNamesList()
 	domainRecords := make([]DomainRecord, 0, len(recordNames))
@@ -634,76 +607,39 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 		fqdn = joinDomainLine(zone, record)
 		dr := DomainRecord{Domain: fqdn}
 
-		if cfg.IPv4Enabled && detectedIPv4 != "" {
-			current, getErr := provider.GetRecordIP(ctx, cred, zone, record, "A")
-			if getErr != nil {
-				dr.Status = "error"
-				dr.Message = getErr.Error()
-				lastErr = getErr
-				errCount++
-				domainRecords = append(domainRecords, dr)
+		var familyErrors []error
+		var successful int
+		changed := false
+		for _, family := range []struct{ enabled bool; kind, address string }{
+			{cfg.IPv4Enabled,"A",detectedIPv4},{cfg.IPv6Enabled,"AAAA",detectedIPv6},
+		} {
+			if !family.enabled { continue }
+			if family.address == "" {
+				familyErrors=append(familyErrors,fmt.Errorf("%s 公网地址探测失败，未修改 DNS",family.kind))
 				continue
 			}
-			dr.IPv4 = current
-			if current == detectedIPv4 {
-				dr.Status = "unchanged"
-				dr.Message = "记录未变化"
-			} else if !publicip.IsPublicIPv4(detectedIPv4) {
-				dr.Status = "error"
-				dr.Message = "检测到内网 IPv4，拒绝更新"
-				lastErr = fmt.Errorf("检测到内网 IPv4，拒绝更新")
-			} else if err := provider.UpdateRecord(ctx, cred, zone, record, "A", detectedIPv4); err != nil {
-				dr.Status = "error"
-				dr.Message = err.Error()
-				lastErr = err
-			} else {
-				dr.IPv4 = detectedIPv4
-				dr.Status = "ok"
-				dr.Message = "已更新"
-				changes = append(changes, describeDNSChange(fqdn,"A",current,detectedIPv4))
-				s.logger.Info("ddns ipv4 updated", "domain", fqdn, "ip", detectedIPv4)
-			}
-		}
-
-		if cfg.IPv6Enabled && detectedIPv6 != "" && dr.Status != "error" {
-			current, getErr := provider.GetRecordIP(ctx, cred, zone, record, "AAAA")
-			if getErr != nil {
-				dr.Status = "error"
-				dr.Message = getErr.Error()
-				lastErr = getErr
-			} else {
-				dr.IPv6 = current
-				if current == detectedIPv6 {
-					if dr.Status == "" {
-						dr.Status = "unchanged"
-						dr.Message = "记录未变化"
-					}
-				} else if !publicip.IsPublicIPv6(detectedIPv6) {
-					dr.Status = "error"
-					dr.Message = "检测到内网 IPv6，拒绝更新"
-					lastErr = fmt.Errorf("检测到内网 IPv6，拒绝更新")
-				} else if err := provider.UpdateRecord(ctx, cred, zone, record, "AAAA", detectedIPv6); err != nil {
-					dr.Status = "error"
-					dr.Message = err.Error()
-					lastErr = err
-				} else {
-					dr.IPv6 = detectedIPv6
-					dr.Status = "ok"
-					dr.Message = "已更新"
-					changes = append(changes, describeDNSChange(fqdn,"AAAA",current,detectedIPv6))
-					s.logger.Info("ddns ipv6 updated", "domain", fqdn, "ip", detectedIPv6)
+			current,getErr:=provider.GetRecordIP(ctx,cred,zone,record,family.kind)
+			if getErr!=nil { familyErrors=append(familyErrors,fmt.Errorf("%s: %w",family.kind,getErr));continue }
+			if family.kind=="A" {dr.IPv4=current} else {dr.IPv6=current}
+			if current!=family.address {
+				if updateErr:=provider.UpdateRecord(ctx,cred,zone,record,family.kind,family.address);updateErr!=nil {
+					familyErrors=append(familyErrors,fmt.Errorf("%s: %w",family.kind,updateErr));continue
 				}
+				if family.kind=="A" {dr.IPv4=family.address} else {dr.IPv6=family.address}
+				changes=append(changes,describeDNSChange(fqdn,family.kind,current,family.address))
+				changed=true
+				s.logger.Info("ddns record updated","domain",fqdn,"type",family.kind,"ip",family.address)
 			}
+			successful++
 		}
-
-		if dr.Status == "" {
-			dr.Status = "unchanged"
-			dr.Message = "记录未变化"
-		}
-		if dr.Status == "error" {
+		if len(familyErrors)>0 {
+			lastErr=errors.Join(familyErrors...)
+			dr.Status="error";dr.Message=lastErr.Error()
 			errCount++
+			if successful>0 {okCount++}
 		} else {
 			okCount++
+			if changed {dr.Status="ok";dr.Message="已更新"} else {dr.Status="unchanged";dr.Message="记录未变化"}
 		}
 		domainRecords = append(domainRecords, dr)
 	}
@@ -718,12 +654,9 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 		}
 	case errCount > 0:
 		overallStatus = "warning"
-		overallError = fmt.Sprintf("%d 个域名同步失败，其余正常", errCount)
+		overallError = fmt.Sprintf("%d 个域名存在地址族同步失败；其他记录已独立处理", errCount)
 		lastErr = nil
  if s.notify!=nil{s.notify.Alert(ctx,notify.EventDDNSFailure,"DDNS 部分更新失败",cfg.RootDomain+": "+overallError)}
-	case ipv4DetectFallback || ipv6DetectFallback:
-		overallStatus = "warning"
-		overallError = "公网 IP 在线探测失败，已使用上次成功的公网 IP 继续同步"
 	}
 	// Persist synchronization before sending, so a slow notification cannot
 	// prevent the DNS result from being visible in the task.
