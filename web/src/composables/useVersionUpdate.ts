@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { api } from '../api/client'
-import { FALLBACK_RELEASE_NOTES, fetchRecentReleases, isNewerVersion, isPrerelease, pickReleaseNotes, releaseChannelNotes, withLocalPreview, type ReleaseNote } from '../utils/version'
+import { FALLBACK_RELEASE_NOTES, fetchRecentReleases, isNewerVersion, pickReleaseNotes, releaseChannelNotes, withLocalPreview, type ReleaseNote } from '../utils/version'
 
 // Layout and About must observe the same result, including manual checks.
 const currentVersion = ref(__APP_VERSION__.replace(/^v/i, '').trim())
@@ -14,7 +14,6 @@ const latest = computed(() => channelNotes.value[0])
 const hasUpdate = computed(() => !!latest.value && isNewerVersion(latest.value.version, currentVersion.value))
 const fromGitHub = computed(() => !checkFailed.value && !!latest.value)
 const notes = computed(() => pickReleaseNotes(withLocalPreview(remoteNotes.value ?? FALLBACK_RELEASE_NOTES), currentVersion.value, 5))
-const channelLabel = computed(() => isPrerelease(currentVersion.value) ? (/[-.]rc[.-]/i.test(currentVersion.value) ? 'RC 候选版' : 'Beta 测试版') : '正式版')
 const statusLabel = computed(() => hasUpdate.value ? '有新版本' : checking.value ? '检查中…' : fromGitHub.value ? '已是最新' : '未确认更新')
 
 function refreshVersion(force = false): Promise<void> {
@@ -46,5 +45,5 @@ function refreshVersion(force = false): Promise<void> {
 }
 
 export function useVersionUpdate() {
-  return { currentVersion, notes, latest, hasUpdate, fromGitHub, checking, checkFailed, channelLabel, statusLabel, refreshVersion }
+  return { currentVersion, notes, latest, hasUpdate, fromGitHub, checking, checkFailed, statusLabel, refreshVersion }
 }

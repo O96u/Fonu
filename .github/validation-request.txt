@@ -1,1 +1,1 @@
-v3 validation: shared version update state and sidebar version card
+v3 validation: simplify sidebar version entry and remove duplicate release channel labels

@@ -7,7 +7,7 @@ import { useVersionUpdate } from '../composables/useVersionUpdate'
 import FonuCard from './FonuCard.vue'
 
 const SHOW_COUNT = 5
-const {currentVersion,notes,fromGitHub,checking,checkFailed,latest,hasUpdate,channelLabel,statusLabel,refreshVersion}=useVersionUpdate()
+const {currentVersion,notes,fromGitHub,checking,checkFailed,latest,hasUpdate,statusLabel,refreshVersion}=useVersionUpdate()
 function sameVersion(a:string,b:string){return a.replace(/^v/i,'').trim()===b.replace(/^v/i,'').trim()}
 const currentIsOlder=computed(()=>notes.value.length>SHOW_COUNT&&sameVersion(notes.value[notes.value.length-1]?.version??'',currentVersion.value))
 onMounted(()=>void refreshVersion())
@@ -19,7 +19,6 @@ onMounted(()=>void refreshVersion())
       <div class="version-card__current">
         <span class="version-card__current-label">当前版本</span>
         <span class="version-card__current-value">v{{ currentVersion }}</span>
-        <span class="version-card__badge">{{channelLabel}}</span>
         <span v-if="hasUpdate && latest" class="version-card__badge version-card__badge--update">有新版本 v{{ latest.version }}</span>
         <span v-else class="version-card__badge">{{ statusLabel }}</span>
       </div>

@@ -31,14 +31,22 @@
           :class="{'sider-footer__version-chip--update':hasUpdate}"
           :to="{name:'settings',query:{tab:'version'}}"
           :title="versionTitle" :aria-label="versionTitle" data-testid="sidebar-version">
-          <span class="sider-footer__icon"><n-icon :component="hasUpdate?CloudDownloadOutline:InformationCircleOutline"/><span v-if="hasUpdate&&collapsed" class="sider-footer__update-dot"/></span>
-          <span v-if="!collapsed" class="sider-footer__body">
-            <span class="sider-footer__top"><strong class="sider-footer__version">v{{appVersion}}</strong><span v-if="hasUpdate" class="sider-footer__update-dot" aria-label="有新版本"/></span>
-            <span class="sider-footer__channel">{{channelLabel}}</span>
-            <span v-if="hasUpdate&&latest" class="sider-footer__status sider-footer__status--update">v{{latest.version}} 可更新</span>
-            <span v-else class="sider-footer__status">{{statusLabel}}</span>
+          <span v-if="collapsed" class="sider-footer__icon">
+            <n-icon :component="hasUpdate?CloudDownloadOutline:InformationCircleOutline"/>
+            <span v-if="hasUpdate" class="sider-footer__update-dot"/>
           </span>
-          <n-icon v-if="!collapsed" class="sider-footer__chevron" :component="ChevronForwardOutline"/>
+          <template v-else>
+            <span class="sider-footer__top">
+              <strong class="sider-footer__version">v{{appVersion}}</strong>
+              <span v-if="hasUpdate" class="sider-footer__update-dot" aria-label="有新版本"/>
+              <n-icon class="sider-footer__chevron" :component="ChevronForwardOutline"/>
+            </span>
+            <span class="sider-footer__status" :class="{'sider-footer__status--update':hasUpdate}">
+              <n-icon :component="hasUpdate?CloudDownloadOutline:fromGitHub?CheckmarkCircleOutline:InformationCircleOutline"/>
+              <span v-if="hasUpdate&&latest">可更新至 v{{latest.version}}</span>
+              <span v-else>{{statusLabel}}</span>
+            </span>
+          </template>
         </router-link>
       </div>
     </n-layout-sider>
@@ -212,6 +220,7 @@ import {
   ChevronDownOutline,
   ChevronForwardOutline,
   CloudDownloadOutline,
+  CheckmarkCircleOutline,
   InformationCircleOutline,
   CloudOutline,
   CogOutline,
@@ -261,8 +270,8 @@ const collapsed = computed(() => manualCollapsed.value ?? compactViewport.value)
 function setNavigation(value: boolean) { manualCollapsed.value = value; try { localStorage.setItem(navigationStorageKey, String(value)) } catch { /* storage unavailable */ } }
 function updateViewport() { viewportWidth.value = window.innerWidth; }
 
-const {currentVersion:appVersion,latest,hasUpdate,channelLabel,statusLabel,refreshVersion}=useVersionUpdate();
-const versionTitle=computed(()=>hasUpdate.value&&latest.value?`当前 v${appVersion.value}，有新版本 v${latest.value.version}，查看更新日志`:`当前 v${appVersion.value} · ${channelLabel.value} · ${statusLabel.value}`);
+const {currentVersion:appVersion,latest,hasUpdate,fromGitHub,statusLabel,refreshVersion}=useVersionUpdate();
+const versionTitle=computed(()=>hasUpdate.value&&latest.value?`当前 v${appVersion.value}，有新版本 v${latest.value.version}，查看更新日志`:`当前 v${appVersion.value} · ${statusLabel.value}`);
 const adminUsername = ref("");
 const usernameModalOpen = ref(false);
 const passwordModalOpen = ref(false);
@@ -563,23 +572,24 @@ onUnmounted(() => {
   display: none !important;
 }
 
-.sider-footer{flex-shrink:0;padding:10px 12px;border-top:1px solid var(--fonu-border);min-width:0}
-.sider-footer__version-chip{display:flex;align-items:center;gap:8px;min-width:0;padding:8px;border:1px solid var(--fonu-border);border-radius:9px;background:var(--fonu-surface);color:var(--fonu-text-secondary);text-decoration:none;transition:background .15s,border-color .15s}
-.sider-footer__version-chip:hover{background:var(--fonu-brand-soft);border-color:var(--fonu-brand)}
+.sider-footer{flex-shrink:0;padding:8px 12px 10px;border-top:1px solid var(--fonu-border);min-width:0}
+.sider-footer__version-chip{display:grid;gap:5px;min-width:0;padding:9px 10px;border-radius:8px;color:var(--fonu-text-secondary);text-decoration:none;transition:background .15s,color .15s}
+.sider-footer__version-chip:hover{background:var(--fonu-bg-muted)}
 .sider-footer__version-chip:focus-visible{outline:2px solid var(--fonu-brand);outline-offset:2px}
-.sider-footer__icon{position:relative;display:grid;place-items:center;flex:0 0 27px;height:27px;border-radius:7px;background:var(--fonu-bg-muted);font-size:17px;color:var(--fonu-text-secondary)}
-.sider-footer__body{display:grid;gap:3px;flex:1;min-width:0}
-.sider-footer__top{display:flex;align-items:center;gap:5px;min-width:0}
-.sider-footer__version{font-size:12px;font-weight:600;line-height:1.35;color:var(--fonu-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
-.sider-footer__channel,.sider-footer__status{font-size:10px;line-height:1.4;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.sider-footer__status{color:var(--fonu-text-secondary)}
-.sider-footer__chevron{font-size:12px;flex-shrink:0;color:var(--fonu-text-muted)}
-.sider-footer__version-chip--update{border-color:color-mix(in srgb,var(--fonu-brand) 45%,var(--fonu-border));background:var(--fonu-brand-soft)}
+.sider-footer__top{display:flex;align-items:center;gap:6px;min-width:0}
+.sider-footer__version{min-width:0;flex:1;font-size:12px;font-weight:600;line-height:1.4;color:var(--fonu-text);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.sider-footer__chevron{font-size:13px;flex-shrink:0;color:var(--fonu-text-muted)}
+.sider-footer__status{display:flex;align-items:flex-start;gap:5px;min-width:0;font-size:11px;line-height:1.4;color:var(--fonu-text-secondary)}
+.sider-footer__status>span{min-width:0;overflow-wrap:anywhere}
+.sider-footer__status :deep(.n-icon){font-size:13px;flex:0 0 13px;margin-top:1px}
+.sider-footer__version-chip--update{background:var(--fonu-brand-soft)}
+.sider-footer__version-chip--update:hover{background:color-mix(in srgb,var(--fonu-brand) 16%,var(--fonu-surface))}
 .sider-footer__version-chip--update .sider-footer__icon,.sider-footer__status--update{color:var(--fonu-brand-text);font-weight:600}
-.sider-footer__update-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:var(--fonu-brand);box-shadow:0 0 0 2px var(--fonu-brand-soft)}
+.sider-footer__update-dot{width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:var(--fonu-brand)}
 .sider-footer--compact{padding:8px 6px}
-.sider-footer--compact .sider-footer__version-chip{justify-content:center;padding:6px 0}
-.sider-footer--compact .sider-footer__update-dot{position:absolute;right:-2px;top:-2px}
+.sider-footer--compact .sider-footer__version-chip{display:flex;justify-content:center;padding:9px 0}
+.sider-footer__icon{position:relative;display:grid;place-items:center;width:24px;height:24px;font-size:20px}
+.sider-footer--compact .sider-footer__update-dot{position:absolute;right:0;top:0;box-shadow:0 0 0 2px var(--fonu-chrome)}
 .app-main {
   display: flex;
   flex-direction: column;
