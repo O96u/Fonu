@@ -10,6 +10,20 @@ on:
 permissions:
   contents: read
 jobs:
+  go-security:
+    name: Go dependency vulnerability audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Prepare embedded frontend path for source analysis
+        run: |
+          mkdir -p cmd/fonu/web/dist
+          printf 'security scan placeholder\n' > cmd/fonu/web/dist/index.html
+      - name: Audit reachable vulnerabilities and report dependency exposure
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -show verbose ./...
   fnpack-probe:
     name: fnpack 1.3.3 download and CLI diagnostic (no signing credentials)
     if: github.event_name == 'push' && github.ref == 'refs/heads/v3'

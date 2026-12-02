@@ -1,6 +1,12 @@
 package nativegateway
 
-import "testing"
+import (
+ "testing"
+ "net/http"
+ "net/http/httptest"
+ "strings"
+ "time"
+)
 
 func TestWAFServiceAdmissionIsolation(t *testing.T){
  a,b:=newWAFAdmission(),newWAFAdmission()
@@ -12,4 +18,15 @@ func TestWAFServiceAdmissionIsolation(t *testing.T){
   for _,release:=range releases{release();release()}
   if len(slots)!=0{t.Fatal("slot leaked")}
  }
+}
+
+type deadlineRecorder struct{*httptest.ResponseRecorder; deadlines []time.Time}
+func(w *deadlineRecorder)SetReadDeadline(t time.Time)error{w.deadlines=append(w.deadlines,t);return nil}
+func TestWAFPrefixDeadlineReset(t *testing.T){
+ e,err:=NewEngine(Detect);if err!=nil{t.Fatal(err)}
+ w:=&deadlineRecorder{ResponseRecorder:httptest.NewRecorder()}
+ r:=httptest.NewRequest(http.MethodPost,"http://example.test/",strings.NewReader("a=b"))
+ r.Header.Set("Content-Type","application/x-www-form-urlencoded")
+ if _,err:=inspectWithDeadline(w,r,e,nil,time.Second);err!=nil{t.Fatal(err)}
+ if len(w.deadlines)!=2||w.deadlines[0].IsZero()||!w.deadlines[1].IsZero(){t.Fatal(w.deadlines)}
 }

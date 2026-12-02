@@ -82,13 +82,7 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
     state=&responseInspection{}
    }
    // Time only the inspection prefix, not the streamed upload.
-   decision,err:=func()(Decision,error){
-    if engine.mode!=Off&&r.Body!=nil&&r.Body!=http.NoBody{
-     controller:=http.NewResponseController(w)
-     if controller.SetReadDeadline(time.Now().Add(wafRequestReadTimeout))==nil{defer controller.SetReadDeadline(time.Time{})}
-    }
-    return engine.inspect(r,state)
-   }()
+   decision,err:=inspectWithDeadline(w,r,engine,state,wafRequestReadTimeout)
    releaseRequest()
    if err!=nil{
     publish(decision,err)
@@ -112,6 +106,14 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
   }
   proxy.ServeHTTP(w,r)
  })
+}
+
+func inspectWithDeadline(w http.ResponseWriter,r *http.Request,engine *Engine,state *responseInspection,timeout time.Duration)(Decision,error){
+ if engine.mode!=Off&&r.Body!=nil&&r.Body!=http.NoBody{
+  controller:=http.NewResponseController(w)
+  if controller.SetReadDeadline(time.Now().Add(timeout))==nil{defer controller.SetReadDeadline(time.Time{})}
+ }
+ return engine.inspect(r,state)
 }
 
 // Reuse fixed-size copy buffers. ReverseProxy still streams response bodies

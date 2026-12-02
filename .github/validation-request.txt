@@ -1,1 +1,1 @@
-v3 validation: full audit retest of 6181bf2842754ad78842a043b8891c7786f55b22 (sidebar, gateway, WAF, FPK, race, browser and performance)
+v3 validation: P0/P1 audit hardening, backup streaming, certificate lifecycle, WAF isolation, account and version regressions
