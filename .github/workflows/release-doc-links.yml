@@ -1,0 +1,43 @@
+name: Release documentation links
+on:
+  push:
+    branches: [v3]
+    paths:
+      - '.github/workflows/release-doc-links.yml'
+      - 'docs/releases/v3.*.md'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release-documentation-links
+  cancel-in-progress: false
+jobs:
+  repair-links:
+    if: github.ref == 'refs/heads/v3'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Repair relative documentation links in published v3 beta notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          repo = os.environ['GH_REPO']
+          releases = subprocess.check_output(['gh','api','--paginate',f'repos/{repo}/releases','--jq','.[] | {tag_name, prerelease, draft, body}'], text=True)
+          for line in releases.splitlines():
+              release = json.loads(line)
+              tag = release['tag_name']
+              if release['draft'] or not release['prerelease'] or not re.fullmatch(r'v3\.\d+\.\d+-beta\.\d+', tag):
+                  continue
+              body = release['body'] or ''
+              updated = body
+              for document in ('fpk-identity-migration.md', 'fnos-signing.md'):
+                  updated = updated.replace(f'](../{document})', f'](https://github.com/{repo}/blob/v3/docs/{document})')
+              if body == updated:
+                  continue
+              subprocess.run(['gh','release','edit',tag,'--repo',repo,'--notes-file','-'], input=updated, text=True, check=True)
+              print(f'Updated documentation links in {tag}; existing assets and tag retained.')
+          PY
