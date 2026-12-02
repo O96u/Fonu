@@ -154,7 +154,6 @@ func profileDirectives(p proxy.WAFProfile)(string,error){
 
 var restrictedHeaderName=regexp.MustCompile(`^/[a-z0-9-]+/$`)
 var restrictedHeaderDefault=regexp.MustCompile(`setvar:'tx\.restricted_headers_basic=([^'%]+)'`)
-func compatibilityRestrictedHeaders()(string,error){return restrictedHeadersWithout([]string{"lock-token","content-range","if"})}
 func restrictedHeadersWithout(removed []string)(string,error){
  data,err:=fs.ReadFile(crs.FS,"@owasp_crs/REQUEST-901-INITIALIZATION.conf");if err!=nil{return "",err}
  m:=restrictedHeaderDefault.FindStringSubmatch(string(data));if len(m)!=2{return "",fmt.Errorf("CRS restricted headers default unavailable")}

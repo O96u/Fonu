@@ -138,52 +138,6 @@ func (s *Store) load(ctx context.Context, decrypt bool, strict ...bool) (Config,
 	return cfg, secrets, nil
 }
 
-func flag(store *settings.Store, ctx context.Context, key string, fallback bool) bool {
-	raw, err := store.Get(ctx, key)
-	if err != nil || raw == "" {
-		return fallback
-	}
-	return raw == "1" || strings.EqualFold(raw, "true")
-}
-
-func intSetting(store *settings.Store, ctx context.Context, key string, fallback int) int {
-	raw, err := store.Get(ctx, key)
-	if err != nil || strings.TrimSpace(raw) == "" {
-		return fallback
-	}
-	n, err := strconv.Atoi(strings.TrimSpace(raw))
-	if err != nil || n <= 0 {
-		return fallback
-	}
-	return n
-}
-
-func hasNotifyEventSettings(ctx context.Context, store *settings.Store) bool {
-	keys := []string{
-		settings.KeyNotifyOnPublicIPChange,
-		settings.KeyNotifyOnWAFBlock,
-		settings.KeyNotifyOnWAFBan,
-		settings.KeyNotifyOnDDNSIPChange,
-		settings.KeyNotifyOnDDNSFailure,
-		settings.KeyNotifyOnCertExpiry,
-		settings.KeyNotifyOnCertRenewSuccess,
-		settings.KeyNotifyOnIPFrequentAccess,
- settings.KeyNotifyOnScan,
- settings.KeyNotifyOnCC,
-		settings.KeyNotifyOnCertRenewFailure,
-		settings.KeyNotifyOnLoginFailure,
-		settings.KeyNotifyOnMaintenanceFailure,
-		settings.KeyNotifyOnGatewayPublicationFailure,
-	}
-	for _, key := range keys {
-		raw, err := store.Get(ctx, key)
-		if err == nil && raw != "" {
-			return true
-		}
-	}
-	return false
-}
-
 func (s *Store) Save(ctx context.Context,in SaveInput)error{
  values,err:=s.PrepareSave(ctx,in)
  if err!=nil{return err}

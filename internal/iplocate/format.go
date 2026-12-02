@@ -47,13 +47,6 @@ func trimField(s string) string {
 	return s
 }
 
-func normalizeCNPlace(s string) string {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return ""
-	}
-	return s
-}
 
 func samePlace(a, b string) bool {
 	a = strings.TrimSpace(a)

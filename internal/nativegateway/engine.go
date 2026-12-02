@@ -3,7 +3,6 @@ package nativegateway
 
 import (
  "bytes"
- "context"
  "errors"
  "fmt"
  "io"
@@ -246,8 +245,6 @@ func(e *Engines)Get(mode Mode)(*Engine,error){
  }
 }
 
-// Used by the listener to ensure cancellation reaches long-lived requests.
-func withBaseContext(ctx context.Context)func(net.Listener)context.Context{return func(net.Listener)context.Context{return ctx}}
 
 // Use the raw URI, not decoded REQUEST_FILENAME, to avoid extending an exact
 // exception to encoded or normalized variants. The validated path contains

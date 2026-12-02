@@ -237,24 +237,6 @@ func endpointMatchKey(host string, port int) string {
 	return fmt.Sprintf("%s:%d", normalizeAccessHost(host), port)
 }
 
-func ReadError(path string, limit int, keyword string) ([]string, error) {
-	lines, err := tailLines(path, limit*2)
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for i := len(lines) - 1; i >= 0 && len(out) < limit; i-- {
-		line := strings.TrimSpace(lines[i])
-		if line == "" {
-			continue
-		}
-		if keyword != "" && !strings.Contains(strings.ToLower(line), strings.ToLower(keyword)) {
-			continue
-		}
-		out = append(out, line)
-	}
-	return out, nil
-}
 
 func isNoiseSystemEntry(entry SystemEntry) bool {
 	return entry.Module == "HTTP" && strings.EqualFold(entry.Level, "INFO")
@@ -305,10 +287,6 @@ func parseSystem(line string) (SystemEntry, bool) {
 
 const hourlyBucketCount = 12
 
-// HourlyBucketCount is the number of two-hour buckets used for dashboard charts (0–24h).
-func HourlyBucketCount() int {
-	return hourlyBucketCount
-}
 
 // IsDashboardAccess reports whether an access line should count toward dashboard metrics.
 func IsDashboardAccess(entry AccessEntry) bool {
@@ -333,11 +311,6 @@ func isSameCalendarDay(t, day time.Time) bool {
 	return ty == dy && tm == dm && td == dd
 }
 
-// HourlyAccessCounts returns today's request counts on a fixed 0–24h axis (12 two-hour buckets).
-// Future buckets (after the current time) stay zero.
-func HourlyAccessCounts(path string) ([]int, []string) {
-	return hourlyAccessCountsForDay(path, time.Now())
-}
 
 func hourlyAccessCountsForDay(path string, day time.Time) ([]int, []string) {
 	now := time.Now()
@@ -402,14 +375,6 @@ func parseAccessTime(raw string) (time.Time, bool) {
 		}
 	}
 	return time.Time{}, false
-}
-
-func isLocalToday(t time.Time, now time.Time) bool {
-	return isSameCalendarDay(t, now)
-}
-
-func CountTodayAccess(path string) (total int, errors int, avgMs float64) {
-	return CountAccessForDay(path, time.Now())
 }
 
 func CountAccessForDay(path string, day time.Time) (total int, errors int, avgMs float64) {

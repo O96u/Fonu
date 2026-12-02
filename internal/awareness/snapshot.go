@@ -1,10 +1,5 @@
 package awareness
 
-import (
-	"fmt"
-	"time"
-)
-
 // Event is a single row shown in the live feed.
 type Event struct {
 	At       string    `json:"at"`
@@ -67,30 +62,4 @@ type LiveSnapshot struct {
 	ByService         []ServiceRow `json:"by_service"`
 }
 
-const windowDuration = 15 * time.Minute
 const maxRecentEvents = 30
-const maxTopIPs = 10
-
-func calendarHourlyLabels() []string {
-	labels := make([]string, 12)
-	for i := 0; i < 12; i++ {
-		labels[i] = formatHourLabel(i * 2)
-	}
-	return labels
-}
-
-func formatHourLabel(hour int) string {
-	return fmt.Sprintf("%02d:00", hour)
-}
-
-func requestTrendPercent(today, yesterday int) *int {
-	if yesterday <= 0 {
-		if today <= 0 {
-			return nil
-		}
-		v := 100
-		return &v
-	}
-	pct := (today - yesterday) * 100 / yesterday
-	return &pct
-}

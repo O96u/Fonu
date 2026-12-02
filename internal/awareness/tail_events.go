@@ -33,7 +33,7 @@ func TailRecentEvents(path string, bindings proxy.BindingIndex, limit int) []Eve
 		if !ok || !logstore.IsDashboardAccess(entry) {
 			continue
 		}
-		at, ok := parseAccessTime(entry.Time)
+		at, ok := logstore.ParseAccessTime(entry.Time)
 		if !ok {
 			at = time.Now().UTC()
 		}

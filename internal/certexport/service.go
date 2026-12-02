@@ -28,9 +28,6 @@ func New(cfg config.Config, certs *certstore.Store, logger *slog.Logger) *Servic
 	}
 }
 
-func (s *Service) SourceDir() string {
-	return s.cfg.CertsDir()
-}
 
 func (s *Service) SyncAllEnabled(ctx context.Context) {
 	records, err := s.certs.List(ctx)

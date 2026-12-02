@@ -616,9 +616,6 @@ func (s *Service) ListGifts(ctx context.Context, accountID string) ([]ddns.Gift,
 
 // ---- 自动续期调度 ----
 
-// Tick 是调度器入口（底层 ticker 每天唤醒一次，绝大多数轮次零 API 调用）。
-// 逐账户检查：未开启自动续期或未到该账户的「下次检查时间」则跳过。
-func (s *Service) Tick(ctx context.Context) { _ = s.TickErr(ctx) }
 
 func (s *Service) TickErr(ctx context.Context) error {
 	s.mu.Lock()

@@ -50,7 +50,6 @@ func(s *Service) XDBStatus()DatabaseStatus{
  s.mu.RLock();defer s.mu.RUnlock()
  return DatabaseStatus{IPv4:s.familyInfo(false,s.v4!=nil),IPv6:s.familyInfo(true,s.v6!=nil),Updating:s.dbUpdating.Load()}
 }
-func(s *Service) installDatabase(next *ipservice.Ip2Region,path string,v6 bool){s.installDatabaseFormat(next,path,v6,FormatOpen)}
 func(s *Service) installDatabaseFormat(next *ipservice.Ip2Region,path string,v6 bool,format string){
  revision:=""
  if info,err:=os.Stat(path);err==nil{revision=fmt.Sprintf("%s-%s-%d-%d",filepath.Base(path),format,info.ModTime().UnixNano(),info.Size())}

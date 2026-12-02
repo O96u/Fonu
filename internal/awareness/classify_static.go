@@ -20,13 +20,3 @@ func ClassifyStatic(status int, path, userAgent string) EventKind {
 	}
 	return KindAccess
 }
-
-// IsRiskKind reports whether kind counts as malicious/risk KPI.
-func IsRiskKind(kind EventKind) bool {
-	switch kind {
-	case KindBlocked, KindRateLimited, KindAuthFailed, KindScanSuspected, KindAbnormalBurst:
-		return true
-	default:
-		return false
-	}
-}

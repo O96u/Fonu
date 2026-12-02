@@ -92,25 +92,6 @@ func uploadPEMPairSFTP(client *sftp.Client, localDir, remoteDir string) error {
 	})
 }
 
-func uploadFileSFTP(client *sftp.Client, localPath, remotePath string) error {
-	data, err := os.ReadFile(localPath)
-	if err != nil {
-		return fmt.Errorf("读取 %s：%w", localPath, err)
-	}
-	remote, err := client.Create(remotePath)
-	if err != nil {
-		return fmt.Errorf("上传 %s：%w", remotePath, err)
-	}
-	if err := remote.Chmod(0o600); err != nil {
-		_ = remote.Close()
-		return err
-	}
-	if _, err := remote.Write(data); err != nil {
-		_ = remote.Close()
-		return fmt.Errorf("写入 %s：%w", remotePath, err)
-	}
-	return remote.Close()
-}
 
 func sshAuthMethods(cfg certstore.SSHExportConfig) ([]ssh.AuthMethod, error) {
 	switch cfg.AuthType {

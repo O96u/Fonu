@@ -10,8 +10,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
- "strings"
-
 )
 
 type proxyJournal struct {
@@ -30,9 +28,6 @@ type cidrSnapshot struct {
 	Body []byte `json:"body,omitempty"`
 }
 
-func(s *ProxyService) beginProxyJournal()(proxyJournal,error){
-	return s.beginProxyJournalWithCIDR(nil)
-}
 
 func(s *ProxyService) beginProxyJournalWithCIDR(cidr *cidrSnapshot)(proxyJournal,error){
 	var j proxyJournal
@@ -104,17 +99,6 @@ func(s *ProxyService) recoverPendingAt(ctx context.Context,data []byte,journalPa
  return os.Remove(journalPath)
 }
 
-// Legacy source is retained for rollback. The native file always takes
-// precedence. New installations never create or depend on the old directory.
-func(s *ProxyService) migrateLegacyCIDRLocked()error{
- if _,err:=os.Stat(s.cfg.ChinaCIDRPath());err==nil{return nil}else if !os.IsNotExist(err){return err}
- if _,err:=os.Stat(s.cfg.LegacyChinaCIDRPath());os.IsNotExist(err){return nil}else if err!=nil{return err}
- cidrs,err:=readChinaCIDRs(s.cfg.LegacyChinaCIDRPath(),true);if err!=nil{return err}
- if err=os.MkdirAll(s.cfg.GatewayDir(),0755);err!=nil{return err}
- body:=strings.Join(cidrs,"\n")+"\n"
- tmp,err:=writeCIDRTemp(s.cfg.GatewayDir(),[]byte(body));if err!=nil{return err};defer os.Remove(tmp)
- return os.Rename(tmp,s.cfg.ChinaCIDRPath())
-}
 
 func writePublicationJournal(path string,data []byte)error{
  if err:=os.MkdirAll(filepath.Dir(path),0755);err!=nil{return err}

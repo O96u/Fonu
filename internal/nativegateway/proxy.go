@@ -101,7 +101,6 @@ func newUpstreamTransport(skipTLSVerify bool) *http.Transport {
  }
 }
 
-func loopbackHost(host string)bool{ip:=net.ParseIP(host);return ip!=nil&&ip.IsLoopback()}
 type memoryTransport struct{}
 func(memoryTransport)RoundTrip(r *http.Request)(*http.Response,error){
  return &http.Response{StatusCode:200,Status:"200 OK",Header:make(http.Header),Body:io.NopCloser(strings.NewReader("ok")),ContentLength:2,Request:r},nil

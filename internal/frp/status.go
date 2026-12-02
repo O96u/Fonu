@@ -179,20 +179,6 @@ func readLogHint(path string) string {
 	return ""
 }
 
-func logIndicatesConnected(path string) (bool, string) {
-	lines := tailLines(path, 80)
-	for i := len(lines) - 1; i >= 0; i-- {
-		line := strings.ToLower(lines[i])
-		if strings.Contains(line, "login to server success") {
-			return true, ""
-		}
-		if strings.Contains(line, "connect to server error") ||
-			strings.Contains(line, "authorization failed") {
-			return false, sanitizeLogLine(lines[i])
-		}
-	}
-	return false, ""
-}
 
 func tailLines(path string, max int) []string {
 	lines, _ := ReadLogTail(path, max)

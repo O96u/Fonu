@@ -15,9 +15,6 @@ import (
 	"unicode"
 )
 
-func SendEmail(cfg RuntimeConfig, title, message string) error {
-	return sendEmailContext(context.Background(), cfg, title, message)
-}
 
 func sendEmailContext(ctx context.Context, cfg RuntimeConfig, title, message string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)

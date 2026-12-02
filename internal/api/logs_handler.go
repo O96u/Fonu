@@ -154,13 +154,6 @@ func (h *LogsHandler) Stream(w http.ResponseWriter, r *http.Request) {
  _ = logstore.StreamFile(r.Context(),path,out,flush,tail,filter)
 }
 
-func (h *LogsHandler) StreamAccessForHosts(w http.ResponseWriter, r *http.Request, hosts []string) {
-	endpoints := make([]logstore.AccessEndpoint, 0, len(hosts))
-	for _, host := range hosts {
-		endpoints = append(endpoints, logstore.AccessEndpoint{Host: host})
-	}
-	h.StreamAccessForEndpoints(w, r, endpoints)
-}
 
 func (h *LogsHandler) StreamAccessForEndpoints(w http.ResponseWriter, r *http.Request, endpoints []logstore.AccessEndpoint) {
 	w.Header().Set("Content-Type", "text/event-stream")

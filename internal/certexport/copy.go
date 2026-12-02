@@ -22,22 +22,6 @@ func removePEMPair(dir string) error {
 	return nil
 }
 
-func copyFileAtomic(src, dst string, mode os.FileMode) error {
-	data, err := os.ReadFile(src)
-	if err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(dst), ".fonu-*")
-	if err != nil { return err }
-	tmp := f.Name()
-	defer os.Remove(tmp)
-	if err = f.Chmod(mode); err == nil { _, err = f.Write(data) }
-	if err == nil { err = f.Sync() }
-	closeErr := f.Close()
-	if err != nil { return err }
-	if closeErr != nil { return closeErr }
-	return os.Rename(tmp, dst)
-}
 
 func writeLocalStage(path string,data []byte)error{
 	f,err:=os.OpenFile(path,os.O_WRONLY|os.O_CREATE|os.O_EXCL,0600)

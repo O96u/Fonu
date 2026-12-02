@@ -228,40 +228,6 @@ func (s *Service) prepareApplyWithConfig(ctx context.Context, domains []string, 
 	return domains, ca, email, primary, dnsZone, provider, cred, nil
 }
 
-func (s *Service) prepareApplyByZone(ctx context.Context, dnsZone string, domains []string, ca, email string) ([]string, string, string, string, string, string, ddns.Credentials, error) {
-	domains, err := NormalizeCertDomains(domains)
-	if err != nil {
-		return nil, "", "", "", "", "", ddns.Credentials{}, err
-	}
-	dnsZone = strings.ToLower(strings.TrimSpace(dnsZone))
-	ddnsCfg, err := s.ddnsSvc.ConfigForDNSZone(ctx, dnsZone)
-	if err != nil {
-		return nil, "", "", "", "", "", ddns.Credentials{}, err
-	}
-	if err := DomainsUnderZones(domains, ddnsCfg.ManagedDNSZones()); err != nil {
-		return nil, "", "", "", "", "", ddns.Credentials{}, err
-	}
-	primary := PrimaryCertDomain(domains)
-	if primary == "" {
-		return nil, "", "", "", "", "", ddns.Credentials{}, fmt.Errorf("请填写至少一个域名")
-	}
-	email, err = s.resolveACMEEmail(ctx, email)
-	if err != nil {
-		return nil, "", "", "", "", "", ddns.Credentials{}, err
-	}
-	ca, err = s.resolveCA(ctx, ca)
-	if err != nil {
-		return nil, "", "", "", "", "", ddns.Credentials{}, err
-	}
-	if err := ValidateCADomains(ca, domains); err != nil {
-		return nil, "", "", "", "", "", ddns.Credentials{}, err
-	}
-	provider, cred, err := s.dnsCredentialsForDomain(ctx, dnsZone)
-	if err != nil {
-		return nil, "", "", "", "", "", ddns.Credentials{}, err
-	}
-	return domains, ca, email, primary, dnsZone, provider, cred, nil
-}
 
 func (s *Service) runApplyJob(job *Job, dnsZone string, domains []string, ca, email, primary, provider string, cred ddns.Credentials, name string, export certstore.ExportConfig, autoRenew *bool, dnsConfigID int64) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
@@ -308,28 +274,6 @@ func (s *Service) runApplyJob(job *Job, dnsZone string, domains []string, ca, em
 	job.Finish(jobDoneFromRecord(rec, nil))
 }
 
-func (s *Service) Apply(ctx context.Context, dnsZone string, domains []string, ca, email string) ([]certstore.Record, error) {
-	if !s.operationMu.TryLock() { return nil,fmt.Errorf("已有证书操作正在执行，请稍后重试") }
-	defer s.operationMu.Unlock()
-	domains, ca, email, primary, _, provider, cred, err := s.prepareApplyByZone(ctx, dnsZone, domains, ca, email)
-	if err != nil {
-		return nil, err
-	}
-	rec, err := s.obtain(ctx, nil, ca, email, provider, cred, primary, domains)
-	if err != nil {
-		s.markCertError(ctx, primary, domains, ca, err)
-		return nil, err
-	}
-	if err := s.settings.Set(ctx, settings.KeyACMECA, ca); err != nil {
-		s.logger.Warn("save acme ca setting failed", "error", err.Error())
-	}
-	s.syncCertExport(ctx, rec)
-	if err := s.proxySvc.ReloadAll(ctx); err != nil {
-		s.logger.Error("gateway publication after cert apply failed", "error", err.Error())
-	}
-	_ = rec
-	return s.store.List(ctx)
-}
 
 func (s *Service) Import(ctx context.Context, certPEM, keyPEM, certFile, keyFile string, export certstore.ExportConfig) (certstore.Record, error) {
 	if !s.operationMu.TryLock() { return certstore.Record{}, fmt.Errorf("已有证书操作正在执行，请稍后重试") }
@@ -659,7 +603,6 @@ func (s *Service) SetAutoRenew(ctx context.Context, domain string, enabled bool)
 	return s.store.GetByDomain(ctx, domain)
 }
 
-func (s *Service) Tick(ctx context.Context) { _ = s.TickErr(ctx) }
 
 func (s *Service) TickErr(ctx context.Context) error {
 	records, err := s.store.List(ctx)
@@ -951,27 +894,6 @@ func validateACMEEmail(email string) error {
 		return fmt.Errorf("ACME 邮箱格式不正确，请填写类似 admin@example.com 的地址")
 	}
 	return nil
-}
-
-func (s *Service) resolveDNSZone(ctx context.Context, domains []string) (string, error) {
-	for _, domain := range domains {
-		cfg, err := s.ddnsSvc.ConfigForAnyDomain(ctx, domain)
-		if err == nil {
-			return cfg.RootDomain, nil
-		}
-	}
-	return "", fmt.Errorf("请先在 DDNS 页面配置对应域名的 DNS 凭证")
-}
-
-func (s *Service) dnsCredentialsForDomain(ctx context.Context, rootDomain string) (string, ddns.Credentials, error) {
-	provider, cred, err := s.ddnsSvc.CredentialsForDomain(ctx, rootDomain)
-	if err != nil {
-		return "", ddns.Credentials{}, fmt.Errorf("请先在 DDNS 页面为 %s 配置 DNS 凭证", rootDomain)
-	}
-	if err := validateDNSCredentials(provider, cred); err != nil {
-		return "", ddns.Credentials{}, err
-	}
-	return provider, cred, nil
 }
 
 func removeCertFiles(certsDir string, record certstore.Record) error {

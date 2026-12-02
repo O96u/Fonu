@@ -120,7 +120,6 @@ func (s *Service) kickEnsure() {
 		_ = s.Ensure(ctx)
 	}()})
 }
-func (s *Service) lookupRaw(ip string) string {raw,_:=s.lookupFormatted(ip);return raw}
 func (s *Service) lookupFormatted(ip string)(string,string){
  parsed:=net.ParseIP(ip);if parsed==nil{return "",""}
  s.mu.RLock()
@@ -146,4 +145,3 @@ func openDatabase(path string,v6 bool) (*ipservice.Ip2Region,error) {
 		if err != nil { return nil,err }
 		return ipservice.NewIp2Region(cfg,nil)
 }
-

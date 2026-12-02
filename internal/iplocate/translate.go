@@ -33,27 +33,11 @@ func localizeISP(raw string) string {
 	return raw
 }
 
-func localizeLabel(raw string, table map[string]string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || raw == "0" {
-		return ""
-	}
-	if containsHan(raw) {
-		return raw
-	}
-	if v, ok := table[normKey(raw)]; ok {
-		return v
-	}
-	return ""
-}
 
 func normKey(s string) string {
 	return strings.ToLower(strings.TrimSpace(s))
 }
 
-func equalFold(a, b string) bool {
-	return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
-}
 
 func containsHan(s string) bool {
 	for _, r := range s {

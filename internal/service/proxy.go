@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -19,7 +18,6 @@ import (
 	"github.com/fonu/fonu/internal/notify"
 	"github.com/fonu/fonu/internal/proxy"
 	"github.com/fonu/fonu/internal/settings"
-	"github.com/fonu/fonu/internal/validate"
 )
 
 type ProxyService struct {
@@ -172,70 +170,6 @@ func (s *ProxyService) applyGatewayLocked(ctx context.Context) error {
  err=s.live.Apply(candidate)
  if err!=nil&&s.notify!=nil{s.notify.Alert(ctx,notify.EventGatewayPublicationFailure,"原生网关配置发布失败",err.Error())}
  return err
-}
-
-func (s *ProxyService) ValidateRule(ctx context.Context, candidate proxy.Rule, existing []proxy.Rule) error {
-	rules := make([]proxy.Rule, 0, len(existing)+1)
-	replaced := false
-	for _, r := range existing {
-		if r.ID == candidate.ID {
-			if candidate.Enabled {
-				rules = append(rules, candidate)
-			}
-			replaced = true
-			continue
-		}
-		if r.Enabled {
-			rules = append(rules, r)
-		}
-	}
-	if !replaced && candidate.Enabled {
-		rules = append(rules, candidate)
-	}
-	certs, err := s.loadCertSources(ctx)
-	if err != nil {
-		return err
-	}
- mode,err:=s.nativeMode(ctx);if err!=nil{return err}
- snapshot,err:=s.compileForPublication(rules,certs,s.loadGatewayOptions(ctx),mode)
- if snapshot!=nil{snapshot.Discard()}
- return err
-}
-
-func hostsFromRule(rule proxy.Rule) []string {
-	hosts := make([]string, 0, len(rule.Hosts))
-	for _, host := range rule.Hosts {
-		if host.ListenPort != nil && *host.ListenPort > 0 && *host.ListenPort != rule.ListenPort {
-			hosts = append(hosts, host.Hostname+":"+strconv.Itoa(*host.ListenPort))
-			continue
-		}
-		hosts = append(hosts, host.Hostname)
-	}
-	return hosts
-}
-
-func (s *ProxyService) validateHTTPSInput(ctx context.Context, hosts []string, httpsEnabled bool) error {
-	if !httpsEnabled || len(hosts) == 0 {
-		return nil
-	}
-	certs, err := s.loadCertSources(ctx)
-	if err != nil {
-		return err
-	}
-	parsedHosts := make([]string, 0, len(hosts))
-	for _, host := range hosts {
-		hostname, _, err := validate.FrontendAddress(host)
-		if err != nil {
-			return err
-		}
-		parsedHosts = append(parsedHosts, hostname)
-	}
-	for _, hostname := range parsedHosts {
-		if !certresolve.HasCertificateForHosts(s.cfg.CertsDir(), []string{hostname}, certs) {
-			return certresolve.HTTPSCoverageError(hostname, certs)
-		}
-	}
-	return nil
 }
 
 func (s *ProxyService) loadCertSources(ctx context.Context) ([]certresolve.CertSource, error) {

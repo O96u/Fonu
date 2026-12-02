@@ -1,1 +1,1 @@
-v3 validation: checksum-verified offline migration and rollback, WebDAV manual selection, automatic icons only, ordered IP observations and wake-driven WAF notifications
+v3 validation: repository-wide deadcode cleanup, retained legacy configuration and journal recovery, frontend unused declaration gate

@@ -103,5 +103,3 @@ func StreamFile(ctx context.Context,path string,w io.Writer,flush func()error,ta
   }
  }
 }
-
-func trimSSE(line string)string{return strings.TrimRight(line,"\r\n")}

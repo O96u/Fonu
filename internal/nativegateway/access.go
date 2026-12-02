@@ -26,7 +26,6 @@ type AccessLog struct{
  queue chan logstore.AccessEntry
  done chan struct{}
  sink func([]logstore.AccessEntry)error
- observer atomic.Pointer[func()]
 }
 func NewAccessLog(path string)*AccessLog{
  return &AccessLog{writer:&lumberjack.Logger{Filename:path,MaxSize:20,Compress:true}}
@@ -45,10 +44,6 @@ func NewDirectAccessLog(sink func([]logstore.AccessEntry)error)*AccessLog{
  a:=&AccessLog{queue:make(chan logstore.AccessEntry,1024),done:make(chan struct{}),sink:sink}
  go a.run()
  return a
-}
-func(a *AccessLog)SetFlushObserver(observer func()){
- if observer==nil{a.observer.Store(nil);return}
- a.observer.Store(&observer)
 }
 func(a *AccessLog)Close()error{
  a.mu.Lock()
@@ -79,7 +74,6 @@ func(a *AccessLog)run(){
   }
   if err!=nil{a.failed.Add(uint64(len(batch)))}else{
    a.completed.Add(uint64(len(batch)))
-   if observer:=a.observer.Load();observer!=nil{(*observer)()}
   }
   clear(batch);batch=batch[:0];size=0
  }

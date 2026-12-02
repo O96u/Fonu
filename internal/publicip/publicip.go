@@ -69,9 +69,6 @@ func probeError(err error)string{
  return "无法连接探测服务，请检查网络或检测地址"
 }
 
-func detectClient(network string)*http.Client{
- return detectClientWithDNS(network,"system")
-}
 func detectClientWithDNS(network, dns string)*http.Client{
  dialer:=&net.Dialer{Timeout:2*time.Second,KeepAlive:-1}
  if server := dnsServers[dns]; server != "" {
@@ -101,8 +98,6 @@ func detectFamilyWithDNS(ctx context.Context,providers []string,wantV6 bool,dns 
  if lastErr==nil{lastErr=fmt.Errorf("没有可用探测服务")}
  return "",lastErr
 }
-func detectIPv4(ctx context.Context)(string,error){return detectFamily(ctx,ipv4Providers,false)}
-func detectIPv6(ctx context.Context)(string,error){return detectFamily(ctx,ipv6Providers,true)}
 
 func fetchIP(ctx context.Context, client *http.Client, url string, wantV6 bool) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)

@@ -664,27 +664,6 @@ func formatDNSChanges(domain string,changes []string)string{
  return message
 }
 
-func formatDDNSIPChangeMessage(domain, prevIPv4, prevIPv6, newIPv4, newIPv6 string) string {
-	var parts []string
-	if newIPv4 != "" && newIPv4 != prevIPv4 {
-		if prevIPv4 != "" {
-			parts = append(parts, fmt.Sprintf("IPv4: %s → %s", prevIPv4, newIPv4))
-		} else {
-			parts = append(parts, fmt.Sprintf("IPv4: %s", newIPv4))
-		}
-	}
-	if newIPv6 != "" && newIPv6 != prevIPv6 {
-		if prevIPv6 != "" {
-			parts = append(parts, fmt.Sprintf("IPv6: %s → %s", prevIPv6, newIPv6))
-		} else {
-			parts = append(parts, fmt.Sprintf("IPv6: %s", newIPv6))
-		}
-	}
-	if len(parts) == 0 {
-		return domain
-	}
-	return domain + "\n" + strings.Join(parts, "\n")
-}
 
 func (s *Service) encryptCredentials(in SaveInput) (string, error) {
 	cred := CredentialsFromSave(in)

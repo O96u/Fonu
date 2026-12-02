@@ -529,15 +529,6 @@ func removePIDFile(path string) {
 	_ = os.Remove(path)
 }
 
-func waitProcessExit(pid int, timeout time.Duration) {
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		if !processutil.IsPIDAlive(pid) {
-			return
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-}
 
 func terminateProcess(pid int, sig syscall.Signal) error {
 	proc, err := os.FindProcess(pid)
@@ -545,8 +536,4 @@ func terminateProcess(pid int, sig syscall.Signal) error {
 		return err
 	}
 	return proc.Signal(sig)
-}
-
-func FrpConfigDir(cfg config.Config) string {
-	return filepath.Clean(cfg.FrpDir())
 }

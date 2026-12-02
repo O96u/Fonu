@@ -202,9 +202,6 @@ func frpcTunnelProxyName(protocol, name string) string {
 	return prefix + sanitizeTCPProxyName(name)
 }
 
-func frpcTCPProxyName(name string) string {
-	return frpcTunnelProxyName(tunnelProtocolTCP, name)
-}
 
 func hasActiveRoutes(cfg Config) bool {
 	if len(normalizeDomains(cfg.CustomDomains)) > 0 {

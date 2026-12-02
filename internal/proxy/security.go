@@ -346,9 +346,6 @@ func ParseIPListText(text string) []string {
 	return out
 }
 
-func FormatIPListText(list []string) string {
-	return strings.Join(list, "\n")
-}
 
  // ValidateWhitelistWAF describes only how an explicitly listed IP is inspected.
  // An empty service mode inherits the global default; empty global means detect.

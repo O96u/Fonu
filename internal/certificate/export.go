@@ -20,17 +20,6 @@ func DefaultExportConfig() ExportConfig {
 	return ExportConfig{}
 }
 
-func ParseExportConfig(raw string) (ExportConfig, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return DefaultExportConfig(), nil
-	}
-	var cfg ExportConfig
-	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
-		return ExportConfig{}, fmt.Errorf("证书映射配置 JSON 无效")
-	}
-	return cfg, nil
-}
 
 func (c ExportConfig) Marshal() (string, error) {
 	b, err := json.Marshal(c)
