@@ -3,6 +3,7 @@ package api
 import (
  "context"
  "encoding/hex"
+ "encoding/json"
  "net/http"
  "path/filepath"
  "regexp"
@@ -91,6 +92,13 @@ func (h *LogsHandler) ClearWAF(w http.ResponseWriter,r *http.Request){
  h.historyMu.Lock();h.historySummary=historySummary{};h.historyMu.Unlock()
  writeJSON(w,http.StatusOK,map[string]int64{"deleted":n})
 }
+func (h *LogsHandler) ReviewWAF(w http.ResponseWriter,r *http.Request){
+ if h.waf==nil{writeError(r,w,http.StatusServiceUnavailable,"WAF 日志存储未初始化");return}
+ var req struct{ID int64 `json:"id"`;Review string `json:"review"`}
+ if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,1024)).Decode(&req);err!=nil||req.ID<=0||(req.Review!=""&&req.Review!="false_positive"&&req.Review!="confirmed_attack"){writeError(r,w,http.StatusBadRequest,"无效审核状态");return}
+ found,err:=h.waf.SetReview(r.Context(),req.ID,req.Review);if err!=nil{writeError(r,w,http.StatusInternalServerError,"更新审核状态失败");return};if !found{writeError(r,w,http.StatusNotFound,"事件不存在");return}
+ writeJSON(w,http.StatusOK,map[string]string{"review":req.Review})
+}
 func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")
  q:=r.URL.Query();source:=q.Get("source");path:=h.historyPath(source)
@@ -115,7 +123,8 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
   if raw:=q.Get("service_id");raw!=""{var e error;serviceID,e=strconv.ParseInt(raw,10,64);if e!=nil||serviceID<1{writeError(r,w,http.StatusBadRequest,"无效服务 ID");return}}
   ruleID:=0
   if raw:=q.Get("rule_id");raw!=""{var e error;ruleID,e=strconv.Atoi(raw);if e!=nil||ruleID<1{writeError(r,w,http.StatusBadRequest,"无效规则 ID");return}}
-  rows,more,err:=h.waf.Query(ctx,waflog.Filter{RuleID:ruleID,ServiceID:serviceID,From:from,To:to,Snapshot:snapshot,Keyword:kw,Service:svc,IP:ip,Action:kind,Offset:offset,Limit:limit})
+  review:=q.Get("review");if review!=""&&review!="unreviewed"&&review!="false_positive"&&review!="confirmed_attack"{writeError(r,w,http.StatusBadRequest,"无效审核状态");return}
+  rows,more,err:=h.waf.Query(ctx,waflog.Filter{Review:review,RuleID:ruleID,ServiceID:serviceID,From:from,To:to,Snapshot:snapshot,Keyword:kw,Service:svc,IP:ip,Action:kind,Offset:offset,Limit:limit})
   if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取 WAF 日志失败");return}
   result:=historyPage{Rows:make([]any,0,len(rows)),HasMore:more,Offset:offset,Limit:limit}
   cache:=map[string]string{}

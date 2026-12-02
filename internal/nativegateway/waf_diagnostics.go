@@ -28,13 +28,16 @@ var staticRuleMessage=regexp.MustCompile(`msg:'([^']{1,200})'`)
 
 func collectDiagnostics(tx types.Transaction,d *Decision){
  if score,ok:=transactionInt(tx,"blocking_inbound_anomaly_score");ok{d.Score=score}
+ if score,ok:=transactionInt(tx,"detection_inbound_anomaly_score");ok{d.DetectionScore=&score}
+ var scores [4]int;complete:=true
+ for i:=range scores{n,ok:=transactionInt(tx,"inbound_anomaly_score_pl"+strconv.Itoa(i+1));if !ok{complete=false;break};scores[i]=n};if complete{d.LevelScores=&scores}
  if threshold,ok:=transactionInt(tx,"inbound_anomaly_score_threshold");ok&&threshold>0{d.Threshold=threshold}
  if d.Score>=0&&d.Threshold>0{v:=d.Score>=d.Threshold;d.ThresholdReached=&v}
  seen:=map[int]bool{}
  for _,m:=range tx.MatchedRules(){
   if m==nil||m.Rule()==nil{continue}
   id:=m.Rule().ID()
-  if id==949110||id==949111{v:=true;d.WouldBlock=&v}
+  if id==949110||id==949111||id==200002||id==200003||id==200004||id==200005||id==200009{v:=true;d.WouldBlock=&v}
   if id>=100000&&id<=199999&&explicitDeny(m.Rule().Raw()){v:=true;d.WouldBlock=&v}
   if seen[id]||len(d.Matches)>=16||id>=900000&&id<902000||strings.TrimSpace(m.Message())==""{continue}
   seen[id]=true
@@ -47,7 +50,7 @@ func collectDiagnostics(tx types.Transaction,d *Decision){
   detail:=waflog.Match{RuleID:id,Name:name}
   for _,match:=range m.MatchedDatas(){
    if match==nil||len(detail.Targets)>=4{continue}
-   target:=waflog.Target{Variable:match.Variable().Name(),Field:safeField(match.Key())}
+   target:=waflog.Target{Variable:match.Variable().Name(),Field:safeTargetField(match.Variable().Name(),match.Key())}
    duplicate:=false;for _,old:=range detail.Targets{if old==target{duplicate=true;break}}
    if !duplicate{detail.Targets=append(detail.Targets,target)}
   }
@@ -73,6 +76,18 @@ func explicitDeny(raw string)bool{
 
 // Only known structural route segments / field names are retained. Arbitrary
 // path segments and keys can themselves contain tokens, usernames or secrets.
+// Cookie and parameter names can themselves carry secrets. Keep known
+// structural names only; arbitrary names remain hidden and are entered
+// manually from the trusted application when configuring a field exclusion.
+func safeTargetField(variable,key string)string{
+ if variable=="REQUEST_COOKIES"||variable=="REQUEST_COOKIES_NAMES"{
+  switch key{case "_ga","_gid","_gat","_gcl_au","_fbp","__cf_bm","_cfuvid","cf_clearance","session","sessionid","csrftoken","XSRF-TOKEN","PHPSESSID","JSESSIONID":return key}
+ }
+ field:=safeField(key)
+ // Preserve the original spelling of allowlisted argument/Cookie names.
+ if field!="[已隐藏]"&&(variable=="REQUEST_COOKIES"||variable=="REQUEST_COOKIES_NAMES"||variable=="ARGS"||variable=="ARGS_GET"||variable=="ARGS_POST"||variable=="ARGS_NAMES"){return key}
+ return field
+}
 func safeField(s string)string{
  switch strings.ToLower(s){
  case "":return ""

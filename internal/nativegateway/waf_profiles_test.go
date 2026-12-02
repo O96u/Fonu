@@ -216,3 +216,43 @@ func TestCRSHTTPPolicyMethodCompatibility(t *testing.T){
   }
  }
 }
+
+func TestWAFScopedFieldExclusion(t *testing.T){
+ ex:=proxy.WAFException{Path:"/api/sync",RuleID:942290,Variable:"REQUEST_COOKIES",Field:"session"}
+ e,err:=newProfileEngine(Detect,[]proxy.WAFException{ex},nil,proxy.DefaultWAFProfile());if err!=nil{t.Fatal(err)}
+ for _,tc:=range []struct{path,cookie string;hit bool}{
+  {"/api/sync","session=$in",false},
+  {"/api/sync","other=$in",true},
+  {"/api/other","session=$in",true},
+  {"/api/%73ync","session=$in",true},
+  {"/api/sync?q=%24in","session=$in",true},
+ }{
+  r:=httptest.NewRequest("GET","http://example.test"+tc.path,nil);r.Header.Set("Cookie",tc.cookie);r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*")
+  d,err:=e.Inspect(r);if err!=nil{t.Fatal(err)};hit:=false;for _,id:=range d.RuleIDs{if id==942290{hit=true}}
+  if hit!=tc.hit{t.Fatalf("path=%s hit=%v want=%v decision=%+v",tc.path,hit,tc.hit,d)}
+ }
+ for _,bad:=range []proxy.WAFException{{Path:"/api/sync",RuleID:942290,Field:"session"},{Path:"/api/sync",RuleID:942290,Variable:"REQUEST_COOKIES",Field:"a,b"},{Path:"/api/sync",RuleID:949110,Variable:"ARGS"},{Path:"/api/sync",RuleID:942290,Variable:"TX"}}{
+  if proxy.ValidateWAFExceptions([]proxy.WAFException{bad})==nil{t.Fatalf("invalid exception accepted: %+v",bad)}
+ }
+}
+func TestWAFIndependentParanoia(t *testing.T){
+ p:=proxy.DefaultWAFProfile();p.DetectionParanoia=2
+ e,err:=newProfileEngine(Block,nil,nil,p);if err!=nil{t.Fatal(err)}
+ r:=httptest.NewRequest("GET","http://example.test/api/sync?q=hello",nil);r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*")
+ d,err:=e.Inspect(r);if err!=nil{t.Fatal(err)}
+ if d.Status!=0||d.Paranoia!=1||d.DetectionParanoia!=2||d.DetectionScore==nil||d.LevelScores==nil{t.Fatalf("dual paranoia diagnostics: %+v",d)}
+ // 920451 is a PL2-only restricted header policy. It contributes to the
+ // detection score while PL1 blocking remains unaffected.
+ r=httptest.NewRequest("GET","http://example.test/api/sync",nil)
+ r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*");r.Header.Set("Accept-Charset","utf-8")
+ d,err=e.Inspect(r);if err!=nil{t.Fatal(err)}
+ hit:=false;for _,id:=range d.RuleIDs{if id==920451{hit=true}}
+ if !hit||d.Status!=0||d.Score>=5||d.DetectionScore==nil||*d.DetectionScore<5||d.LevelScores==nil||(*d.LevelScores)[1]<5{t.Fatalf("PL2-only detection: %+v",d)}
+ p.Paranoia=2
+ strict,err:=newProfileEngine(Block,nil,nil,p);if err!=nil{t.Fatal(err)}
+ d,err=strict.Inspect(r);if err!=nil||d.Status!=http.StatusForbidden{t.Fatalf("PL2 blocking: %+v %v",d,err)}
+ p.Paranoia=1
+ directives,err:=profileDirectives(p);if err!=nil||!strings.Contains(directives,"tx.blocking_paranoia_level=1")||!strings.Contains(directives,"tx.detection_paranoia_level=2"){t.Fatalf("invalid dual directives: %v",err)}
+ p.Paranoia=3
+ if _,err:=newProfileEngine(Block,nil,nil,p);err==nil{t.Fatal("detection PL below blocking PL accepted")}
+}

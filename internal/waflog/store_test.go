@@ -106,3 +106,17 @@ func TestDiagnosticRoundTripClearAndSummary(t *testing.T){
  if n,err:=s.Count(ctx);err!=nil||n!=1{t.Fatalf("new event missing: %d %v",n,err)}
  var count int;if err=conn.QueryRowContext(ctx,"SELECT COUNT(*) FROM access_events").Scan(&count);err!=nil||count!=2{t.Fatal("clear deleted access records")}
 }
+
+func TestReviewAndDualScoreRoundTrip(t *testing.T){
+ ctx:=context.Background();conn,err:=db.Open(filepath.Join(t.TempDir(),"review.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
+ s:=New(conn,nil);score:=8;levels:=[4]int{5,3,0,0}
+ if !s.Record(Event{ServiceID:1,ClientIP:"192.0.2.1",RuleIDs:[]int{911100,949110},Category:CategoryForRules([]int{911100,949110}),Action:"detect",Score:5,Paranoia:1,DetectionParanoia:2,DetectionScore:&score,LevelScores:&levels}){t.Fatal("record failed")}
+ if err=s.flush(ctx,[]Event{<-s.queue});err!=nil{t.Fatal(err)}
+ rows,_,err:=s.Query(ctx,Filter{Review:"unreviewed",Limit:10});if err!=nil||len(rows)!=1{t.Fatalf("%+v %v",rows,err)}
+ got:=rows[0];if got.Category!="method_policy"||got.DetectionParanoia!=2||got.DetectionScore==nil||*got.DetectionScore!=8||got.LevelScores==nil||*got.LevelScores!=levels{t.Fatalf("diagnostics %+v",got)}
+ if ok,err:=s.SetReview(ctx,got.ID,"false_positive");err!=nil||!ok{t.Fatalf("review %v %v",ok,err)}
+ rows,_,err=s.Query(ctx,Filter{Review:"false_positive",Limit:10});if err!=nil||len(rows)!=1||rows[0].Action!="detect"||rows[0].Score!=5{t.Fatalf("review mutated decision %+v %v",rows,err)}
+ if ok,err:=s.SetReview(ctx,got.ID,"");err!=nil||!ok{t.Fatalf("reset %v %v",ok,err)}
+ if CategoryForRules([]int{949110,942290})!="sql_injection"||CategoryForRules([]int{200009})!="parser"||CategoryForRules([]int{100123})!="custom"{t.Fatal("incorrect categories")}
+}

@@ -10,6 +10,7 @@ import (
  "net"
  "net/http"
  "strconv"
+ "runtime/debug"
  "strings"
  "sync"
  "time"
@@ -23,7 +24,10 @@ import (
  "github.com/fonu/fonu/internal/waflog"
 )
 
-const CorazaVersion = "3.8.1"
+var CorazaVersion = embeddedDependencyVersion("github.com/corazawaf/coraza/v3")
+func embeddedDependencyVersion(module string)string{
+ if info,ok:=debug.ReadBuildInfo();ok{for _,dep:=range info.Deps{if dep.Path==module{if dep.Replace!=nil{return strings.TrimPrefix(dep.Replace.Version,"v")};return strings.TrimPrefix(dep.Version,"v")}}};return "unknown"
+}
 // Report the version actually embedded by the official CRS module.
 var CRSVersion = strings.TrimPrefix(crs.Version, "v")
 const BodyLimit = 128 * 1024
@@ -54,6 +58,9 @@ type Decision struct {
  Category string `json:"category"`
  Partial bool `json:"partial"`
  Paranoia int `json:"paranoia"`
+ DetectionParanoia int `json:"detection_paranoia,omitempty"`
+ DetectionScore *int `json:"detection_score,omitempty"`
+ LevelScores *[4]int `json:"level_scores,omitempty"`
  DurationMS float64 `json:"duration_ms"`
 }
 type Engine struct {
@@ -78,7 +85,7 @@ func newProfileEngine(mode Mode,exceptions []proxy.WAFException,paths []string,p
  if mode==Off{return e,nil}
  ruleEngine:="DetectionOnly"
  if mode==Block{ruleEngine="On"}
- // The independently pinned official bundles provide CRS and the unchanged legacy recommended config.
+ // Independently pinned official CRS and engine-matched recommended config.
  // No raw request audit logs, no response buffering, no temporary body files.
  directives:=fmt.Sprintf(`Include @coraza.conf-recommended
 SecRuleEngine %s
@@ -106,7 +113,7 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
  start:=time.Now()
  defer func(){d.DurationMS=float64(time.Since(start).Microseconds())/1000}()
  if e.mode==Off{return d,nil}
- d.Paranoia=e.profile.Paranoia
+ d.Paranoia=e.profile.Paranoia;d.DetectionParanoia=e.profile.DetectionLevel()
  d.Score=-1;d.Threshold=e.profile.InboundThreshold;d.Mode=e.mode
  partialAllowed:=e.profile.Overflow=="partial"||(e.largePaths[r.URL.EscapedPath()]&&(r.Method=="POST"||r.Method=="PUT"||r.Method=="PATCH"))
  if e.mode==Block&&!partialAllowed&&r.ContentLength>int64(e.bodyLimit){d.Status=http.StatusRequestEntityTooLarge;d.Partial=true;v:=true;d.WouldBlock=&v;return d,nil}
@@ -154,26 +161,12 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
  // Only retain bounded diagnostic metadata. Never retain matched values.
  ids:=map[int]bool{}
  add:=func(id int){if id>0&&!ids[id]&&len(d.RuleIDs)<32{ids[id]=true;d.RuleIDs=append(d.RuleIDs,id)}}
- d.Category="other"
  for _,m:=range tx.MatchedRules(){
   if m==nil||m.Rule()==nil{continue}
-  // CRS 900/901 configuration and initialization rules may have a message
-  // even with nolog/noauditlog (e.g. 901340 enables body inspection).
-  // MatchedRules also contains these internal matches. Never count them as
-  // attack events; an actual interruption is still retained below.
   id:=m.Rule().ID()
+  // Ignore internal CRS initialization and non-logging control rules.
   if (id>=900000&&id<902000)||strings.TrimSpace(m.Message())==""{continue}
   add(id)
-  for _,tag:=range m.Rule().Tags(){
-   switch tag{
-   case "attack-sqli":d.Category="sql_injection"
-   case "attack-xss":if d.Category=="other"{d.Category="xss"}
-   case "attack-lfi","attack-rfi":if d.Category=="other"{d.Category="path_traversal"}
-   case "attack-rce":if d.Category=="other"{d.Category="rce"}
-   case "attack-protocol":if d.Category=="other"{d.Category="protocol"}
-   case "attack-reputation","attack-scanner":if d.Category=="other"{d.Category="scanner"}
-   }
-  }
  }
  if it!=nil{
   add(it.RuleID)
@@ -182,7 +175,13 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
    if d.Status<400||d.Status>599{d.Status=http.StatusForbidden}
   }
  }
+ d.Category=waflog.CategoryForRules(d.RuleIDs)
  collectDiagnostics(tx,&d)
+ // Direct parser interruptions occur before CRS evaluation. Do not report
+ // the initialization zero as an evaluated score.
+ if it!=nil&&it.RuleID>=200000&&it.RuleID<200010{
+  d.Score=-1;d.DetectionScore=nil;d.ThresholdReached=nil;d.LevelScores=nil
+ }
  if d.Partial&&!partialAllowed{v:=true;d.WouldBlock=&v}
  return d,nil
 }
@@ -209,7 +208,9 @@ func exceptionDirectives(exceptions []proxy.WAFException)string{
  var b strings.Builder
  for i,e:=range exceptions{
   literal:=strings.ReplaceAll(e.Path,".","[.]")
-  fmt.Fprintf(&b,"SecRule REQUEST_URI_RAW \"@rx ^%s(?:[?]|$)\" \"id:%d,phase:1,pass,nolog,t:none,ctl:ruleRemoveById=%d\"\n",literal,10000+i,e.RuleID)
+  action:=fmt.Sprintf("ruleRemoveById=%d",e.RuleID)
+  if e.Variable!=""{action=fmt.Sprintf("ruleRemoveTargetById=%d;%s",e.RuleID,e.Variable);if e.Field!=""{action+=":"+e.Field}}
+  fmt.Fprintf(&b,"SecRule REQUEST_URI_RAW \"@rx ^%s(?:[?]|$)\" \"id:%d,phase:1,pass,nolog,t:none,ctl:%s\"\n",literal,10000+i,action)
  }
  return b.String()
 }

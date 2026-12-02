@@ -42,6 +42,10 @@ type Event struct {
  RequestID string `json:"request_id,omitempty"`
  Matches []Match `json:"matches,omitempty"`
  Paranoia int `json:"paranoia"`
+ DetectionParanoia int `json:"detection_paranoia,omitempty"`
+ DetectionScore *int `json:"detection_score,omitempty"`
+ LevelScores *[4]int `json:"level_scores,omitempty"`
+ Review string `json:"review,omitempty"`
  DurationMS float64 `json:"duration_ms"`
  Partial bool `json:"partial"`
  Geo string `json:"geo,omitempty"`
@@ -86,7 +90,8 @@ func(s *Store) record(e Event,preview bool)bool{
  for i:=range e.Matches{m:=&e.Matches[i];m.Name=bounded(m.Name,200);if len(m.Targets)>4{m.Targets=m.Targets[:4]};for j:=range m.Targets{m.Targets[j].Variable=bounded(m.Targets[j].Variable,48);m.Targets[j].Field=bounded(m.Targets[j].Field,48)}}
  e.Service=bounded(e.Service,128);e.Domain=bounded(e.Domain,253);e.Method=bounded(e.Method,16)
  if e.Port<1||e.Port>65535{e.Port=0}
- switch e.Category{case "sql_injection","xss","path_traversal","rce","protocol","scanner","other":default:e.Category="other"}
+ if !ValidCategory(e.Category){e.Category="other"}
+ e.Review=""
  if len(e.RuleIDs)>32{e.RuleIDs=e.RuleIDs[:32]}
  ids:=make([]int,0,len(e.RuleIDs));seen:=map[int]bool{}
  for _,id:=range e.RuleIDs{if id>0&&!seen[id]{ids=append(ids,id);seen[id]=true}}
@@ -113,8 +118,9 @@ func(s *Store) flush(ctx context.Context,events []Event)error{
   if e.Time.UnixNano()<=s.clearedAt.Load(){continue}
   ids,_:=json.Marshal(e.RuleIDs)
   matches,_:=json.Marshal(e.Matches)
+  levels,_:=json.Marshal(e.LevelScores)
   action,white:=e.Action,e.Action=="whitelist";if white{action="detect"}
-  if _,err=tx.ExecContext(ctx,"INSERT INTO waf_events(at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,action,score,paranoia,duration_ms,partial,whitelisted,inbound_threshold,threshold_reached,would_block,effective_mode,path,request_id,matches) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",e.Time.UnixMilli(),e.ServiceID,e.Service,e.Domain,e.Port,e.ClientIP,e.Method,string(ids),e.Category,action,e.Score,e.Paranoia,e.DurationMS,e.Partial,white,e.Threshold,e.ThresholdReached,e.WouldBlock,e.EffectiveMode,e.Path,e.RequestID,string(matches));err!=nil{return err}
+  if _,err=tx.ExecContext(ctx,"INSERT INTO waf_events(at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,action,score,paranoia,duration_ms,partial,whitelisted,inbound_threshold,threshold_reached,would_block,effective_mode,path,request_id,matches,detection_paranoia,detection_score,level_scores) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",e.Time.UnixMilli(),e.ServiceID,e.Service,e.Domain,e.Port,e.ClientIP,e.Method,string(ids),e.Category,action,e.Score,e.Paranoia,e.DurationMS,e.Partial,white,e.Threshold,e.ThresholdReached,e.WouldBlock,e.EffectiveMode,e.Path,e.RequestID,string(matches),e.DetectionParanoia,e.DetectionScore,string(levels));err!=nil{return err}
  }
  if _,err=tx.ExecContext(ctx,"DELETE FROM waf_events WHERE id <= (SELECT id FROM waf_events ORDER BY id DESC LIMIT 1 OFFSET ?)",maxRows);err!=nil{return err}
  return tx.Commit()
@@ -146,9 +152,14 @@ func(s *Store) Clear(ctx context.Context)(int64,error){
  return res.RowsAffected()
 }
 
+// Review is a human label only. It never changes request processing or bans.
+func(s *Store) SetReview(ctx context.Context,id int64,review string)(bool,error){
+ if id<=0||(review!=""&&review!="false_positive"&&review!="confirmed_attack"){return false,fmt.Errorf("invalid review")}
+ res,err:=s.db.ExecContext(ctx,"UPDATE waf_events SET review=? WHERE id=?",review,id);if err!=nil{return false,err};n,err:=res.RowsAffected();return n>0,err
+}
 type Filter struct{
  From,To,Snapshot time.Time
- Keyword,Service,IP,Action string
+ Keyword,Service,IP,Action,Review string
  ServiceID int64
  RuleID int
  Offset,Limit int
@@ -168,20 +179,23 @@ func(s *Store) Query(ctx context.Context,f Filter)([]Event,bool,error){
  if !f.Snapshot.IsZero(){add("at_ms<=?",f.Snapshot.UnixMilli())}
  if f.IP!=""{add("client_ip=?",f.IP)}
  if f.Action=="whitelist"{clauses=append(clauses,"whitelisted=1")}else if f.Action!=""{add("action=?",f.Action);clauses=append(clauses,"whitelisted=0")}
+ if f.Review=="unreviewed"{add("review=?","")}else if f.Review!=""{if f.Review!="false_positive"&&f.Review!="confirmed_attack"{return nil,false,fmt.Errorf("invalid review")};add("review=?",f.Review)}
  if f.ServiceID>0{add("service_id=?",f.ServiceID)}
  if f.RuleID>0{add("EXISTS (SELECT 1 FROM json_each(rule_ids) WHERE value=?)",f.RuleID)}
  if f.Service!=""{add("instr(lower(service || ' ' || domain),lower(?))>0",f.Service)}
  if f.Keyword!=""{add("instr(lower(service || ' ' || domain || ' ' || client_ip || ' ' || rule_ids || ' ' || category || ' ' || method || ' ' || path),lower(?))>0",f.Keyword)}
  args=append(args,f.Limit+1,f.Offset)
- rows,err:=s.db.QueryContext(ctx,"SELECT id,at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,CASE WHEN whitelisted=1 THEN 'whitelist' ELSE action END,score,paranoia,duration_ms,partial,inbound_threshold,threshold_reached,would_block,effective_mode,path,request_id,matches FROM waf_events WHERE "+strings.Join(clauses," AND ")+" ORDER BY at_ms DESC,id DESC LIMIT ? OFFSET ?",args...)
+ rows,err:=s.db.QueryContext(ctx,"SELECT id,at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,CASE WHEN whitelisted=1 THEN 'whitelist' ELSE action END,score,paranoia,duration_ms,partial,inbound_threshold,threshold_reached,would_block,effective_mode,path,request_id,matches,detection_paranoia,detection_score,level_scores,review FROM waf_events WHERE "+strings.Join(clauses," AND ")+" ORDER BY at_ms DESC,id DESC LIMIT ? OFFSET ?",args...)
  if err!=nil{return nil,false,err};defer rows.Close()
  out:=make([]Event,0,f.Limit)
  for rows.Next(){
-  var e Event;var ms int64;var ids,matches string;var reached,would sql.NullBool
-  if err=rows.Scan(&e.ID,&ms,&e.ServiceID,&e.Service,&e.Domain,&e.Port,&e.ClientIP,&e.Method,&ids,&e.Category,&e.Action,&e.Score,&e.Paranoia,&e.DurationMS,&e.Partial,&e.Threshold,&reached,&would,&e.EffectiveMode,&e.Path,&e.RequestID,&matches);err!=nil{return nil,false,err}
+  var e Event;var ms int64;var ids,matches,levels string;var reached,would sql.NullBool;var detection sql.NullInt64
+  if err=rows.Scan(&e.ID,&ms,&e.ServiceID,&e.Service,&e.Domain,&e.Port,&e.ClientIP,&e.Method,&ids,&e.Category,&e.Action,&e.Score,&e.Paranoia,&e.DurationMS,&e.Partial,&e.Threshold,&reached,&would,&e.EffectiveMode,&e.Path,&e.RequestID,&matches,&e.DetectionParanoia,&detection,&levels,&e.Review);err!=nil{return nil,false,err}
   e.Time=time.UnixMilli(ms).UTC();if err=json.Unmarshal([]byte(ids),&e.RuleIDs);err!=nil{return nil,false,err}
   if reached.Valid{e.ThresholdReached=&reached.Bool};if would.Valid{e.WouldBlock=&would.Bool}
   if err=json.Unmarshal([]byte(matches),&e.Matches);err!=nil{return nil,false,err}
+  if detection.Valid{n:=int(detection.Int64);e.DetectionScore=&n}
+  if err=json.Unmarshal([]byte(levels),&e.LevelScores);err!=nil{return nil,false,err}
   if len(out)==f.Limit{return out,true,nil};out=append(out,e)
  }
  return out,false,rows.Err()
@@ -235,7 +249,7 @@ func(s *Store) Summary24hForService(ctx context.Context,serviceID int64)(Summary
  }
  if err=rows.Err();err!=nil{return result,err}
  // Fixed category order avoids random visual jumps on refresh.
- for _,k:=range []string{"sql_injection","xss","path_traversal","rce","protocol","scanner","other"}{
+ for _,k:=range Categories{
   if n:=categories[k];n>0{result.Categories=append(result.Categories,CategoryCount{k,n})}
  }
  // The denominator and numerator come from the same completed native access

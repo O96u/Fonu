@@ -13,8 +13,8 @@ type Coverage={off:number;detect:number;block:number;total:number;global:Mode}
 const summary=ref<WAFSummary|null>(null),loading=ref(false)
 const eventError=ref(''),coverageError=ref(''),banError=ref('')
 const coverage=ref<Coverage|null>(null),banCount=ref<number|null>(null),timeZone=ref('Asia/Shanghai')
-const names:Record<string,string>={sql_injection:'SQL 注入',xss:'XSS',path_traversal:'路径穿越',rce:'命令注入',protocol:'协议异常',scanner:'扫描',other:'其他'}
-const categories=computed(()=>(summary.value?.categories||[]).filter(c=>c.count>0).map(c=>({label:names[c.category]||c.category,count:c.count})).sort((a,b)=>b.count-a.count))
+import {wafCategory} from '../utils/wafDisplay'
+const categories=computed(()=>(summary.value?.categories||[]).filter(c=>c.count>0).map(c=>({label:wafCategory(c.category),count:c.count})).sort((a,b)=>b.count-a.count))
 const covered=computed(()=>coverage.value?coverage.value.detect+coverage.value.block:0)
 const coveragePercent=computed(()=>coverage.value?.total?Math.round(covered.value/coverage.value.total*100):0)
 const modeNames:Record<Mode,string>={off:'关闭',detect:'仅检测',block:'检测并拦截'}

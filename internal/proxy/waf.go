@@ -12,7 +12,10 @@ import (
 type WAFException struct {
  Path string `json:"path"`
  RuleID int `json:"rule_id"`
+ Variable string `json:"variable,omitempty"` // Empty preserves whole-rule exclusion.
+ Field string `json:"field,omitempty"`
 }
+var wafTargetField=regexp.MustCompile(`^[A-Za-z0-9_.$-]{1,64}$`)
 var wafPathPattern=regexp.MustCompile(`^/[A-Za-z0-9_./-]{0,255}$`)
 func ValidateWAFMode(mode string,inherit bool)error{
  switch mode{case "off","detect","block":return nil;case "", "inherit":if inherit{return nil}}
@@ -26,6 +29,12 @@ func ValidateWAFExceptions(exceptions []WAFException)error{
    return fmt.Errorf("WAF 例外必须是无查询参数、无编码的精确路径")
   }
   if e.RuleID<911000||e.RuleID>944999{return fmt.Errorf("仅允许排除 CRS 911000–944999 检测规则")}
+  switch e.Variable{
+  case "":if e.Field!=""{return fmt.Errorf("字段级例外必须指定变量")}
+  case "ARGS","ARGS_GET","ARGS_POST","REQUEST_COOKIES","REQUEST_HEADERS":if e.Field!=""&&!wafTargetField.MatchString(e.Field){return fmt.Errorf("字段名必须为 1–64 个安全字符，禁止正则和通配符")}
+  case "ARGS_NAMES","REQUEST_COOKIES_NAMES","REQUEST_HEADERS_NAMES","REQUEST_BODY","REQUEST_URI","REQUEST_FILENAME","REQUEST_METHOD":if e.Field!=""{return fmt.Errorf("该变量不支持字段级例外")}
+  default:return fmt.Errorf("不支持该例外变量")
+  }
   if seen[e]{return fmt.Errorf("WAF 规则例外重复")};seen[e]=true
  }
  return nil

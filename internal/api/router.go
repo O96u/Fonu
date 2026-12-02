@@ -207,6 +207,7 @@ func NewRouter(deps Deps) http.Handler {
 	protect("GET /api/logs/summary", r.logsHandler.Summary)
  protect("GET /api/logs/history", r.logsHandler.History)
  protect("DELETE /api/logs/waf", r.logsHandler.ClearWAF)
+ protect("PATCH /api/logs/waf/review", r.logsHandler.ReviewWAF)
  protect("GET /api/logs/access", r.logsHandler.Access)
 	protect("GET /api/logs/system", r.logsHandler.System)
 	protect("GET /api/logs/stream", r.logsHandler.Stream)

@@ -461,6 +461,7 @@ export const api = {
     }),
   getFRPLogs: (limit = 200, signal?: AbortSignal) => request<string[]>(`/api/frp/logs?limit=${limit}`, { signal }),
 
+  reviewWAFLog:(id:number,review:string)=>request<{review:string}>('/api/logs/waf/review',{method:'PATCH',body:JSON.stringify({id,review})}),
   clearWAFLogs:()=>request<{deleted:number}>('/api/logs/waf',{method:'DELETE'}),
   getLogSummary: (signal?: AbortSignal, force=false) => request<{sources:Record<string,{count:number;error?:string}>;updated_at:string}>('/api/logs/summary'+(force?'?force=1':''),{signal}),
   getLogHistory: (params: Record<string,string|number|undefined>, signal?: AbortSignal) => {

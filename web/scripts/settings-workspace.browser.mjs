@@ -170,7 +170,7 @@ try {
  assert.equal(await ruleSwitch.getAttribute('aria-checked'),'false')
  await ruleSwitch.click()
  assert.equal(await ruleSwitch.getAttribute('aria-checked'),'true')
- const levelHelp=page.getByRole('button',{name:'防护等级说明',exact:true})
+ const levelHelp=page.getByRole('button',{name:'拦截防护等级（Blocking Paranoia Level）说明',exact:true})
  await levelHelp.click()
  await page.getByText('PL4 · 极严格',{exact:true}).waitFor()
  const helpBounds=await page.locator('.field-help-content').boundingBox()

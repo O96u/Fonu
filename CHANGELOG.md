@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- 同步 Coraza 3.8.1 推荐配置、运行时版本与 CRS Plugin Contract；保留原 HTTP 兼容配置语义。
+- 增加独立检测/拦截 PL、检测评分与各等级评分、变量/字段级规则例外、统一命中分类及人工审核。
+- 添加官方固定版本回归样本及 Fonu 调优回归测试，保留旧配置和日志兼容。
+
 - 迁移官方独立 CRS 模块至 4.31.0，自动报告内置版本；保留 Coraza 3.8.1 引擎及原推荐配置。
 - 采用上游 942290 Cookie 误报修复，新增检测/拦截回归；适配 CRS 4.31 的 HTTP 方法允许列表格式，兼容开关统一为 HTTP 策略兼容。
 

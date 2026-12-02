@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"sort"
+ "regexp"
 	"strconv"
 	"strings"
 
@@ -97,14 +98,16 @@ func profileDirectives(p proxy.WAFProfile)(string,error){
 	disabled:=map[string]bool{}
 	for _,name:=range p.DisabledFiles{disabled[name]=true}
 	var b strings.Builder
-	if p.Paranoia!=1||p.InboundThreshold!=5{
-		fmt.Fprintf(&b,"SecAction \"id:19999,phase:1,pass,nolog,setvar:'tx.blocking_paranoia_level=%d',setvar:'tx.detection_paranoia_level=%d',setvar:'tx.inbound_anomaly_score_threshold=%d'\"\n",p.Paranoia,p.Paranoia,p.InboundThreshold)
+	if p.Paranoia!=1||p.DetectionLevel()!=1||p.InboundThreshold!=5{
+		fmt.Fprintf(&b,"SecAction \"id:19999,phase:1,pass,nolog,setvar:'tx.blocking_paranoia_level=%d',setvar:'tx.detection_paranoia_level=%d',setvar:'tx.inbound_anomaly_score_threshold=%d'\"\n",p.Paranoia,p.DetectionLevel(),p.InboundThreshold)
 	}
-	// CRS 4.31 requires pipe-delimited HTTP methods; preserve the existing
-	// compatibility policy without accepting partial method names.
-	if p.WebDAV{
-		b.WriteString("SecAction \"id:19998,phase:1,pass,nolog,setvar:'tx.allowed_methods=|GET| |HEAD| |POST| |OPTIONS| |PUT| |DELETE| |PATCH| |PROPFIND| |PROPPATCH| |MKCOL| |MOVE| |COPY| |LOCK| |UNLOCK| |REPORT| |SEARCH|',setvar:'tx.allowed_request_content_type=|application/x-www-form-urlencoded| |multipart/form-data| |text/xml| |application/xml| |application/soap+xml| |application/json| |application/octet-stream| |text/plain|',setvar:'tx.restricted_headers_basic=/content-encoding/ /proxy/ /x-http-method-override/ /x-http-method/ /x-method-override/ /x-middleware-subrequest/ /expect/'\"\n")
-	}
+ // Use the CRS 4.31 plugin list contract for additions. Restricted headers
+ // need removals, not additions: derive the list from the embedded default
+ // and remove only the three previously supported compatibility headers.
+ if p.WebDAV{
+  headers,err:=compatibilityRestrictedHeaders();if err!=nil{return "",err}
+  fmt.Fprintf(&b,"SecAction \"id:19998,phase:1,pass,nolog,setvar:'tx.plugin_allowed_methods_19998=|PUT| |DELETE| |PATCH| |PROPFIND| |PROPPATCH| |MKCOL| |MOVE| |COPY| |LOCK| |UNLOCK| |REPORT| |SEARCH|',setvar:'tx.plugin_allowed_request_content_type_19998=|application/octet-stream| |text/plain|',setvar:'tx.restricted_headers_basic=%s'\"\n",headers)
+ }
 	// CRS post-configuration references detection IDs (e.g. target updates).
 	// Load the complete bundle first, then remove disabled rule ranges so
 	// those references can compile. Keep the mandatory control files intact.
@@ -115,4 +118,18 @@ func profileDirectives(p proxy.WAFProfile)(string,error){
 	custom,err:=customProfileDirectives(p,catalog,false);if err!=nil{return "",err}
 	b.WriteString(custom)
 	return b.String(),nil
+}
+
+var restrictedHeaderDefault=regexp.MustCompile(`setvar:'tx\.restricted_headers_basic=([^'%]+)'`)
+func compatibilityRestrictedHeaders()(string,error){
+ data,err:=fs.ReadFile(crs.FS,"@owasp_crs/REQUEST-901-INITIALIZATION.conf");if err!=nil{return "",err}
+ m:=restrictedHeaderDefault.FindStringSubmatch(string(data));if len(m)!=2{return "",fmt.Errorf("CRS restricted headers default unavailable")}
+ var out []string
+ for _,header:=range strings.Fields(m[1]){
+  switch header{case "/lock-token/","/content-range/","/if/":continue}
+  if !regexp.MustCompile(`^/[a-z0-9-]+/$`).MatchString(header){return "",fmt.Errorf("unexpected CRS header policy format")}
+  out=append(out,header)
+ }
+ if len(out)==0{return "",fmt.Errorf("CRS restricted headers default empty")}
+ return strings.Join(out," "),nil
 }

@@ -16,7 +16,7 @@ try {
  await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:base})
  const errors=[]
  page.on('pageerror',err=>errors.push(err.message))
- const blocked={global:false,rule:false};const changes=[];let wafCleared=false;const correlation="0123456789abcdef0123456789abcdef"
+ const blocked={global:false,rule:false};const changes=[];let wafCleared=false;let reviewState="";const correlation="0123456789abcdef0123456789abcdef"
  const rows=[{time:'2026-11-26T14:09:31+08:00',domain:'203.0.113.10',method:'GET',path:'/login',status:403,response_time:0.002,client_ip:'192.0.2.1',upstream:'-',geo:'海外'},{time:'2026-11-26T14:09:32+08:00',domain:'media.example.com',server_port:443,method:'GET',path:'/',status:200,response_time:0.01,client_ip:'192.0.2.2',upstream:'127.0.0.1:80'}]
  rows.push(...Array.from({length:24},(_,i)=>({...rows[1],path:'/history/'+i})))
  await page.route('**/*',async route=>{
@@ -34,11 +34,13 @@ try {
   const req=route.request().postDataJSON();const scope=req.host==='media.example.com'?'rule':'global';assert.equal(req.ip,scope==='rule'?'192.0.2.2':'192.0.2.1');if(req.action!=='inspect'){assert.equal(req.confirmed,true);assert.equal(req.scope,scope);if(scope==='rule')assert.equal(req.rule_id,7);changes.push(scope+':'+req.action);blocked[scope]=req.action==='block'}
   data={scope,rule_id:scope==='rule'?7:undefined,rule_name:scope==='rule'?'Media':undefined,ip:req.ip,exact:blocked[scope],covered:false,changed:req.action!=='inspect',custom_config:false,whitelist_mode:false}
  }
+ else if(url.pathname==='/api/logs/waf/review'&&route.request().method()==='PATCH'){reviewState=route.request().postDataJSON().review;data={review:reviewState}}
  else if(url.pathname==='/api/logs/waf'&&route.request().method()==='DELETE'){wafCleared=true;data={deleted:2}}
  else if(url.pathname==='/api/logs/summary')data={sources:{system:{count:42},access:{count:1286},frp:{count:86},waf:{count:wafCleared?0:2}},updated_at:rows[0].time}
  else if(url.pathname==='/api/logs/history'){
   const source=url.searchParams.get('source'),offset=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||20)
   let matching=source==='waf'?[{id:1,time:rows[0].time,service_id:7,service:'Media',domain:'media.example.com',port:443,client_ip:'192.0.2.2',method:'GET',rule_ids:[942100,949110],category:'sql_injection',action:'block',score:5,inbound_threshold:5,threshold_reached:true,would_block:true,effective_mode:'block',path:'/api/sync',request_id:correlation,matches:[{rule_id:942100,name:'SQL injection',targets:[{variable:'ARGS',field:'q'}]}],paranoia:1,duration_ms:1.2},{id:2,time:rows[0].time,service_id:7,service:'Media',domain:'media.example.com',port:443,client_ip:'192.0.2.3',method:'GET',rule_ids:[942290],category:'sql_injection',action:'whitelist',score:-1,paranoia:1,duration_ms:1.2}]:source==='access'?rows.filter(r=>!url.searchParams.get('ip')||r.client_ip===url.searchParams.get('ip')):source==='system'?[{time:rows[0].time,level:'INFO',module:'SYSTEM',message:'Fonu started'}]:['2026-11-26 14:09:31 [I] [client] login success']
+  if(source==='waf'){matching=matching.map(r=>({...r,review:r.rule_ids.includes(942100)?reviewState:''}));if(url.searchParams.get('review'))matching=matching.filter(r=>r.review===(url.searchParams.get('review')==='unreviewed'?'':url.searchParams.get('review')))}
   if(source==='waf'&&wafCleared)matching=[]
   if(source==='waf'&&url.searchParams.get('rule_id'))matching=matching.filter(r=>r.rule_ids.includes(Number(url.searchParams.get('rule_id'))))
   if(source==='access'&&url.searchParams.get('request_id'))matching=url.searchParams.get('request_id')===correlation?[rows[1]]:[]
@@ -109,6 +111,14 @@ try {
  await page.getByTestId('log-detail-fields').getByText('命中类型',{exact:true}).waitFor()
  await page.locator('.waf-match-details').getByText('ARGS : q',{exact:true}).waitFor()
  await page.getByRole('button',{name:'关联访问日志',exact:true}).waitFor()
+ await page.locator('[aria-label="WAF 人工审核"]').click()
+ await page.locator('.n-base-select-option:visible').filter({hasText:/^已确认误报$/}).click()
+ await Promise.all([
+  page.waitForResponse(r=>new URL(r.url()).pathname==='/api/logs/waf/review'&&r.request().method()==='PATCH'&&r.status()===200),
+  page.getByRole('button',{name:'确认',exact:true}).click()
+ ])
+ await page.getByTestId('log-detail-fields').getByText('已确认误报',{exact:true}).waitFor()
+ assert.equal(reviewState,'false_positive')
  const raw=await page.locator('.detail-console').textContent()
  await page.getByRole('button',{name:'复制记录',exact:true}).click()
  await page.waitForFunction(expected=>navigator.clipboard.readText().then(t=>t===expected),raw)

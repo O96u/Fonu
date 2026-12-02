@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/corazawaf/coraza/v3 v3.8.1
-	github.com/corazawaf/coraza-coreruleset/coraza/v3 v3.5.0
+	github.com/corazawaf/coraza-coreruleset/coraza/v3 v3.8.1
 	github.com/corazawaf/coraza-coreruleset/crs/v4 v4.31.0
 	github.com/go-acme/lego/v4 v4.35.2
 	github.com/google/uuid v1.6.0
@@ -19,6 +19,7 @@ require (
 	golang.org/x/crypto v0.58.0
 	golang.org/x/net v0.60.0
 	golang.org/x/sys v0.49.0
+	go.yaml.in/yaml/v3 v3.0.5
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1
 	modernc.org/sqlite v1.34.4
 )
@@ -39,7 +40,6 @@ require (
 	github.com/rogpeppe/go-internal v1.8.1 // indirect
 	github.com/volcengine/volc-sdk-golang v1.0.242 // indirect
 	go.mongodb.org/mongo-driver v1.17.9 // indirect
-	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/mod v0.41.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/text v0.43.0 // indirect

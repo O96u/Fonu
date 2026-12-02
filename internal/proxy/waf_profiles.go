@@ -26,7 +26,8 @@ type WAFProfile struct {
 	Name string `json:"name"`
 	DisabledFiles []string `json:"disabled_files"`
 	CustomRules []CustomWAFRule `json:"custom_rules,omitempty"`
-	Paranoia int `json:"paranoia"`
+	Paranoia int `json:"paranoia"` // Blocking paranoia level; retain legacy key.
+ DetectionParanoia int `json:"detection_paranoia,omitempty"` // Zero inherits blocking level.
 	InboundThreshold int `json:"inbound_threshold"`
 	BodyLimitKiB int `json:"body_limit_kib"`
 	Overflow string `json:"overflow"`
@@ -39,6 +40,7 @@ type WAFProfiles struct {
 	DefaultID string `json:"default_id"`
 	Profiles []WAFProfile `json:"profiles"`
 }
+func(p WAFProfile) DetectionLevel() int {if p.DetectionParanoia==0{return p.Paranoia};return p.DetectionParanoia}
 func DefaultWAFProfile() WAFProfile {
 	return WAFProfile{ID:"default",Name:"默认防护",DisabledFiles:[]string{},Paranoia:1,InboundThreshold:5,BodyLimitKiB:128,Overflow:"reject",BanWindowSeconds:120,BanDurationSeconds:3600}
 }
@@ -63,6 +65,7 @@ func (s WAFProfiles) Validate() error {
 		seen[p.ID]=true
 		if strings.TrimSpace(p.Name)==""||len([]rune(p.Name))>60 {return fmt.Errorf("规则组名称必须为 1–60 字符")}
 		if p.Paranoia<1||p.Paranoia>4||p.InboundThreshold<1||p.InboundThreshold>20 {return fmt.Errorf("防护等级或入站阈值超出范围")}
+		if p.DetectionLevel()<p.Paranoia||p.DetectionLevel()>4{return fmt.Errorf("检测防护等级不得低于拦截防护等级，且最多 PL4")}
 		if p.BodyLimitKiB<16||p.BodyLimitKiB>MaxWAFBodyKiB {return fmt.Errorf("请求体检测上限必须为 16–%d KiB",MaxWAFBodyKiB)}
 		if p.Overflow!="reject"&&p.Overflow!="partial" {return fmt.Errorf("超限处理策略无效")}
 		if len(p.CustomRules)>MaxCustomWAFFiles{return fmt.Errorf("每个规则组最多 %d 个自定义文件",MaxCustomWAFFiles)}
