@@ -20,13 +20,15 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 
 ## 构建
 
-[`scripts/build-fpk.sh`](scripts/build-fpk.sh) 在 Ubuntu 24.04 / 24.04-arm 上构建 Go 网关，再打出两个包：`fonu_<version>_<arch>.fpk`（应用用户）和 `fonu_<version>_<arch>_root.fpk`（root）。只要其中一个时设置 `FPK_VARIANT=package` 或 `FPK_VARIANT=root`。
+> v3 正在迁移 fnpack 1.3.3 开发者签名体系。当前仅允许生成明确带 `_unsigned` 后缀的个人设备测试包，暂停新 v3 公开 Release，详见 [签名迁移](../../docs/fnos-signing.md)。历史包不受影响。
+
+[`scripts/build-fpk.sh`](scripts/build-fpk.sh) 在 Ubuntu 24.04 / 24.04-arm 上构建 Go 网关，再打出两个包：`fonu_<version>_<arch>_unsigned.fpk`（应用用户）和 `fonu_<version>_<arch>_root_unsigned.fpk`（root）。只要其中一个时设置 `FPK_VARIANT=package` 或 `FPK_VARIANT=root`。
 
 | 方式 | 说明 |
 |------|------|
-| **测试版发布** | 在 `v3` 分支更新发布请求文件或手动运行 Release；验证与打包通过后创建 Pre-release，正式版仍受门禁限制 |
+| **测试版发布** | 暂时禁止创建新的 v3 Release，待签名及验签确认后解除门禁 |
 | **手动试包** | Actions → **Release** → **Run workflow**，选择 `v3`，填写 `tag`（如 `v3.0.0-beta.2`）；不勾选 `publish` 时只构建测试包，产物在 Actions Artifacts 中 |
-| **本地 Linux** | 准备 Go、Node.js、pnpm、fnpack、curl、rsync、Python 3 等构建依赖后执行 `packaging/fonu-fpk/scripts/build-fpk.sh amd64 3.0.0-beta.2` |
+| **本地 Linux** | 准备 Go、Node.js、pnpm、fnpack 1.3.3、curl、rsync、Python 3 等构建依赖后执行 `packaging/fonu-fpk/scripts/build-fpk.sh amd64 3.0.0-beta.2` |
 
 公开发行包从 Release **Assets** 下载；手动试包从对应 Actions **Artifacts** 下载并解压，实际安装文件为 `.fpk`。
 

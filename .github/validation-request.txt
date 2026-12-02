@@ -1,1 +1,1 @@
-v3 validation: fix retired test references and verify favicon discovery, concurrency, stale disk cache
+v3 validation: fnpack 1.3.3 private test mode, signing material checks and release gate

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build Fonu native .fpk for fnOS (linux/amd64 or linux/arm64).
 # Usage: ./scripts/build-fpk.sh <amd64|arm64> [version]
-# FPK_VARIANT=package|root|both (default both). Root is a sideload package, not an app-store build.
+# FPK_VARIANT=package|root|both (default both). Unsigned output is for private device testing only.
 # Intended for Linux CI. Requires curl, go, node/pnpm, python3, fnpack.
 set -euo pipefail
 
@@ -95,9 +95,8 @@ resolve_fnpack_bin() {
   local candidate
   for candidate in \
     "${CACHE_DIR}/fnpack" \
-    "${CACHE_DIR}/fnpack-1.2.3-linux-amd64" \
-    "${CACHE_DIR}/fnpack-1.2.3-linux-arm64" \
-    "${CACHE_DIR}/fnpack-1.2.3-windows-amd64.exe"; do
+    "${CACHE_DIR}/fnpack-1.3.3-linux-amd64" \
+    "${CACHE_DIR}/fnpack-1.3.3-linux-arm"; do
     if [ -f "${candidate}" ]; then
       FNPACK_BIN="${candidate}"
       return 0
@@ -111,20 +110,19 @@ echo "==> Fonu FPK build (${ARCH}, v${VERSION})"
 # Keep compilation and packaging independently runnable in CI.
 MODE="${BUILD_MODE:-all}"
 case "$MODE" in all|payload|package) ;; *) echo "invalid BUILD_MODE: $MODE" >&2; exit 1 ;; esac
-resolve_fnpack_bin
-FNPACK_BIN="$(command -v "$FNPACK_BIN" || printf '%s' "$FNPACK_BIN")"
-if [[ "$FNPACK_BIN" != /* ]]; then FNPACK_BIN="$(cd "$(dirname "$FNPACK_BIN")" && pwd)/$(basename "$FNPACK_BIN")"; fi
+if [ "$MODE" != payload ]; then
+  resolve_fnpack_bin
+  FNPACK_BIN="$(command -v "$FNPACK_BIN" || printf '%s' "$FNPACK_BIN")"
+  if [[ "$FNPACK_BIN" != /* ]]; then FNPACK_BIN="$(cd "$(dirname "$FNPACK_BIN")" && pwd)/$(basename "$FNPACK_BIN")"; fi
+  "${FNPACK_BIN}" build --help | grep -q -- --nosign || { echo "fnpack must support explicit --nosign (1.3.3); no legacy fallback" >&2; exit 1; }
+  [[ "${FPK_SIGN_MODE:-unsigned}" == unsigned ]] || { echo "Signed builds are gated pending verified official CLI and signature validation" >&2; exit 1; }
+fi
 
 echo "==> Staging FPK tree"
 rm -rf "${STAGING}"
 mkdir -p "${STAGING}"
 stage_pack_tree() {
-  if command -v rsync >/dev/null 2>&1; then
-    rsync -a --exclude='.build-*' --exclude='*.fpk' --exclude='scripts' --exclude='.cache' \
-      --exclude='LICENSE' --exclude='ICON_64.PNG' \
-      "${PACK_DIR}/" "${STAGING}/"
-    return 0
-  fi
+  # Copy only package inputs; never copy project-root credentials or scratch files.
   local name
   for name in manifest ICON.PNG ICON_256.PNG cmd config wizard app; do
     if [ -e "${PACK_DIR}/${name}" ]; then
@@ -313,11 +311,11 @@ pack_variant() {
   write_privilege "${run_as}"
   sed_inplace "s/^display_name=.*/display_name=${display_name}/" "${STAGING}/manifest"
 
-  local fpk_name="fonu_${VERSION}_${ARCH}${suffix}.fpk"
+  local fpk_name="fonu_${VERSION}_${ARCH}${suffix}_unsigned.fpk"
   rm -f "${DIST_DIR}/fonu.fpk" "${DIST_DIR}/${fpk_name}" "${STAGING}/fonu.fpk"
   (
     cd "${DIST_DIR}"
-    "${FNPACK_BIN}" build --directory "${STAGING}"
+    "${FNPACK_BIN}" build --nosign --directory "${STAGING}"
   )
   local generated="" candidate
   for candidate in "${DIST_DIR}/fonu.fpk" "${STAGING}/fonu.fpk"; do
@@ -372,7 +370,7 @@ PYVERIFY
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum "${DIST_DIR}/${fpk_name}"
   fi
-  echo "==> Done: ${DIST_DIR}/${fpk_name}"
+  echo "==> Unsigned private-test artifact: ${DIST_DIR}/${fpk_name}"
 }
 
 FPK_VARIANT="${FPK_VARIANT:-both}"

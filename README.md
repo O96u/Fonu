@@ -83,6 +83,8 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用�
 
 详细安装、权限与迁移说明见 [FPK 部署文档](packaging/fonu-fpk/README.md)。
 
+v3 正在适配飞牛新版开发者签名。新的公开 FPK 发布暂时暂停，未签名测试包仅供开发及个人设备验证，详见 [签名迁移](docs/fnos-signing.md)。v2 不在本轮修改范围内。
+
 ### Docker 部署
 
 > **v3 目前仅提供 FPK 测试版，暂不提供 Docker 镜像。** `muxui/fonu:latest` 当前仍是 v2 正式版；现阶段 Docker 安装请参照 [v2 Docker 部署文档](https://github.com/O96u/Fonu/blob/v2/docs/docker-deployment.md)。以下为 v3 后续正式开放 Docker 部署时使用的配置，镜像地址保持不变。请勿将 v3 测试数据交给当前 v2 镜像。

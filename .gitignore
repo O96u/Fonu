@@ -11,3 +11,13 @@ cmd/fonu/web/dist/
 packaging/dist/
 packaging/fonu-fpk/.cache/
 packaging/fonu-fpk/.build-*/
+
+# fnOS developer signing material (never tracked)
+**/developer.key
+**/developer.csr
+**/developer.crt
+**/developer.pem
+**/developer.cer
+**/developer.p12
+**/developer.pfx
+.fnp-signing/

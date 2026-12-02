@@ -10,7 +10,7 @@ on:
         required: true
         type: string
       publish:
-        description: 'Publish Release (unchecked = test and build FPK artifacts only)'
+        description: 'Publish Release (temporarily gated pending verified fnOS signing)'
         type: boolean
         default: false
 permissions:
@@ -55,6 +55,10 @@ jobs:
             prerelease=true
           else
             echo "::error::Unsupported release tag: $tag (use vX.Y.Z, vX.Y.Z-beta.N or vX.Y.Z-rc.N)"
+            exit 1
+          fi
+          if [[ "$publish" == true ]]; then
+            echo "::error::v3 publication is paused until the fnpack 1.3.3 developer-signing and package-verification path is validated. Use publish=false for private device test artifacts."
             exit 1
           fi
           if [[ "$publish" == true ]]; then
@@ -120,8 +124,8 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       VERSION: ${{ needs.setup.outputs.version }}
-      FNPACK_URL: ${{ vars.FNPACK_LINUX_AMD64_URL || 'https://static2.fnnas.com/fnpack/fnpack-1.2.3-linux-amd64' }}
-      FNPACK_SHA256: ${{ vars.FNPACK_LINUX_AMD64_SHA256 || '54b97fa7b70968c4d05c79840f5daeff508957d0bb2062fdb0376d00d9615c93' }}
+      FNPACK_URL: https://static2.fnnas.com/fnpack/fnpack-1.3.3-linux-amd64
+      FNPACK_SHA256: ${{ vars.FNPACK_133_LINUX_AMD64_SHA256 }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -174,12 +178,13 @@ jobs:
             apt_retry install -y "${missing[@]}"
           fi
           [[ "$(uname -m)" == x86_64 ]] || { echo "Expected an AMD64 packaging host" >&2; exit 1; }
-          [[ "$FNPACK_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "Invalid fnpack SHA256" >&2; exit 1; }
+          [[ "$FNPACK_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "::error::Set FNPACK_133_LINUX_AMD64_SHA256 to the independently verified official 1.3.3 binary digest"; exit 1; }
           mkdir -p "$RUNNER_TEMP/fnpack-bin"
-          curl --fail --location --retry 3 "$FNPACK_URL" -o "$RUNNER_TEMP/fnpack-bin/fnpack"
+          curl --fail --location --proto "=https" --proto-redir "=https" --retry 3 --max-time 120 "$FNPACK_URL" -o "$RUNNER_TEMP/fnpack-bin/fnpack"
           echo "$FNPACK_SHA256  $RUNNER_TEMP/fnpack-bin/fnpack" | sha256sum -c -
           chmod 755 "$RUNNER_TEMP/fnpack-bin/fnpack"
           "$RUNNER_TEMP/fnpack-bin/fnpack" --help
+          "$RUNNER_TEMP/fnpack-bin/fnpack" build --help | grep -- --nosign
           echo "FNPACK_BIN=$RUNNER_TEMP/fnpack-bin/fnpack" >> "$GITHUB_ENV"
 
       - name: Compile target-architecture Go payload
@@ -200,18 +205,19 @@ jobs:
           bash -n packaging/fonu-fpk/scripts/build-fpk.sh
           chmod +x packaging/fonu-fpk/scripts/build-fpk.sh packaging/fonu-fpk/cmd/*
           packaging/fonu-fpk/scripts/build-fpk.sh "${{ matrix.arch }}" "$VERSION"
-          test -s "packaging/dist/fonu_${VERSION}_${{ matrix.arch }}.fpk"
-          test -s "packaging/dist/fonu_${VERSION}_${{ matrix.arch }}_root.fpk"
+          test -s "packaging/dist/fonu_${VERSION}_${{ matrix.arch }}_unsigned.fpk"
+          test -s "packaging/dist/fonu_${VERSION}_${{ matrix.arch }}_root_unsigned.fpk"
           ls -lh packaging/dist
 
       - name: Upload ${{ matrix.arch }} package
         uses: actions/upload-artifact@v6
         with:
-          name: fonu-fpk-${{ matrix.arch }}
+          name: fonu-private-test-fpk-${{ matrix.arch }}-unsigned
           path: |
-            packaging/dist/fonu_${{ needs.setup.outputs.version }}_${{ matrix.arch }}.fpk
-            packaging/dist/fonu_${{ needs.setup.outputs.version }}_${{ matrix.arch }}_root.fpk
+            packaging/dist/fonu_${{ needs.setup.outputs.version }}_${{ matrix.arch }}_unsigned.fpk
+            packaging/dist/fonu_${{ needs.setup.outputs.version }}_${{ matrix.arch }}_root_unsigned.fpk
           if-no-files-found: error
+          retention-days: 3
   docker:
     needs: [setup, test, security, fpk]
     if: needs.setup.outputs.prerelease == 'false' && needs.setup.outputs.publish == 'true'
