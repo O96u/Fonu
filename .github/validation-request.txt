@@ -1,1 +1,1 @@
-v3 validation: numeric fnpack manifest revision mapping and deadcode warning report
+v3 validation: reactive WebDAV preset feedback and full-width HTTP policy editor
