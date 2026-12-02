@@ -2,6 +2,7 @@ package nativegateway
 
 import (
  "encoding/json"
+ crs "github.com/corazawaf/coraza-coreruleset/crs/v4"
  "github.com/fonu/fonu/internal/logstore"
 	"net/http"
 	"net/http/httptest"
@@ -169,4 +170,49 @@ func TestWAFDiagnosticPrivacyAndCorrelation(t *testing.T){
  w=httptest.NewRecorder();h.ServeHTTP(w,white)
  if w.Code!=200||len(access)!=3||!access[2].WAFInspected||!access[2].WAFHit||!access[2].WAFThresholdHit||access[2].WAFWouldBlock||!access[2].WAFScoreKnown{t.Fatalf("whitelist inspection: %+v",access)}
  if last:=decisions[len(decisions)-1];!last.Whitelisted||last.RequestID!=access[2].RequestID{t.Fatalf("whitelist correlation: %+v",last)}
+}
+
+func TestCRSReportedVersionMatchesEmbeddedRules(t *testing.T){
+ if "v"+CRSVersion!=crs.Version{t.Fatalf("reported CRS %s != embedded %s",CRSVersion,crs.Version)}
+ data,err:=ReadRuleFile("REQUEST-942-APPLICATION-ATTACK-SQLI.conf");if err!=nil{t.Fatal(err)}
+ if !strings.Contains(string(data),"OWASP_CRS/"+CRSVersion){t.Fatal("catalog does not match reported CRS")}
+}
+
+// Regression for upstream OWASP CRS issue #4349 / PR #4588. All requests
+// are synthetic and stay inside the engine; never use a real session Cookie.
+func TestCRSMongoDBCookieFalsePositive(t *testing.T){
+ for _,mode:=range []Mode{Detect,Block}{
+  engine,err:=newProfileEngine(mode,nil,nil,proxy.DefaultWAFProfile());if err!=nil{t.Fatal(err)}
+  for _,tc:=range []struct{name,cookie string;want bool}{
+   {"analytics-prefix",`analytics={"$initial":"test"}`,false},
+   {"official-issue",`mp_123_mixpanel={"distinct_id":"test","$device_id":"test","$initial_referrer":"https://example.com"}`,false},
+   {"plain-cookie","session=test-123",false},
+   {"operator-control",`filter={"$in":["test"]}`,true},
+  }{
+   t.Run(string(mode)+"/"+tc.name,func(t *testing.T){
+    req:=httptest.NewRequest("GET","http://example.test/api/accounts/revision-date",nil)
+    req.Header.Set("User-Agent","Fonu-test");req.Header.Set("Accept","*/*");req.Header.Set("Cookie",tc.cookie)
+    d,err:=engine.Inspect(req);if err!=nil{t.Fatal(err)}
+    hit:=false;for _,id:=range d.RuleIDs{if id==942290{hit=true}}
+    if hit!=tc.want{t.Fatalf("942290 hit=%v expected=%v decision=%+v",hit,tc.want,d)}
+    if mode==Detect&&d.Status!=0{t.Fatalf("detection-only rejected request: %+v",d)}
+    if tc.want&&mode==Block&&d.Status!=http.StatusForbidden{t.Fatalf("expected block: %+v",d)}
+    if !tc.want&&d.Status!=0{t.Fatalf("benign cookie blocked: %+v",d)}
+   })
+  }
+ }
+}
+
+func TestCRSHTTPPolicyMethodCompatibility(t *testing.T){
+ for _,compat:=range []bool{false,true}{
+  p:=proxy.DefaultWAFProfile();p.WebDAV=compat
+  e,err:=newProfileEngine(Block,nil,nil,p);if err!=nil{t.Fatal(err)}
+  for _,tc:=range []struct{method string;want bool}{{"GET",false},{"POST",false},{"PUT",!compat},{"PROPFIND",!compat},{"ET",true}}{
+   r:=httptest.NewRequest(tc.method,"http://example.test/api/sync",nil)
+   r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*")
+   d,err:=e.Inspect(r);if err!=nil{t.Fatal(err)}
+   hit:=false;for _,id:=range d.RuleIDs{if id==911100{hit=true};if id==920430{t.Fatalf("HTTP version policy incorrectly rejected ordinary request: %+v",d)}}
+   if hit!=tc.want||(tc.want&&d.Status!=http.StatusForbidden)||(!tc.want&&d.Status!=0){t.Fatalf("compat=%v method=%s: %+v",compat,tc.method,d)}
+  }
+ }
 }

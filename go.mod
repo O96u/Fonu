@@ -4,10 +4,12 @@ go 1.27.4
 
 require (
 	github.com/corazawaf/coraza/v3 v3.8.1
-	github.com/corazawaf/coraza-coreruleset/v4 v4.25.0
+	github.com/corazawaf/coraza-coreruleset/coraza/v3 v3.5.0
+	github.com/corazawaf/coraza-coreruleset/crs/v4 v4.31.0
 	github.com/go-acme/lego/v4 v4.35.2
 	github.com/google/uuid v1.6.0
 	github.com/huaweicloud/huaweicloud-sdk-go-v3 v0.1.222
+	github.com/jcchavezs/mergefs v0.1.1
 	github.com/lionsoul2014/ip2region/binding/golang v0.0.0-20261028042204-6a276cc7c4f9
 	github.com/nrdcg/dnspod-go v0.4.0
 	github.com/pkg/sftp v1.13.9

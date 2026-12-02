@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	coreruleset "github.com/corazawaf/coraza-coreruleset/v4"
+	crs "github.com/corazawaf/coraza-coreruleset/crs/v4"
 	"github.com/fonu/fonu/internal/proxy"
 )
 
@@ -23,7 +23,7 @@ type RuleFile struct {
 // RuleCatalog reads the exact version-pinned embedded filesystem.
 // Setup, evaluation, and inactive response files cannot be disabled.
 func RuleCatalog() ([]RuleFile,error) {
-	entries,err:=fs.ReadDir(coreruleset.FS,"@owasp_crs")
+	entries,err:=fs.ReadDir(crs.FS,"@owasp_crs")
 	if err!=nil{return nil,err}
 	out:=make([]RuleFile,0,len(entries))
 	for _,e:=range entries {
@@ -47,7 +47,7 @@ func ReadRuleFile(name string) ([]byte, error) {
 	if err != nil { return nil, err }
 	for _, file := range catalog {
 		if file.Name == name {
-			return fs.ReadFile(coreruleset.FS, "@owasp_crs/"+file.Name)
+			return fs.ReadFile(crs.FS, "@owasp_crs/"+file.Name)
 		}
 	}
 	return nil, fs.ErrNotExist
@@ -100,8 +100,10 @@ func profileDirectives(p proxy.WAFProfile)(string,error){
 	if p.Paranoia!=1||p.InboundThreshold!=5{
 		fmt.Fprintf(&b,"SecAction \"id:19999,phase:1,pass,nolog,setvar:'tx.blocking_paranoia_level=%d',setvar:'tx.detection_paranoia_level=%d',setvar:'tx.inbound_anomaly_score_threshold=%d'\"\n",p.Paranoia,p.Paranoia,p.InboundThreshold)
 	}
+	// CRS 4.31 requires pipe-delimited HTTP methods; preserve the existing
+	// compatibility policy without accepting partial method names.
 	if p.WebDAV{
-		b.WriteString("SecAction \"id:19998,phase:1,pass,nolog,setvar:'tx.allowed_methods=GET HEAD POST OPTIONS PUT DELETE PATCH PROPFIND PROPPATCH MKCOL MOVE COPY LOCK UNLOCK REPORT SEARCH',setvar:'tx.allowed_request_content_type=|application/x-www-form-urlencoded| |multipart/form-data| |text/xml| |application/xml| |application/soap+xml| |application/json| |application/octet-stream| |text/plain|',setvar:'tx.restricted_headers_basic=/content-encoding/ /proxy/ /x-http-method-override/ /x-http-method/ /x-method-override/ /x-middleware-subrequest/ /expect/'\"\n")
+		b.WriteString("SecAction \"id:19998,phase:1,pass,nolog,setvar:'tx.allowed_methods=|GET| |HEAD| |POST| |OPTIONS| |PUT| |DELETE| |PATCH| |PROPFIND| |PROPPATCH| |MKCOL| |MOVE| |COPY| |LOCK| |UNLOCK| |REPORT| |SEARCH|',setvar:'tx.allowed_request_content_type=|application/x-www-form-urlencoded| |multipart/form-data| |text/xml| |application/xml| |application/soap+xml| |application/json| |application/octet-stream| |text/plain|',setvar:'tx.restricted_headers_basic=/content-encoding/ /proxy/ /x-http-method-override/ /x-http-method/ /x-method-override/ /x-middleware-subrequest/ /expect/'\"\n")
 	}
 	// CRS post-configuration references detection IDs (e.g. target updates).
 	// Load the complete bundle first, then remove disabled rule ranges so

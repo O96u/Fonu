@@ -44,7 +44,7 @@ try{
   else if(url.pathname==='/api/proxies/traffic')data=traffic
   else if(url.pathname==='/api/proxies/traffic/snapshot')data={rules:traffic,total:{rule_id:0,connections:2,upload_rate:65536,download_rate:1048576,upload_total:1073741824,download_total:5368709120},sampled_at:new Date().toISOString(),active_window_seconds:65,rate_window_seconds:5}
   else if(url.pathname==='/api/waf/summary')data={detect:2,block:1,whitelist:4,preview:0,categories:[],trend:[],dropped:0}
-  else if(url.pathname==='/api/waf/profiles')data={config:{default_id:'default',profiles:[{id:'default',name:'默认防护',paranoia:1,inbound_threshold:5,body_limit_kib:128,overflow:'reject',webdav:false}]},files:[],revision:'test',can_rollback:false,crs_version:'4.25.0'}
+  else if(url.pathname==='/api/waf/profiles')data={config:{default_id:'default',profiles:[{id:'default',name:'默认防护',paranoia:1,inbound_threshold:5,body_limit_kib:128,overflow:'reject',webdav:false}]},files:[],revision:'test',can_rollback:false,crs_version:'4.31.0'}
   else if(url.pathname==='/api/waf/bans')data=[]
   // First response intentionally omits family objects to cover old or incomplete API responses.
   // Keep this fixture: the final browser error assertion guards region capability rendering.

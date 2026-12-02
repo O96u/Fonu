@@ -14,7 +14,9 @@ import (
  "sync"
  "time"
 
- coreruleset "github.com/corazawaf/coraza-coreruleset/v4"
+ corazaconf "github.com/corazawaf/coraza-coreruleset/coraza/v3"
+ crs "github.com/corazawaf/coraza-coreruleset/crs/v4"
+ "github.com/jcchavezs/mergefs"
  "github.com/corazawaf/coraza/v3"
  "github.com/corazawaf/coraza/v3/types"
  "github.com/fonu/fonu/internal/proxy"
@@ -22,7 +24,8 @@ import (
 )
 
 const CorazaVersion = "3.8.1"
-const CRSVersion = "4.25.0"
+// Report the version actually embedded by the official CRS module.
+var CRSVersion = strings.TrimPrefix(crs.Version, "v")
 const BodyLimit = 128 * 1024
 // Bound aggregate CRS transactions, even with several configured rule sets.
 const maxWAFTransactions=32
@@ -75,7 +78,7 @@ func newProfileEngine(mode Mode,exceptions []proxy.WAFException,paths []string,p
  if mode==Off{return e,nil}
  ruleEngine:="DetectionOnly"
  if mode==Block{ruleEngine="On"}
- // The pinned upstream bundle includes both recommended config and OWASP CRS.
+ // The independently pinned official bundles provide CRS and the unchanged legacy recommended config.
  // No raw request audit logs, no response buffering, no temporary body files.
  directives:=fmt.Sprintf(`Include @coraza.conf-recommended
 SecRuleEngine %s
@@ -90,7 +93,7 @@ Include @crs-setup.conf.example
 %s
 %s
 `,ruleEngine,limit+1,limit+1,exceptionDirectives(exceptions),profileRules)
- w,err:=coraza.NewWAF(coraza.NewWAFConfig().WithRootFS(coreruleset.FS).WithDirectives(directives).WithErrorCallback(func(types.MatchedRule){}))
+ w,err:=coraza.NewWAF(coraza.NewWAFConfig().WithRootFS(mergefs.Merge(crs.FS, corazaconf.FS)).WithDirectives(directives).WithErrorCallback(func(types.MatchedRule){}))
  if err!=nil{return nil,fmt.Errorf("compile embedded CRS: %w",err)}
  e.waf=w
  return e,nil

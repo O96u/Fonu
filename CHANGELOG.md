@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- 迁移官方独立 CRS 模块至 4.31.0，自动报告内置版本；保留 Coraza 3.8.1 引擎及原推荐配置。
+- 采用上游 942290 Cookie 误报修复，新增检测/拦截回归；适配 CRS 4.31 的 HTTP 方法允许列表格式，兼容开关统一为 HTTP 策略兼容。
+
 ## [v3.0.0-beta.18]
 
 - [完整发布说明](docs/releases/v3.0.0-beta.18.md)

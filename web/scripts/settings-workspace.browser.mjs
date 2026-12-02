@@ -46,14 +46,14 @@ try {
   }
   else if(url.pathname==='/api/settings/notify/history')data=Array.from({length:12},(_,i)=>({at:new Date(Date.UTC(2026,10,28,0,i)).toISOString(),event:i===1?'ddns_failure':'test',channel:i===1?'wecom_app':'telegram',state:i===1?'failed':'sent',detail:i===1?'通道未确认接收':'测试消息已获通道确认'}))
   else if(url.pathname==='/api/native-gateway/compatibility')data={rules:2,compatible:1,listeners:1,routes:1,low_ports:[],issues:[{rule_id:2,service:'Test service',code:'custom_rule',message:'历史手动规则需要转换'}],ready:false}
-  else if(url.pathname==='/api/native-gateway/status')data={production_engine:'go',state:'disabled',mode:'off',coraza_version:'3.8.1',crs_version:'4.25.0',requests:0,matches:0,blocks:0,partial:0,dropped_events:0,body_limit:131072,live:{state:'running',listeners:1,revision:1,waf_engines:1,metrics:{waf_requests:10,waf_micros:25000,waf_overload:0}}}
+  else if(url.pathname==='/api/native-gateway/status')data={production_engine:'go',state:'disabled',mode:'off',coraza_version:'3.8.1',crs_version:'4.31.0',requests:0,matches:0,blocks:0,partial:0,dropped_events:0,body_limit:131072,live:{state:'running',listeners:1,revision:1,waf_engines:1,metrics:{waf_requests:10,waf_micros:25000,waf_overload:0}}}
   else if(url.pathname==='/api/native-gateway/self-test')data={normal_status:200,detect_status:200,block_status:403,rule_ids:[942100],detect_rule_ids:[942100],passed:true}
   else if(url.pathname==='/api/waf/rules/REQUEST-942-APPLICATION-ATTACK-SQLI.conf/download')return route.fulfill({status:200,headers:{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="REQUEST-942-APPLICATION-ATTACK-SQLI.conf"'},body:'# fixture CRS rule\n'})
   else if(url.pathname==='/api/waf/profiles'){
    const profile={id:'default',name:'默认防护',disabled_files:[],paranoia:1,inbound_threshold:5,body_limit_kib:128,overflow:'reject',webdav:false,ban_hits:0,ban_window_seconds:120,ban_duration_seconds:3600}
    const payload=route.request().method()==='PUT'?route.request().postDataJSON():null
    if(payload){assert.equal(payload.revision,'test-revision');assert.equal(payload.config.profiles.length,2);assert.equal(payload.config.profiles[1].body_limit_kib,11264);assert.equal(payload.config.profiles[1].overflow,'reject');assert.equal(payload.config.profiles[1].custom_rules[0].name,'local.conf');assert.equal(payload.config.profiles[1].custom_rules[0].enabled,true)}
-   data={config:payload?.config||{default_id:'default',profiles:[profile]},revision:payload?'next-revision':'test-revision',can_rollback:!!payload,files:[{name:'REQUEST-901-INITIALIZATION.conf',group:901,size:100,locked:true,active:true},{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',group:942,size:200,locked:false,active:true},{name:'REQUEST-941-APPLICATION-ATTACK-XSS.conf',group:941,size:200,locked:false,active:true},{name:'RESPONSE-951-DATA-LEAKAGES-SQL.conf',group:951,size:200,locked:true,active:false}],crs_version:'4.25.0'}
+   data={config:payload?.config||{default_id:'default',profiles:[profile]},revision:payload?'next-revision':'test-revision',can_rollback:!!payload,files:[{name:'REQUEST-901-INITIALIZATION.conf',group:901,size:100,locked:true,active:true},{name:'REQUEST-942-APPLICATION-ATTACK-SQLI.conf',group:942,size:200,locked:false,active:true},{name:'REQUEST-941-APPLICATION-ATTACK-XSS.conf',group:941,size:200,locked:false,active:true},{name:'RESPONSE-951-DATA-LEAKAGES-SQL.conf',group:951,size:200,locked:true,active:false}],crs_version:'4.31.0'}
   }
   else if(url.pathname==='/api/waf/bans')data=[]
   else if(url.pathname==='/api/waf/summary')data={from:'2026-11-30T00:00:00Z',to:'2026-12-01T00:00:00Z',detect:2,block:1,whitelist:4,preview:0,inspected:100,inspected_hits:7,threshold_hits:5,would_block_hits:3,score_known:100,categories:[{category:'other',count:3}],trend:[{from:'2026-11-30T00:00:00Z',detect:2,block:1,whitelist:4}],dropped:0}
@@ -186,7 +186,7 @@ try {
  await page.locator('.n-base-select-option:visible').filter({hasText:/^大文件与 WebDAV$/}).click()
  await page.getByRole('button',{name:'添加规则组',exact:true}).click()
  await page.getByRole('dialog',{name:'编辑规则组 · 大文件传输'}).waitFor()
- await page.getByRole('dialog').getByText('扩展请求协议兼容',{exact:false}).first().waitFor()
+ await page.getByRole('dialog').getByText('HTTP 策略兼容',{exact:false}).first().waitFor()
  await page.getByRole('dialog').getByRole('button',{name:'删除组',exact:true}).click()
  await page.locator('.editor-frame').waitFor({state:'hidden'})
  await page.locator('[aria-label="规则组预设"]').click()
