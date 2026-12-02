@@ -115,7 +115,19 @@ if [ "$MODE" != payload ]; then
   FNPACK_BIN="$(command -v "$FNPACK_BIN" || printf '%s' "$FNPACK_BIN")"
   if [[ "$FNPACK_BIN" != /* ]]; then FNPACK_BIN="$(cd "$(dirname "$FNPACK_BIN")" && pwd)/$(basename "$FNPACK_BIN")"; fi
   "${FNPACK_BIN}" build --help | grep -q -- --nosign || { echo "fnpack must support explicit --nosign (1.3.3); no legacy fallback" >&2; exit 1; }
-  [[ "${FPK_SIGN_MODE:-unsigned}" == unsigned ]] || { echo "Signed builds are gated pending verified official CLI and signature validation" >&2; exit 1; }
+  FPK_SIGN_MODE="${FPK_SIGN_MODE:-unsigned}"
+  case "$FPK_SIGN_MODE" in
+    unsigned) SIGN_ARGS=(--nosign); SIGN_SUFFIX=unsigned ;;
+    signed)
+      [[ "${FPK_VARIANT:-both}" == package ]] || { echo "Signed device tests currently support ordinary packages only" >&2; exit 1; }
+      : "${FPK_KEY_FILE:?Set absolute developer key path}" "${FPK_CERT_FILE:?Set absolute developer certificate path}"
+      [[ "$FPK_KEY_FILE" == /* && "$FPK_CERT_FILE" == /* ]] || { echo "Signing files must use absolute paths" >&2; exit 1; }
+      bash "$SCRIPT_DIR/check-signing-material.sh" "$FPK_KEY_FILE" "$FPK_CERT_FILE"
+      SIGN_ARGS=(--key "$FPK_KEY_FILE" --cert "$FPK_CERT_FILE")
+      SIGN_SUFFIX=signed-test
+      ;;
+    *) echo "Invalid FPK_SIGN_MODE" >&2; exit 1 ;;
+  esac
 fi
 
 echo "==> Staging FPK tree"
@@ -316,11 +328,11 @@ pack_variant() {
   write_privilege "${run_as}"
   sed_inplace "s/^display_name=.*/display_name=${display_name}/" "${STAGING}/manifest"
 
-  local fpk_name="fonu_${VERSION}_${ARCH}${suffix}_unsigned.fpk"
+  local fpk_name="fonu_${VERSION}_${ARCH}${suffix}_${SIGN_SUFFIX}.fpk"
   rm -f "${DIST_DIR}/fonu.fpk" "${DIST_DIR}/${fpk_name}" "${STAGING}/fonu.fpk"
   (
     cd "${DIST_DIR}"
-    "${FNPACK_BIN}" build --nosign --directory "${STAGING}"
+    "${FNPACK_BIN}" build "${SIGN_ARGS[@]}" --directory "${STAGING}"
   )
   local generated="" candidate
   for candidate in "${DIST_DIR}/fonu.fpk" "${STAGING}/fonu.fpk"; do
@@ -375,7 +387,7 @@ PYVERIFY
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum "${DIST_DIR}/${fpk_name}"
   fi
-  echo "==> Unsigned device-test artifact: ${DIST_DIR}/${fpk_name}"
+  echo "==> ${SIGN_SUFFIX} device-test artifact: ${DIST_DIR}/${fpk_name}"
 }
 
 FPK_VARIANT="${FPK_VARIANT:-both}"

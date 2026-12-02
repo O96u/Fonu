@@ -20,7 +20,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 
 ## 构建
 
-> v3 正在迁移 fnpack 1.3.3 开发者签名体系。当前仅允许生成明确带 `_unsigned` 后缀的个人设备测试包，暂停新 v3 公开 Release，详见 [签名迁移](../../docs/fnos-signing.md)。历史包不受影响。
+> v3 正在迁移 fnpack 1.3.3 开发者签名体系。当前支持普通包 `_signed-test` 签名测试和 `_unsigned` 调试包，暂停新 v3 公开 Release，详见 [签名迁移](../../docs/fnos-signing.md)。历史包不受影响。
 
 [`scripts/build-fpk.sh`](scripts/build-fpk.sh) 在 Ubuntu 24.04 / 24.04-arm 上构建 Go 网关，再打出两个包：`fonu_<version>_<arch>_unsigned.fpk`（应用用户）和 `fonu_<version>_<arch>_root_unsigned.fpk`（root）。只要其中一个时设置 `FPK_VARIANT=package` 或 `FPK_VARIANT=root`。
 

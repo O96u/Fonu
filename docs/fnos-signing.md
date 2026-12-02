@@ -1,5 +1,5 @@
 # v3 飞牛 FPK 签名迁移
-范围仅限 v3；v2 保持原状。2026-11-19 文档更新记录称 fnpack 1.3.3 支持打包签名：[官方文档](https://developer.fnnas.com/docs/cli/fnpack/)；[文档镜像](https://github.com/ckcoding/fnnas-docs/blob/main/ALL_DOCS.md)。当前官方文档站无法直接读取完整签名参数，因此不猜测参数，不假设 SHA256 等价于应用签名。
+范围仅限 v3；v2 保持原状。2026-11-19 文档更新记录称 fnpack 1.3.3 支持打包签名：[官方文档](https://developer.fnnas.com/docs/cli/fnpack/)；[文档镜像](https://github.com/ckcoding/fnnas-docs/blob/main/ALL_DOCS.md)。官方工具探测 CI #46837776487 已确认 fnpack 1.3.3 支持 `build --key FILE --cert FILE` 和 `--nosign`。SHA256 不等于应用签名。
 
 ## 开发者证书
 在自己的安全电脑执行（不要覆盖已有私钥）：
@@ -16,11 +16,14 @@ chmod 600 developer.key
 bash packaging/fonu-fpk/scripts/check-signing-material.sh developer.key developer.crt
 ```
 
-文件名 developer.crt 为示例，以实际下载证书文件为准。该检查只验证 PEM 公私钥匹配、权限和日期，不验证官方信任链。测试使用自签名临时证书，不冒充官方签发证书。暂不注入任何 Actions 签名 Secrets。
+文件名 developer.crt 为示例，以实际下载证书文件为准。该检查只验证 PEM 公私钥匹配、权限和日期，不验证官方信任链。测试使用自签名临时证书，不冒充官方签发证书。手动签名测试使用仓库 Secrets `FNPACK_DEVELOPER_KEY`、`FNPACK_DEVELOPER_CERT`（PEM 原文）；仅在打包步骤写入 runner 临时目录，限制权限，完成后清理。
 
 ## 测试包与发布门禁
 fnpack 1.3.3 使用明确的 --nosign 生成仅供开发及个人设备测试的 _unsigned.fpk，保留 AMD64/ARM64 和普通/Root 测试变体。新版工具的可信 SHA256 配置为仓库变量 FNPACK_133_LINUX_AMD64_SHA256；旧 1.2.3 的摘要不可复用。Validation 中独立诊断任务只输出官方下载候选文件摘要及帮助，不接触签名凭据；观测摘要本身不代表官方认证。Release 使用固定 HTTPS URL 和独立核对过的摘要，不接受未校验二进制。
 
-暂时禁止公开发布 v3 FPK（包含 Beta），避免误分发未签名包。选择 v3 的 Release 手动构建且 publish=false 可生成短期测试 Artifacts；未签名包不保证在新系统可安装，不能用于应用审核或公开分发。保留既有正式版和 Release，不删除历史资产。签名参数、官方验签机制、证书信任、签名后归档结构、旧包覆盖升级及 Root 分发限制需要通过官方工具与测试设备确认后，才能启用签名构建和发布。普通包保留 run-as=package 作为上架候选。
+暂时禁止公开发布 v3 FPK（包含 Beta），避免误分发未签名包。选择 v3 的 Release 手动构建且 publish=false 可生成短期测试 Artifacts；未签名包不保证在新系统可安装，不能用于应用审核或公开分发。保留既有正式版和 Release，不删除历史资产。签名测试构建已接入；官方验签机制、证书信任、签名后归档结构、旧包覆盖升级及 Root 分发限制仍待确认，公开发布保持门禁。普通包保留 run-as=package 作为上架候选。
 
 GitHub 公共仓库 Actions Artifacts 并不是私有存储，命名为设备测试包不等于限制访问；不要把证书私钥、实际签名凭据或内部数据放入 Artifacts。
+
+## 签名测试
+在 v3 Release 手动入口选 tag v3.0.0-beta.21，signing=signed，publish=false。只构建普通 AMD64/ARM64 包；Root 仅保留 unsigned 调试路径。证书签名模式不会自动退回 --nosign。检查产物存在、原有归档/架构/负载完整性及最终 SHA256；尚未确认官方独立验签接口，签名包仍需在飞牛上验证，若归档结构变化导致校验失败则停止构建，不绕过检查。公开 Release 继续禁止。

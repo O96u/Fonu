@@ -1,1 +1,1 @@
-v3 validation: fnpack 1.3.3 private test mode, signing material checks and release gate
+v3 validation: wire verified fnpack signing CLI into manual ordinary FPK test builds
