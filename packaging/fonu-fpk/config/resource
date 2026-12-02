@@ -1,9 +1,9 @@
 {
     "data-share": {
         "shares": [
-            { "name": "fonu/etc" },
-            { "name": "fonu/www" },
-            { "name": "fonu/certs" }
+            { "name": "com.muxui.fonu/etc" },
+            { "name": "com.muxui.fonu/www" },
+            { "name": "com.muxui.fonu/certs" }
         ]
     }
 }

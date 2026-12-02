@@ -9,7 +9,7 @@ export wizard_admin_username="test-admin" wizard_admin_password="test-password-1
 export wizard_admin_port=16893
 unset wizard_http_port wizard_https_port
 mkdir -p "$TRIM_APPDEST/ui"
-printf '%s\n' '{".url":{"fonu.Application":{"port":"6893"}}}' > "$TRIM_APPDEST/ui/config"
+printf '%s\n' '{".url":{"com.muxui.fonu.Application":{"port":"6893"}}}' > "$TRIM_APPDEST/ui/config"
 cmd="$(cd "$(dirname "${BASH_SOURCE[0]}")/../cmd" && pwd)"
 bash "$cmd/install_callback"
 test -d "$TRIM_PKGVAR/gateway"
@@ -23,7 +23,7 @@ if grep -q '^FONU_NGINX_.*PORT=' "$TRIM_PKGETC/fonu.env"; then echo 'legacy port
 python3 - "$TRIM_PKGVAR/admin.bootstrap" "$TRIM_APPDEST/ui/config" <<'PY'
 import json,sys
 assert json.load(open(sys.argv[1])) == {"username":"test-admin","password":"test-password-123"}
-assert json.load(open(sys.argv[2]))[".url"]["fonu.Application"]["port"] == "16893"
+assert json.load(open(sys.argv[2]))[".url"]["com.muxui.fonu.Application"]["port"] == "16893"
 PY
 printf 'database fixture' > "$TRIM_PKGVAR/fonu.db"
 printf 'secret fixture' > "$TRIM_PKGETC/session_secret"
@@ -45,16 +45,18 @@ grep -q '^FONU_LISTEN=:18080$' "$TRIM_PKGETC/fonu.env"
 if grep -q '^FONU_PROXY_.*PORT=' "$TRIM_PKGETC/fonu.env"; then echo 'obsolete port options in config' >&2; exit 1; fi
 python3 - "$TRIM_APPDEST/ui/config" <<'PY'
 import json,sys
-assert json.load(open(sys.argv[1]))[".url"]["fonu.Application"]["port"] == "18080"
+assert json.load(open(sys.argv[1]))[".url"]["com.muxui.fonu.Application"]["port"] == "18080"
 PY
 
 # Admin-only changes preserve explicitly configured legacy proxy ports.
-printf '%s\n' 'FONU_PROXY_HTTP_PORT=19080' 'FONU_PROXY_HTTPS_PORT=19443' >> "$TRIM_PKGETC/fonu.env"
+printf '%s\n' 'FONU_PROXY_HTTP_PORT=19080' 'FONU_PROXY_HTTPS_PORT=19443' 'export FONU_FRPC_BIN=/custom/frpc' '# retained comment' >> "$TRIM_PKGETC/fonu.env"
 export wizard_admin_port=16893
 bash "$cmd/config_callback"
 grep -q '^FONU_ADMIN_PORT=16893$' "$TRIM_PKGETC/fonu.env"
 grep -q '^FONU_PROXY_HTTP_PORT=19080$' "$TRIM_PKGETC/fonu.env"
 grep -q '^FONU_PROXY_HTTPS_PORT=19443$' "$TRIM_PKGETC/fonu.env"
+grep -q '^export FONU_FRPC_BIN=/custom/frpc$' "$TRIM_PKGETC/fonu.env"
+grep -q '^# retained comment$' "$TRIM_PKGETC/fonu.env"
 # Verify one-time environment migration and preserve unrelated secrets.
 cp "$TRIM_PKGETC/fonu.env" "$root/native.env"
 printf '%s\n' 'FONU_ADMIN_PORT=16893' 'FONU_NGINX_HTTP_PORT=19080' 'FONU_NGINX_HTTPS_PORT=19443' 'FONU_NGINX_BIN=/obsolete' 'FONU_SESSION_SECRET=keep-me' > "$TRIM_PKGETC/fonu.env"
@@ -89,8 +91,8 @@ echo "FPK stale PID checks passed"
 
 # Validate purge candidates without executing destructive callbacks.
 . "$cmd/uninstall_purge_data.sh"
-is_fonu_share_path "$root/fonu/certs"
-for bad in / /etc /volume1 /volume1/fonu /volume1/fonu/../fonu/certs /volume1/fonu/other; do
+is_fonu_share_path "$root/com.muxui.fonu/certs"
+for bad in / /etc /volume1 /volume1/fonu /volume1/fonu/certs /volume1/com.muxui.fonu/../com.muxui.fonu/certs /volume1/com.muxui.fonu/other; do
   if is_fonu_share_path "$bad"; then echo "unsafe share accepted: $bad" >&2; exit 1; fi
 done
 echo "FPK purge path checks passed"

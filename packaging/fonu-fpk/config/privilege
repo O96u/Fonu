@@ -1,6 +1,6 @@
 {
-    "username": "fonu",
-    "groupname": "fonu",
+    "username": "fonu_v3",
+    "groupname": "fonu_v3",
     "defaults": {
         "run-as": "package"
     }

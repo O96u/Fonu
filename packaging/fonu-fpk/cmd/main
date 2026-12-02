@@ -7,7 +7,6 @@ PID_FILE="${TRIM_PKGVAR}/fonu.pid"
 LOG_FILE="${TRIM_PKGVAR}/fonu.log"
 ENV_FILE="${TRIM_PKGETC}/fonu.env"
 FRPC_PID="${TRIM_PKGVAR}/frp/frpc.pid"
-APP_ROOT="/var/apps/${TRIM_APPNAME:-fonu}"
 
 log_msg() {
   echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >>"$LOG_FILE"
@@ -46,7 +45,7 @@ ensure_runtime_dirs() {
     "${TRIM_PKGVAR}/logs"
   # Go owns gateway storage and certificates after interrupted-restore recovery.
   seed_bundled_geo
-  mkdir -p "${APP_ROOT}/shares/fonu/etc" "${APP_ROOT}/shares/fonu/www" "${APP_ROOT}/shares/fonu/certs" 2>/dev/null || true
+  # Shared directories are provisioned by fnOS from config/resource; do not create old-app paths.
 }
 
 load_env() {
@@ -123,6 +122,16 @@ start_app() {
     exit 1
   fi
 
+  # Package identities are distinct. Do not run the old and new gateways together.
+  if [ "${TRIM_APPNAME:-com.muxui.fonu}" = com.muxui.fonu ] && [ -e /var/apps/fonu/target/fonu ]; then
+    for exe in /proc/[0-9]*/exe; do
+      actual="$(readlink "$exe" 2>/dev/null || true)"
+      if [ "${actual% (deleted)}" = "$(readlink -f /var/apps/fonu/target/fonu)" ]; then
+        log_msg "Stop the legacy Fonu app before starting com.muxui.fonu"
+        return 1
+      fi
+    done
+  fi
   load_env
   if ! command -v curl >/dev/null 2>&1; then
     log_msg "curl is required for Fonu HTTP health checks"

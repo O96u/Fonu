@@ -11,13 +11,8 @@ valid_port() {
 append_preserved_fonu_env() {
   local dest="$1"
   [ ! -f "$ENV_FILE" ] && return 0
-  while IFS= read -r line; do
-    case "$line" in
-      FONU_DATA_DIR=*|FONU_SESSION_SECRET=*|FONU_PROXY_HTTP_PORT=*|FONU_PROXY_HTTPS_PORT=*|FONU_TLS_CERT_FILE=*|FONU_TLS_KEY_FILE=*)
-        printf '%s\n' "$line" >>"$dest"
-        ;;
-    esac
-  done <"$ENV_FILE"
+  # Preserve all unrelated settings, comments and exports verbatim.
+  awk '!/^[[:space:]]*(export[[:space:]]+)?FONU_(ADMIN_PORT|LISTEN)=/' "$ENV_FILE" >>"$dest"
 }
 
 if [ -f "$ENV_FILE" ]; then
@@ -35,12 +30,11 @@ if ! valid_port "$ADMIN_PORT"; then
 fi
 
 umask 077
-{
-  printf 'FONU_ADMIN_PORT=%q\n' "$ADMIN_PORT"
-  printf 'FONU_LISTEN=%q\n' ":${ADMIN_PORT}"
-} >"${ENV_FILE}.tmp"
-append_preserved_fonu_env "${ENV_FILE}.tmp"
-mv "${ENV_FILE}.tmp" "${ENV_FILE}"
+tmp="$(mktemp "${ENV_FILE}.XXXXXX")"
+trap 'rm -f -- "$tmp"' EXIT
+append_preserved_fonu_env "$tmp"
+printf 'FONU_ADMIN_PORT=%q\nFONU_LISTEN=%q\n' "$ADMIN_PORT" ":${ADMIN_PORT}" >>"$tmp"
+mv -f -- "$tmp" "${ENV_FILE}"
 chmod 600 "${ENV_FILE}"
 
 UI_CONFIG="${TRIM_APPDEST}/ui/config"
@@ -50,7 +44,7 @@ import json, sys
 path, port = sys.argv[1], sys.argv[2]
 with open(path, encoding="utf-8") as f:
     data = json.load(f)
-app = data.get(".url", {}).get("fonu.Application")
+app = data.get(".url", {}).get("com.muxui.fonu.Application")
 if isinstance(app, dict):
     app["port"] = str(port)
     with open(path, "w", encoding="utf-8") as out:

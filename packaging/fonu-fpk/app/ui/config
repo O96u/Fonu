@@ -1,6 +1,6 @@
 {
   ".url": {
-    "fonu.Application": {
+    "com.muxui.fonu.Application": {
       "noDisplay": false,
       "allUsers": true,
       "fileTypes": [],

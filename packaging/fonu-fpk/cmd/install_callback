@@ -1,7 +1,6 @@
 #!/bin/bash
 set -euo pipefail
 
-APP_ROOT="/var/apps/${TRIM_APPNAME:-fonu}"
 ENV_FILE="${TRIM_PKGETC}/fonu.env"
 BOOTSTRAP_FILE="${TRIM_PKGVAR}/admin.bootstrap"
 
@@ -13,7 +12,7 @@ mkdir -p \
   "${TRIM_PKGVAR}/logs" \
   "${TRIM_PKGVAR}/certs"
 
-mkdir -p "${APP_ROOT}/shares/fonu/etc" "${APP_ROOT}/shares/fonu/www" "${APP_ROOT}/shares/fonu/certs" 2>/dev/null || true
+# Shared directories are provisioned by fnOS from config/resource; do not create old-app paths.
 
 valid_port() {
   local p="${1:-}"
@@ -69,7 +68,7 @@ import json, sys
 path, port = sys.argv[1], sys.argv[2]
 with open(path, encoding="utf-8") as f:
     data = json.load(f)
-app = data.get(".url", {}).get("fonu.Application")
+app = data.get(".url", {}).get("com.muxui.fonu.Application")
 if isinstance(app, dict):
     app["port"] = str(port)
     with open(path, "w", encoding="utf-8") as out:

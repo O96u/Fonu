@@ -263,9 +263,14 @@ try {
  await methodSelect.click()
  await page.locator('.n-base-select-option:visible').filter({hasText:/^PUT$/}).click()
  await policyStatus.getByText('部分匹配 WebDAV 预设 · 16 / 17',{exact:true}).waitFor()
- // Manual removal and re-addition use the same list as the preset.
+ // The selected option closes the select popup. Reopen using the actual input.
+ const methodInput=methodSelect.locator('input').first()
+ await methodInput.click()
+ await methodInput.fill('PUT')
  await page.locator('.n-base-select-option:visible').filter({hasText:/^PUT$/}).click()
  await policyStatus.getByText('已包含 WebDAV 预设 · 17 / 17',{exact:true}).waitFor()
+ await methodInput.click()
+ await methodInput.fill('GET')
  await page.locator('.n-base-select-option:visible').filter({hasText:/^GET$/}).click()
  await policyDialog.getByTestId('http-policy-count').getByText('已选 13 种方法 · 2 种内容类型 · 3 个请求头',{exact:true}).waitFor()
  await policyDetails.locator('summary').click()

@@ -79,7 +79,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用�
 | `fonu_<version>_amd64.fpk` / `fonu_<version>_arm64.fpk` | 普通权限包，推荐日常使用 |
 | `fonu_<version>_amd64_root.fpk` / `fonu_<version>_arm64_root.fpk` | 确需 root 权限的场景；风险更高，仅 GitHub 提供 |
 
-两种权限包使用同一应用名，只需安装其中一个。默认数据目录为 `/var/apps/fonu/var/`。证书部署至其他目录时，请先授予应用访问权限。
+两种权限包使用同一应用名，只需安装其中一个。默认数据目录为 `/var/apps/com.muxui.fonu/var/`。证书部署至其他目录时，请先授予应用访问权限。
 
 详细安装、权限与迁移说明见 [FPK 部署文档](packaging/fonu-fpk/README.md)。
 
@@ -193,3 +193,5 @@ go test ./...
 [GPL-3.0](LICENSE)
 
 > 从 v2 迁移：Docker/独立部署须先停止旧反代，按 [升级说明](docs/v3-upgrade.md) 处理旧配置，并在 v2 正常完成未提交的配置发布、转换手写配置后备份升级。新备份仅包含原生运行数据；历史目录不自动删除，详见 [升级说明](docs/v3-upgrade.md)。
+
+> v3 beta.22 起使用应用标识 `com.muxui.fonu`，旧包不能直接覆盖升级。请参照 [应用标识迁移](docs/fpk-identity-migration.md)。v2 和 Docker 数据目录保持原样。
