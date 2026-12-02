@@ -20,13 +20,13 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 
 ## 构建
 
-> v3 正在迁移 fnpack 1.3.3 开发者签名体系。当前支持普通包 `_signed-test` 签名测试和 `_unsigned` 调试包，暂停新 v3 公开 Release，详见 [签名迁移](../../docs/fnos-signing.md)。历史包不受影响。
+> v3 正在迁移 fnpack 1.3.3 开发者签名体系。当前支持普通包 `_signed-test` 签名测试和 `_unsigned` 调试包，已恢复普通签名 Beta Release，详见 [签名迁移](../../docs/fnos-signing.md)。历史包不受影响。
 
-[`scripts/build-fpk.sh`](scripts/build-fpk.sh) 在 Ubuntu 24.04 / 24.04-arm 上构建 Go 网关，再打出两个包：`fonu_<version>_<arch>_unsigned.fpk`（应用用户）和 `fonu_<version>_<arch>_root_unsigned.fpk`（root）。只要其中一个时设置 `FPK_VARIANT=package` 或 `FPK_VARIANT=root`。
+[`scripts/build-fpk.sh`](scripts/build-fpk.sh) 在 Ubuntu 24.04 / 24.04-arm 上构建 Go 网关，再打出两个包：`fonu_<version>_<arch>_unsigned.fpk`（应用用户）和 `fonu_<version>_<arch>_root_unsigned.fpk`（root）。本地未签名调试才提供两种权限包；公开 Beta 仅普通签名包。只要其中一个时设置 `FPK_VARIANT=package` 或 `FPK_VARIANT=root`。
 
 | 方式 | 说明 |
 |------|------|
-| **测试版发布** | 暂时禁止创建新的 v3 Release，待签名及验签确认后解除门禁 |
+| **测试版发布** | 仅发布普通签名 Beta 包；正式版与 RC 暂不发布 |
 | **手动试包** | Actions → **Release** → **Run workflow**，选择 `v3`，填写 `tag`（如 `v3.0.0-beta.2`）；不勾选 `publish` 时只构建测试包，产物在 Actions Artifacts 中 |
 | **本地 Linux** | 准备 Go、Node.js、pnpm、fnpack 1.3.3、curl、rsync、Python 3 等构建依赖后执行 `packaging/fonu-fpk/scripts/build-fpk.sh amd64 3.0.0-beta.2` |
 
