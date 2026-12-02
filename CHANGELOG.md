@@ -1,5 +1,12 @@
 # Changelog
 
+## [v3.0.0-beta.23]
+
+- [完整发布说明](docs/releases/v3.0.0-beta.23.md)
+- 修复旧备份密钥兼容，恢复时可提供原始密钥并校验后暂存。
+- 导出使用实际运行密钥并验证数据库快照；新增按需查看、复制、下载 .secret_key 的确认弹窗。
+- 普通签名与 Root 未签名双架构 FPK 继续使用 com.muxui.fonu。
+
 ## [v3.0.0-beta.22]
 
 - [完整发布说明](docs/releases/v3.0.0-beta.22.md)
