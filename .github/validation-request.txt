@@ -1,1 +1,1 @@
-v3 validation: minimal single-line brand signature and version update dot
+v3 validation: text-only Fonu version footer with shared update color
