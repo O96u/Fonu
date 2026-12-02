@@ -152,8 +152,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y \
+          # CI needs package indexes, not translated package descriptions.
+          # Mirror synchronization can briefly invalidate an index; retry
+          # without disabling apt's signature or hash verification.
+          apt_retry() {
+            local attempt
+            for attempt in 1 2 3; do
+              if sudo apt-get -o Acquire::Languages=none -o Acquire::Retries=3 "$@"; then
+                return 0
+              fi
+              if [[ "$attempt" -lt 3 ]]; then
+                sleep "$((attempt * 10))"
+              fi
+            done
+            return 1
+          }
+          apt_retry -o APT::Update::Error-Mode=any update
+          apt_retry install -y \
             rsync curl ca-certificates jq python3
           mkdir -p "$RUNNER_TEMP/fnpack-bin"
           host_arch="$(uname -m)"
@@ -168,7 +183,7 @@ jobs:
             echo "$sha  $RUNNER_TEMP/fnpack-bin/fnpack" | sha256sum -c -
             chmod 755 "$RUNNER_TEMP/fnpack-bin/fnpack"
           elif [ "$host_arch" != "x86_64" ]; then
-            sudo apt-get install -y qemu-user-static
+            apt_retry install -y qemu-user-static
             curl --fail --location --retry 3 "$FNPACK_URL" -o "$RUNNER_TEMP/fnpack-bin/fnpack.amd64"
             echo "$FNPACK_SHA256  $RUNNER_TEMP/fnpack-bin/fnpack.amd64" | sha256sum -c -
             chmod 755 "$RUNNER_TEMP/fnpack-bin/fnpack.amd64"
