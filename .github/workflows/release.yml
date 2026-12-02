@@ -114,18 +114,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
+        arch: [amd64, arm64]
+    # Go and bundled frpc target the requested architecture; fnpack is
+    # a host-side archive tool. Avoid ARM runner APT/QEMU dependencies.
+    runs-on: ubuntu-24.04
     env:
       VERSION: ${{ needs.setup.outputs.version }}
       FNPACK_URL: ${{ vars.FNPACK_LINUX_AMD64_URL || 'https://static2.fnnas.com/fnpack/fnpack-1.2.3-linux-amd64' }}
       FNPACK_SHA256: ${{ vars.FNPACK_LINUX_AMD64_SHA256 || '54b97fa7b70968c4d05c79840f5daeff508957d0bb2062fdb0376d00d9615c93' }}
-      FNPACK_ARM64_URL: ${{ vars.FNPACK_LINUX_ARM64_URL || 'https://static2.fnnas.com/fnpack/fnpack-1.2.3-linux-arm64' }}
-      FNPACK_ARM64_SHA256: ${{ vars.FNPACK_LINUX_ARM64_SHA256 || '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -167,36 +163,26 @@ jobs:
             done
             return 1
           }
-          apt_retry -o APT::Update::Error-Mode=any update
-          apt_retry install -y \
-            rsync curl ca-certificates jq python3
+          missing=()
+          for package in rsync curl ca-certificates jq python3; do
+            if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -Fxq 'install ok installed'; then
+              missing+=("$package")
+            fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            apt_retry -o APT::Update::Error-Mode=any update
+            apt_retry install -y "${missing[@]}"
+          fi
+          [[ "$(uname -m)" == x86_64 ]] || { echo "Expected an AMD64 packaging host" >&2; exit 1; }
+          [[ "$FNPACK_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "Invalid fnpack SHA256" >&2; exit 1; }
           mkdir -p "$RUNNER_TEMP/fnpack-bin"
-          host_arch="$(uname -m)"
-          if [ "$host_arch" = "x86_64" ]; then
-            url="$FNPACK_URL"
-            sha="$FNPACK_SHA256"
-          else
-            url="$FNPACK_ARM64_URL"
-            sha="${FNPACK_ARM64_SHA256:-}"
-          fi
-          if [[ "$sha" =~ ^[0-9a-fA-F]{64}$ ]] && curl --fail --location --retry 3 "$url" -o "$RUNNER_TEMP/fnpack-bin/fnpack"; then
-            echo "$sha  $RUNNER_TEMP/fnpack-bin/fnpack" | sha256sum -c -
-            chmod 755 "$RUNNER_TEMP/fnpack-bin/fnpack"
-          elif [ "$host_arch" != "x86_64" ]; then
-            apt_retry install -y qemu-user-static
-            curl --fail --location --retry 3 "$FNPACK_URL" -o "$RUNNER_TEMP/fnpack-bin/fnpack.amd64"
-            echo "$FNPACK_SHA256  $RUNNER_TEMP/fnpack-bin/fnpack.amd64" | sha256sum -c -
-            chmod 755 "$RUNNER_TEMP/fnpack-bin/fnpack.amd64"
-            printf '%s\n' '#!/bin/sh' 'exec qemu-x86_64-static "$(dirname "$0")/fnpack.amd64" "$@"' > "$RUNNER_TEMP/fnpack-bin/fnpack"
-            chmod 755 "$RUNNER_TEMP/fnpack-bin/fnpack"
-          else
-            echo "failed to download fnpack from $url" >&2
-            exit 1
-          fi
+          curl --fail --location --retry 3 "$FNPACK_URL" -o "$RUNNER_TEMP/fnpack-bin/fnpack"
+          echo "$FNPACK_SHA256  $RUNNER_TEMP/fnpack-bin/fnpack" | sha256sum -c -
+          chmod 755 "$RUNNER_TEMP/fnpack-bin/fnpack"
           "$RUNNER_TEMP/fnpack-bin/fnpack" --help
           echo "FNPACK_BIN=$RUNNER_TEMP/fnpack-bin/fnpack" >> "$GITHUB_ENV"
 
-      - name: Compile native Go payload
+      - name: Compile target-architecture Go payload
         shell: bash
         env:
           BUILD_MODE: payload
@@ -205,7 +191,7 @@ jobs:
           rm -rf packaging/fonu-fpk/.cache packaging/dist/payload-${{ matrix.arch }}
           bash packaging/fonu-fpk/scripts/build-fpk.sh "${{ matrix.arch }}" "$VERSION"
 
-      - name: Package verified native payload with fnpack
+      - name: Package verified target payload with fnpack
         env:
           BUILD_MODE: package
         shell: bash

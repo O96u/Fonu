@@ -329,9 +329,9 @@ pack_variant() {
   fi
   mv "${generated}" "${DIST_DIR}/${fpk_name}"
 
-  python3 - "${DIST_DIR}/${fpk_name}" "${MANIFEST_PLATFORM}" "${VERSION}" "${run_as}" "${display_name}" <<'PYVERIFY'
-import hashlib, io, json, tarfile, sys
-fpk, platform, version, run_as, display_name = sys.argv[1:]
+  python3 - "${DIST_DIR}/${fpk_name}" "${MANIFEST_PLATFORM}" "${VERSION}" "${run_as}" "${display_name}" "${ARCH}" "${STAGING}/app" <<'PYVERIFY'
+import hashlib, io, json, pathlib, struct, tarfile, sys
+fpk, platform, version, run_as, display_name, arch, staged_app = sys.argv[1:]
 with tarfile.open(fpk, 'r:gz') as outer:
     members = {m.name.lstrip('./'): m for m in outer.getmembers()}
     needed = ['manifest','app.tgz','ICON.PNG','ICON_256.PNG',
@@ -355,6 +355,18 @@ with tarfile.open(fpk, 'r:gz') as outer:
         assert not ({'Nginx', 'nginx', 'mime.types'} & names), 'retired Nginx assets in payload'
         for need in ('fonu', 'frpc', 'ui/config'):
             assert need in names, f'{need} missing from app.tgz'
+        by_name = {m.name.lstrip('./'): m for m in inner.getmembers()}
+        for name in ('fonu', 'frpc'):
+            member = by_name[name]
+            assert member.isfile() and member.mode & 0o111, f'{name}: expected executable file'
+            with inner.extractfile(member) as payload:
+                header = payload.read(20)
+                assert header[:6] == b'\x7fELF\x02\x01', f'{name}: not Linux ELF64'
+                assert struct.unpack('<H', header[18:20])[0] == {'amd64': 62, 'arm64': 183}[arch], f'{name}: wrong archived architecture'
+                payload.seek(0)
+                packed_hash = hashlib.file_digest(payload, 'sha256').hexdigest()
+            with (pathlib.Path(staged_app) / name).open('rb') as staged:
+                assert packed_hash == hashlib.file_digest(staged, 'sha256').hexdigest(), f'{name}: packed payload digest mismatch'
 print(f'FPK {run_as}: archive, metadata, checksum, executable and payload OK')
 PYVERIFY
   if command -v sha256sum >/dev/null 2>&1; then
