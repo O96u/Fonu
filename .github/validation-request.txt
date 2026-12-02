@@ -1,1 +1,1 @@
-v3 validation: text-only Fonu version footer with shared update color
+v3 validation: left-aligned Fonu wordmark and right-aligned version with update dot

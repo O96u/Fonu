@@ -157,6 +157,7 @@ try {
  await page.getByRole('button',{name:'检查更新',exact:true}).click()
  await page.getByText('有新版本 v2.0.0-beta.43',{exact:true}).waitFor()
  await page.locator('[data-testid="sidebar-version"].sider-footer__version-chip--update').waitFor()
+ await sidebarVersion.locator('.sider-footer__update-dot').waitFor()
  await page.waitForFunction(oldColor=>getComputedStyle(document.querySelector('[data-testid="sidebar-version"]')).color!==oldColor,versionColorBefore)
  assert.equal(await sidebarVersion.locator('img,svg').count(),0)
  assert.match(await sidebarVersion.getAttribute('title'),/v2\.0\.0-beta\.43/)

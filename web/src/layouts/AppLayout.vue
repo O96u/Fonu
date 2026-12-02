@@ -31,11 +31,8 @@
           :class="{'sider-footer__version-chip--update':hasUpdate}"
           :to="{name:'settings',query:{tab:'version'}}"
           :title="versionTitle" :aria-label="versionTitle" data-testid="sidebar-version">
-          <span class="sider-footer__wordmark">Fonu</span>
-          <template v-if="!collapsed">
-            <span class="sider-footer__separator" aria-hidden="true">·</span>
-            <span class="sider-footer__version">v{{appVersion}}</span>
-          </template>
+          <span class="sider-footer__brand"><span class="sider-footer__wordmark">Fonu</span><span v-if="hasUpdate" class="sider-footer__update-dot" aria-label="有新版本"/></span>
+          <span v-if="!collapsed" class="sider-footer__version">v{{appVersion}}</span>
         </router-link>
       </div>
     </n-layout-sider>
@@ -558,15 +555,16 @@ onUnmounted(() => {
 }
 
 .sider-footer{flex-shrink:0;padding:9px 12px 10px;border-top:1px solid var(--fonu-border);min-width:0}
-.sider-footer__version-chip{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:32px;padding:5px 4px;box-sizing:border-box;border-radius:6px;color:var(--fonu-text-secondary);text-decoration:none;transition:color .15s}
-.sider-footer__version-chip:hover{color:var(--fonu-text)}
+.sider-footer__version-chip{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;min-height:32px;padding:5px 4px;box-sizing:border-box;border-radius:6px;color:var(--fonu-text-secondary);text-decoration:none}
 .sider-footer__version-chip:focus-visible{outline:2px solid var(--fonu-brand);outline-offset:2px}
-.sider-footer__wordmark{font-size:12px;font-weight:650;line-height:1.4;letter-spacing:-.25px;flex-shrink:0}
-.sider-footer__separator{font-size:12px;flex-shrink:0}
-.sider-footer__version{min-width:0;font-size:11px;font-weight:500;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-.sider-footer__version-chip--update,.sider-footer__version-chip--update:hover{color:var(--fonu-brand-text)}
+.sider-footer__brand{display:inline-flex;align-items:center;gap:5px;flex-shrink:0}
+.sider-footer__wordmark{font-size:14px;font-weight:700;line-height:1.4;letter-spacing:-.25px;color:var(--fonu-brand-text)}
+.sider-footer__version{min-width:0;text-align:right;font-size:11px;font-weight:400;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;transition:color .15s}
+.sider-footer__version-chip--update,.sider-footer__version-chip:hover{color:var(--fonu-brand-text)}
+.sider-footer__update-dot{width:6px;height:6px;border-radius:50%;background:var(--fonu-brand);flex-shrink:0}
 .sider-footer--compact{padding:8px 6px}
-.sider-footer--compact .sider-footer__version-chip{padding:7px 0}
+.sider-footer--compact .sider-footer__version-chip{justify-content:center;padding:7px 0}
+.sider-footer--compact .sider-footer__wordmark{font-size:12px}
 .app-main {
   display: flex;
   flex-direction: column;
