@@ -372,32 +372,6 @@ func (s *Service) computeOverviewWithRetention(ctx context.Context,rangeKey stri
 	return out, nil
 }
 
-func (s *Service) MetricsForStatus(ctx context.Context) (today, yesterday int, hourly []int, labels []string, errors int, trend *int) {
-	loc, _ := s.location(ctx)
-	now := time.Now().In(loc)
-	start := startOfDay(now, loc).UTC().Format(time.RFC3339)
-	end := now.UTC().Format(time.RFC3339)
-	excludePrivate:=false
-	if s.settings!=nil{excludePrivate,_=s.settings.GetBool(ctx,settings.KeyAnalyticsExcludePrivateIPs)}
-	ipFilter := ""
-	if excludePrivate {
-		ipFilter = privateIPSQL
-	}
-	today, _ = s.countRequests(ctx, start, end, ipFilter)
-	yStart := startOfDay(now.AddDate(0, 0, -1), loc).UTC().Format(time.RFC3339)
-	yEnd := startOfDay(now,loc).Add(-time.Second).UTC().Format(time.RFC3339)
-	yesterday, _ = s.countRequests(ctx, yStart, yEnd, ipFilter)
-	trend = requestTrendPercent(today, yesterday)
-
-	period := awareness.PeriodForRange(awareness.RangeToday, now, loc)
-	series, _, _ := s.querySeries(ctx, period, ipFilter)
-	hourly = series.Requests
-	labels = series.Labels
-	kpi, _, _ := s.queryKPI(ctx, start, end, ipFilter)
-	errors = kpi.RiskRequests
-	return
-}
-
 func (s *Service) LiveSnapshot(ctx context.Context, rangeKey string) (awareness.LiveSnapshot, error) {
 	ov, err := s.Overview(ctx, rangeKey)
 	if err != nil {
@@ -467,13 +441,6 @@ func requestTrendPercent(today, yesterday int) *int {
 	}
 	pct := (today - yesterday) * 100 / yesterday
 	return &pct
-}
-
-func (s *Service) countRequests(ctx context.Context, start, end, ipFilter string) (int, error) {
-	q := `SELECT COUNT(*) FROM access_facts WHERE ts >= ? AND ts <= ?` + ipFilter
-	var n int
-	err := s.db.QueryRowContext(ctx, q, start, end).Scan(&n)
-	return n, err
 }
 
 func (s *Service) queryKPI(ctx context.Context, start, end, ipFilter string) (KPIBlock, FunnelBlock, error) {

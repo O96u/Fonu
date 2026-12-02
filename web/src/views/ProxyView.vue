@@ -118,7 +118,7 @@
     <div v-if="selectedRule" class="proxy-detail-modal">
       <div class="proxy-detail-modal__header">
         <div class="proxy-detail-modal__intro">
-          <ServiceFavicon :rule-id="selectedRule.id" :revision="selectedRule.updated_at"/>
+          <ServiceIconEditor :rule-id="selectedRule.id" :revision="selectedRule.updated_at" @changed="onServiceIconChanged"/>
           <div class="detail-title"><h3 class="proxy-detail-modal__title">{{ ruleName(selectedRule) }}</h3><small>{{primaryHost(selectedRule)}} · 规则 #{{selectedRule.id}}</small></div>
           <StatusBadge
             :value="selectedRule.enabled ? 'ok' : 'disabled'"
@@ -329,6 +329,7 @@ import LoadError from '../components/LoadError.vue'
 import ProxyStats from '../components/ProxyStats.vue'
 import ProxyServiceWorkspace from '../components/proxy/ProxyServiceWorkspace.vue'
 import ServiceFavicon from '../components/ServiceFavicon.vue'
+import ServiceIconEditor from '../components/ServiceIconEditor.vue'
 import ProxyToolbar from '../components/proxy/ProxyToolbar.vue'
 import ProxyEntryEditor from '../components/proxy/ProxyEntryEditor.vue'
 import ProxyDiscovery from '../components/proxy/ProxyDiscovery.vue'
@@ -508,6 +509,7 @@ const entryModalTitle = computed(() => {
 const copySource=ref<ProxyRule|null>(null)
 const modalTitle = computed(() => editing.value?'编辑代理':copySource.value?'复制代理规则':'新增代理')
 const rules = ref<ProxyRule[]>([])
+function onServiceIconChanged(id:number,revision:string){const rule=rules.value.find(r=>r.id===id);if(rule)rule.updated_at=revision}
 const globalWAFMode=ref<string|undefined>(undefined)
 async function loadWAFDefault(){try{globalWAFMode.value=(await api.getSettings()).waf_default_mode||'off'}catch{globalWAFMode.value=undefined}}
 const entries = ref<ProxyEntry[]>([])

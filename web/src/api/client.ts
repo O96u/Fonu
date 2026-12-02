@@ -202,6 +202,8 @@ export const api = {
   getProxyBusiness: () => request<ProxyBusinessState>('/api/proxy-groups'),
   changeProxyBusiness: (payload:ProxyBusinessChange) => request<ProxyBusinessState>('/api/proxy-groups',{method:'POST',body:JSON.stringify(payload)}),
   listProxies: () => request<ProxyRule[]>('/api/proxies'),
+  setProxyFavicon:(id:number,file:File)=>request<{updated_at:string}>(`/api/proxies/${id}/favicon`,{method:'PUT',body:file,headers:{'Content-Type':'application/octet-stream'}}),
+  resetProxyFavicon:(id:number)=>request<{updated_at:string}>(`/api/proxies/${id}/favicon`,{method:'DELETE'}),
   listProxyEntries: () => request<ProxyEntry[]>('/api/proxy-entries'),
   createProxyEntry: (payload: ProxyEntrySavePayload) =>
     request<ProxyEntry>('/api/proxy-entries', { method: 'POST', body: JSON.stringify(payload) }),

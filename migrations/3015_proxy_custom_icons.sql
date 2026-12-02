@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS proxy_custom_icons (
+  rule_id INTEGER PRIMARY KEY REFERENCES proxy_rules(id) ON DELETE CASCADE,
+  png BLOB NOT NULL CHECK(length(png) BETWEEN 1 AND 262144)
+);

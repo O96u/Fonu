@@ -189,6 +189,17 @@ func faviconCatalog(name string)string{
  case "vaultwarden":return "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/vaultwarden.png"
  case "jellyfin":return "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/jellyfin.png"
  case "immich":return "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/immich.png"
+ case "plex":return "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/plex.png"
+ case "emby":return "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/emby.png"
+ case "home assistant","home-assistant":return "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/home-assistant.png"
+ case "nextcloud":return "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/nextcloud.png"
+ case "portainer":return "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/portainer.png"
+ case "qbittorrent","qb":return "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/qbittorrent.png"
+ case "syncthing":return "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/syncthing.png"
+ case "navidrome":return "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/navidrome.png"
+ case "adguard home","adguard-home":return "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/adguard-home.png"
+ case "audiobookshelf":return "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/audiobookshelf.png"
+ case "gitea":return "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/gitea.png"
  default:return ""
  }
 }
@@ -196,7 +207,11 @@ func (h *ProxyHandler) Favicon(w http.ResponseWriter,r *http.Request) {
  id,err:=parseID(r.PathValue("id"))
  if err!=nil {http.NotFound(w,r);return}
  rule,err:=h.svc.Get(r.Context(),id)
- if err!=nil || !rule.Enabled {w.Header().Set("Cache-Control","private, max-age=300");http.NotFound(w,r);return}
+ if err!=nil{http.NotFound(w,r);return}
+ custom,err:=h.svc.CustomFavicon(r.Context(),id)
+ if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取自定义图标失败");return}
+ if len(custom)>0{writeFaviconImage(w,r,faviconEntry{Data:custom,MIME:"image/png"});return}
+ if !rule.Enabled {w.Header().Set("Cache-Control","private, max-age=300");http.NotFound(w,r);return}
  domain,port:=rule.Domain,rule.ListenPort
  if len(rule.Hosts)>0 {domain=rule.Hosts[0].Hostname;if rule.Hosts[0].ListenPort!=nil {port=*rule.Hosts[0].ListenPort}}
  target,_:=faviconURL(domain,port,rule.HTTPSEnabled)
@@ -215,6 +230,9 @@ func (h *ProxyHandler) Favicon(w http.ResponseWriter,r *http.Request) {
  })
  if !ok {w.Header().Set("Retry-After","2");w.Header().Set("Cache-Control","no-store");w.WriteHeader(http.StatusServiceUnavailable);return}
  if len(entry.Data)==0 {w.Header().Set("Cache-Control","private, max-age=21600");http.NotFound(w,r);return}
+ writeFaviconImage(w,r,entry)
+}
+func writeFaviconImage(w http.ResponseWriter,r *http.Request,entry faviconEntry){
  w.Header().Set("Content-Type",entry.MIME)
  w.Header().Set("X-Content-Type-Options","nosniff")
  w.Header().Set("Cache-Control","private, max-age=86400")
