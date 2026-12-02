@@ -79,7 +79,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用�
 | `fonu_<version>_amd64.fpk` / `fonu_<version>_arm64.fpk` | 普通权限包，推荐日常使用 |
 | `fonu_<version>_amd64_root_unsigned.fpk` / `fonu_<version>_arm64_root_unsigned.fpk` | 确需 root 权限的场景；风险更高，仅 GitHub 提供 |
 
-两种权限包使用同一应用名，只需安装其中一个。默认数据目录为 `/var/apps/com.muxui.fonu/var/`。证书部署至其他目录时，请先授予应用访问权限。
+两种权限包使用同一应用名，只需安装其中一个。默认数据目录为 `/var/apps/fonu/var/`。证书部署至其他目录时，请先授予应用访问权限。
 
 详细安装、权限与迁移说明见 [FPK 部署文档](packaging/fonu-fpk/README.md)。
 
@@ -194,4 +194,4 @@ go test ./...
 
 > 从 v2 迁移：Docker/独立部署须先停止旧反代，按 [升级说明](docs/v3-upgrade.md) 处理旧配置，并在 v2 正常完成未提交的配置发布、转换手写配置后备份升级。新备份仅包含原生运行数据；历史目录不自动删除，详见 [升级说明](docs/v3-upgrade.md)。
 
-> 为适配飞牛开发者中心改版后的应用发布规范，Fonu 从 v3.0.0-beta.22 起将应用包名由 `fonu` 调整为 `com.muxui.fonu`。飞牛会将它识别为一个新应用，因此旧版不能直接覆盖升级，需要进行一次数据迁移。 请按 [应用迁移说明](docs/fpk-identity-migration.md) 操作。v2 和 Docker 不受包名调整影响。
+> v3 开发版已恢复原应用包名 `fonu`。beta.22–25 使用临时包名 `com.muxui.fonu`，需先备份并停止该应用，再安装新包、恢复备份，确认正常后再卸载。原 `fonu` 包用户也须备份后升级；v2 正式版不建议升级至测试版。详见 [应用迁移说明](docs/fpk-identity-migration.md)。

@@ -5,17 +5,17 @@ umask 077
 [[ "${1:-}" == --apply && $# == 2 ]] || { echo "Usage: sudo bash migrate-package-id.sh --apply /absolute/existing/backup-directory"; exit 2; }
 [[ "$(id -u)" == 0 ]] || { echo "Administrator required only for this one-time migration"; exit 1; }
 for cmd in rsync python3 flock readlink; do command -v "$cmd" >/dev/null || { echo "Missing $cmd"; exit 1; }; done
-old=/var/apps/fonu
-new=/var/apps/com.muxui.fonu
+old=/var/apps/com.muxui.fonu
+new=/var/apps/fonu
 [[ -d "$old/var" && -d "$old/etc" && -d "$new/var" && -d "$new/etc" ]] || { echo "Install both package identities first; stop both in app center"; exit 1; }
-id fonu_v3 >/dev/null
+id fonu >/dev/null
 backup_parent="$(readlink -f -- "$2")"
 [[ -d "$backup_parent" && "$2" == /* ]] || exit 1
 declare -A roots
 for app in old new; do
   for kind in var etc; do
     path="$(readlink -f -- "${!app}/$kind")"
-    name=fonu; [[ "$app" == old ]] || name=com.muxui.fonu
+    name=com.muxui.fonu; [[ "$app" == old ]] || name=fonu
     [[ "$path" == */"$name" || "$path" == */"$name"/"$kind" ]] || { echo "Unrecognized $app $kind location; use manual backup/restore"; exit 1; }
     roots["$app-$kind"]="$path"
   done
@@ -116,7 +116,7 @@ rollback() {
 trap 'rollback || true' ERR
 trap 'rollback || true; exit 1' HUP INT TERM
 for kind in var etc; do
-  "${copy[@]}" --ignore-times --delete --chown=fonu_v3:fonu_v3 "$backup/old-$kind/" "${roots[new-$kind]}/"
+  "${copy[@]}" --ignore-times --delete --chown=fonu:fonu "$backup/old-$kind/" "${roots[new-$kind]}/"
   verify_copy "$backup/old-$kind/" "${roots[new-$kind]}/"
 done
 # Runtime PID files do not belong to the migrated package.

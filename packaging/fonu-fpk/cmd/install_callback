@@ -28,6 +28,25 @@ if ! valid_port "$ADMIN_PORT"; then
   echo "admin port must be an integer between 1024 and 65535" >"${TRIM_TEMP_LOGFILE:-/tmp/fonu-install.log}"
   exit 1
 fi
+# Retained fnOS data is not a fresh install. Preserve the existing account and key.
+if [ -e "${TRIM_PKGVAR}/fonu.db" ]; then
+  [ -s "${TRIM_PKGVAR}/fonu.db" ] || { echo "Existing Fonu database is empty; inspect retained data before reinstalling" >&2; exit 1; }
+  if [ -e "$BOOTSTRAP_FILE" ]; then
+    echo "Existing administrator bootstrap needs review before reinstalling" >&2; exit 1
+  fi
+  if [ -f "$ENV_FILE" ]; then
+    source "$ENV_FILE"
+    existing_listen="${FONU_LISTEN:-:6893}"
+    ADMIN_PORT="${FONU_ADMIN_PORT:-${existing_listen##*:}}"
+    valid_port "$ADMIN_PORT" || { echo "Invalid existing Fonu administration port" >&2; exit 1; }
+  fi
+  bash "$(dirname "$0")/upgrade_callback"
+  wizard_admin_port="$ADMIN_PORT" bash "$(dirname "$0")/config_callback"
+  exit 0
+fi
+if [ -e "$ENV_FILE" ] || [ -e "$BOOTSTRAP_FILE" ]; then
+  echo "Existing Fonu configuration without default database; inspect retained data before installing" >&2; exit 1
+fi
 if [ -z "$USERNAME" ] || [ -z "$PASSWORD" ]; then
   echo "admin username and password are required" >"${TRIM_TEMP_LOGFILE:-/tmp/fonu-install.log}"
   exit 1
@@ -68,7 +87,7 @@ import json, sys
 path, port = sys.argv[1], sys.argv[2]
 with open(path, encoding="utf-8") as f:
     data = json.load(f)
-app = data.get(".url", {}).get("com.muxui.fonu.Application")
+app = data.get(".url", {}).get("fonu.Application")
 if isinstance(app, dict):
     app["port"] = str(port)
     with open(path, "w", encoding="utf-8") as out:

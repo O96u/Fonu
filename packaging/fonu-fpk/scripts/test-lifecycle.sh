@@ -9,7 +9,7 @@ export wizard_admin_username="test-admin" wizard_admin_password="test-password-1
 export wizard_admin_port=16893
 unset wizard_http_port wizard_https_port
 mkdir -p "$TRIM_APPDEST/ui"
-printf '%s\n' '{".url":{"com.muxui.fonu.Application":{"port":"6893"}}}' > "$TRIM_APPDEST/ui/config"
+printf '%s\n' '{".url":{"fonu.Application":{"port":"6893"}}}' > "$TRIM_APPDEST/ui/config"
 cmd="$(cd "$(dirname "${BASH_SOURCE[0]}")/../cmd" && pwd)"
 bash "$cmd/install_callback"
 test -d "$TRIM_PKGVAR/gateway"
@@ -23,7 +23,7 @@ if grep -q '^FONU_NGINX_.*PORT=' "$TRIM_PKGETC/fonu.env"; then echo 'legacy port
 python3 - "$TRIM_PKGVAR/admin.bootstrap" "$TRIM_APPDEST/ui/config" <<'PY'
 import json,sys
 assert json.load(open(sys.argv[1])) == {"username":"test-admin","password":"test-password-123"}
-assert json.load(open(sys.argv[2]))[".url"]["com.muxui.fonu.Application"]["port"] == "16893"
+assert json.load(open(sys.argv[2]))[".url"]["fonu.Application"]["port"] == "16893"
 PY
 printf 'database fixture' > "$TRIM_PKGVAR/fonu.db"
 printf 'secret fixture' > "$TRIM_PKGETC/session_secret"
@@ -31,6 +31,12 @@ printf 'cert fixture' > "$TRIM_PKGVAR/certs/test.crt"
 before="$(sha256sum "$TRIM_PKGVAR/fonu.db" "$TRIM_PKGETC/session_secret" "$TRIM_PKGETC/fonu.env" "$TRIM_PKGVAR/certs/test.crt")"
 bash "$cmd/upgrade_init"
 bash "$cmd/upgrade_callback"
+test "$before" = "$(sha256sum "$TRIM_PKGVAR/fonu.db" "$TRIM_PKGETC/session_secret" "$TRIM_PKGETC/fonu.env" "$TRIM_PKGVAR/certs/test.crt")"
+# Reinstall with retained data must preserve administrator and key.
+rm -f "$TRIM_PKGVAR/admin.bootstrap"
+export wizard_admin_port=16999
+bash "$cmd/install_callback"
+test ! -e "$TRIM_PKGVAR/admin.bootstrap"
 test "$before" = "$(sha256sum "$TRIM_PKGVAR/fonu.db" "$TRIM_PKGETC/session_secret" "$TRIM_PKGETC/fonu.env" "$TRIM_PKGVAR/certs/test.crt")"
 # Invalid admin ports must not change any persisted configuration.
 export wizard_admin_port=70000
@@ -45,7 +51,7 @@ grep -q '^FONU_LISTEN=:18080$' "$TRIM_PKGETC/fonu.env"
 if grep -q '^FONU_PROXY_.*PORT=' "$TRIM_PKGETC/fonu.env"; then echo 'obsolete port options in config' >&2; exit 1; fi
 python3 - "$TRIM_APPDEST/ui/config" <<'PY'
 import json,sys
-assert json.load(open(sys.argv[1]))[".url"]["com.muxui.fonu.Application"]["port"] == "18080"
+assert json.load(open(sys.argv[1]))[".url"]["fonu.Application"]["port"] == "18080"
 PY
 
 # Admin-only changes preserve explicitly configured legacy proxy ports.
@@ -91,9 +97,9 @@ echo "FPK stale PID checks passed"
 
 # Exact canonical package directories only; never touch legacy or external data.
 . "$cmd/uninstall_purge_data.sh"
-mkdir -p "$root/com.muxui.fonu/var" "$root/fonu/var" "$root/external/var"
-test "$(owned_package_dir "$root/com.muxui.fonu/var" "$root/com.muxui.fonu/var" "$root/fonu/var")" = "$root/com.muxui.fonu/var"
-for bad in / "$root/fonu/var" "$root/external/var"; do
-  if owned_package_dir "$bad" "$root/com.muxui.fonu/var" "$root/fonu/var"; then echo "unsafe purge candidate" >&2; exit 1; fi
+mkdir -p "$root/fonu/var" "$root/com.muxui.fonu/var" "$root/external/var"
+test "$(owned_package_dir "$root/fonu/var" "$root/fonu/var" "$root/com.muxui.fonu/var")" = "$root/fonu/var"
+for bad in / "$root/com.muxui.fonu/var" "$root/external/var"; do
+  if owned_package_dir "$bad" "$root/fonu/var" "$root/com.muxui.fonu/var"; then echo "unsafe purge candidate" >&2; exit 1; fi
 done
 echo "FPK purge path checks passed"

@@ -309,8 +309,8 @@ path, run_as = sys.argv[1:]
 if run_as not in ("package", "root"):
     raise SystemExit(f"unsupported run-as: {run_as}")
 doc = {
-    "username": "fonu_v3",
-    "groupname": "fonu_v3",
+    "username": "fonu",
+    "groupname": "fonu",
     "defaults": {"run-as": run_as},
 }
 pathlib.Path(path).write_text(json.dumps(doc, indent=4) + "\n", encoding="utf-8")
@@ -339,17 +339,17 @@ pack_variant() {
   sed_inplace "s/^display_name=.*/display_name=${display_name}/" "${STAGING}/manifest"
 
   local fpk_name="fonu_${VERSION}_${ARCH}${suffix}_${sign_suffix}.fpk"
-  rm -f "${DIST_DIR}/com.muxui.fonu.fpk" "${DIST_DIR}/${fpk_name}" "${STAGING}/com.muxui.fonu.fpk"
+  rm -f "${DIST_DIR}/fonu.fpk" "${DIST_DIR}/${fpk_name}" "${STAGING}/fonu.fpk"
   (
     cd "${DIST_DIR}"
     "${FNPACK_BIN}" build "${sign_args[@]}" --directory "${STAGING}"
   )
   local generated="" candidate
-  for candidate in "${DIST_DIR}/com.muxui.fonu.fpk" "${STAGING}/com.muxui.fonu.fpk"; do
+  for candidate in "${DIST_DIR}/fonu.fpk" "${STAGING}/fonu.fpk"; do
     if [ -s "${candidate}" ]; then generated="${candidate}"; break; fi
   done
   if [ -z "${generated}" ]; then
-    echo "fnpack completed but com.muxui.fonu.fpk not found; check fnpack output location" >&2
+    echo "fnpack completed but fonu.fpk not found; check fnpack output location" >&2
     exit 1
   fi
   mv "${generated}" "${DIST_DIR}/${fpk_name}"
@@ -366,14 +366,14 @@ with tarfile.open(fpk, 'r:gz') as outer:
     manifest = outer.extractfile(members['manifest']).read().decode('utf-8')
     fields = dict(x.split('=',1) for x in manifest.splitlines() if '=' in x)
     fields = {k.strip():v.strip() for k,v in fields.items()}
-    assert fields.get('appname') == 'com.muxui.fonu', fields
+    assert fields.get('appname') == 'fonu', fields
     assert fields.get('platform') == platform, fields
     assert fields.get('version') == version, fields
     assert fields.get('display_name') == display_name, fields
-    assert fields.get('desktop_applaunchname') == 'com.muxui.fonu.Application', fields
+    assert fields.get('desktop_applaunchname') == 'fonu.Application', fields
     privilege = json.loads(outer.extractfile(members['config/privilege']).read().decode('utf-8'))
     assert privilege.get('defaults', {}).get('run-as') == run_as, privilege
-    assert privilege.get('username') == privilege.get('groupname') == 'fonu_v3', privilege
+    assert privilege.get('username') == privilege.get('groupname') == 'fonu', privilege
     app = outer.extractfile(members['app.tgz']).read()
     assert hashlib.md5(app).hexdigest() == fields.get('checksum'), 'app.tgz checksum mismatch'
     assert members['cmd/main'].mode & 0o111, 'cmd/main not executable'

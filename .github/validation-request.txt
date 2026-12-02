@@ -1,1 +1,1 @@
-v3 validation: explicit repair of unreadable FRP backup token, preserve other credentials and reject wrong keys
+v3 validation: reclaim fonu identity, retain existing package data, reverse migration tests

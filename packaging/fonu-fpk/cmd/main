@@ -123,11 +123,11 @@ start_app() {
   fi
 
   # Package identities are distinct. Do not run the old and new gateways together.
-  if [ "${TRIM_APPNAME:-com.muxui.fonu}" = com.muxui.fonu ] && [ -e /var/apps/fonu/target/fonu ]; then
+  if [ "${TRIM_APPNAME:-fonu}" = fonu ] && [ -e /var/apps/com.muxui.fonu/target/fonu ]; then
     for exe in /proc/[0-9]*/exe; do
       actual="$(readlink "$exe" 2>/dev/null || true)"
-      if [ "${actual% (deleted)}" = "$(readlink -f /var/apps/fonu/target/fonu)" ]; then
-        log_msg "Stop the legacy Fonu app before starting com.muxui.fonu"
+      if [ "${actual% (deleted)}" = "$(readlink -f /var/apps/com.muxui.fonu/target/fonu)" ]; then
+        log_msg "Stop com.muxui.fonu before starting fonu"
         return 1
       fi
     done

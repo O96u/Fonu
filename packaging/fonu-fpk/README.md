@@ -8,7 +8,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 原生 FPK 内置 `fonu`（Go 原生网关 + Vue 管理端）和 `frpc`。安装后目录遵循飞牛约定：
 
 ```
-/var/apps/com.muxui.fonu/
+/var/apps/fonu/
   target/fonu      管理端 + Go 原生网关 + WAF
   target/frpc
   var/             数据库、gateway、证书、日志及 PID（TRIM_PKGVAR）
@@ -20,7 +20,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 
 ## 构建
 
-> 为适配飞牛开发者中心改版后的应用发布规范，Fonu 从 v3.0.0-beta.22 起将应用包名由 `fonu` 调整为 `com.muxui.fonu`。飞牛会将它识别为一个新应用，因此旧版不能直接覆盖升级，需要进行一次数据迁移。 请参考 [应用迁移说明](../../docs/fpk-identity-migration.md)。普通版优先推荐，Root 版未签名，仅通过 GitHub 分发。
+> v3 开发版恢复原应用包名 `fonu`，beta.22–25 临时包名 `com.muxui.fonu` 用户请参考 [应用迁移说明](../../docs/fpk-identity-migration.md)。
 
 [`scripts/build-fpk.sh`](scripts/build-fpk.sh) 在 Ubuntu 24.04 / 24.04-arm 上构建 Go 网关，再打出两个包：`fonu_<version>_<arch>_unsigned.fpk`（应用用户）和 `fonu_<version>_<arch>_root_unsigned.fpk`（root）。公开 Beta 同时提供普通签名包与 Root 未签名包；普通未签名仅供调试。只要其中一个时设置 `FPK_VARIANT=package` 或 `FPK_VARIANT=root`。
 
@@ -34,14 +34,14 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 
 ## 普通包和 root 包
 
-从 beta.22 起两个包的 `appname` 都是 `com.muxui.fonu`，安装目录都是 `/var/apps/com.muxui.fonu`。**只安装其中一个。** 切换权限变体前请备份、停止应用并检查权限和签名安装限制。旧 `fonu` 包不能直接覆盖安装。
+两个权限包使用相同应用包名 `fonu` 和原安装目录 `/var/apps/fonu`。**只安装其中一个。** 切换权限变体前请备份、停止应用并检查权限和签名安装限制。
 
 | 文件 | `config/privilege` | 应用中心显示名 | 分发 |
 |------|--------------------|----------------|------|
-| `fonu_<version>_<arch>.fpk` | `run-as: package`，用户和组都是 `fonu_v3` | Fonu | 默认推荐包；测试版在 GitHub Release 分发，不代表已上架。 |
-| `fonu_<version>_<arch>_root_unsigned.fpk` | `run-as: root`，仍会创建用户 `fonu_v3` | Fonu Root | **不上架飞牛商店。** 不使用开发者签名，只放在 GitHub Release，由用户自行下载安装；系统可能拒绝未签名包。 |
+| `fonu_<version>_<arch>.fpk` | `run-as: package`，用户和组都是 `fonu` | Fonu 反代 | 默认推荐包；测试版在 GitHub Release 分发，不代表已上架。 |
+| `fonu_<version>_<arch>_root_unsigned.fpk` | `run-as: root`，仍会创建用户 `fonu` | Fonu Root | **不上架飞牛商店。** 不使用开发者签名，只放在 GitHub Release，由用户自行下载安装；系统可能拒绝未签名包。 |
 
-普通包下，管理端、Go 网关和 frpc 都以用户 `fonu_v3` 运行。要映射证书或读写其他文件夹，在 **应用设置 → 访问权限** 里授权，不要把目标写成 `/etc` 或飞牛系统证书目录。
+普通包下，管理端、Go 网关和 frpc 都以用户 `fonu` 运行。要映射证书或读写其他文件夹，在 **应用设置 → 访问权限** 里授权，不要把目标写成 `/etc` 或飞牛系统证书目录。
 
 root 包下，这些进程以 root 运行，因此可以写普通用户写不进的系统路径，也可以监听 1024 以下未占用的端口。Web 管理端和反代一旦被攻破，影响的是整台 NAS。Go 原生网关及 WAF 不需要 Root。没有特殊外部部署权限或低端口需求时，使用普通包。
 
@@ -55,18 +55,18 @@ appcenter-cli install-fpk fonu_3.0.0-beta.1_amd64.fpk
 |------|------|
 | 管理后台 | `http://<NAS-IP>:6893` |
 
-安装向导只设置管理员用户名、密码和后台端口。反代端口在 Fonu「反向代理」里按服务设置。未初始化的非 FPK 安装通过 `/setup` 创建账号。共享目录在「应用文件 / com.muxui.fonu」下的 `etc`、`www`、`certs`；NAS 其他文件夹在应用设置「访问权限」中添加。卸载可选择清理运行数据，用户共享文件保留。
+安装向导只设置管理员用户名、密码和后台端口。反代端口在 Fonu「反向代理」里按服务设置。未初始化的非 FPK 安装通过 `/setup` 创建账号。共享目录在「应用文件 / fonu」下的 `etc`、`www`、`certs`；NAS 其他文件夹在应用设置「访问权限」中添加。卸载可选择清理运行数据，用户共享文件保留。
 
 ## 从 Docker 迁到原生 FPK
 
-Docker 把数据放在 volume 的 `/data`（飞牛上常见为 **`/vol1/@appdata/fonu`** 一类路径）。原生 FPK 的默认数据目录是 **`/var/apps/com.muxui.fonu/var/`**（`TRIM_PKGVAR`），与「应用文件 / com.muxui.fonu」**不是同一路径**。
+Docker 把数据放在 volume 的 `/data`（飞牛上常见为 **`/vol1/@appdata/fonu`** 一类路径）。原生 FPK 的默认数据目录是 **`/var/apps/fonu/var/`**（`TRIM_PKGVAR`），与「应用文件 / fonu」**不是同一路径**。
 
 | 现象 | 原因 | 处理 |
 |------|------|------|
 | `bind: permission denied`（如 443） | 普通 FPK 的运行用户缺少低端口绑定权限，或系统安全策略拒绝 | 普通包优先改用空闲的非特权端口；需要公网标准端口时由路由器转发（须 ISP 允许）；必须在 NAS 直接监听低端口时，备份后选择相应架构 Root FPK，并确认端口未被系统服务占用。不要修改全局低端口权限来绕过限制。 |
 | `address already in use` | 地址或端口已占用 | 检查 NAS 系统及其他应用监听，释放端口或改用空闲端口；Root 也不能抢占已有监听。 |
 | 原生网关启动失败 | 监听端口冲突、证书缺失或历史手动配置未转换 | 查看 `var/logs/app.log`；旧版本手动配置请先备份并转换为结构化规则，不要盲目删除旧数据 |
-| DDNS「凭据无法解密」 | FPK 在 `etc/session_secret` 生成了新密钥，与 Docker 里加密 Token 用的 `FONU_SESSION_SECRET` 不一致 | **二选一**：在 DDNS 里重新保存各服务商 API Token；或把 Docker 用的 `FONU_SESSION_SECRET` 写入 `/var/apps/com.muxui.fonu/etc/session_secret`（或 `fonu.env`）后重启 |
+| DDNS「凭据无法解密」 | FPK 在 `etc/session_secret` 生成了新密钥，与 Docker 里加密 Token 用的 `FONU_SESSION_SECRET` 不一致 | **二选一**：在 DDNS 里重新保存各服务商 API Token；或把 Docker 用的 `FONU_SESSION_SECRET` 写入 `/var/apps/fonu/etc/session_secret`（或 `fonu.env`）后重启 |
 | 通知 Telegram/SMTP 报「未配置」 | 同上，Bot Token 等也在库里加密保存 | 在 **系统设置 → 通知** 重新保存 Token，或对齐 `session_secret` |
 | 设置页 **备份导入**（tar.gz） | 只恢复 `fonu.db` / `certs` / `gateway`（兼容旧备份），**不含** `etc/session_secret` | 导入后仍需 **重填 DDNS/通知密钥** 或写入 Docker 的 `FONU_SESSION_SECRET` |
 | `/vol1/@appshare/fonu` 为空 | 正常：共享目录只用于可选的 `etc` / `www` / `certs`，数据库与网关数据在 **`var/`** | 迁移时把 Docker volume **整包复制到 `var/`**，不要指望出现在应用文件里 |
@@ -74,9 +74,9 @@ Docker 把数据放在 volume 的 `/data`（飞牛上常见为 **`/vol1/@appdata
 推荐步骤（SSH）：
 
 1. 停掉 Docker 版 Fonu，安装/启用 FPK。
-2. 将原 Docker volume 内容复制到 `/var/apps/com.muxui.fonu/var/`（保留 `fonu.db`、`certs/`、`gateway/` 以及历史升级数据等）。
-3. 若需保留 DDNS/通知里已存的密文：把原 `FONU_SESSION_SECRET` 写入 `/var/apps/com.muxui.fonu/etc/session_secret`（600 权限）。
-4. 确认 `/var/apps/com.muxui.fonu/etc/fonu.env` **没有** `FONU_DATA_DIR=...@appdata...` （有则删掉该行）；旧反代环境变量不再用于生成配置。
+2. 将原 Docker volume 内容复制到 `/var/apps/fonu/var/`（保留 `fonu.db`、`certs/`、`gateway/` 以及历史升级数据等）。
+3. 若需保留 DDNS/通知里已存的密文：把原 `FONU_SESSION_SECRET` 写入 `/var/apps/fonu/etc/session_secret`（600 权限）。
+4. 确认 `/var/apps/fonu/etc/fonu.env` **没有** `FONU_DATA_DIR=...@appdata...` （有则删掉该行）；旧反代环境变量不再用于生成配置。
 5. 应用中心重启 Fonu；管理端打开反向代理任意保存一次，或查看 `var/logs/app.log` 无网关启动错误后再测 DDNS。
 
 ## WAF 防护
@@ -89,11 +89,11 @@ Docker 把数据放在 volume 的 `/data`（飞牛上常见为 **`/vol1/@appdata
 
 | 内容 | 位置 |
 |------|------|
-| 应用文件共享（etc / www / certs） | 文件管理器 → **应用文件 / com.muxui.fonu/** |
-| 数据库、证书、网关数据、程序日志 | **`/var/apps/com.muxui.fonu/var/`**（`TRIM_PKGVAR`，不在应用文件里） |
-| 启动脚本日志 | `/var/apps/com.muxui.fonu/var/fonu.log` |
-| 后台「日志中心」来源 | `/var/apps/com.muxui.fonu/var/logs/app.log` 等 |
-| IP 归属离线库 | **`/var/apps/com.muxui.fonu/var/geo/ip2region_v4.xdb`**（FPK 安装包内置副本，首次启动复制；缺失时可联网下载） |
+| 应用文件共享（etc / www / certs） | 文件管理器 → **应用文件 / fonu/** |
+| 数据库、证书、网关数据、程序日志 | **`/var/apps/fonu/var/`**（`TRIM_PKGVAR`，不在应用文件里） |
+| 启动脚本日志 | `/var/apps/fonu/var/fonu.log` |
+| 后台「日志中心」来源 | `/var/apps/fonu/var/logs/app.log` 等 |
+| IP 归属离线库 | **`/var/apps/fonu/var/geo/ip2region_v4.xdb`**（FPK 安装包内置副本，首次启动复制；缺失时可联网下载） |
 | 新访问日志及统计 | `var/fonu.db` 中的 `access_events` 与 `access_facts`；旧 `var/logs/access.log` 及归档保留历史查询 |
 
 ## 访问统计、拦截记录与 IP 归属
@@ -114,17 +114,17 @@ Docker 把数据放在 volume 的 `/data`（飞牛上常见为 **`/vol1/@appdata
 - 要让 **其他程序** 读同目录下的证书（且该目录已对 `fonu` 授权）；
 - **不要**把目标填成 `/etc/...`、飞牛系统证书目录（`/usr/trim/...`）或 Docker 时代的 `/etc/app/certs`——FPK 下 `fonu` 用户通常写不进去。
 
-### 方式 A：映射到「应用文件 / com.muxui.fonu / certs」（推荐）
+### 方式 A：映射到「应用文件 / fonu / certs」（推荐）
 
-1. 确认 **应用设置 → 访问权限** 里已有 **应用文件/com.muxui.fonu/certs**（安装 FPK 后一般自动有，读写）。
+1. 确认 **应用设置 → 访问权限** 里已有 **应用文件/fonu/certs**（安装 FPK 后一般自动有，读写）。
 2. （可选）SSH 查真实绝对路径（界面里填的是 Linux 路径，不是「应用文件/…」中文）：
    ```bash
-   ls -la /var/apps/com.muxui.fonu/shares/
+   ls -la /var/apps/fonu/shares/
    # 或应用运行时：
    echo "$TRIM_DATA_SHARE_PATHS"
    ```
    找到名字里带 **`fonu/certs`** 或 **`certs`** 的那一段，例如常见为  
-   `/vol1/@appshare/com.muxui.fonu/certs`（以你机器上 `echo` 输出为准）。
+   `/vol1/@appshare/fonu/certs`（以你机器上 `echo` 输出为准）。
 3. 管理后台 **证书管理** → 选中证书 → **编辑**。
 4. 打开 **证书映射** → **目标目录** 填上一步的目录（只填 **目录**，不要填到某个 `.pem` 文件）。
 5. 保存后点 **立即同步**（或等续期后自动同步）。  
@@ -164,4 +164,4 @@ Fonu **不能**直接写入系统证书库。推荐：
 
 新版 fnpack 仅接受数字 Manifest 版本；例如应用 `3.0.0-beta.21` 对应 FPK `3.0.0-21`，文件名和应用界面保留 Beta 版本。
 
-> v3 beta.22 起应用标识迁移为 `com.muxui.fonu`、专用用户 `fonu_v3`。旧 `fonu` 与新包不能直接覆盖升级，务必停止旧服务并按 [应用标识迁移](../../docs/fpk-identity-migration.md) 执行。共享目录由系统管理，卸载不自动删除共享文件。旧包不受新包卸载影响。
+> 当前开发版恢复包名 `fonu` 和原用户组。beta.22–25 的 `com.muxui.fonu` 用户须先迁移数据；旧 `fonu` 用户须备份后升级，勿直接降级 v2 使用已迁移数据库。共享文件不主动清理。详见 [应用迁移说明](../../docs/fpk-identity-migration.md)。

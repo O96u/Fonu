@@ -9,7 +9,7 @@ owned_package_dir() {
   actual="$(readlink -f -- "$candidate")" || return 1
   canonical="$(readlink -f -- "$expected")" || return 1
   [[ "$actual" == "$canonical" && "$actual" != / && "$actual" != /var && "$actual" != /etc ]] || return 1
-  [[ "$actual" == */com.muxui.fonu || "$actual" == */com.muxui.fonu/var || "$actual" == */com.muxui.fonu/etc ]] || return 1
+  [[ "$actual" == */fonu || "$actual" == */fonu/var || "$actual" == */fonu/etc ]] || return 1
   legacy="$(readlink -f -- "$old" 2>/dev/null || true)"
   [[ -z "$legacy" || "$actual" != "$legacy" ]] || return 1
   printf '%s\n' "$actual"
@@ -17,8 +17,8 @@ owned_package_dir() {
 
 purge_fonu_user_data() {
   local log="${TRIM_TEMP_LOGFILE:-/tmp/fonu-uninstall.log}"
-  local app_name="${TRIM_APPNAME:-com.muxui.fonu}"
-  [[ "$app_name" == com.muxui.fonu ]] || return 1
+  local app_name="${TRIM_APPNAME:-fonu}"
+  [[ "$app_name" == fonu ]] || return 1
   local app_root="/var/apps/${app_name}"
 
   log_msg() {
@@ -30,7 +30,7 @@ purge_fonu_user_data() {
   local kind candidate dir
   for kind in var etc; do
     if [ "$kind" = var ]; then candidate="${TRIM_PKGVAR:-}"; else candidate="${TRIM_PKGETC:-}"; fi
-    if ! dir="$(owned_package_dir "$candidate" "$app_root/$kind" "/var/apps/fonu/$kind")"; then
+    if ! dir="$(owned_package_dir "$candidate" "$app_root/$kind" "/var/apps/com.muxui.fonu/$kind")"; then
       log_msg "purge: refused unrecognized $kind directory"
       continue
     fi

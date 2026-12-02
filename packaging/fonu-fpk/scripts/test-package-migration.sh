@@ -11,9 +11,9 @@ src=Path(sys.argv[1]).read_text()
 root=Path(sys.argv[2])
 user=pwd.getpwuid(os.getuid()).pw_name
 group=grp.getgrgid(os.getgid()).gr_name
-src=src.replace('[[ "$(id -u)" == 0 ]]','true').replace('old=/var/apps/fonu','old='+str(root/'fonu')).replace('new=/var/apps/com.muxui.fonu','new='+str(root/'com.muxui.fonu')).replace('id fonu_v3 >/dev/null','id >/dev/null').replace('--chown=fonu_v3:fonu_v3','--chown='+user+':'+group)
+src=src.replace('[[ "$(id -u)" == 0 ]]','true').replace('old=/var/apps/com.muxui.fonu','old='+str(root/'com.muxui.fonu')).replace('new=/var/apps/fonu','new='+str(root/'fonu')).replace('id fonu >/dev/null','id >/dev/null').replace('--chown=fonu:fonu','--chown='+user+':'+group)
 (root/'test.sh').write_text(src)
-for app in ('fonu','com.muxui.fonu'):
+for app in ('com.muxui.fonu','fonu'):
     for sub in ('var','etc','target','shares'):
         (root/app/sub).mkdir(parents=True)
     with sqlite3.connect(root/app/'var/fonu.db') as db:
@@ -23,7 +23,7 @@ for app in ('fonu','com.muxui.fonu'):
     (root/app/'etc/fonu.env').write_text('FONU_ADMIN_PORT=16893\n')
     (root/app/'shares/keep.txt').write_text(app)
 # Reproduce the rsync quick-check collision deterministically.
-a=root/'fonu/var/fonu.db'; b=root/'com.muxui.fonu/var/fonu.db'
+a=root/'fonu/var/fonu.db'; b=root/'fonu/var/fonu.db'
 assert a.stat().st_size==b.stat().st_size
 os.utime(b,ns=(a.stat().st_atime_ns,a.stat().st_mtime_ns))
 (root/'fonu/var/geo').mkdir()
@@ -35,26 +35,26 @@ python3 - "$root" <<'PY'
 from pathlib import Path
 import sqlite3, sys
 r=Path(sys.argv[1])
-old=r/'fonu'; new=r/'com.muxui.fonu'
+old=r/'com.muxui.fonu'; new=r/'fonu'
 with sqlite3.connect(new/'var/fonu.db') as db:
-    assert db.execute('SELECT value FROM test').fetchone()==('fonu',)
-assert (new/'var/.secret_key').read_text()=='fonu-fixture'
+    assert db.execute('SELECT value FROM test').fetchone()==('com.muxui.fonu',)
+assert (new/'var/.secret_key').read_text()=='com.muxui.fonu-fixture'
 assert (new/'var/geo/db.xdb').read_bytes()==b'geo-fixture'
-assert (new/'shares/keep.txt').read_text()=='com.muxui.fonu'
-assert (old/'shares/keep.txt').read_text()=='fonu'
+assert (new/'shares/keep.txt').read_text()=='fonu'
+assert (old/'shares/keep.txt').read_text()=='com.muxui.fonu'
 b=next((r/'backups').glob('fonu-id-migration.*'))
 assert (b/'MIGRATION_COMPLETE').is_file()
 with sqlite3.connect(b/'new-var/fonu.db') as db:
-    assert db.execute('SELECT value FROM test').fetchone()==('com.muxui.fonu',)
+    assert db.execute('SELECT value FROM test').fetchone()==('fonu',)
 PY
 # Inject a failure after copying the first root; rollback must recover the
 # exact pre-migration destination and keep the original source intact.
 python3 - "$root" <<'PY'
 from pathlib import Path
 import sqlite3, sys
-r=Path(sys.argv[1]); p=r/'com.muxui.fonu/var/fonu.db'
+r=Path(sys.argv[1]); p=r/'fonu/var/fonu.db'
 with sqlite3.connect(p) as db: db.execute("UPDATE test SET value='rollback-target'")
-(r/'com.muxui.fonu/etc/fonu.env').write_text('FONU_ADMIN_PORT=19876\n')
+(r/'fonu/etc/fonu.env').write_text('FONU_ADMIN_PORT=19876\n')
 s=(r/'test.sh').read_text()
 needle='  verify_copy "$backup/old-$kind/" "${roots[new-$kind]}/"'
 assert s.count(needle)==1
@@ -64,12 +64,12 @@ if bash "$root/fail.sh" --apply "$root/backups"; then echo "Injected migration f
 python3 - "$root" <<'PY'
 from pathlib import Path
 import sqlite3, sys
-r=Path(sys.argv[1]); new=r/'com.muxui.fonu'; old=r/'fonu'
+r=Path(sys.argv[1]); new=r/'fonu'; old=r/'com.muxui.fonu'
 with sqlite3.connect(new/'var/fonu.db') as db: assert db.execute('SELECT value FROM test').fetchone()==('rollback-target',)
-with sqlite3.connect(old/'var/fonu.db') as db: assert db.execute('SELECT value FROM test').fetchone()==('fonu',)
+with sqlite3.connect(old/'var/fonu.db') as db: assert db.execute('SELECT value FROM test').fetchone()==('com.muxui.fonu',)
 assert (new/'etc/fonu.env').read_text()=='FONU_ADMIN_PORT=19876\n'
 assert len(list((r/'backups').glob('*/MIGRATION_COMPLETE')))==1
 PY
-printf '%s\n' 'FONU_DATA_DIR=/external' >> "$root/fonu/etc/fonu.env"
+printf '%s\n' 'FONU_DATA_DIR=/external' >> "$root/com.muxui.fonu/etc/fonu.env"
 if bash "$root/test.sh" --apply "$root/backups"; then echo "Custom data path accepted" >&2; exit 1; fi
 echo "Offline identity migration fixture passed"

@@ -44,7 +44,7 @@ import json, sys
 path, port = sys.argv[1], sys.argv[2]
 with open(path, encoding="utf-8") as f:
     data = json.load(f)
-app = data.get(".url", {}).get("com.muxui.fonu.Application")
+app = data.get(".url", {}).get("fonu.Application")
 if isinstance(app, dict):
     app["port"] = str(port)
     with open(path, "w", encoding="utf-8") as out:
