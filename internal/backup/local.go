@@ -98,4 +98,5 @@ func(s *Service) OpenLocal(name string)(*os.File,error){
  return f,nil
 }
 func(s *Service) DeleteLocal(name string)error{if !s.mu.TryLock(){return ErrBusy};defer s.mu.Unlock();path,err:=s.localPath(name);if err!=nil{return err};return os.Remove(path)}
-func(s *Service) RestoreLocal(ctx context.Context,name string)error{if !s.mu.TryLock(){return ErrBusy};defer s.mu.Unlock();path,err:=s.localPath(name);if err!=nil{return err};return s.restoreLocked(ctx,path,RestoreOptions{})}
+func(s *Service) RestoreLocal(ctx context.Context,name string)error{_,err:=s.RestoreLocalWithReport(ctx,name);return err}
+func(s *Service) RestoreLocalWithReport(ctx context.Context,name string)([]string,error){if !s.mu.TryLock(){return nil,ErrBusy};defer s.mu.Unlock();path,err:=s.localPath(name);if err!=nil{return nil,err};var ignored []string;err=s.restoreLocked(ctx,path,"",&ignored);return ignored,err}

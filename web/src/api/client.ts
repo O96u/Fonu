@@ -510,7 +510,7 @@ export const api = {
   listLocalBackups: (signal?:AbortSignal) => request<{name:string;kind:'manual'|'auto';size:number;created_at:string}[]>('/api/backup/local',{signal}),
   createLocalBackup: () => request<{name:string}>('/api/backup/local',{method:'POST'},BACKUP_REQUEST_TIMEOUT_MS),
   deleteLocalBackup: (name:string) => request<{message:string}>('/api/backup/local/'+encodeURIComponent(name),{method:'DELETE'}),
-  restoreLocalBackup: (name:string) => request<{message:string}>('/api/backup/local/'+encodeURIComponent(name)+'/restore',{method:'POST'},BACKUP_REQUEST_TIMEOUT_MS),
+  restoreLocalBackup: (name:string) => request<{message:string;ignored?:string[]}>('/api/backup/local/'+encodeURIComponent(name)+'/restore',{method:'POST'},BACKUP_REQUEST_TIMEOUT_MS),
   getBackupKey: () => request<{key:string}>('/api/backup/key',{method:'POST'}),
   async exportBackup() {
     const filename = `fonu-backup-${new Date().toISOString().slice(0, 10)}.tar.gz`
@@ -556,12 +556,11 @@ export const api = {
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
   },
 
-  restoreBackup(file: File, onProgress?: (percent: number) => void, originalKey = '', resetUnreadableFRP = false) {
-    return new Promise<{ message: string }>((resolve, reject) => {
+  restoreBackup(file: File, onProgress?: (percent: number) => void, originalKey = '') {
+    return new Promise<{ message: string; ignored?:string[] }>((resolve, reject) => {
       const form = new FormData()
       form.append('file', file)
       if(originalKey)form.append('original_key',originalKey)
-      if(resetUnreadableFRP)form.append('reset_unreadable_frp','true')
       const xhr = new XMLHttpRequest()
       xhr.open('POST', '/api/backup/restore')
       xhr.withCredentials = true
@@ -571,14 +570,14 @@ export const api = {
       }
       xhr.upload.onload = () => onProgress?.(100)
       xhr.onload = () => {
-        let body: { message?: string; error?: string } = {}
+        let body: { message?: string; error?: string; ignored?:string[] } = {}
         try {
-          body = JSON.parse(xhr.responseText) as { message?: string; error?: string }
+          body = JSON.parse(xhr.responseText) as { message?: string; error?: string; ignored?:string[] }
         } catch {
           body = {}
         }
         if (xhr.status >= 200 && xhr.status < 300) {
-          resolve({ message: body.message || '备份已校验。请重启 Fonu，再用备份里的账号登录。' })
+          resolve({ message: body.message || '备份已校验。请重启 Fonu，再用备份里的账号登录。', ignored:body.ignored })
           return
         }
         reject(new Error(body.error || '恢复备份失败'))

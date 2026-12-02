@@ -89,21 +89,21 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
 
 	originalKey:=strings.TrimSpace(r.FormValue("original_key"))
 	if len(originalKey)>4096{_ = os.Remove(tmpPath);writeError(r,w,http.StatusBadRequest,"原始密钥过长");return}
-	if err := h.svc.RestoreWithOptions(r.Context(), tmpPath, backup.RestoreOptions{OriginalKey:originalKey,ResetUnreadableFRP:r.FormValue("reset_unreadable_frp")=="true"}); err != nil {
+	ignored,err:=h.svc.RestoreWithReport(r.Context(),tmpPath,originalKey)
+	if err != nil {
 		_ = os.Remove(tmpPath)
 		if backupBusy(w,r,err){return}
   writeError(r, w, http.StatusBadRequest, err.Error())
 		return
 	}
 	_ = os.Remove(tmpPath)
- h.restored(w)
+ h.restored(w,ignored)
 }
 
-func(h *BackupHandler)restored(w http.ResponseWriter){
+func(h *BackupHandler)restored(w http.ResponseWriter,ignored []string){
  clearSessionCookie(w)
- writeJSON(w,http.StatusOK,map[string]string{
-		"message": "备份已恢复，请重新登录。",
-	})
+ if ignored==nil{ignored=[]string{}}
+ writeJSON(w,http.StatusOK,map[string]any{"message":"备份已校验，重启后恢复，请重新登录。","ignored":ignored})
 	if flusher, ok := w.(http.Flusher); ok {
 		flusher.Flush()
 	}
@@ -133,5 +133,5 @@ func(h *BackupHandler)DeleteLocal(w http.ResponseWriter,r *http.Request){
 func(h *BackupHandler)RestoreLocal(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")
  ctx,cancel:=context.WithTimeout(r.Context(),10*time.Minute);defer cancel()
- if err:=h.svc.RestoreLocal(ctx,r.PathValue("name"));err!=nil{if backupBusy(w,r,err){return};writeError(r,w,400,"恢复失败：备份无效、密钥不匹配或已有待恢复任务");return};h.restored(w)
+ ignored,err:=h.svc.RestoreLocalWithReport(ctx,r.PathValue("name"));if err!=nil{if backupBusy(w,r,err){return};writeError(r,w,400,err.Error());return};h.restored(w,ignored)
 }

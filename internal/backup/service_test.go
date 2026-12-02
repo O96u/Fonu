@@ -7,7 +7,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/fonu/fonu/internal/db"
@@ -361,37 +360,11 @@ func TestExportUsesEffectiveRuntimeKey(t *testing.T){
  if path,err:=New(dir,"",stale).Export(ctx);err==nil{os.Remove(path);t.Fatal("mismatched backup exported")}
 }
 
-func TestRestoreReportsMixedCredentialsWithoutLeakingSecrets(t *testing.T){
- ctx:=context.Background()
- dir:=t.TempDir()
- key:="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
- other:="abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
- box,e:=secret.NewBox(key);if e!=nil{t.Fatal(e)}
- a,e:=box.Encrypt("private-token");if e!=nil{t.Fatal(e)}
- box,e=secret.NewBox(other);if e!=nil{t.Fatal(e)}
- b,e:=box.Encrypt("private-password");if e!=nil{t.Fatal(e)}
- c,e:=db.Open(filepath.Join(dir,"fonu.db"));if e!=nil{t.Fatal(e)}
- if _,e=c.Exec("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT)");e!=nil{t.Fatal(e)}
- if _,e=c.Exec("INSERT INTO settings VALUES('frp_auth_token',?),('notify_smtp_password',?)",a,b);e!=nil{t.Fatal(e)}
- if e=c.Close();e!=nil{t.Fatal(e)}
- raw,e:=os.ReadFile(filepath.Join(dir,"fonu.db"));if e!=nil{t.Fatal(e)}
- archive:=filepath.Join(t.TempDir(),"mixed.tar.gz")
- if e=writeArchive(archive,map[string][]byte{"fonu.db":raw,secret.KeyFileName:[]byte(key)});e!=nil{t.Fatal(e)}
- target:=t.TempDir()
- e=New(target).Restore(ctx,archive,key)
- if e==nil{t.Fatal("mixed credentials accepted")}
- msg:=e.Error()
- if !strings.Contains(msg,"1/2")||!strings.Contains(msg,"notify_smtp_password"){t.Fatalf("missing diagnostic: %s",msg)}
- for _,v:=range []string{key,other,a,b,"private-token","private-password"}{if strings.Contains(msg,v){t.Fatal("secret leaked")}}
- if _,e=os.Stat(filepath.Join(target,pendingDirName));!os.IsNotExist(e){t.Fatal("failed restore staged")}
-}
-
-
-func TestExplicitFRPRecoveryPreservesOtherCredentialsAndConfig(t *testing.T){
+func TestAutomaticRecoveryPreservesOtherCredentialsAndConfig(t *testing.T){
  ctx:=context.Background()
  key:="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
  wrong:="abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
- for _,mode:=range []string{"reset","legacy","valid","other-invalid","no-consent","wrong-key"}{
+ for _,mode:=range []string{"reset","legacy","valid","all-invalid","wrong-key","auto"}{
   t.Run(mode,func(t *testing.T){
    dir:=t.TempDir()
    box,e:=secret.NewBox(key);if e!=nil{t.Fatal(e)}
@@ -401,7 +374,7 @@ func TestExplicitFRPRecoveryPreservesOtherCredentialsAndConfig(t *testing.T){
    if mode=="valid"{frpKey=key}
    frpBox,e:=secret.NewBox(frpKey);if e!=nil{t.Fatal(e)}
    token,e:=frpBox.Encrypt("frp-fixture");if e!=nil{t.Fatal(e)}
-   if mode=="other-invalid"{good=token}
+   if mode=="all-invalid"{good=token}
    c,e:=db.Open(filepath.Join(dir,"fonu.db"));if e!=nil{t.Fatal(e)}
    if _,e=c.Exec("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT)");e!=nil{t.Fatal(e)}
    if _,e=c.Exec("INSERT INTO settings VALUES('frp_auth_token',?),('frp_enabled','true'),('frp_started_at','old'),('frp_server_addr','test.invalid'),('notify_telegram_token',?)",token,good);e!=nil{t.Fatal(e)}
@@ -409,11 +382,12 @@ func TestExplicitFRPRecoveryPreservesOtherCredentialsAndConfig(t *testing.T){
    raw,e:=os.ReadFile(filepath.Join(dir,"fonu.db"));if e!=nil{t.Fatal(e)}
    archive:=filepath.Join(t.TempDir(),"original.tar.gz")
    if e=writeArchive(archive,map[string][]byte{"fonu.db":raw,secret.KeyFileName:[]byte(key)});e!=nil{t.Fatal(e)}
-   target:=t.TempDir();if e=secret.SaveStoredKey(target,wrong);e!=nil{t.Fatal(e)}
-   opts:=RestoreOptions{OriginalKey:key,ResetUnreadableFRP:mode!="no-consent"}
-   if mode=="wrong-key"{opts.OriginalKey=wrong}
-   e=New(target).RestoreWithOptions(ctx,archive,opts)
-   if mode=="other-invalid"||mode=="no-consent"||mode=="wrong-key"{
+   target:=t.TempDir();unrelated:="1111111111111111111111111111111111111111111111111111111111111111";if e=secret.SaveStoredKey(target,unrelated);e!=nil{t.Fatal(e)}
+   manual:=key
+   if mode=="auto"{manual=""}
+   if mode=="wrong-key"{manual=unrelated}
+   report,e:=New(target).RestoreWithReport(ctx,archive,manual)
+   if mode=="all-invalid"||mode=="wrong-key"{
     if e==nil{t.Fatal("invalid restore accepted")}
     if _,e=os.Stat(filepath.Join(target,pendingDirName));!os.IsNotExist(e){t.Fatal("failed restore staged")}
     return
@@ -423,11 +397,50 @@ func TestExplicitFRPRecoveryPreservesOtherCredentialsAndConfig(t *testing.T){
    restored,e:=db.Open(filepath.Join(target,"fonu.db"));if e!=nil{t.Fatal(e)};defer restored.Close()
    get:=func(k string)string{t.Helper();var v string;if e:=restored.QueryRow("SELECT value FROM settings WHERE key=?",k).Scan(&v);e!=nil{t.Fatal(e)};return v}
    if get("frp_server_addr")!="test.invalid"||get("notify_telegram_token")!=good{t.Fatal("unrelated config changed")}
-   if mode=="reset"{
+   if mode=="reset"||mode=="auto"{
+    if len(report)!=1||report[0]!="FRP 认证 Token"{t.Fatalf("incorrect report: %v",report)}
     if get("frp_auth_token")!=""||get("frp_enabled")!="false"||get("frp_started_at")!=""{t.Fatal("invalid FRP not disabled")}
    }else{
     if p,e:=box.Decrypt(get("frp_auth_token"));e!=nil||p!="frp-fixture"||get("frp_enabled")!="true"{t.Fatal("recoverable FRP not preserved")}
    }
   })
  }
+}
+
+func TestAutomaticRecoveryReportsMultipleIgnoredFields(t *testing.T){
+ ctx:=context.Background()
+ dir:=t.TempDir()
+ key:="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+ box,e:=secret.NewBox(key);if e!=nil{t.Fatal(e)}
+ good,e:=box.Encrypt("valid-fixture");if e!=nil{t.Fatal(e)}
+ c,e:=db.Open(filepath.Join(dir,"fonu.db"));if e!=nil{t.Fatal(e)}
+ if _,e=c.Exec(`CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT);
+ CREATE TABLE ddns_configs(id INTEGER PRIMARY KEY,enabled INTEGER,api_token_enc TEXT);
+ CREATE TABLE certificates(id INTEGER PRIMARY KEY,export_json TEXT);
+ INSERT INTO settings VALUES('frp_auth_token','broken'),('frp_enabled','true'),('notify_smtp_password','broken'),('notify_type','email'),('dnshe_accounts','[{"api_key_enc":"broken","api_secret_enc":"broken","name":"keep"}]'),('dnshe_auto_renew_enabled','true');
+ INSERT INTO ddns_configs VALUES(7,1,'broken');
+ INSERT INTO certificates VALUES(9,'{"enabled":true,"ssh":{"enabled":true,"host":"test.invalid"},"ssh_secrets_encrypted":"broken"}');`);e!=nil{t.Fatal(e)}
+ if _,e=c.Exec("INSERT INTO settings VALUES('notify_telegram_token',?)",good);e!=nil{t.Fatal(e)}
+ if e=c.Close();e!=nil{t.Fatal(e)}
+ raw,e:=os.ReadFile(filepath.Join(dir,"fonu.db"));if e!=nil{t.Fatal(e)}
+ archive:=filepath.Join(t.TempDir(),"mixed.tar.gz")
+ if e=writeArchive(archive,map[string][]byte{"fonu.db":raw,secret.KeyFileName:[]byte(key)});e!=nil{t.Fatal(e)}
+ target:=t.TempDir()
+ report,e:=New(target).RestoreWithReport(ctx,archive);if e!=nil{t.Fatal(e)}
+ if len(report)!=6{t.Fatalf("unexpected ignored count: %v",report)}
+ if e=ApplyPending(target);e!=nil{t.Fatal(e)}
+ restored,e:=db.Open(filepath.Join(target,"fonu.db"));if e!=nil{t.Fatal(e)};defer restored.Close()
+ checks:=map[string]string{
+  "SELECT value FROM settings WHERE key='notify_telegram_token'":good,
+  "SELECT value FROM settings WHERE key='notify_type'":"",
+  "SELECT value FROM settings WHERE key='frp_enabled'":"false",
+  "SELECT value FROM settings WHERE key='dnshe_auto_renew_enabled'":"false",
+  "SELECT json_extract(value,'$[0].name') FROM settings WHERE key='dnshe_accounts'":"keep",
+  "SELECT json_extract(value,'$[0].api_key_enc') FROM settings WHERE key='dnshe_accounts'":"",
+  "SELECT CAST(enabled AS TEXT) FROM ddns_configs WHERE id=7":"0",
+  "SELECT api_token_enc FROM ddns_configs WHERE id=7":"",
+  "SELECT json_extract(export_json,'$.ssh.host') FROM certificates WHERE id=9":"test.invalid",
+  "SELECT CAST(json_extract(export_json,'$.ssh.enabled') AS TEXT) FROM certificates WHERE id=9":"0",
+ }
+ for query,want:=range checks{var got string;if e=restored.QueryRow(query).Scan(&got);e!=nil||got!=want{t.Fatalf("restore check %s failed: %v",query,e)}}
 }

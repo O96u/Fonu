@@ -10,6 +10,7 @@
       </div>
 
       <h2 class="auth-title">登录管理后台</h2>
+      <n-alert v-if="restoreIgnored.length" type="warning" title="备份已校验，部分凭据已忽略" style="margin-bottom:16px"><p>以下凭据无法解密，请登录后重新配置；相关功能可能已暂停。</p><ul><li v-for="(item,index) in restoreIgnored" :key="index">{{item}}</li></ul></n-alert>
 
       <n-form @submit.prevent="submit">
         <n-form-item label="用户名">
@@ -29,7 +30,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { NButton, NForm, NFormItem, NInput, useMessage } from 'naive-ui'
+import { NAlert, NButton, NForm, NFormItem, NInput, useMessage } from 'naive-ui'
 import { api } from '../api/client'
 import { invalidateRouteAuth } from '../router'
 import logoImg from '../assets/brand/logo.png'
@@ -39,9 +40,10 @@ const message = useMessage()
 const username = ref('')
 const password = ref('')
 const loading = ref(false)
+const restoreIgnored=ref<string[]>(Array.isArray(history.state?.restoreIgnored)?history.state.restoreIgnored.filter((v:unknown):v is string=>typeof v==='string'):[])
 
 onMounted(() => {
-  if (history.state?.restored) {
+  if (history.state?.restored && !restoreIgnored.value.length) {
     message.info('备份已恢复，请使用备份中的账号登录')
   }
 })

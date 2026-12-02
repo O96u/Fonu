@@ -1437,7 +1437,7 @@ async function runExportBackup() {
 async function restoreLocal(name:string){
  if(restoring.value||exporting.value)return
  restoring.value=true;restorePhase.value='check'
- try{await api.restoreLocalBackup(name);restoring.value=false;initialized.value=false;await router.push({name:'login',state:{restored:true}})}
+ try{const result=await api.restoreLocalBackup(name);restoring.value=false;initialized.value=false;await router.push({name:'login',state:{restored:true,restoreIgnored:result.ignored||[]}})}
  catch(e){message.error(e instanceof Error?e.message:'恢复失败')}
  finally{restoring.value=false}
 }
@@ -1450,7 +1450,7 @@ function restoreRequest({ file, onFinish, onError }: UploadCustomRequestOptions)
     return
   }
   if(!/\.(tar\.gz|tgz)$/i.test(raw.name)||raw.size===0||raw.size>511*1024*1024){message.warning('请选择非空的 tar.gz / tgz 备份文件（最大 511 MiB）');onError();return}
-  const originalKey=ref(''), resetUnreadableFRP=ref(false)
+  const originalKey=ref('')
   dialog.warning({
     title: '恢复配置',
     content: () => h('div', {style:'display:grid;gap:12px'}, [
@@ -1460,8 +1460,7 @@ function restoreRequest({ file, onFinish, onError }: UploadCustomRequestOptions)
         h(NInput, {value:originalKey.value, 'onUpdate:value':(v:string)=>{originalKey.value=v}, type:'password', maxlength:4096, placeholder:'旧应用的 .secret_key 或 session_secret', inputProps:{autocomplete:'off','aria-label':'原始加密密钥'}}),
         h('p', {class:'field-hint'}, '通常留空即可。旧备份缺少密钥或校验不匹配时填写导出时的原始密钥；请勿使用新安装生成的密钥。建议使用可信的本地连接。')
       ]),
-      h(NCheckbox,{checked:resetUnreadableFRP.value,'onUpdate:checked':(v:boolean)=>{resetUnreadableFRP.value=v}},()=> '修复无法解密的 FRP Token'),
-      resetUnreadableFRP.value?h(NAlert,{type:'warning',bordered:false},()=> '必须提供原始密钥。仅尝试修复无法解密的 FRP Token；如果仍无法解密，将清空该 Token 并关闭 FRP，保留服务器与映射配置，恢复后重新填写。其他凭据仍须正常通过校验。'):null
+      h(NAlert,{type:'info',bordered:false},()=> '匹配到原始密钥后，无法解密的个别凭据将自动忽略，恢复完成后列出需要重新配置的项目。')
     ]),
     positiveText: '恢复',
     negativeText: '取消',
@@ -1470,9 +1469,8 @@ function restoreRequest({ file, onFinish, onError }: UploadCustomRequestOptions)
     },
     onPositiveClick: () => {
       const key=originalKey.value.trim()
-      if(resetUnreadableFRP.value&&!key){message.warning('请填写原始加密密钥');return false}
       originalKey.value=''
-      void runRestore(raw, onFinish, onError, key, resetUnreadableFRP.value)
+      void runRestore(raw, onFinish, onError, key)
     },
   })
 }
@@ -1482,20 +1480,19 @@ async function runRestore(
   onFinish: () => void,
   onError: () => void,
   originalKey = '',
-  resetUnreadableFRP = false,
 ) {
   restorePhase.value = 'upload'
   restorePercent.value = 0
   restoring.value = true
   try {
-    await api.restoreBackup(raw, (percent) => {
+    const result=await api.restoreBackup(raw, (percent) => {
       restorePercent.value = percent
       if (percent >= 100) restorePhase.value = 'check'
-    }, originalKey, resetUnreadableFRP)
+    }, originalKey)
     onFinish()
     restoring.value = false
     initialized.value=false
-    await router.push({ name: 'login', state: { restored: true } })
+    await router.push({ name: 'login', state: { restored: true, restoreIgnored:result.ignored||[] } })
   } catch (error) {
     message.error(error instanceof Error ? error.message : '恢复失败')
     onError()

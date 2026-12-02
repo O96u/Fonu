@@ -115,26 +115,21 @@ func(s *Service) exportLocked(ctx context.Context)(string,error){
 	return outPath, nil
 }
 
-type RestoreOptions struct {
- OriginalKey string
- ResetUnreadableFRP bool
-}
-
 func (s *Service) Restore(ctx context.Context, archivePath string, originalKey ...string) error {
- opts:=RestoreOptions{}
- if len(originalKey)>0{opts.OriginalKey=originalKey[0]}
- return s.RestoreWithOptions(ctx,archivePath,opts)
+ _,err:=s.RestoreWithReport(ctx,archivePath,originalKey...)
+ return err
 }
 
-func (s *Service) RestoreWithOptions(ctx context.Context, archivePath string, opts RestoreOptions) error {
- if !s.mu.TryLock(){return ErrBusy}
+func (s *Service) RestoreWithReport(ctx context.Context, archivePath string, originalKey ...string) ([]string,error) {
+ if !s.mu.TryLock(){return nil,ErrBusy}
  defer s.mu.Unlock()
- return s.restoreLocked(ctx,archivePath,opts)
+ key:="";if len(originalKey)>0{key=strings.TrimSpace(originalKey[0])}
+ var ignored []string
+ err:=s.restoreLocked(ctx,archivePath,key,&ignored)
+ return ignored,err
 }
 
-func(s *Service) restoreLocked(ctx context.Context,archivePath string,opts RestoreOptions)error{
- originalKey:=strings.TrimSpace(opts.OriginalKey)
- if opts.ResetUnreadableFRP&&originalKey==""{return fmt.Errorf("重置无法解密的 FRP 凭据时必须提供原始加密密钥")}
+func(s *Service) restoreLocked(ctx context.Context,archivePath,originalKey string,ignored *[]string)error{
  file, err := os.Open(archivePath)
 	if err != nil {
 		return err
@@ -242,14 +237,8 @@ func(s *Service) restoreLocked(ctx context.Context,archivePath string,opts Resto
 		_ = os.RemoveAll(stage)
 		return fmt.Errorf("备份里的数据库不可用")
 	}
- if opts.ResetUnreadableFRP{
-  if s.explicitKey!=""&&s.explicitKey!=secret.LegacyDefaultKey&&originalKey!=s.explicitKey{return fmt.Errorf("当前部署指定的加密密钥与原始密钥不一致")}
-  if s.explicitKey==""||s.explicitKey==secret.LegacyDefaultKey{
-   if err:=secret.ValidateStoredKey(originalKey);err!=nil{return fmt.Errorf("原始密钥格式无效")}
-  }
-  if err:=resetUnreadableFRP(ctx,stage,originalKey);err!=nil{return err}
- }
-	if err:=validateRestoreCredentials(ctx,stage,s.dataDir,s.explicitKey,originalKey);err!=nil{return err}
+ report,err:=processCredentials(ctx,stage,s.dataDir,s.explicitKey,originalKey,true);if err!=nil{return err}
+ if err:=validateRestoreCredentials(ctx,stage,s.dataDir,s.explicitKey,originalKey);err!=nil{return err}
  // An arbitrary external key is valid only with that same deployment setting;
  // never install it as a generated data-directory key.
  if raw,e:=os.ReadFile(filepath.Join(stage,secret.KeyFileName));e==nil&&secret.ValidateStoredKey(strings.TrimSpace(string(raw)))!=nil{
@@ -257,7 +246,9 @@ func(s *Service) restoreLocked(ctx context.Context,archivePath string,opts Resto
   if e=os.Remove(filepath.Join(stage,secret.KeyFileName));e!=nil{return e}
  }
 	// Publish only a complete, verified archive; interrupted extraction is never applied.
-	return os.Rename(stage, pending)
+	if err:=os.Rename(stage,pending);err!=nil{return err}
+ *ignored=report
+ return nil
 }
 
 func allowedEntry(name string) bool {
