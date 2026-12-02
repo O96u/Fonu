@@ -1,6 +1,7 @@
 package nativegateway
 
 import (
+ "context"
  "crypto/subtle"
  "crypto/tls"
  "errors"
@@ -26,7 +27,7 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
  proxy:=&httputil.ReverseProxy{
   Transport:transport,
   BufferPool: &proxyBuffers,
-  ModifyResponse:func(resp *http.Response)error{if m:=metricsFor(resp.Request);m!=nil&&resp.StatusCode>=500{m.upstream5xx.Add(1)};return nil},
+  ModifyResponse:func(resp *http.Response)error{if resp.Request!=nil{if m:=metricsFor(resp.Request);m!=nil&&resp.StatusCode>=500{m.upstream5xx.Add(1)};if state,ok:=resp.Request.Context().Value(responseInspectionKey{}).(*responseInspection);ok{return state.inspect(resp)}};return nil},
   Rewrite:func(pr *httputil.ProxyRequest){
    pr.SetURL(target)
    if !upstreamHost{pr.Out.Host=pr.In.Host}
@@ -38,6 +39,8 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
    pr.Out.Header.Set("X-Real-Proto",scheme);pr.Out.Header.Set("X-Forwarded-Port",port)
   },
   ErrorHandler:func(w http.ResponseWriter,r *http.Request,err error){
+   var blocked *responseBlocked
+   if errors.As(err,&blocked){writeGatewayError(w,r,blocked.status,"response blocked by WAF");return}
    var tooLarge *http.MaxBytesError
    if errors.As(err,&tooLarge){http.Error(w,"request body too large",http.StatusRequestEntityTooLarge);return}
    if r.Context().Err()!=nil{return}
@@ -48,15 +51,31 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
  }
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   if engine!=nil{
-   decision,err:=engine.Inspect(r)
-   if requestWhitelistMode(r)!=""&&engine.mode==Detect{decision.Whitelisted=true;ids:=decision.RuleIDs[:0];for _,id:=range decision.RuleIDs{if id<949000||id>=950000{ids=append(ids,id)}};decision.RuleIDs=ids;matches:=decision.Matches[:0];for _,match:=range decision.Matches{if match.RuleID<949000||match.RuleID>=950000{matches=append(matches,match)}};decision.Matches=matches}
-   if m:=metricsFor(r);m!=nil{m.wafRequests.Add(1);if decision.Partial{m.wafPartial.Add(1)};if errors.Is(err,errWAFCapacity){m.wafOverload.Add(1)};if decision.Status>=400{m.wafBlocked.Add(1)};m.wafMicros.Add(uint64(decision.DurationMS*1000))}
+   publish:=func(decision Decision,err error){
+    if requestWhitelistMode(r)!=""&&engine.mode==Detect{
+     decision.Whitelisted=true
+     evaluation:=func(id int)bool{return id>=949000&&id<950000||id>=959000&&id<960000}
+     ids:=decision.RuleIDs[:0];for _,id:=range decision.RuleIDs{if !evaluation(id){ids=append(ids,id)}};decision.RuleIDs=ids
+     matches:=decision.Matches[:0];for _,match:=range decision.Matches{if !evaluation(match.RuleID){matches=append(matches,match)}};decision.Matches=matches
+    }
+    if m:=metricsFor(r);m!=nil{m.wafRequests.Add(1);if decision.Partial{m.wafPartial.Add(1)};if errors.Is(err,errWAFCapacity){m.wafOverload.Add(1)};if decision.Status>=400{m.wafBlocked.Add(1)};m.wafMicros.Add(uint64(decision.DurationMS*1000))}
+    if err==nil&&onDecision!=nil{onDecision(r,decision)}
+   }
+   var state *responseInspection
+   if engine.profile.ResponseInspection&&engine.mode!=Off{state=&responseInspection{}}
+   decision,err:=engine.inspect(r,state)
    if err!=nil{
+    publish(decision,err)
     var tooLarge *http.MaxBytesError
     if errors.As(err,&tooLarge){http.Error(w,"request body too large",http.StatusRequestEntityTooLarge);return}
     writeGatewayError(w,r,http.StatusServiceUnavailable,"request inspection unavailable");return
    }
-   if onDecision!=nil{onDecision(r,decision)}
+   if state!=nil&&state.tx!=nil{
+    state.decision=decision;state.publish=func(d Decision){publish(d,nil)}
+    defer state.finish()
+    proxy.ServeHTTP(w,r.WithContext(context.WithValue(r.Context(),responseInspectionKey{},state)));return
+   }
+   publish(decision,nil)
    if decision.Status!=0{writeGatewayError(w,r,decision.Status,http.StatusText(decision.Status));return}
   }
   proxy.ServeHTTP(w,r)

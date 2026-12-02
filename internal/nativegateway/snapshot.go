@@ -266,7 +266,7 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
   }
   skipVerify:=!r.Security.ProxySSLVerifyConfigured||r.Security.ProxySSLVerifyOff
   policyHash:=fmt.Sprintf("%x",sha256.Sum256([]byte(wafEngineKey(Block,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,profile))))
-  onDecision:=func(req *http.Request,d Decision){d.ProfileID=profile.ID;d.ProfileName=profile.Name;d.PolicyRevision=policyHash;captureWAFTrace(req,rr.ID,&d);if bans!=nil&&!d.Whitelisted&&d.Status==http.StatusForbidden&&len(d.RuleIDs)>0{bans.record(req,time.Now())};if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}}
+  onDecision:=func(req *http.Request,d Decision){d.ProfileID=profile.ID;d.ProfileName=profile.Name;d.PolicyRevision=policyHash;captureWAFTrace(req,rr.ID,&d);if bans!=nil&&!d.Whitelisted&&d.Status==http.StatusForbidden&&d.Reason!="outbound_threshold"&&d.Reason!="response_rule"&&len(d.RuleIDs)>0{bans.record(req,time.Now())};if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}}
   transport:=snap.transport(opts.Transport,skipVerify)
   h:=newProxy(target,selected,onDecision,transport,r.Security.ProxyHostUpstream,skipVerify)
   if selected!=nil&&(len(ga)>0||len(r.Security.IPWhitelist)>0){

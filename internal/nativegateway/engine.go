@@ -55,6 +55,9 @@ func (m Mode) Valid() bool { return m==Off||m==Detect||m==Block }
 type Decision struct {
  Status int `json:"status"`
  Reason string `json:"reason,omitempty"`
+ ResponseState string `json:"response_state,omitempty"`
+ OutboundScore *int `json:"outbound_score,omitempty"`
+ OutboundThreshold *int `json:"outbound_threshold,omitempty"`
  InterruptRuleID int `json:"interrupt_rule_id,omitempty"`
  ProfileID string `json:"profile_id,omitempty"`
  ProfileName string `json:"profile_name,omitempty"`
@@ -99,7 +102,9 @@ func newProfileEngine(mode Mode,exceptions []proxy.WAFException,paths []string,p
  ruleEngine:="DetectionOnly"
  if mode==Block{ruleEngine="On"}
  // Independently pinned official CRS and engine-matched recommended config.
- // No raw request audit logs, no response buffering, no temporary body files.
+ // No raw audit logs or temporary body files. Response buffering is opt-in.
+ responseDirectives:="SecResponseBodyAccess Off"
+ if profile.ResponseInspection {responseDirectives="SecResponseBodyAccess On\nSecResponseBodyLimit 262145\nSecResponseBodyLimitAction ProcessPartial"}
  directives:=fmt.Sprintf(`Include @coraza.conf-recommended
 SecRuleEngine %s
 SecAuditEngine Off
@@ -108,11 +113,11 @@ SecRequestBodyAccess On
 SecRequestBodyLimit %d
 SecRequestBodyInMemoryLimit %d
 SecRequestBodyLimitAction ProcessPartial
-SecResponseBodyAccess Off
+%s
 Include @crs-setup.conf.example
 %s
 %s
-`,ruleEngine,limit,limit,exceptionDirectives(exceptions),profileRules)
+`,ruleEngine,limit,limit,responseDirectives,exceptionDirectives(exceptions),profileRules)
  w,err:=coraza.NewWAF(coraza.NewWAFConfig().WithRootFS(mergefs.Merge(crs.FS, corazaconf.FS)).WithDirectives(directives).WithErrorCallback(func(types.MatchedRule){}))
  if err!=nil{return nil,fmt.Errorf("compile embedded CRS: %w",err)}
  e.waf=w
@@ -122,7 +127,8 @@ Include @crs-setup.conf.example
 type replayBody struct { io.Reader; original io.Closer }
 func(b *replayBody)Close()error{return b.original.Close()}
 
-func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
+func(e *Engine) Inspect(r *http.Request)(Decision,error){return e.inspect(r,nil)}
+func(e *Engine) inspect(r *http.Request,response *responseInspection)(d Decision,err error){
  start:=time.Now()
  defer func(){d.DurationMS=float64(time.Since(start).Microseconds())/1000}()
  if e.mode==Off{return d,nil}
@@ -130,14 +136,16 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
  d.Score=-1;d.Threshold=e.profile.InboundThreshold;d.Mode=e.mode;d.ProfileID=e.profile.ID;d.ProfileName=e.profile.Name
  partialAllowed:=e.profile.Overflow=="partial"||(e.largePaths[r.URL.EscapedPath()]&&(r.Method=="POST"||r.Method=="PUT"||r.Method=="PATCH"))
  if e.mode==Block&&!partialAllowed&&r.ContentLength>int64(e.bodyLimit){d.Status=http.StatusRequestEntityTooLarge;d.Reason="body_limit";d.Partial=true;v:=true;d.WouldBlock=&v;return d,nil}
- select{case e.slots<-struct{}{}:defer func(){<-e.slots}();default:return d,errWAFCapacity}
- select{case wafSlots<-struct{}{}:defer func(){<-wafSlots}();default:return d,errWAFCapacity}
- if r.Body!=nil&&r.Body!=http.NoBody {
-  reserve:=int64(e.bodyLimit)*2+2
-  if !reserveWAFBody(reserve){return d,errWAFCapacity};defer wafBodyBudget.Add(-reserve)
- }
+ retained:=false
+ select{case e.slots<-struct{}{}:defer func(){if !retained{<-e.slots}}();default:return d,errWAFCapacity}
+ select{case wafSlots<-struct{}{}:defer func(){if !retained{<-wafSlots}}();default:return d,errWAFCapacity}
+ reserve:=int64(0)
+ if r.Body!=nil&&r.Body!=http.NoBody {reserve=int64(e.bodyLimit)*2+2}
+ if response!=nil {reserve+=2*(maxResponseInspectionBytes+1)}
+ if !reserveWAFBody(reserve){return d,errWAFCapacity}
+ defer func(){if !retained{wafBodyBudget.Add(-reserve)}}()
  tx:=e.waf.NewTransaction()
- defer func(){tx.ProcessLogging();_ = tx.Close()}()
+ defer func(){if !retained{tx.ProcessLogging();_ = tx.Close()}}()
  peer,port,_:=net.SplitHostPort(r.RemoteAddr)
  clientPort,_:=strconv.Atoi(port)
  local,localPort:="",0
@@ -207,6 +215,10 @@ func(e *Engine) Inspect(r *http.Request)(d Decision,err error){
   d.Score=-1;d.DetectionScore=nil;d.ThresholdReached=nil;d.LevelScores=nil
  }
  if d.Partial&&!partialAllowed{v:=true;d.WouldBlock=&v;if d.Reason==""{d.Reason="body_limit"}}
+ if response!=nil&&d.Status==0{
+  response.tx=tx;response.release=func(){defer func(){wafBodyBudget.Add(-reserve);<-wafSlots;<-e.slots}();defer tx.Close();tx.ProcessLogging()};retained=true
+  d.ResponseState="pending"
+ }
  return d,nil
 }
 

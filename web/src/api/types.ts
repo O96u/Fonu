@@ -25,7 +25,7 @@ export type WAFMode = 'inherit'|'off'|'detect'|'block'
 export type WhitelistWAFMode = 'inherit'|'detect'|'off'
 export interface WAFException {path:string;rule_id:number;variable?:string;field?:string}
 export interface CustomWAFRule {name:string;content:string;enabled:boolean}
-export interface WAFProfile {custom_rules?:CustomWAFRule[];id:string;name:string;disabled_files:string[];paranoia:number;detection_paranoia?:number;inbound_threshold:number;body_limit_kib:number;overflow:"reject"|"partial";webdav:boolean;ban_hits:number;ban_window_seconds:number;ban_duration_seconds:number}
+export interface WAFProfile {custom_rules?:CustomWAFRule[];id:string;name:string;disabled_files:string[];paranoia:number;detection_paranoia?:number;inbound_threshold:number;body_limit_kib:number;overflow:"reject"|"partial";webdav:boolean;response_inspection?:boolean;ban_hits:number;ban_window_seconds:number;ban_duration_seconds:number}
 export interface WAFProfiles {default_id:string;profiles:WAFProfile[]}
 export interface WAFRuleFile {name:string;group:number;size:number;locked:boolean;active:boolean;rule_ids?:number[]}
 export interface WAFProfileState {config:WAFProfiles;revision:string;can_rollback:boolean;files:WAFRuleFile[];crs_version:string;compatibility_issues?:string[]}

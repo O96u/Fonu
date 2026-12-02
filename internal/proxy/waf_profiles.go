@@ -32,6 +32,7 @@ type WAFProfile struct {
 	BodyLimitKiB int `json:"body_limit_kib"`
 	Overflow string `json:"overflow"`
 	WebDAV bool `json:"webdav"`
+ ResponseInspection bool `json:"response_inspection,omitempty"`
 	BanHits int `json:"ban_hits"`
 	BanWindowSeconds int `json:"ban_window_seconds"`
 	BanDurationSeconds int `json:"ban_duration_seconds"`
