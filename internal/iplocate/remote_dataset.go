@@ -6,7 +6,6 @@ import (
  "encoding/json"
  "fmt"
  "io"
- "net/http"
  "net/netip"
  "os"
  "path/filepath"
@@ -110,22 +109,13 @@ func normalizeDatasetConfig(c DatasetConfig)(DatasetConfig,error){
  return c,nil
 }
 func(s *Service) FetchDataset(ctx context.Context,c DatasetConfig)(*RemoteDataset,error){
- if old:=s.RemoteDataset();old!=nil&&strings.TrimSpace(c.URL)==old.file.Config.URL&&c.Token==""&&!c.ClearToken{c.Token=old.file.Config.Token}
- if c.ClearToken{c.Token=""};c.ClearToken=false
+ if err:=ctx.Err();err!=nil{return nil,err}
+ if c.Kind!="generated"&&c.Kind!="local"&&c.Kind!="local_cidr"{return nil,fmt.Errorf("仅支持本地生成或文件导入；历史在线快照可离线使用")}
  c,err:=normalizeDatasetConfig(c);if err!=nil{return nil,err}
  if c.Kind=="generated"{return validateDataset(datasetFile{Config:c,Data:DatasetPayload{Version:"local-xdb"},UpdatedAt:time.Now().UTC()})}
- if c.Kind=="local"||c.Kind=="local_cidr"{if c.LocalData==nil{return nil,fmt.Errorf("请导入本地 CIDR 文件")};payload:=*c.LocalData;c.LocalData=nil;return validateDataset(datasetFile{Config:c,Data:payload,UpdatedAt:time.Now().UTC()})}
- ctx,cancel:=context.WithTimeout(ctx,time.Duration(c.TimeoutSeconds)*time.Second);defer cancel()
- req,err:=http.NewRequestWithContext(ctx,http.MethodGet,c.URL,nil);if err!=nil{return nil,fmt.Errorf("无效数据服务地址")}
- if c.Kind=="apnic"{req.Header.Set("Accept","text/plain")}else{req.Header.Set("Accept","application/json")};if c.Token!=""{req.Header.Set("Authorization","Bearer "+c.Token)}
- client:=&http.Client{CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
- resp,err:=client.Do(req);if err!=nil{return nil,fmt.Errorf("IP 数据服务连接失败")}
- defer resp.Body.Close()
- if resp.StatusCode!=http.StatusOK{return nil,fmt.Errorf("IP 数据服务 HTTP %d",resp.StatusCode)}
- body,err:=io.ReadAll(io.LimitReader(resp.Body,maxDatasetBytes+1));if err!=nil||int64(len(body))>maxDatasetBytes{return nil,fmt.Errorf("IP 数据响应超过限制或读取失败")}
- var data DatasetPayload
- if c.Kind=="apnic"{data,err=parseAPNICDataset(ctx,body);if err!=nil{return nil,err}}else if err=json.Unmarshal(body,&data);err!=nil{return nil,fmt.Errorf("IP 数据服务须返回 version 与 rows JSON 对象")}
- return validateDataset(datasetFile{Config:c,Data:data,UpdatedAt:time.Now().UTC()})
+ if c.LocalData==nil{return nil,fmt.Errorf("请导入本地 CIDR 文件")}
+ payload:=*c.LocalData;c.LocalData=nil
+ return validateDataset(datasetFile{Config:c,Data:payload,UpdatedAt:time.Now().UTC()})
 }
 func validateDataset(file datasetFile)(*RemoteDataset,error){
  c,err:=normalizeDatasetConfig(file.Config);if err!=nil{return nil,err};file.Config=c

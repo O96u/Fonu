@@ -30,6 +30,7 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
   ModifyResponse:func(resp *http.Response)error{if resp.Request!=nil{if m:=metricsFor(resp.Request);m!=nil&&resp.StatusCode>=500{m.upstream5xx.Add(1)};if state,ok:=resp.Request.Context().Value(responseInspectionKey{}).(*responseInspection);ok{return state.inspect(resp)}};return nil},
   Rewrite:func(pr *httputil.ProxyRequest){
    pr.SetURL(target)
+   if state,ok:=pr.In.Context().Value(responseInspectionKey{}).(*responseInspection);ok{ctx,cancel:=context.WithCancel(pr.Out.Context());state.cancelUpstream=cancel;pr.Out=pr.Out.WithContext(ctx)}
    if !upstreamHost{pr.Out.Host=pr.In.Host}
    pr.SetXForwarded()
    for _,h:=range []string{"X-Real-IP","True-Client-IP","CF-Connecting-IP","X-Fonu-Preview-Token","X-Real-Proto","X-Forwarded-Port"}{pr.Out.Header.Del(h)}
@@ -73,6 +74,7 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
    if state!=nil&&state.tx!=nil{
     state.decision=decision;state.publish=func(d Decision){publish(d,nil)}
     defer state.finish()
+     defer func(){if state.cancelUpstream!=nil{state.cancelUpstream()}}()
     proxy.ServeHTTP(w,r.WithContext(context.WithValue(r.Context(),responseInspectionKey{},state)));return
    }
    publish(decision,nil)

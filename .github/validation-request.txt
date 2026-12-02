@@ -1,1 +1,1 @@
-v3 validation: left-aligned Fonu wordmark and right-aligned version with update dot
+v3 validation: unified public IP, durable notifications, WAF policy/resource checks and legacy runtime cleanup

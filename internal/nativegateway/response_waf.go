@@ -24,6 +24,7 @@ func(e *responseBlocked)Error()string{return "response blocked by WAF"}
 type responseInspection struct {
  tx types.Transaction
  release func()
+ cancelUpstream func()
  decision Decision
  publish func(Decision)
 }
@@ -37,9 +38,9 @@ func(s *responseInspection)finish(){
 const responseBodyInspectionTimeout=5*time.Second
 // The upstream body is still owned by ReverseProxy. Closing it cancels a
 // stalled network read, without putting a deadline on non-inspected streams.
-func readInspectionBody(body io.ReadCloser,timeout time.Duration)([]byte,error){
+func readInspectionBody(body io.ReadCloser,timeout time.Duration,cancel ...func())([]byte,error){
  fired:=make(chan struct{})
- timer:=time.AfterFunc(timeout,func(){defer close(fired);_ = body.Close()})
+ timer:=time.AfterFunc(timeout,func(){defer close(fired);if len(cancel)>0&&cancel[0]!=nil{cancel[0]()}else{_ = body.Close()}})
  data,err:=io.ReadAll(io.LimitReader(body,maxResponseInspectionBytes+1))
  if !timer.Stop(){<-fired;return nil,context.DeadlineExceeded}
  return data,err
@@ -63,7 +64,7 @@ func(s *responseInspection)inspect(resp *http.Response)(err error){
  if it==nil {
   if responseBodyEligible(resp)&&tx.IsResponseBodyProcessable(){
    original:=resp.Body
-   data,e:=readInspectionBody(original,responseBodyInspectionTimeout)
+   data,e:=readInspectionBody(original,responseBodyInspectionTimeout,s.cancelUpstream)
    if e!=nil{d.ResponseState="failed";return e}
    if int64(len(data))!=resp.ContentLength||int64(len(data))>maxResponseInspectionBytes{d.ResponseState="failed";return fmt.Errorf("invalid upstream response length")}
    resp.Body=&replayBody{Reader:bytes.NewReader(data),original:original}
