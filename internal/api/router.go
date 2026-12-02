@@ -214,6 +214,7 @@ func NewRouter(deps Deps) http.Handler {
 	protect("GET /api/logs/system", r.logsHandler.System)
 	protect("GET /api/logs/stream", r.logsHandler.Stream)
 	protect("GET /api/backup/export", r.backupHandler.Export)
+	protect("POST /api/backup/key", r.backupHandler.Key)
 	protect("POST /api/backup/restore", r.backupHandler.Restore)
  protect("GET /api/backup/local",r.backupHandler.ListLocal)
  protect("POST /api/backup/local",r.backupHandler.CreateLocal)

@@ -337,3 +337,25 @@ func TestRestoreKeylessBackupWithLegacyAndManualKey(t *testing.T){
   })
  }
 }
+
+func TestExportUsesEffectiveRuntimeKey(t *testing.T){
+ ctx:=context.Background()
+ dir:=t.TempDir()
+ actual:="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+ stale:="abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+ if err:=secret.SaveStoredKey(dir,stale);err!=nil{t.Fatal(err)}
+ conn,err:=db.Open(filepath.Join(dir,"fonu.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ box,err:=secret.NewBox(actual);if err!=nil{t.Fatal(err)}
+ enc,err:=box.Encrypt("fixture");if err!=nil{t.Fatal(err)}
+ if _,err=conn.Exec("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT)");err!=nil{t.Fatal(err)}
+ if _,err=conn.Exec("INSERT INTO settings VALUES('frp_auth_token',?)",enc);err!=nil{t.Fatal(err)}
+ svc:=New(dir,"",actual)
+ if key,err:=svc.EncryptionKey();err!=nil||key!=actual{t.Fatal("wrong displayed key")}
+ archive,err:=svc.Export(ctx);if err!=nil{t.Fatal(err)};defer os.Remove(archive)
+ target:=t.TempDir()
+ if err=secret.SaveStoredKey(target,stale);err!=nil{t.Fatal(err)}
+ if err=New(target).Restore(ctx,archive);err!=nil{t.Fatal(err)}
+ if err=ApplyPending(target);err!=nil{t.Fatal(err)}
+ saved,err:=os.ReadFile(filepath.Join(target,secret.KeyFileName));if err!=nil||string(saved)!=actual{t.Fatal("backup did not restore runtime key")}
+ if path,err:=New(dir,"",stale).Export(ctx);err==nil{os.Remove(path);t.Fatal("mismatched backup exported")}
+}

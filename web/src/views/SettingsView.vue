@@ -1388,7 +1388,40 @@ async function saveAccount(){
  finally{saving.value=false}
 }
 
-async function exportBackup() {
+function exportBackup() {
+  if(exporting.value||restoring.value)return
+  const key=ref(''),loadingKey=ref(false)
+  let closed=false
+  const clear=()=>{closed=true;key.value=''}
+  async function reveal(){
+    if(loadingKey.value||closed)return
+    loadingKey.value=true
+    try{const result=await api.getBackupKey();if(!closed)key.value=result.key}
+    catch(e){if(!closed)message.error(e instanceof Error?e.message:'读取密钥失败')}
+    finally{loadingKey.value=false}
+  }
+  function downloadKey(){
+    if(!key.value||closed)return
+    const url=URL.createObjectURL(new Blob([key.value],{type:'application/octet-stream'}))
+    const link=document.createElement('a');link.href=url;link.download='.secret_key';document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000)
+  }
+  dialog.info({
+    title:'导出配置',
+    content:()=>h('div',{style:'display:grid;gap:12px'},[
+      h('p','备份将包含数据库、证书、当前加密密钥和历史配置。恢复时自动读取备份内的密钥，无需打开终端。'),
+      h('p',{class:'field-hint'},'加密密钥可另外保存，用于恢复缺少密钥的历史备份。密钥和备份均包含敏感信息，请妥善保管。'),
+      key.value?h('div',{style:'display:grid;gap:8px'},[
+        h(NInput,{value:key.value,readonly:true,type:'password',showPasswordOn:'click',inputProps:{autocomplete:'off','aria-label':'当前加密密钥'}}),
+        h('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},[
+          h(NButton,{size:'small',onClick:downloadKey},()=> '下载 .secret_key'),
+          h(NButton,{size:'small',onClick:async()=>{try{await navigator.clipboard.writeText(key.value);message.success('密钥已复制')}catch{message.warning('当前浏览器无法自动复制，请显示密钥后手动复制，或下载密钥文件')}}},()=> '复制密钥')
+        ])
+      ]):h(NButton,{size:'small',loading:loadingKey.value,onClick:reveal},()=> '查看并备份 .secret_key')
+    ]),
+    positiveText:'导出备份',negativeText:'取消',onClose:clear,onNegativeClick:clear,onPositiveClick:()=>{clear();void runExportBackup()}
+  })
+}
+async function runExportBackup() {
   if(exporting.value||restoring.value)return
   exporting.value = true
   try {

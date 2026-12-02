@@ -1,1 +1,1 @@
-v3 validation: restore legacy FPK backups with verified original key, preserve live database on mismatch
+v3 validation: verified portable backup runtime key, explicit key export dialog and legacy restore

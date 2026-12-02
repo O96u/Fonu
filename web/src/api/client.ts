@@ -511,6 +511,7 @@ export const api = {
   createLocalBackup: () => request<{name:string}>('/api/backup/local',{method:'POST'},BACKUP_REQUEST_TIMEOUT_MS),
   deleteLocalBackup: (name:string) => request<{message:string}>('/api/backup/local/'+encodeURIComponent(name),{method:'DELETE'}),
   restoreLocalBackup: (name:string) => request<{message:string}>('/api/backup/local/'+encodeURIComponent(name)+'/restore',{method:'POST'},BACKUP_REQUEST_TIMEOUT_MS),
+  getBackupKey: () => request<{key:string}>('/api/backup/key',{method:'POST'}),
   async exportBackup() {
     const filename = `fonu-backup-${new Date().toISOString().slice(0, 10)}.tar.gz`
     const url = `/api/backup/export?t=${Date.now()}`

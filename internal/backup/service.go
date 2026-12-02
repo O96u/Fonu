@@ -24,12 +24,14 @@ type Service struct {
 	mu sync.Mutex
 	dataDir    string
 	explicitKey string
+	effectiveKey string
 	onRestored func()
 }
 
 func New(dataDir string, explicitKey ...string) *Service {
 	s:=&Service{dataDir:dataDir}
 	if len(explicitKey)>0{s.explicitKey=explicitKey[0]}
+	if len(explicitKey)>1{s.effectiveKey=explicitKey[1]}
 	return s
 }
 
@@ -41,6 +43,20 @@ func (s *Service) NotifyRestored() {
 	if s.onRestored != nil {
 		go s.onRestored()
 	}
+}
+
+// EncryptionKey returns the actual runtime key, not an obsolete FPK key file.
+func(s *Service) EncryptionKey()(string,error){
+ if s.effectiveKey!=""{return s.effectiveKey,nil}
+ if s.explicitKey!=""&&s.explicitKey!=secret.LegacyDefaultKey{return s.explicitKey,nil}
+ raw,err:=os.ReadFile(filepath.Join(s.dataDir,secret.KeyFileName))
+ if err==nil{return strings.TrimSpace(string(raw)),nil}
+ if !os.IsNotExist(err){return "",err}
+ if path:=os.Getenv("FONU_LEGACY_FPK_KEY_FILE");path!=""{
+  raw,err=os.ReadFile(path);if err==nil{return strings.TrimSpace(string(raw)),nil}
+  if !os.IsNotExist(err){return "",err}
+ }
+ return "",nil
 }
 
 func (s *Service) Export(ctx context.Context) (string, error) {
@@ -68,14 +84,14 @@ func(s *Service) exportLocked(ctx context.Context)(string,error){
 
 	entries := []string{
 		"fonu.db",
-		secret.KeyFileName,
 		"certs",
 		"gateway",
 	}
 	for _, entry := range entries {
 		var err error
 		if entry == "fonu.db" {
-			err = addDatabaseSnapshot(ctx, tw, s.dataDir)
+			key,e:=s.EncryptionKey();if e!=nil{return "",e}
+			err = addDatabaseSnapshot(ctx, tw, s.dataDir,key)
 		} else {
 			err = addToArchive(ctx, tw, s.dataDir, entry)
 		}
@@ -200,7 +216,7 @@ func(s *Service) restoreLocked(ctx context.Context,archivePath string,originalKe
 		return fmt.Errorf("备份里没有数据库")
 	}
 	if key, err := os.ReadFile(filepath.Join(stage, secret.KeyFileName)); err == nil {
-		if err := secret.ValidateStoredKey(strings.TrimSpace(string(key))); err != nil && (len(originalKey)==0||strings.TrimSpace(originalKey[0])=="") {
+		if err := secret.ValidateStoredKey(strings.TrimSpace(string(key))); err != nil && (len(originalKey)==0||strings.TrimSpace(originalKey[0])=="") && (s.explicitKey==""||s.explicitKey!=string(key)) {
 			_ = os.RemoveAll(stage)
 			return err
 		}
@@ -214,6 +230,12 @@ func(s *Service) restoreLocked(ctx context.Context,archivePath string,originalKe
 		return fmt.Errorf("备份里的数据库不可用")
 	}
 	if err:=validateRestoreCredentials(ctx,stage,s.dataDir,s.explicitKey,originalKey...);err!=nil{return err}
+ // An arbitrary external key is valid only with that same deployment setting;
+ // never install it as a generated data-directory key.
+ if raw,e:=os.ReadFile(filepath.Join(stage,secret.KeyFileName));e==nil&&secret.ValidateStoredKey(strings.TrimSpace(string(raw)))!=nil{
+  if s.explicitKey==""||s.explicitKey!=string(raw){return fmt.Errorf("备份使用自定义环境变量密钥，请在部署配置中使用相同密钥")}
+  if e=os.Remove(filepath.Join(stage,secret.KeyFileName));e!=nil{return e}
+ }
 	// Publish only a complete, verified archive; interrupted extraction is never applied.
 	return os.Rename(stage, pending)
 }
@@ -271,7 +293,7 @@ func ApplyPending(dataDir string, explicitKey ...string) error {
 	return swapRestoreFiles(dataDir, pending, os.Rename)
 }
 
-func addDatabaseSnapshot(ctx context.Context, tw *tar.Writer, dataDir string) error {
+func addDatabaseSnapshot(ctx context.Context, tw *tar.Writer, dataDir,key string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -284,6 +306,15 @@ func addDatabaseSnapshot(ctx context.Context, tw *tar.Writer, dataDir string) er
 	if err := db.SnapshotContext(ctx,src, tmpPath); err != nil {
 		return err
 	}
+ // Verify the actual SQLite snapshot against the running key before exporting.
+ if err:=validateRestoreCredentials(ctx,tmp,dataDir,key);err!=nil{return fmt.Errorf("备份凭据校验失败，请检查当前服务的加密凭据：%w",err)}
+ if key==""{
+  if raw,err:=os.ReadFile(filepath.Join(tmp,secret.KeyFileName));err==nil{key=strings.TrimSpace(string(raw))}else if !os.IsNotExist(err){return err}
+ }
+ if key!=""{
+  if err:=tw.WriteHeader(&tar.Header{Name:secret.KeyFileName,Mode:0600,Size:int64(len(key)),Typeflag:tar.TypeReg});err!=nil{return err}
+  if _,err:=io.WriteString(tw,key);err!=nil{return err}
+ }
 	info, err := os.Stat(tmpPath)
 	if err != nil {
 		return err

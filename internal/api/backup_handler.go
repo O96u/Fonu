@@ -25,6 +25,16 @@ func NewBackupHandler(svc *backup.Service) *BackupHandler {
 	return &BackupHandler{svc: svc}
 }
 
+// Key is intentionally separate from routine settings responses. It is
+// available only through the authenticated, explicitly requested backup action.
+func(h *BackupHandler) Key(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store, private")
+ w.Header().Set("Pragma","no-cache")
+ key,err:=h.svc.EncryptionKey()
+ if err!=nil||key==""{writeError(r,w,http.StatusInternalServerError,"读取当前加密密钥失败");return}
+ writeJSON(w,http.StatusOK,map[string]string{"key":key})
+}
+
 func (h *BackupHandler) Export(w http.ResponseWriter, r *http.Request) {
  w.Header().Set("Cache-Control","no-store")
 	ctx,cancel:=context.WithTimeout(r.Context(),10*time.Minute);defer cancel()
