@@ -8,37 +8,102 @@ import (
  "time"
 )
 const wafNoticeWindow=5*time.Minute
-
-// WAF event details are already captured by the WAF log. Keep only bounded
-// summary metadata here, in the same transaction as the first notice.
-func(s *Service)ObserveWAF(ctx context.Context,id int64,name,ip,reason string,blocked,ban bool){
- if s==nil||s.store==nil||id<=0||!blocked{return}
- cfg,err:=s.cachedAccessConfig(ctx);if err!=nil{return}
- if ban&&cfg.OnWAFBan{s.enqueueAlert(EventWAFBan,"WAF 临时封禁",fmt.Sprintf("服务：%s（#%d），来源 IP：%s。已达到自动封禁条件。",name,id,ip))}
- if !cfg.OnWAFBlock||s.historyDB==nil{return}
- c,cancel:=context.WithTimeout(context.WithoutCancel(ctx),250*time.Millisecond);defer cancel()
- if err=s.recordWAFWindow(c,cfg,id,name,ip,reason);err!=nil{s.logger.Warn("WAF notification summary persistence failed","service_id",id,"error",err.Error())}
+const wafPendingLimit=1024
+const wafBatchSize=128
+type wafPendingEvent struct {
+ id int64
+ count int64
+ firstName,firstIP,firstReason string
+ name,ip,reason string
 }
-func(s *Service)recordWAFWindow(ctx context.Context,cfg RuntimeConfig,id int64,name,ip,reason string)error{
- tx,err:=s.historyDB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
+// Requests update only bounded in-memory aggregates. The scheduled writer
+// commits first notices, counters and outbox rows together, not per request.
+// Raw WAF events are logged independently; abrupt termination may lose only
+// summaries not yet committed, never rewrite the original event log.
+func(s *Service)ObserveWAF(ctx context.Context,id int64,name,ip,reason string,blocked,ban bool){
+ if s==nil||s.store==nil||s.historyDB==nil||id<=0||!blocked{return}
+ cfg,err:=s.cachedAccessConfig(ctx);if err!=nil{return}
+ if !cfg.OnWAFBlock&&!(ban&&cfg.OnWAFBan){return}
  name=noticeText(name,120);ip=noticeText(ip,64);reason=noticeText(reason,120)
- var count int
- err=tx.QueryRowContext(ctx,`INSERT INTO notification_waf_window(service_id,due_at,count,name,ip,reason)
- SELECT ?,?,0,?,?,? WHERE EXISTS(SELECT 1 FROM notification_waf_window WHERE service_id=?) OR (SELECT COUNT(*) FROM notification_waf_window)<1024
- ON CONFLICT(service_id) DO UPDATE SET count=count+1,name=excluded.name,ip=excluded.ip,reason=excluded.reason RETURNING count`,
- id,time.Now().Add(wafNoticeWindow).Unix(),name,ip,reason,id).Scan(&count)
- if errors.Is(err,sql.ErrNoRows){return fmt.Errorf("WAF notification window capacity reached")}
- if err!=nil{return err}
- if count==0{
-  if err=insertEvent(ctx,tx,noticeFor(EventWAFBlock,"WAF 已拒绝请求",fmt.Sprintf("服务：%s（#%d），来源 IP：%s，原因：%s。",name,id,ip,reason)),cfg);err!=nil{return err}
+ s.wafMu.Lock();defer s.wafMu.Unlock()
+ if ban&&cfg.OnWAFBan{
+  if len(s.wafBanPending)<wafPendingLimit{
+   s.wafBanPending=append(s.wafBanPending,noticeFor(EventWAFBan,"WAF 临时封禁",fmt.Sprintf("服务：%s（#%d），来源 IP：%s。已达到自动封禁条件。",name,id,ip)))
+  }else{s.wafDropped++}
  }
- return tx.Commit()
+ if !cfg.OnWAFBlock{return}
+ if s.wafPending==nil{s.wafPending=make(map[int64]wafPendingEvent)}
+ e,ok:=s.wafPending[id]
+ if !ok{
+  if len(s.wafPending)>=wafPendingLimit{s.wafDropped++;return}
+  e=wafPendingEvent{id:id,firstName:name,firstIP:ip,firstReason:reason}
+ }
+ e.count++;e.name,e.ip,e.reason=name,ip,reason
+ s.wafPending[id]=e
+}
+func(s *Service)takeWAFBatch()([]wafPendingEvent,[]Notice,uint64){
+ s.wafMu.Lock();defer s.wafMu.Unlock()
+ entries:=make([]wafPendingEvent,0,wafBatchSize)
+ for id,e:=range s.wafPending{
+  entries=append(entries,e);delete(s.wafPending,id)
+  if len(entries)==wafBatchSize{break}
+ }
+ n:=min(len(s.wafBanPending),wafBatchSize)
+ bans:=append([]Notice(nil),s.wafBanPending[:n]...)
+ copy(s.wafBanPending,s.wafBanPending[n:])
+ clear(s.wafBanPending[len(s.wafBanPending)-n:])
+ s.wafBanPending=s.wafBanPending[:len(s.wafBanPending)-n]
+ dropped:=s.wafDropped;s.wafDropped=0
+ return entries,bans,dropped
+}
+func(s *Service)restoreWAFBatch(entries []wafPendingEvent,bans []Notice){
+ s.wafMu.Lock();defer s.wafMu.Unlock()
+ if s.wafPending==nil{s.wafPending=make(map[int64]wafPendingEvent)}
+ for _,e:=range entries{
+  if newer,ok:=s.wafPending[e.id];ok{
+   e.count+=newer.count;e.name,e.ip,e.reason=newer.name,newer.ip,newer.reason
+  }else if len(s.wafPending)>=wafPendingLimit{s.wafDropped+=uint64(e.count);continue}
+  s.wafPending[e.id]=e
+ }
+ room:=wafPendingLimit-len(s.wafBanPending)
+ if len(bans)>room{s.wafDropped+=uint64(len(bans)-room);bans=bans[:room]}
+ s.wafBanPending=append(bans,s.wafBanPending...)
+}
+func(s *Service)persistWAFBatch(ctx context.Context,cfg RuntimeConfig,entries []wafPendingEvent,bans []Notice)(uint64,error){
+ tx,err:=s.historyDB.BeginTx(ctx,nil);if err!=nil{return 0,err};defer tx.Rollback()
+ var dropped uint64
+ if cfg.OnWAFBlock{
+  for _,e:=range entries{
+   var count int64
+   err=tx.QueryRowContext(ctx,`INSERT INTO notification_waf_window(service_id,due_at,count,name,ip,reason)
+ SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM notification_waf_window WHERE service_id=?) OR (SELECT COUNT(*) FROM notification_waf_window)<1024
+ ON CONFLICT(service_id) DO UPDATE SET count=count+?,name=excluded.name,ip=excluded.ip,reason=excluded.reason RETURNING count`,
+   e.id,time.Now().Add(wafNoticeWindow).Unix(),e.count-1,e.name,e.ip,e.reason,e.id,e.count).Scan(&count)
+   if errors.Is(err,sql.ErrNoRows){dropped+=uint64(e.count);continue}
+   if err!=nil{return 0,err}
+   if count==e.count-1{
+    if err=insertEvent(ctx,tx,noticeFor(EventWAFBlock,"WAF 已拒绝请求",fmt.Sprintf("服务：%s（#%d），来源 IP：%s，原因：%s。",e.firstName,e.id,e.firstIP,e.firstReason)),cfg);err!=nil{return 0,err}
+   }
+  }
+ }
+ if cfg.OnWAFBan{for _,n:=range bans{if err=insertEvent(ctx,tx,n,cfg);err!=nil{return 0,err}}}
+ return dropped,tx.Commit()
 }
 func(s *Service)FlushWAFNotices(ctx context.Context)error{
- if s.historyDB==nil{return nil}
+ if s==nil||s.historyDB==nil{return nil}
+ s.wafFlushMu.Lock();defer s.wafFlushMu.Unlock()
  view,err:=s.store.Load(ctx);if err!=nil{return err};cfg:=view.Runtime("","","")
- // Consume each window atomically with its local notice and outbox row.
- // A failed transaction leaves its count available for the next run.
+ // Each transaction is bounded; failures requeue aggregates without a busy loop.
+ for i:=0;i<wafPendingLimit/wafBatchSize;i++{
+  if err:=ctx.Err();err!=nil{return err}
+  entries,bans,dropped:=s.takeWAFBatch()
+  if dropped>0{s.logger.Warn("WAF notification queue capacity exceeded","dropped",dropped)}
+  if len(entries)==0&&len(bans)==0{break}
+  dropped,err=s.persistWAFBatch(ctx,cfg,entries,bans)
+  if err!=nil{s.restoreWAFBatch(entries,bans);return err}
+  if dropped>0{s.logger.Warn("WAF notification window capacity exceeded","dropped",dropped)}
+ }
+ // Committed windows survive restart; consume with the local notice and outbox.
  for i:=0;i<128;i++{
   if err:=ctx.Err();err!=nil{return err}
   found,err:=s.flushWAFWindow(ctx,cfg);if err!=nil{return err};if !found{return nil}

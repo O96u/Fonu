@@ -34,6 +34,11 @@ type Service struct {
  historyMu sync.Mutex
  history []Delivery
  historyDB *sql.DB
+ wafMu sync.Mutex
+ wafFlushMu sync.Mutex
+ wafPending map[int64]wafPendingEvent
+ wafBanPending []Notice
+ wafDropped uint64
 
 	loginMu      sync.Mutex
 	loginHits    map[string][]time.Time

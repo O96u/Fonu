@@ -53,6 +53,7 @@ type App struct {
 	db         interface{ Close() error }
  ingest *ingest.Service
  traffic *traffic.Collector
+ notify *notify.Service
  workersDone <-chan struct{}
  shutdownMu sync.Mutex
  closed bool
@@ -211,7 +212,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
  return backupSvc.AutoBackup(ctx,keep)
  }},
         scheduler.Job{Name:"notification_outbox",Interval:5*time.Second,Timeout:45*time.Second,RunErr:notifySvc.DrainOutbox},
-        scheduler.Job{Name:"notification_waf_summary",Interval:15*time.Second,Timeout:20*time.Second,RunErr:notifySvc.FlushWAFNotices},
+        scheduler.Job{Name:"notification_waf_summary",Interval:2*time.Second,Timeout:20*time.Second,RunErr:notifySvc.FlushWAFNotices},
 		scheduler.Job{Name: "session_cleanup", Interval: time.Hour, Timeout: 30*time.Second, Run: authSvc.CleanupSessions},
         scheduler.Job{Name:"log_archive_retention",Interval:time.Hour,Timeout:30*time.Second,RunErr:func(ctx context.Context)error{
           days,err:=settingsStore.GetInt(ctx,settings.KeyLogRetentionDays);if err!=nil{return err};if days<1||days>365{return fmt.Errorf("invalid log retention days")}
@@ -278,7 +279,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		scheduler:  sched,
 		shutdownFn: cancel,
 		db:         conn,
- ingest:ingestSvc,traffic:trafficCollector,workersDone:workersDone,
+ ingest:ingestSvc,traffic:trafficCollector,notify:notifySvc,workersDone:workersDone,
 	}
 	backupSvc.SetOnRestored(func() {
 		time.Sleep(2 * time.Second)
@@ -344,6 +345,7 @@ func (a *App) Shutdown(ctx context.Context) error {
  cleanup,cancel:=context.WithTimeout(context.WithoutCancel(ctx),5*time.Second)
  defer cancel()
  if a.frp!=nil{result=errors.Join(result,a.frp.Stop(cleanup))}
+ if workersStopped&&a.notify!=nil{result=errors.Join(result,a.notify.FlushWAFNotices(ctx))}
  if workersStopped&&a.db!=nil{result=errors.Join(result,a.db.Close());a.closed=true}
  return result
 }

@@ -1,14 +1,40 @@
 package notify
-import("context";"path/filepath";"strings";"testing";"github.com/fonu/fonu/internal/db";"github.com/fonu/fonu/internal/settings")
+import("context";"path/filepath";"strings";"testing";"sync";"github.com/fonu/fonu/internal/db";"github.com/fonu/fonu/internal/settings")
 func TestWAFWindowSurvivesRestart(t *testing.T){
  ctx:=context.Background();conn,err:=db.Open(filepath.Join(t.TempDir(),"waf-notice.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
  if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
  st:=settings.NewStore(conn);s:=New(st,nil,nil,conn)
  for i:=0;i<3;i++{s.ObserveWAF(ctx,1,"service","8.8.8.8","threshold",true,false)}
+ if err=s.FlushWAFNotices(ctx);err!=nil{t.Fatal(err)}
  box,err:=s.Inbox(ctx);if err!=nil||len(box.Rows)!=1{t.Fatalf("first %+v %v",box,err)}
  if _,err=conn.Exec("UPDATE notification_waf_window SET due_at=0");err!=nil{t.Fatal(err)}
  s=New(st,nil,nil,conn);if err=s.FlushWAFNotices(ctx);err!=nil{t.Fatal(err)}
  box,err=s.Inbox(ctx);if err!=nil||len(box.Rows)!=2||!strings.Contains(box.Rows[0].Detail,"新增拒绝 2 次"){t.Fatalf("summary %+v %v",box,err)}
  if err=s.FlushWAFNotices(ctx);err!=nil{t.Fatal(err)}
  box,err=s.Inbox(ctx);if err!=nil||len(box.Rows)!=2{t.Fatalf("duplicate %+v %v",box,err)}
+}
+
+func TestWAFConcurrentAggregation(t *testing.T){
+ ctx:=context.Background();conn,err:=db.Open(filepath.Join(t.TempDir(),"waf-batch.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
+ s:=New(settings.NewStore(conn),nil,nil,conn)
+ var wg sync.WaitGroup
+ for i:=0;i<200;i++{wg.Add(1);go func(){defer wg.Done();s.ObserveWAF(ctx,1,"svc","8.8.8.8","threshold",true,false)}()}
+ wg.Wait()
+ var rows int
+ if err=conn.QueryRow("SELECT COUNT(*) FROM notification_waf_window").Scan(&rows);err!=nil||rows!=0{t.Fatalf("request wrote summary %d %v",rows,err)}
+ if err=s.FlushWAFNotices(ctx);err!=nil{t.Fatal(err)}
+ var count int
+ if err=conn.QueryRow("SELECT count FROM notification_waf_window WHERE service_id=1").Scan(&count);err!=nil||count!=199{t.Fatalf("batch count %d %v",count,err)}
+ if err=s.FlushWAFNotices(ctx);err!=nil{t.Fatal(err)}
+ if err=conn.QueryRow("SELECT count FROM notification_waf_window WHERE service_id=1").Scan(&count);err!=nil||count!=199{t.Fatalf("duplicate batch %d %v",count,err)}
+}
+func TestWAFBatchRetryMerge(t *testing.T){
+ s:=New(nil,nil,nil)
+ s.wafPending=map[int64]wafPendingEvent{1:{id:1,count:3,firstIP:"old",ip:"old"}}
+ batch,_,_:=s.takeWAFBatch()
+ s.wafPending[1]=wafPendingEvent{id:1,count:4,firstIP:"new",ip:"new"}
+ s.restoreWAFBatch(batch,nil)
+ got:=s.wafPending[1]
+ if got.count!=7||got.firstIP!="old"||got.ip!="new"{t.Fatalf("retry lost events %+v",got)}
 }
