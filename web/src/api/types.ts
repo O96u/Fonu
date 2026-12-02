@@ -27,7 +27,7 @@ export interface WAFException {path:string;rule_id:number;variable?:string;field
 export interface CustomWAFRule {name:string;content:string;enabled:boolean}
 export interface WAFProfile {custom_rules?:CustomWAFRule[];id:string;name:string;disabled_files:string[];paranoia:number;detection_paranoia?:number;inbound_threshold:number;body_limit_kib:number;overflow:"reject"|"partial";webdav:boolean;response_inspection?:boolean;http_policy?:WAFHTTPPolicy;ban_hits:number;ban_window_seconds:number;ban_duration_seconds:number}
 export interface WAFProfiles {default_id:string;profiles:WAFProfile[]}
-export interface WAFRuleInfo {id:number;phase?:number;paranoia?:number;message?:string;severity?:string}
+export interface WAFRuleInfo {id:number;phase?:number;paranoia?:number;message?:string;severity?:string;control?:boolean}
 export interface WAFHTTPPolicy {methods?:string[];content_types?:string[];headers?:string[]}
 export interface WAFRuleFile {name:string;group:number;size:number;locked:boolean;active:boolean;rule_ids?:number[];rules?:WAFRuleInfo[]}
 export interface WAFProfileState {config:WAFProfiles;revision:string;can_rollback:boolean;files:WAFRuleFile[];crs_version:string;compatibility_issues?:string[]}

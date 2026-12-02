@@ -118,4 +118,6 @@ function selectAction(key:string|number){if(key==='delete')emit('delete');else i
 .service-row--card .service-name{max-width:100%}
 .service-row--card .service-hosts .primary-host{flex:1 1 auto}
 @container proxy-workspace (max-width:380px){.service-row--card{gap:6px;padding:9px}.service-row--card .service-name{margin-right:44px}}
+.service-row--child .service-identity{padding-left:0}.service-row--child .service-hosts{gap:3px}.service-row--child .service-rate,.service-row--child .service-total{white-space:nowrap}.service-row--child .service-security{align-items:center}.service-row--child .service-actions{justify-content:flex-end}
+@container proxy-workspace (min-width:641px) and (max-width:960px){.service-row--child:not(.service-row--card){grid-template-columns:minmax(0,1.45fr) minmax(0,1.15fr) minmax(72px,.55fr) minmax(76px,.6fr) 112px;grid-template-areas:"identity target rate total status" "security security visitors visitors actions";grid-template-rows:auto auto;gap:6px 10px}.service-row--child:not(.service-row--card) .service-security{justify-content:flex-start}}
 </style>

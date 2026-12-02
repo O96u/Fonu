@@ -6,6 +6,7 @@ type RuleInfo struct {
  Paranoia int `json:"paranoia,omitempty"`
  Message string `json:"message,omitempty"`
  Severity string `json:"severity,omitempty"`
+ Control bool `json:"control,omitempty"`
 }
 var rulePhaseAction=regexp.MustCompile(`(?:^|[",[:space:]])phase:([1-5])(?:[,[:space:]"]|$)`)
 var rulePLTag=regexp.MustCompile(`tag:'paranoia-level/([1-4])'`)
@@ -22,6 +23,8 @@ func parseRuleMetadata(text string,group int)[]RuleInfo{
    if v:=rulePLTag.FindStringSubmatch(directive);len(v)==2{rule.Paranoia,_=strconv.Atoi(v[1])}
    if v:=staticRuleMessage.FindStringSubmatch(directive);len(v)==2&&!strings.Contains(v[1],"%{"){rule.Message=v[1]}
    if v:=ruleSeverityAction.FindStringSubmatch(directive);len(v)==2{rule.Severity=v[1]}
+   // Only mark explicit flow-control rules; dynamic msg templates remain unknown.
+   rule.Control=rule.Message==""&&strings.Contains(directive,"skipAfter:")
    byID[id]=rule
   }
  }

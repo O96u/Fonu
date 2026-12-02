@@ -20,7 +20,7 @@ const coveragePercent=computed(()=>coverage.value?.total?Math.round(covered.valu
 const modeNames:Record<Mode,string>={off:'关闭',detect:'仅检测',block:'检测并拦截'}
 const modes:Mode[]=['block','detect','off']
 const metrics=computed(()=>[
- {key:'matches',label:'普通命中请求',value:summary.value?summary.value.detect+summary.value.block:null,icon:ShieldOutline,tone:'neutral',hint:'最近 24 小时 · 不含白名单'},
+ {key:'matches',label:'WAF 事件命中',value:summary.value?summary.value.detect+summary.value.block:null,icon:ShieldOutline,tone:'neutral',hint:'最近 24 小时 · 事件日志，不含白名单'},
  {key:'detect',label:'仅检测',value:summary.value?.detect??null,icon:EyeOutline,tone:'warning',hint:'未因 WAF 拦截的命中请求'},
  {key:'block',label:'已拦截',value:summary.value?.block??null,icon:ShieldCheckmarkOutline,tone:'danger',hint:'WAF 实际拒绝的命中请求'},
  {key:'whitelist',label:'白名单放行',value:summary.value?.whitelist??null,icon:ShieldCheckmarkOutline,tone:'neutral',hint:'最近 24 小时 · WAF 命中后未拦截，不含完全跳过'},
@@ -62,13 +62,13 @@ onMounted(()=>void refresh())
      <small>{{metric.hint}}</small>
     </div>
    </div>
-   <div v-if="summary" class="waf-observation" data-testid="waf-observation">
-    <div><small>已完成检测请求（24 小时）</small><strong>{{display(summary.inspected??null)}}</strong></div>
+   <div v-if="summary" class="waf-observation" data-testid="waf-observation"><div class="observation-head"><strong>请求检测统计</strong><small>最近 24 小时 <FieldHelp title="统计口径" description="来自访问日志，命中率包含白名单检测；评分阈值为入站，预计拒绝包含已启用的响应检测。清空 WAF 事件不清空访问统计。"/></small></div>
+    <div><small>已检测请求</small><strong>{{display(summary.inspected??null)}}</strong></div>
     <div><small>命中率</small><strong>{{summary.inspected?((summary.inspected_hits??0)/summary.inspected*100).toFixed(2)+'%':'—'}}</strong></div>
     <div><small>达到评分阈值</small><strong>{{display(summary.threshold_hits??null)}}</strong></div>
-    <div><small>达到拦截条件（不含白名单）</small><strong>{{display(summary.would_block_hits??null)}}</strong></div>
-    <div><small>评分可用请求</small><strong>{{display(summary.score_known??null)}}</strong></div>
-    <p>仅统计新版已完成且成功写入的访问日志（命中及拒绝判断含已启用的响应检测；评分阈值为入站；含白名单检测，不含跳过及历史未采集记录）；清空 WAF 事件不清空访问统计。</p>
+    <div><small>满足拒绝条件</small><strong>{{display(summary.would_block_hits??null)}}</strong></div>
+    <div><small>已采集评分</small><strong>{{display(summary.score_known??null)}}</strong></div>
+    <p>基于访问日志，与上方 WAF 事件日志独立统计；拒绝条件不含白名单。</p>
    </div>
    <div v-if="summary?.preview||summary?.dropped||banError" class="waf-summary-notes">
     <p v-if="summary?.preview">独立测试监听事件 {{summary.preview}} 条，不计入生产统计。</p>
@@ -128,4 +128,5 @@ onMounted(()=>void refresh())
 .coverage-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.coverage-modes>div{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 0;border-bottom:1px solid var(--fonu-border);font-size:12px}.coverage-modes span{display:flex;align-items:center;gap:6px}.coverage-modes i{width:8px;height:8px;border-radius:50%;flex-shrink:0}.coverage-modes strong{font-variant-numeric:tabular-nums}.coverage-hint{margin:0}
 @container(max-width:900px){.waf-metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 0}.waf-metric:nth-child(3){border:0}.waf-metric:nth-child(4){padding-left:0}.waf-bottom{grid-template-columns:minmax(0,1fr)}}
 @container(max-width:540px){.waf-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 0}.waf-metric{padding:4px 10px}.waf-metric:nth-child(odd){padding-left:0;border-right:1px solid var(--fonu-border)}.waf-metric:nth-child(even){padding-left:10px;border:0}.waf-metric:last-child{border:0}.waf-metric strong{font-size:23px}.coverage-modes{grid-template-columns:1fr;gap:0}}
+.waf-observation{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 8px;background:var(--fonu-bg-muted);border:0;border-radius:8px;padding:12px;margin-top:16px}.waf-observation>.observation-head{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.observation-head strong{font-size:13px}.waf-observation>div:not(.observation-head){grid-template-rows:minmax(30px,auto) auto;align-items:start;gap:3px;padding:0 8px;border-right:1px solid var(--fonu-border)}.waf-observation>div:nth-last-child(2){border:0}.waf-observation>div>strong{line-height:1.3}.waf-observation p{padding-top:4px;line-height:1.5}@container(max-width:600px){.waf-observation{grid-template-columns:repeat(2,minmax(0,1fr))}.waf-observation>div:not(.observation-head){border:0;padding:0 4px;grid-template-rows:auto auto}}
 </style>
