@@ -47,6 +47,7 @@ type App struct {
 	logger     *slog.Logger
 	server     *http.Server
  proxySvc *service.ProxyService
+ acmeSvc *acme.Service
 	frp        *frp.Manager
 	scheduler  *scheduler.Scheduler
 	shutdownFn context.CancelFunc
@@ -274,7 +275,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		cfg:        cfg,
 		logger:     logger,
 		server:     server,
- proxySvc:proxySvc,
+ proxySvc:proxySvc,acmeSvc:acmeSvc,
 		frp:        frpMgr,
 		scheduler:  sched,
 		shutdownFn: cancel,
@@ -324,6 +325,7 @@ func (a *App) Shutdown(ctx context.Context) error {
  if a.closed{return nil}
  a.logger.Info("application shutting down","module","SYSTEM")
  var result error
+ if a.acmeSvc!=nil{a.acmeSvc.CancelApply()}
  if a.proxySvc!=nil{result=errors.Join(result,a.proxySvc.CloseNative())}
  if a.shutdownFn!=nil{a.shutdownFn()}
  workersStopped:=true
@@ -332,6 +334,7 @@ func (a *App) Shutdown(ctx context.Context) error {
   result=errors.Join(result,err,a.server.Close())
  }
  wait:=func(err error){if err!=nil{workersStopped=false;result=errors.Join(result,err)}}
+ if a.acmeSvc!=nil{wait(a.acmeSvc.WaitApply(ctx))}
  if a.scheduler!=nil{wait(a.scheduler.Wait(ctx))}
  if a.ingest!=nil{wait(a.ingest.Wait(ctx))}
  if a.traffic!=nil{

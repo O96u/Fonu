@@ -44,6 +44,10 @@ type Service struct {
 	jobs     *JobManager
 
 	operationMu sync.Mutex
+ applyMu sync.Mutex
+ applyClosed bool
+ applyCancel context.CancelFunc
+ applyDone chan struct{}
 
 }
 
@@ -78,7 +82,31 @@ type ApplyOptions struct {
 	Export         certstore.ExportConfig
 }
 
+// CancelApply prevents new asynchronous applications and cancels the current one.
+func(s *Service) CancelApply(){
+ s.applyMu.Lock();defer s.applyMu.Unlock()
+ s.applyClosed=true
+ if s.applyCancel!=nil{s.applyCancel()}
+}
+func(s *Service) WaitApply(ctx context.Context)error{
+ s.applyMu.Lock();done:=s.applyDone;s.applyMu.Unlock()
+ if done==nil{return nil}
+ select{case <-done:return nil;case <-ctx.Done():return ctx.Err()}
+}
 func (s *Service) StartApply(ctx context.Context, domains []string, ca, email string, opts ApplyOptions, name string) (string, error) {
+ s.applyMu.Lock()
+ if s.applyClosed||!s.operationMu.TryLock(){s.applyMu.Unlock();return "",fmt.Errorf("已有证书操作正在执行或应用正在停止")}
+ jobCtx,cancel:=context.WithTimeout(context.Background(),30*time.Minute)
+ done:=make(chan struct{})
+ s.applyCancel,s.applyDone=cancel,done
+ s.applyMu.Unlock()
+ finish:=func(){cancel();s.applyMu.Lock();s.applyCancel=nil;s.applyDone=nil;close(done);s.operationMu.Unlock();s.applyMu.Unlock()}
+ launched:=false
+ defer func(){if !launched{finish()}}()
+ // Request cancellation applies to preparation only; the accepted job survives navigation.
+ stopRequest:=context.AfterFunc(ctx,cancel)
+ defer stopRequest()
+ ctx=jobCtx
 	if opts.AutoRenew != nil && *opts.AutoRenew && opts.InlineDNS.HasValues() && opts.DDNSConfigID <= 0 && !opts.SaveDNSProfile { return "", fmt.Errorf("自动续签需要保存 DNS 凭证，请勾选保存 DNS 凭证") }
 	domains, ca, email, primary, dnsZone, provider, cred, err := s.prepareApply(ctx, domains, ca, email, &opts)
 	if err != nil {
@@ -87,9 +115,13 @@ func (s *Service) StartApply(ctx context.Context, domains []string, ca, email st
 	if opts.DDNSConfigID <= 0 && !opts.InlineDNS.HasValues() {
 		if cfg, _, _, err := s.ddnsSvc.CredentialsForCertDomains(ctx, domains); err == nil { opts.DDNSConfigID = cfg.ID }
 	}
-	job := s.jobs.Create()
-	go s.runApplyJob(job, dnsZone, domains, ca, email, primary, provider, cred, name, opts.Export, opts.AutoRenew, opts.DDNSConfigID)
-	return job.ID(), nil
+ if err:=jobCtx.Err();err!=nil{return "",err}
+ if !stopRequest(){return "",context.Canceled}
+ job:=s.jobs.Create()
+ if job==nil{return "",fmt.Errorf("证书任务记录已满，请稍后重试")}
+ launched=true
+ go func(){defer finish();s.runApplyJob(jobCtx,job,dnsZone,domains,ca,email,primary,provider,cred,name,opts.Export,opts.AutoRenew,opts.DDNSConfigID)}()
+ return job.ID(),nil
 }
 
 func (s *Service) prepareApply(ctx context.Context, domains []string, ca, email string, opts *ApplyOptions) ([]string, string, string, string, string, string, ddns.Credentials, error) {
@@ -229,14 +261,8 @@ func (s *Service) prepareApplyWithConfig(ctx context.Context, domains []string, 
 }
 
 
-func (s *Service) runApplyJob(job *Job, dnsZone string, domains []string, ca, email, primary, provider string, cred ddns.Credentials, name string, export certstore.ExportConfig, autoRenew *bool, dnsConfigID int64) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
-	defer cancel()
-	if !s.operationMu.TryLock() {
-		job.Finish(JobDonePayload{OK:false, Error:"已有证书操作正在执行，请稍后重试", Domain:primary})
-		return
-	}
-	defer s.operationMu.Unlock()
+func (s *Service) runApplyJob(ctx context.Context, job *Job, dnsZone string, domains []string, ca, email, primary, provider string, cred ddns.Credentials, name string, export certstore.ExportConfig, autoRenew *bool, dnsConfigID int64) {
+ if ctx.Err()!=nil{job.Finish(JobDonePayload{OK:false,Error:ctx.Err().Error(),Domain:primary});return}
 	job.Info("开始申请证书…")
 	job.Info(fmt.Sprintf("主域名: %s", primary))
 	job.Info(fmt.Sprintf("覆盖域名: %s", formatApplyDomains(domains)))
@@ -292,8 +318,10 @@ func (s *Service) Import(ctx context.Context, certPEM, keyPEM, certFile, keyFile
 		return certstore.Record{}, err
 	}
 
+ if err:=ctx.Err();err!=nil{return certstore.Record{},err}
 	unlockPublication:=s.proxySvc.LockCertificateMutation()
 	defer unlockPublication()
+ if err:=ctx.Err();err!=nil{return certstore.Record{},err}
 	certPath, keyPath, finishFiles, err := stageCertFiles(s.cfg.CertsDir(), info.Domains, certBytes, keyBytes)
 	if err != nil {
 		return certstore.Record{}, err
@@ -810,6 +838,14 @@ func (s *Service) obtain(ctx context.Context, job *Job, ca, email, provider stri
 	config := lego.NewConfig(user)
 	config.CADirURL = caDir
 	config.Certificate.KeyType = certcrypto.EC256
+ // Lego uses a context-free Obtain API; bind its HTTP transport to the job.
+ if config.HTTPClient!=nil{
+  clientCopy:=*config.HTTPClient
+  base:=clientCopy.Transport
+  if base==nil{base=http.DefaultTransport}
+  clientCopy.Transport=jobTransport{ctx:ctx,base:base}
+  config.HTTPClient=&clientCopy
+ }
 
 	client, err := lego.NewClient(config)
 	if err != nil {

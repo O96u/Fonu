@@ -60,6 +60,14 @@ func (m *JobManager) Create() *Job {
 		old.mu.Unlock()
 		if expired { delete(m.jobs, id) }
 	}
+ // Keep bounded history, evicting only completed jobs.
+ if len(m.jobs)>=128{
+  var oldestID string
+  var oldest time.Time
+  for id,old:=range m.jobs{old.mu.Lock();finished,at:=old.done,old.finishedAt;old.mu.Unlock();if finished&&(oldestID==""||at.Before(oldest)){oldestID,oldest=id,at}}
+  if oldestID==""{m.mu.Unlock();return nil}
+  delete(m.jobs,oldestID)
+ }
 	m.jobs[job.id] = job
 	m.mu.Unlock()
 	return job
@@ -124,6 +132,14 @@ func (j *Job) Subscribe() chan JobEvent {
 	return ch
 }
 
+// Snapshot and subscription share a lock so events cannot be replayed twice.
+func(j *Job) subscribeSnapshot()([]JobEvent,chan JobEvent){
+ j.mu.Lock();defer j.mu.Unlock()
+ history:=append([]JobEvent(nil),j.events...)
+ ch:=make(chan JobEvent,32)
+ if j.done{close(ch)}else{j.waiters[ch]=struct{}{}}
+ return history,ch
+}
 func (j *Job) Unsubscribe(ch chan JobEvent) {
 	j.mu.Lock()
 	if _, ok := j.waiters[ch]; ok { delete(j.waiters, ch); close(ch) }
@@ -136,10 +152,10 @@ func (m *JobManager) Stream(ctx context.Context, w http.ResponseWriter, id strin
 		return fmt.Errorf("任务不存在或已过期")
 	}
 
-	ch := job.Subscribe()
+ history,ch:=job.subscribeSnapshot()
 	defer job.Unsubscribe(ch)
 
-	for _, ev := range job.Snapshot() {
+	for _, ev := range history {
 		if err := writeJobSSE(w, ev); err != nil {
 			return err
 		}
