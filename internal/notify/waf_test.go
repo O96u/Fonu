@@ -1,5 +1,5 @@
 package notify
-import("context";"path/filepath";"strings";"testing";"sync";"github.com/fonu/fonu/internal/db";"github.com/fonu/fonu/internal/settings")
+import("context";"path/filepath";"strings";"testing";"sync";"time";"github.com/fonu/fonu/internal/db";"github.com/fonu/fonu/internal/settings")
 func TestWAFWindowSurvivesRestart(t *testing.T){
  ctx:=context.Background();conn,err:=db.Open(filepath.Join(t.TempDir(),"waf-notice.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
  if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
@@ -37,4 +37,23 @@ func TestWAFBatchRetryMerge(t *testing.T){
  s.restoreWAFBatch(batch,nil)
  got:=s.wafPending[1]
  if got.count!=7||got.firstIP!="old"||got.ip!="new"{t.Fatalf("retry lost events %+v",got)}
+}
+
+func TestWAFWorkerWakesAndPersists(t *testing.T){
+ ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel()
+ conn,err:=db.Open(filepath.Join(t.TempDir(),"waf-worker.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
+ s:=New(settings.NewStore(conn),nil,nil,conn)
+ s.ObserveWAF(ctx,1,"svc","8.8.8.8","threshold",true,false)
+ if len(s.wafWake)!=1{t.Fatal("pending events did not wake worker")}
+ workerCtx,stop:=context.WithCancel(ctx);done:=make(chan struct{})
+ go func(){defer close(done);s.RunWAFNotices(workerCtx)}()
+ defer func(){stop();<-done}()
+ ticker:=time.NewTicker(20*time.Millisecond);defer ticker.Stop()
+ for {
+  var n int
+  err=conn.QueryRowContext(ctx,"SELECT count(*) FROM notification_waf_window WHERE service_id=1").Scan(&n)
+  if err==nil&&n==1{return}
+  select{case <-ctx.Done():t.Fatalf("worker did not persist: %v",err);case <-ticker.C:}
+ }
 }

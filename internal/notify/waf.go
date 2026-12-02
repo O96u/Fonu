@@ -18,14 +18,14 @@ type wafPendingEvent struct {
 }
 // Requests update only bounded in-memory aggregates. The scheduled writer
 // commits first notices, counters and outbox rows together, not per request.
-// Raw WAF events are logged independently; abrupt termination may lose only
-// summaries not yet committed, never rewrite the original event log.
+// Raw WAF events are logged independently. A wake-driven writer reduces the
+// uncommitted window; abrupt termination can still lose queued events.
 func(s *Service)ObserveWAF(ctx context.Context,id int64,name,ip,reason string,blocked,ban bool){
  if s==nil||s.store==nil||s.historyDB==nil||id<=0||!blocked{return}
  cfg,err:=s.cachedAccessConfig(ctx);if err!=nil{return}
  if !cfg.OnWAFBlock&&!(ban&&cfg.OnWAFBan){return}
  name=noticeText(name,120);ip=noticeText(ip,64);reason=noticeText(reason,120)
- s.wafMu.Lock();defer s.wafMu.Unlock()
+ s.wafMu.Lock();defer func(){s.wafMu.Unlock();select{case s.wafWake<-struct{}{}:default:}}()
  if ban&&cfg.OnWAFBan{
   if len(s.wafBanPending)<wafPendingLimit{
    s.wafBanPending=append(s.wafBanPending,noticeFor(EventWAFBan,"WAF 临时封禁",fmt.Sprintf("服务：%s（#%d），来源 IP：%s。已达到自动封禁条件。",name,id,ip)))
@@ -40,6 +40,21 @@ func(s *Service)ObserveWAF(ctx context.Context,id int64,name,ip,reason string,bl
  }
  e.count++;e.name,e.ip,e.reason=name,ip,reason
  s.wafPending[id]=e
+}
+func(s *Service)RunWAFNotices(ctx context.Context){
+ // Wake on traffic, batch for 100ms, and periodically flush expired windows.
+ tick:=time.NewTicker(2*time.Second);defer tick.Stop()
+ flush:=func(){c,cancel:=context.WithTimeout(ctx,20*time.Second);defer cancel();if err:=s.FlushWAFNotices(c);err!=nil&&ctx.Err()==nil{s.logger.Warn("WAF notice flush failed","error",err.Error())}}
+ for{
+  select{
+  case <-ctx.Done():return
+  case <-tick.C:flush()
+  case <-s.wafWake:
+   timer:=time.NewTimer(100*time.Millisecond)
+   select{case <-ctx.Done():timer.Stop();return;case <-timer.C:}
+   flush()
+  }
+ }
 }
 func(s *Service)takeWAFBatch()([]wafPendingEvent,[]Notice,uint64){
  s.wafMu.Lock();defer s.wafMu.Unlock()

@@ -76,9 +76,19 @@ done
 backup="$(mktemp -d "$backup_parent/fonu-id-migration.XXXXXXXX")"
 chmod 700 "$backup"
 copy=(rsync -a --one-file-system --no-links --no-devices --no-specials --exclude=/.lifecycle.lock)
+# Do not trust size/mtime: distinct SQLite files can have identical metadata.
+verify_copy() {
+  local differences
+  differences="$(rsync -rnc --one-file-system --delete --exclude=/.lifecycle.lock --itemize-changes -- "$1" "$2")" || return 1
+  if [[ -n "$differences" ]]; then
+    echo "Migration copy verification failed" >&2
+    return 1
+  fi
+}
 for k in "${keys[@]}"; do
   mkdir "$backup/$k"
   "${copy[@]}" "${roots[$k]}/" "$backup/$k/"
+  verify_copy "${roots[$k]}/" "$backup/$k/"
 done
 python3 - "$backup/old-var/fonu.db" <<'PY'
 import sqlite3, sys
@@ -94,21 +104,25 @@ echo "Replacing only new package var/etc. Old package and shares remain untouche
 rollback() {
   echo "Migration interrupted/failed; restoring original new-package snapshot" >&2
   local rc=0
+  rm -f -- "$backup/MIGRATION_COMPLETE" || rc=1
   for kind in var etc; do
-    "${copy[@]}" --delete "$backup/new-$kind/" "${roots[new-$kind]}/" || rc=1
+    "${copy[@]}" --ignore-times --delete "$backup/new-$kind/" "${roots[new-$kind]}/" || rc=1
+    verify_copy "$backup/new-$kind/" "${roots[new-$kind]}/" || rc=1
   done
+  if ((rc)); then echo "Rollback verification failed; restore manually from the preserved snapshot" >&2; fi
   echo "Backup retained: $backup" >&2
   return "$rc"
 }
 trap 'rollback || true' ERR
 trap 'rollback || true; exit 1' HUP INT TERM
 for kind in var etc; do
-  "${copy[@]}" --delete --chown=fonu_v3:fonu_v3 "$backup/old-$kind/" "${roots[new-$kind]}/"
+  "${copy[@]}" --ignore-times --delete --chown=fonu_v3:fonu_v3 "$backup/old-$kind/" "${roots[new-$kind]}/"
+  verify_copy "$backup/old-$kind/" "${roots[new-$kind]}/"
 done
 # Runtime PID files do not belong to the migrated package.
 rm -f -- "${roots[new-var]}/fonu.pid" "${roots[new-var]}/frp/frpc.pid" "${roots[new-var]}/nginx/nginx.pid"
 # Do not rewrite arbitrary user-configured paths. Operator reviews before start.
-trap - ERR HUP INT TERM
 printf '%s\n' completed > "$backup/MIGRATION_COMPLETE"
+trap - ERR HUP INT TERM
 echo "Migration copied. Keep both apps stopped until old absolute paths, port and shared-folder permissions have been reviewed."
 echo "Backup: $backup. Do not uninstall the legacy app until validation succeeds."

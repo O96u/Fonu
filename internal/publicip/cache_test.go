@@ -31,3 +31,25 @@ func TestProbeDoesNotWaitForObservationAndInvalidationCancels(t *testing.T){
  select{case <-cancelled:case <-ctx.Done():t.Fatal("observer not cancelled")}
  if v:=c.Get(ctx,"b",false,func(context.Context)(string,string,error){return "","2606:4700::1111",nil},nil);v.IPv4!=""||v.IPv6==""{t.Fatalf("stale result %+v",v)}
 }
+
+func TestObservationQueuePreservesDistinctProbes(t *testing.T){
+ var c Cache
+ ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel()
+ started:=make(chan struct{});release:=make(chan struct{});defer close(release)
+ observed:=make(chan [2]string,4)
+ observe:=func(ctx context.Context,a,b string)error{
+  if a=="8.8.8.8"{close(started);select{case <-release:case <-ctx.Done():return ctx.Err()}}
+  observed<-[2]string{a,b};return nil
+ }
+ probe:=func(a,b string)func(context.Context)(string,string,error){return func(context.Context)(string,string,error){return a,b,nil}}
+ c.Get(ctx,"a",true,probe("8.8.8.8",""),observe)
+ select{case <-started:case <-ctx.Done():t.Fatal("observer did not start")}
+ c.Get(ctx,"a",true,probe("1.1.1.1",""),observe)
+ c.Get(ctx,"a",true,probe("","2606:4700::1111"),observe)
+ c.Get(ctx,"a",true,probe("9.9.9.9",""),observe)
+ c.mu.Lock()
+ if len(c.pending)!=3{c.mu.Unlock();t.Fatal("distinct observations were coalesced")}
+ if c.pending[0].v4!="1.1.1.1"||c.pending[1].v4!=""||c.pending[1].v6!="2606:4700::1111"||c.pending[2].v4!="9.9.9.9"{c.mu.Unlock();t.Fatal("observations merged or reordered")}
+ c.mu.Unlock()
+ // Do not wait for the blocked observer while probes complete.
+}

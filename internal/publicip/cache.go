@@ -2,6 +2,7 @@ package publicip
 
 import (
  "context"
+ "log/slog"
  "sync"
  "time"
 )
@@ -18,13 +19,15 @@ type observation struct {
  v4,v6 string
  fn func(context.Context,string,string)error
 }
+const observationQueueLimit=64
+
 type Cache struct {
  mu sync.Mutex
  key string
  generation uint64
  flight *probeFlight
  value Snapshot
- pending *observation
+ pending []observation
  observing bool
  cancelObservation context.CancelFunc
 }
@@ -39,13 +42,18 @@ func(c *Cache) Invalidate(){
  c.mu.Lock();defer c.mu.Unlock()
  c.resetLocked();c.key=""
 }
-// A single coalescing worker preserves observation order without holding
-// the probe/cache mutex during database or notification work.
+// Keep distinct observations in order; do not combine addresses from separate
+// probes. Bound the queue and retain the newest observation on overload.
 func(c *Cache) queueObservationLocked(job observation){
- if c.pending!=nil&&c.pending.generation==job.generation{
-  if job.v4==""{job.v4=c.pending.v4};if job.v6==""{job.v6=c.pending.v6}
+ if n:=len(c.pending);n>0{
+  last:=c.pending[n-1]
+  if last.generation==job.generation&&last.v4==job.v4&&last.v6==job.v6{return}
  }
- c.pending=&job
+ if len(c.pending)>=observationQueueLimit{
+  copy(c.pending,c.pending[1:]);c.pending=c.pending[:len(c.pending)-1]
+  slog.Warn("public IP observation queue full; oldest pending observation dropped")
+ }
+ c.pending=append(c.pending,job)
  if c.observing{return}
  c.observing=true
  go c.observeLoop()
@@ -53,8 +61,10 @@ func(c *Cache) queueObservationLocked(job observation){
 func(c *Cache) observeLoop(){
  for{
   c.mu.Lock()
-  job:=c.pending;c.pending=nil
-  if job==nil{c.observing=false;c.mu.Unlock();return}
+  if len(c.pending)==0{c.observing=false;c.mu.Unlock();return}
+  job:=c.pending[0]
+  c.pending[0]=observation{}
+  c.pending=c.pending[1:]
   if job.generation!=c.generation{c.mu.Unlock();continue}
   ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second)
   c.cancelObservation=cancel

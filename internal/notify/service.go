@@ -39,6 +39,7 @@ type Service struct {
  wafPending map[int64]wafPendingEvent
  wafBanPending []Notice
  wafDropped uint64
+ wafWake chan struct{}
 
 	loginMu      sync.Mutex
 	loginHits    map[string][]time.Time
@@ -59,6 +60,7 @@ func New(settingsStore *settings.Store, secretBox *secret.Box, logger *slog.Logg
 		loginHits:     map[string][]time.Time{},
 		loginAlerted:  map[string]time.Time{},
  alertSlots:make(chan struct{},4),
+ wafWake:make(chan struct{},1),
 
 	}
 	if len(historyDB)>0 {svc.historyDB=historyDB[0]}

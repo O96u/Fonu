@@ -260,15 +260,16 @@ try {
  await policyButton.click()
  assert.equal(await policyDetails.evaluate(el=>el.open),true)
  const methodSelect=policyDialog.locator('[aria-label="额外请求方法"]')
- await methodSelect.click()
- await page.locator('.n-base-select-option:visible').filter({hasText:/^PUT$/}).click()
+ // Remove the selected tag using the close affordance, not a dropdown option.
+ await methodSelect.locator('.n-tag').filter({hasText:/^PUT$/}).locator('.n-tag__close, .n-base-close').first().click()
  await policyStatus.getByText('部分匹配 WebDAV 预设 · 16 / 17',{exact:true}).waitFor()
- // The selected option closes the select popup. Reopen using the actual input.
+ // Reopen using the actual filter input to add the method back.
  const methodInput=methodSelect.locator('input').first()
  await methodInput.click()
  await methodInput.fill('PUT')
  await page.locator('.n-base-select-option:visible').filter({hasText:/^PUT$/}).click()
  await policyStatus.getByText('已包含 WebDAV 预设 · 17 / 17',{exact:true}).waitFor()
+ await methodInput.fill('')
  await methodInput.click()
  await methodInput.fill('GET')
  await page.locator('.n-base-select-option:visible').filter({hasText:/^GET$/}).click()
