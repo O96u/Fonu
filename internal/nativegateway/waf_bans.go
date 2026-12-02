@@ -99,3 +99,10 @@ func(b *wafBanState)clearWhitelist(p whitelistPolicy){
  b.whitelist=p
  for ip:=range b.entries{if p.exemptsBan(ip){delete(b.entries,ip)}}
 }
+
+// Count attack-signature CRS interruptions only, never protocol policy or outbound leakage.
+func shouldCountWAFBan(d Decision)bool{
+ if d.Whitelisted||d.Status!=http.StatusForbidden||(d.Reason!="inbound_threshold"&&d.Reason!="rule_interruption"){return false}
+ for _,id:=range d.RuleIDs{switch id/1000{case 913,921,922,930,931,932,933,934,941,942,943,944:return true}}
+ return false
+}

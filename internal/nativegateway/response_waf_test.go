@@ -34,3 +34,13 @@ func TestResponseBodyEligibility(t *testing.T){
   resp.Header.Set("Content-Disposition","attachment");if responseBodyEligible(resp){t.Fatal("attachment buffered")}
  }
 }
+
+func BenchmarkWAFBoundedResponse(b *testing.B){
+ p:=proxy.DefaultWAFProfile();p.ResponseInspection=true
+ engine,err:=newProfileEngine(Detect,nil,nil,p);if err!=nil{b.Fatal(err)}
+ target,_:=url.Parse("http://upstream.test")
+ body:=strings.Repeat("a",16*1024)
+ h:=NewProxy(target,engine,nil,responseFixtureTransport{body,"text/plain",int64(len(body))})
+ b.ReportAllocs();b.ResetTimer()
+ for i:=0;i<b.N;i++{r:=httptest.NewRequest("GET","http://example.test/",nil);r.Header.Set("Accept","*/*");r.Header.Set("User-Agent","Fonu-test");w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=200{b.Fatal(w.Code)}}
+}

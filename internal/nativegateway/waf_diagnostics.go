@@ -40,7 +40,7 @@ func collectDiagnostics(tx types.Transaction,d *Decision){
   if seen[id]||len(d.Matches)>=16||id>=900000&&id<902000||strings.TrimSpace(m.Message())==""{continue}
   seen[id]=true
   name:="CRS 规则"
-  if id==949110||id==949111{name="入站异常评分达到阈值"}else if id>=100000&&id<=199999{name="自定义规则"}else if raw:=staticRuleMessage.FindStringSubmatch(m.Rule().Raw());len(raw)==2{
+  if id==949110||id==949111{name="入站异常评分达到阈值"}else if id>=100000&&id<=199999{name="自定义规则"}else if info,ok:=catalogRuleInfo(id);ok&&info.Message!=""{name=info.Message}else if raw:=staticRuleMessage.FindStringSubmatch(m.Rule().Raw());len(raw)==2{
    // The unexpanded static rule template is safe; do not persist expanded macros.
    name=raw[1]
    if strings.Contains(name,"%{"){name="CRS 规则（动态说明已省略）"}

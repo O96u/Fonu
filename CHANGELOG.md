@@ -1,5 +1,12 @@
 # Changelog
 
+## v3 开发中 · WAF P0–P2
+
+- 基于内置 CRS 目录校验规则例外，统一静态规则元数据与搜索；改用 Coraza 实际中断记录。
+- 完善请求体部分检测、内存准入、引擎缓存、自动封禁与策略修订日志。
+- HTTP Policy 支持结构化追加配置；新增默认关闭的实验性有界响应检测及对应回归、性能基准。
+- 保留旧配置与历史日志，新增 3009/3010 数据迁移。
+
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]

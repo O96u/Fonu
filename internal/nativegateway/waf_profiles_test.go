@@ -1,7 +1,10 @@
 package nativegateway
 
 import (
+ "bytes"
  "encoding/json"
+ "io"
+ "mime/multipart"
  crs "github.com/corazawaf/coraza-coreruleset/crs/v4"
  "github.com/fonu/fonu/internal/logstore"
 	"net/http"
@@ -265,4 +268,36 @@ func TestCatalogExceptionAndEngineKey(t *testing.T) {
  if key!=wafEngineKey(Block,nil,nil,p){t.Fatal("metadata caused recompilation")}
  p.InboundThreshold++
  if key==wafEngineKey(Block,nil,nil,p){t.Fatal("different thresholds reused engine")}
+}
+
+func TestHTTPPolicyPluginValidation(t *testing.T){
+ p:=proxy.DefaultWAFProfile();p.HTTPPolicy=&proxy.WAFHTTPPolicy{Methods:[]string{"PROPFIND"},ContentTypes:[]string{"text/plain"},Headers:[]string{"if"}}
+ directives,err:=profileDirectives(p);if err!=nil{t.Fatal(err)}
+ for _,want:=range []string{"plugin_allowed_methods_19998=|PROPFIND|","plugin_allowed_request_content_type_19998=|text/plain|"}{if !strings.Contains(directives,want){t.Fatalf("missing %s",want)}}
+ if _,err:=newProfileEngine(Detect,nil,nil,p);err!=nil{t.Fatal(err)}
+ p.HTTPPolicy.Methods=[]string{"GET'"};if _,err:=newProfileEngine(Detect,nil,nil,p);err==nil{t.Fatal("unsafe method accepted")}
+}
+func TestBanDecisionCategories(t *testing.T){
+ for _,tc:=range []struct{reason string;ids []int;want bool}{{"inbound_threshold",[]int{942290,949110},true},{"inbound_threshold",[]int{911100,949110},false},{"request_parser",[]int{200003},false},{"custom_rule",[]int{100123},false},{"outbound_threshold",[]int{951100,959100},false}}{
+  d:=Decision{Status:403,Reason:tc.reason,RuleIDs:tc.ids};if shouldCountWAFBan(d)!=tc.want{t.Fatalf("%+v",tc)}
+  d.Whitelisted=true;if shouldCountWAFBan(d){t.Fatal("whitelist counted")}
+ }
+}
+func BenchmarkWAFInspect(b *testing.B){
+ e,err:=newProfileEngine(Detect,nil,nil,proxy.DefaultWAFProfile());if err!=nil{b.Fatal(err)}
+ b.ReportAllocs();b.ResetTimer()
+ for i:=0;i<b.N;i++{r:=httptest.NewRequest("GET","http://example.test/api/status",nil);r.Header.Set("Accept","*/*");r.Header.Set("User-Agent","Fonu-test");if _,err:=e.Inspect(r);err!=nil{b.Fatal(err)}}
+}
+
+func TestNativeProcessPartialMultipartReplay(t *testing.T){
+ var body bytes.Buffer;mw:=multipart.NewWriter(&body)
+ part,err:=mw.CreateFormFile("file","example.txt");if err!=nil{t.Fatal(err)}
+ if _,err=io.WriteString(part,strings.Repeat("a",32*1024));err!=nil{t.Fatal(err)};if err=mw.Close();err!=nil{t.Fatal(err)}
+ p:=proxy.DefaultWAFProfile();p.BodyLimitKiB=16;p.Overflow="partial"
+ e,err:=newProfileEngine(Block,nil,nil,p);if err!=nil{t.Fatal(err)}
+ for _,unknown:=range []bool{false,true}{
+  r:=httptest.NewRequest("POST","http://example.test/upload",bytes.NewReader(body.Bytes()));r.Header.Set("Content-Type",mw.FormDataContentType());r.Header.Set("Accept","*/*");r.Header.Set("User-Agent","Fonu-test");if unknown{r.ContentLength=-1}
+  d,err:=e.Inspect(r);if err!=nil||d.Status!=0||!d.Partial{t.Fatalf("multipart unknown=%v decision=%+v err=%v",unknown,d,err)}
+  got,err:=io.ReadAll(r.Body);if err!=nil||!bytes.Equal(got,body.Bytes()){t.Fatal("upload replay changed")}
+ }
 }

@@ -68,7 +68,7 @@ onMounted(()=>void refresh())
     <div><small>达到评分阈值</small><strong>{{display(summary.threshold_hits??null)}}</strong></div>
     <div><small>达到拦截条件（不含白名单）</small><strong>{{display(summary.would_block_hits??null)}}</strong></div>
     <div><small>评分可用请求</small><strong>{{display(summary.score_known??null)}}</strong></div>
-    <p>仅统计新版已完成且成功写入的访问日志（含白名单检测，不含跳过及历史未采集记录）；清空 WAF 事件不清空访问统计。</p>
+    <p>仅统计新版已完成且成功写入的访问日志（命中及拒绝判断含已启用的响应检测；评分阈值为入站；含白名单检测，不含跳过及历史未采集记录）；清空 WAF 事件不清空访问统计。</p>
    </div>
    <div v-if="summary?.preview||summary?.dropped||banError" class="waf-summary-notes">
     <p v-if="summary?.preview">独立测试监听事件 {{summary.preview}} 条，不计入生产统计。</p>

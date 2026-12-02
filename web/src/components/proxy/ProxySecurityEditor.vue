@@ -239,7 +239,7 @@ function updateGatewayLimit(value:number|null){
 function formatGatewayLimit(mb:number){return mb>=1024&&mb%1024===0?mb/1024+' GB':mb+' MB'}
 const advancedOpen=ref(!!props.eventRuleIds?.length||props.form.waf_exceptions.length>0||!!props.form.waf_large_body_paths_text.trim())
 watch(()=>props.eventRuleIds,ids=>{if(ids?.length)advancedOpen.value=true})
-const exceptionRuleOptions=computed(()=>{const options=(profiles.value?.files||[]).filter(f=>!f.locked).flatMap(f=>(f.rule_ids||[]).map(id=>({label:`${id} · ${f.name}`,value:String(id)})));for(const e of props.form.waf_exceptions){if(e.rule_id&&!options.some(o=>o.value===e.rule_id))options.push({label:`${e.rule_id} · 待核实`,value:e.rule_id})}return options})
+const exceptionRuleOptions=computed(()=>{const options=(profiles.value?.files||[]).filter(f=>!f.locked).flatMap(f=>(f.rule_ids||[]).map(id=>{const rule=f.rules?.find(r=>r.id===id);return {label:`${id} · ${rule?.message||f.name}${rule?.paranoia?' · PL'+rule.paranoia:''}`,value:String(id)}}));for(const e of props.form.waf_exceptions){if(e.rule_id&&!options.some(o=>o.value===e.rule_id))options.push({label:`${e.rule_id} · 待核实`,value:e.rule_id})}return options})
 function useEventRule(id:number){if(props.form.waf_exceptions.length>=16)return;emit('patch',{waf_exceptions:[...props.form.waf_exceptions,{path:'',rule_id:String(id)}]})}
 function onAdvancedToggle(event:Event){advancedOpen.value=(event.target as HTMLDetailsElement).open}
 const profiles=ref<WAFProfileState|null>(null),profilesLoading=ref(false),profilesError=ref('')

@@ -33,6 +33,7 @@ type WAFProfile struct {
 	Overflow string `json:"overflow"`
 	WebDAV bool `json:"webdav"`
  ResponseInspection bool `json:"response_inspection,omitempty"`
+ HTTPPolicy *WAFHTTPPolicy `json:"http_policy,omitempty"`
 	BanHits int `json:"ban_hits"`
 	BanWindowSeconds int `json:"ban_window_seconds"`
 	BanDurationSeconds int `json:"ban_duration_seconds"`
@@ -62,6 +63,7 @@ func (s WAFProfiles) Validate() error {
 	seen:=map[string]bool{}
 	totalCustom:=0
 	for _,p:=range s.Profiles {
+        if err:=p.HTTPPolicy.Validate();err!=nil{return err}
 		if p.ID==""||ValidateWAFProfileID(p.ID)!=nil||seen[p.ID] {return fmt.Errorf("规则组 ID 无效或重复")}
 		seen[p.ID]=true
 		if strings.TrimSpace(p.Name)==""||len([]rune(p.Name))>60 {return fmt.Errorf("规则组名称必须为 1–60 字符")}

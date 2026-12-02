@@ -1,1 +1,1 @@
-v3 unified validation: compact WAF workspace and retired reference gate correction
+v3 unified validation: CRS P0-P2 catalog policy provenance multipart and opt-in response inspection
