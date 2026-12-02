@@ -1,5 +1,12 @@
 # Changelog
 
+## [v3.0.0-beta.26]
+
+- [完整发布说明](docs/releases/v3.0.0-beta.26.md)
+- 恢复原应用包名 fonu、原用户组、桌面入口和共享目录；普通版显示 Fonu，Root 版显示 Fonu Root。
+- 保留已有数据库和加密密钥的重装保护，提供临时包名迁回 fonu 的说明及离线工具。
+- 普通签名及 Root 未签名双架构发布策略不变。
+
 ## [v3.0.0-beta.25]
 
 - [完整发布说明](docs/releases/v3.0.0-beta.25.md)
