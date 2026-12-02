@@ -89,10 +89,11 @@ kill "$foreign"
 wait "$foreign" || true
 echo "FPK stale PID checks passed"
 
-# Validate purge candidates without executing destructive callbacks.
+# Exact canonical package directories only; never touch legacy or external data.
 . "$cmd/uninstall_purge_data.sh"
-is_fonu_share_path "$root/com.muxui.fonu/certs"
-for bad in / /etc /volume1 /volume1/fonu /volume1/fonu/certs /volume1/com.muxui.fonu/../com.muxui.fonu/certs /volume1/com.muxui.fonu/other; do
-  if is_fonu_share_path "$bad"; then echo "unsafe share accepted: $bad" >&2; exit 1; fi
+mkdir -p "$root/com.muxui.fonu/var" "$root/fonu/var" "$root/external/var"
+test "$(owned_package_dir "$root/com.muxui.fonu/var" "$root/com.muxui.fonu/var" "$root/fonu/var")" = "$root/com.muxui.fonu/var"
+for bad in / "$root/fonu/var" "$root/external/var"; do
+  if owned_package_dir "$bad" "$root/com.muxui.fonu/var" "$root/fonu/var"; then echo "unsafe purge candidate" >&2; exit 1; fi
 done
 echo "FPK purge path checks passed"

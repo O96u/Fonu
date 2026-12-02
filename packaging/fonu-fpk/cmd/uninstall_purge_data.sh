@@ -1,23 +1,18 @@
 # shellcheck shell=bash
 # Sourced by uninstall_init / uninstall_callback when the user chooses to delete all data.
 
-# Only package-declared leaf shares may be removed. Never delete their parent.
-is_fonu_share_path() {
-  local p="$1"
-  [[ "$p" = /* && "$p" != *'/../'* && "$p" != *'/./'* && "$p" != *'//'* ]] || return 1
-  case "$p" in
-    */com.muxui.fonu/etc|*/com.muxui.fonu/www|*/com.muxui.fonu/certs) ;;
-    *) return 1 ;;
-  esac
-  # A symlinked parent must still resolve to the declared package share.
-  local parent
-  parent="$(dirname -- "$p")"
-  if [ -e "$parent" ]; then
-    local resolved
-    resolved="$(readlink -f -- "$parent")" || return 1
-    [ "$(basename -- "$resolved")" = com.muxui.fonu ] || return 1
-  fi
-  return 0
+# Only exact system-provisioned var/etc roots may be purged. Shared files
+# are never recursively removed, even when the user selects delete data.
+owned_package_dir() {
+  local candidate="$1" expected="$2" old="$3" actual canonical legacy
+  [[ -n "$candidate" && "$candidate" = /* && -d "$candidate" ]] || return 1
+  actual="$(readlink -f -- "$candidate")" || return 1
+  canonical="$(readlink -f -- "$expected")" || return 1
+  [[ "$actual" == "$canonical" && "$actual" != / && "$actual" != /var && "$actual" != /etc ]] || return 1
+  [[ "$actual" == */com.muxui.fonu || "$actual" == */com.muxui.fonu/var || "$actual" == */com.muxui.fonu/etc ]] || return 1
+  legacy="$(readlink -f -- "$old" 2>/dev/null || true)"
+  [[ -z "$legacy" || "$actual" != "$legacy" ]] || return 1
+  printf '%s\n' "$actual"
 }
 
 purge_fonu_user_data() {
@@ -32,19 +27,19 @@ purge_fonu_user_data() {
 
   log_msg "purge: start (wizard_delete_data=${wizard_delete_data:-})"
 
-  for dir in "${TRIM_PKGVAR:-}" "${TRIM_PKGETC:-}" "${app_root}/var" "${app_root}/etc"; do
-    if [ -z "$dir" ]; then continue; fi
-    [[ "$dir" = /* && "$dir" != *'/../'* && "$dir" != *'/./'* && "$dir" != *'//'* && "$dir" != */.. && "$dir" != */. ]] || { log_msg "purge: refused invalid path"; continue; }
-    case "$dir" in
-      "$app_root/var"|"$app_root/etc") ;;
-      */"$app_name"/var|*/"$app_name"/etc)
-        [ "$dir" != "$app_root" ] || { log_msg "purge: refused app root"; continue; } ;;
-      *) log_msg "purge: refused unrecognized package directory"; continue ;;
-    esac
-    if rm -rf -- "$dir" 2>>"$log"; then
-      log_msg "purge: removed ${dir}"
+  local kind candidate dir
+  for kind in var etc; do
+    if [ "$kind" = var ]; then candidate="${TRIM_PKGVAR:-}"; else candidate="${TRIM_PKGETC:-}"; fi
+    if ! dir="$(owned_package_dir "$candidate" "$app_root/$kind" "/var/apps/fonu/$kind")"; then
+      log_msg "purge: refused unrecognized $kind directory"
+      continue
+    fi
+    # Retain the system-created directory itself; do not follow child links.
+    if find "$dir" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>>"$log"; then
+      log_msg "purge: removed package $kind contents"
     else
-      log_msg "purge: failed ${dir} (see stderr in log)"
+      log_msg "purge: failed package $kind contents"
+      return 1
     fi
   done
 

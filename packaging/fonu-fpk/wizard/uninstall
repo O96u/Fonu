@@ -4,16 +4,16 @@
     "items": [
       {
         "type": "tips",
-        "helpText": "卸载将停止 Fonu 并从应用中心移除。默认保留数据库、证书、运行日志和「应用文件 / fonu」共享目录。运行日志与数据库在 /var/apps/fonu/var/，不在应用文件目录中。"
+        "helpText": "卸载将停止 Fonu 并从应用中心移除。默认保留数据库、证书、运行日志和「应用文件 / com.muxui.fonu」共享目录。运行日志与数据库在 /var/apps/com.muxui.fonu/var/，不在应用文件目录中。"
       },
       {
         "type": "radio",
         "field": "wizard_delete_data",
-        "label": "是否删除所有数据",
+        "label": "是否删除应用运行数据",
         "initValue": "no",
         "options": [
           { "label": "保留数据", "value": "no" },
-          { "label": "删除所有数据（数据库、证书、日志、配置和共享目录，不可恢复）", "value": "yes" }
+          { "label": "删除应用运行数据（数据库、证书、日志、配置；共享文件保留，不可恢复）", "value": "yes" }
         ]
       }
     ]

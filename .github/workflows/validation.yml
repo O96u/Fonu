@@ -61,6 +61,7 @@ jobs:
       - name: Validate FPK lifecycle shell scripts
         run: |
           bash -n packaging/fonu-fpk/scripts/build-fpk.sh
+          bash -n packaging/fonu-fpk/scripts/migrate-package-id.sh
           bash packaging/fonu-fpk/scripts/test-fpk-version.sh
           bash -n packaging/fonu-fpk/scripts/check-signing-material.sh
           bash packaging/fonu-fpk/scripts/test-signing-material.sh
