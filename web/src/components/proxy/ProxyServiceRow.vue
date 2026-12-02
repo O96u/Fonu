@@ -1,7 +1,7 @@
 <template>
   <div class="service-row" :class="{'service-row--child':child,'service-row--card':card,'service-row--group':!!summary}">
     <div class="service-identity">
-      <ServiceFavicon v-if="!child" :rule-id="rule.id"/>
+      <ServiceFavicon v-if="!child" :rule-id="rule.id" :revision="rule.updated_at"/>
       <n-icon v-else :component="GlobeOutline" class="domain-icon"/>
       <div class="service-identity__body">
         <template v-if="summary">

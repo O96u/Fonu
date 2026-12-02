@@ -118,7 +118,7 @@
     <div v-if="selectedRule" class="proxy-detail-modal">
       <div class="proxy-detail-modal__header">
         <div class="proxy-detail-modal__intro">
-          <ServiceFavicon :rule-id="selectedRule.id"/>
+          <ServiceFavicon :rule-id="selectedRule.id" :revision="selectedRule.updated_at"/>
           <div class="detail-title"><h3 class="proxy-detail-modal__title">{{ ruleName(selectedRule) }}</h3><small>{{primaryHost(selectedRule)}} · 规则 #{{selectedRule.id}}</small></div>
           <StatusBadge
             :value="selectedRule.enabled ? 'ok' : 'disabled'"
@@ -213,7 +213,7 @@
 
   <ProxyEditorFrame :show="!!deleteTarget" title="删除独立代理规则" subtitle="删除后仅该规则关联域名停止转发" :icon="TrashOutline" :busy="deleteBusy" @close="deleteTarget=null">
     <div v-if="deleteTarget" class="delete-review">
-      <div class="delete-identity"><ServiceFavicon :rule-id="deleteTarget.id"/><div><strong>{{ruleName(deleteTarget)}}</strong><small>规则 #{{deleteTarget.id}} · {{deleteTarget.enabled?'已启用':'已停用'}}</small></div></div>
+      <div class="delete-identity"><ServiceFavicon :rule-id="deleteTarget.id" :revision="deleteTarget.updated_at"/><div><strong>{{ruleName(deleteTarget)}}</strong><small>规则 #{{deleteTarget.id}} · {{deleteTarget.enabled?'已启用':'已停用'}}</small></div></div>
       <dl><dt>前端域名</dt><dd v-for="host in ruleHosts(deleteTarget)" :key="host">{{host}}</dd><dt>目标地址</dt><dd>{{deleteTarget.upstream}}</dd><dt>监听</dt><dd>{{deleteTarget.listen_port}} · {{deleteTarget.https_enabled?'HTTPS':'HTTP'}}</dd></dl>
       <n-alert type="warning" :bordered="false">不会删除其他独立规则、业务分组、证书或 DDNS 配置。后端发布失败时保留原规则。</n-alert>
       <n-alert v-if="deleteError" type="error">{{deleteError}}</n-alert>
@@ -1434,7 +1434,7 @@ function renderRuleEnabledSwitch(row: ProxyRule): VNode {
 
 function renderServiceCell(row: ProxyRule, nested: boolean): VNode {
   return h('div',{class:'proxy-service-cell'},[
-    h(ServiceFavicon,{ruleId:row.id}),
+    h(ServiceFavicon,{ruleId:row.id,revision:row.updated_at}),
     h('div',{class:'proxy-service-cell__content'},[
       h('button',{type:'button',class:'proxy-service-name',title:ruleName(row),onClick:()=>openDetail(row)},ruleName(row)),
       renderDomainAccessLinks(row,{displayHostOnly:true,showWhenSingleHost:true}),

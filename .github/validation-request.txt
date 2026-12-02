@@ -1,1 +1,1 @@
-v3 validation: native-only runtime cleanup, independent DNS families, durable WAF windows, expanded static and race checks
+v3 validation: persist service favicon cache and discover saved upstream and known catalog icons
