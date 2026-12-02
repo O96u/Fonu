@@ -26,6 +26,8 @@ type Service struct {
 
  securityMu sync.Mutex
  securityState attackState
+ wafNoticeMu sync.Mutex
+ wafNoticeBuckets map[int64]wafNoticeBucket
  accessConfigMu sync.Mutex
  accessConfig RuntimeConfig
  accessConfigUntil time.Time
@@ -124,12 +126,18 @@ func(s *Service) InvalidateConfig(){
  s.accessMu.Lock();clear(s.accessHits);clear(s.accessAlerted);s.accessMu.Unlock()
  s.loginMu.Lock();clear(s.loginHits);clear(s.loginAlerted);s.loginMu.Unlock()
  s.securityMu.Lock();s.securityState=attackState{};s.securityMu.Unlock()
+ s.wafNoticeMu.Lock();s.wafNoticeBuckets=nil;s.wafNoticeMu.Unlock()
 }
 func(s *Service) Alert(ctx context.Context,event,title,message string){
  if s==nil||s.store==nil{return}
  // An event emitted just before a scheduled/manual context expires still deserves
  // an independent bounded delivery attempt.
  sendCtx,cancel:=context.WithTimeout(context.WithoutCancel(ctx),20*time.Second);defer cancel()
+ cfgView,viewErr:=s.store.Load(sendCtx)
+ if viewErr==nil&&s.enabledFor(cfgView.Runtime("","",""),event){if err:=s.appendNotice(sendCtx,event,title,message);err!=nil{s.logger.Warn("notification inbox write failed","error",err.Error())}}
+ s.deliver(sendCtx,event,title,message)
+}
+func(s *Service) deliver(sendCtx context.Context,event,title,message string){
  cfg,err:=s.store.LoadRuntime(sendCtx)
  if err!=nil{s.record(event,"","failed","无法读取通知配置或解密凭证，请检查已保存的设置");return}
  channel:=deliveryChannel(cfg)
@@ -140,6 +148,7 @@ func(s *Service) Alert(ctx context.Context,event,title,message string){
 }
 
 func (s *Service) RecordAccessHit(ctx context.Context, ip string) {
+	if _,ok:=publicAttackIP(ip);!ok{return}
 	s.recordThresholdHit(ctx, ip, EventIPFrequentAccess, func(cfg RuntimeConfig) (threshold, windowSec, cooldownSec int, enabled bool) {
 		enabled = s.enabledFor(cfg, EventIPFrequentAccess)
 		threshold = cfg.IPFrequentThreshold
@@ -153,7 +162,7 @@ func (s *Service) RecordAccessHit(ctx context.Context, ip string) {
 		return threshold, windowSec, DefaultIPFrequentAlertCooldown, enabled
 	}, &s.accessMu, s.accessHits, s.accessAlerted, func(ip string, windowSec, count, threshold int) string {
 		return fmt.Sprintf("IP %s 在 %d 秒内访问 %d 次（阈值 %d）", ip, windowSec, count, threshold)
-	}, "IP 频繁访问")
+	}, "单 IP 高频访问")
 }
 
 func (s *Service) RecordLoginFailure(ctx context.Context, ip string) {
@@ -319,10 +328,10 @@ func (s *Service) send(ctx context.Context, cfg RuntimeConfig, event, title, mes
 }
 
 func (s *Service) enabledFor(cfg RuntimeConfig, event string) bool {
-	if cfg.Type == "" {
-		return false
-	}
 	switch event {
+	case EventPublicIPChange:return cfg.OnPublicIPChange
+	case EventWAFBlock:return cfg.OnWAFBlock
+	case EventWAFBan:return cfg.OnWAFBan
 	case EventDDNSIPChange:
 		return cfg.OnDDNSIPChange
 	case EventDDNSFailure:

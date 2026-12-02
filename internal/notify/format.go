@@ -65,6 +65,9 @@ func FormatAlertAt(event, title, message string, at time.Time) AlertContent {
 // Guidance describes the event, not the delivery outcome.
 func eventGuidance(event string) (status, action string) {
 	switch event {
+	case EventPublicIPChange:return "公网地址变化", "前往动态域名核对当前地址及 DNS 同步状态。"
+	case EventWAFBlock:return "WAF 已拒绝请求", "前往 WAF 日志核对规则与误报；不要仅凭一次拒绝认定攻击。"
+	case EventWAFBan:return "已临时封禁", "前往 WAF 防护查看封禁状态，必要时解除误封。"
 	case EventDDNSIPChange:
 		return "已同步", "通常无需操作；如服务仍不可访问，请检查 DNS 解析及入口连通性。"
 	case EventDDNSFailure:
@@ -90,6 +93,8 @@ func eventGuidance(event string) (status, action string) {
 
 func eventMetaFor(event string) eventMeta {
 	switch event {
+	case EventPublicIPChange:return eventMeta{"🌐","网络"}
+	case EventWAFBlock,EventWAFBan:return eventMeta{"🛡️","WAF"}
 	case EventDDNSIPChange:
 		return eventMeta{"🌐", "DDNS"}
 	case EventDDNSFailure:

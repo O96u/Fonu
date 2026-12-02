@@ -87,6 +87,9 @@ func (s *Store) load(ctx context.Context, decrypt bool, strict ...bool) (Config,
 	cfg.LoginFailureThreshold = intValue(settings.KeyNotifyLoginFailureThreshold, DefaultLoginFailureThreshold)
 	cfg.LoginFailureWindowSec = intValue(settings.KeyNotifyLoginFailureWindowSec, DefaultLoginFailureWindowSec)
 
+ cfg.OnPublicIPChange=flagValue(settings.KeyNotifyOnPublicIPChange,true)
+ cfg.OnWAFBlock=flagValue(settings.KeyNotifyOnWAFBlock,true)
+ cfg.OnWAFBan=flagValue(settings.KeyNotifyOnWAFBan,true)
  cfg.OnDDNSIPChange=flagValue(settings.KeyNotifyOnDDNSIPChange,true)
  cfg.OnDDNSFailure=flagValue(settings.KeyNotifyOnDDNSFailure,flagValue(settings.KeyNotifyOnDDNSError,true))
  cfg.OnCertExpiry=flagValue(settings.KeyNotifyOnCertExpiry,flagValue(settings.KeyNotifyOnCertError,true))
@@ -156,6 +159,9 @@ func intSetting(store *settings.Store, ctx context.Context, key string, fallback
 
 func hasNotifyEventSettings(ctx context.Context, store *settings.Store) bool {
 	keys := []string{
+		settings.KeyNotifyOnPublicIPChange,
+		settings.KeyNotifyOnWAFBlock,
+		settings.KeyNotifyOnWAFBan,
 		settings.KeyNotifyOnDDNSIPChange,
 		settings.KeyNotifyOnDDNSFailure,
 		settings.KeyNotifyOnCertExpiry,
@@ -211,6 +217,9 @@ func (s *Store) PrepareSave(ctx context.Context, in SaveInput) (map[string]strin
 	}
 
 	values[settings.KeyNotifyType] = string(in.Type)
+	values[settings.KeyNotifyOnPublicIPChange] = strconv.FormatBool(in.OnPublicIPChange)
+	values[settings.KeyNotifyOnWAFBlock] = strconv.FormatBool(in.OnWAFBlock)
+	values[settings.KeyNotifyOnWAFBan] = strconv.FormatBool(in.OnWAFBan)
 	values[settings.KeyNotifyOnDDNSIPChange] = strconv.FormatBool(in.OnDDNSIPChange)
 	values[settings.KeyNotifyOnDDNSFailure] = strconv.FormatBool(in.OnDDNSFailure)
 	values[settings.KeyNotifyOnCertExpiry] = strconv.FormatBool(in.OnCertExpiry)
@@ -423,6 +432,9 @@ func ParseSaveInputFromMap(values map[string]string, existing Config) (SaveInput
 	if raw := values[settings.KeyNotifyTelegramJSON]; raw != "" {
 		_ = json.Unmarshal([]byte(raw), &in.Telegram)
 	}
+	in.OnPublicIPChange=boolFromMapOr(values,settings.KeyNotifyOnPublicIPChange,existing.OnPublicIPChange)
+	in.OnWAFBlock=boolFromMapOr(values,settings.KeyNotifyOnWAFBlock,existing.OnWAFBlock)
+	in.OnWAFBan=boolFromMapOr(values,settings.KeyNotifyOnWAFBan,existing.OnWAFBan)
 	in.OnDDNSIPChange = boolFromMapOr(values, settings.KeyNotifyOnDDNSIPChange, existing.OnDDNSIPChange)
 	in.OnDDNSFailure = boolFromMapOr(values, settings.KeyNotifyOnDDNSFailure, existing.OnDDNSFailure)
 	if _, ok := values[settings.KeyNotifyOnDDNSFailure]; !ok {
@@ -462,6 +474,9 @@ func mapHasNotifySavePayload(values map[string]string) bool {
 		return true
 	}
 	keys := []string{
+		settings.KeyNotifyOnPublicIPChange,
+		settings.KeyNotifyOnWAFBlock,
+		settings.KeyNotifyOnWAFBan,
 		settings.KeyNotifyOnDDNSIPChange,
 		settings.KeyNotifyOnDDNSFailure,
 		settings.KeyNotifyOnCertExpiry,

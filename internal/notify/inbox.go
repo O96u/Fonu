@@ -1,0 +1,89 @@
+package notify
+
+import (
+ "context"
+ "database/sql"
+ "fmt"
+ "strings"
+ "time"
+ "unicode"
+
+ "github.com/fonu/fonu/internal/publicip"
+)
+const inboxLimit=1000
+type Notice struct{
+ ID int64 `json:"id"`
+ At string `json:"at"`
+ Event string `json:"event"`
+ Title string `json:"title"`
+ Detail string `json:"detail"`
+ Route string `json:"route"`
+ ReadAt string `json:"read_at"`
+}
+type Inbox struct{
+ Rows []Notice `json:"rows"`
+ Unread int `json:"unread"`
+}
+func noticeText(v string,limit int)string{
+ v=strings.Map(func(r rune)rune{if r=='\n'||r=='\t'{return ' '};if unicode.IsControl(r){return -1};return r},v)
+ runes:=[]rune(v);if len(runes)>limit{v=string(runes[:limit])};return v
+}
+// Never store raw provider errors, requests, credentials or matched payloads.
+func noticeFor(event,title,detail string)Notice{
+ route:="logs"
+ switch event{
+ case EventPublicIPChange,EventDDNSIPChange:route="ddns"
+ case EventDDNSFailure:route="ddns";detail="DDNS 同步或本地状态保存异常，请查看任务与系统日志。"
+ case EventCertExpiry,EventCertRenewSuccess:route="certificates"
+ case EventCertRenewFailure:route="certificates";detail="证书续签失败，请查看证书任务详情。"
+ case EventGatewayPublicationFailure:route="proxies";detail="原生网关配置未能应用，请查看运行诊断。"
+ case EventWAFBan:route="security"
+ }
+ return Notice{At:time.Now().UTC().Format(time.RFC3339Nano),Event:event,Title:noticeText(title,120),Detail:noticeText(detail,1500),Route:route}
+}
+func insertNotice(ctx context.Context,tx *sql.Tx,n Notice)error{
+ if _,err:=tx.ExecContext(ctx,"INSERT INTO notification_inbox(at,event,title,detail,route) VALUES(?,?,?,?,?)",n.At,n.Event,n.Title,n.Detail,n.Route);err!=nil{return err}
+ _,err:=tx.ExecContext(ctx,"DELETE FROM notification_inbox WHERE id <= (SELECT id FROM notification_inbox ORDER BY id DESC LIMIT 1 OFFSET ?)",inboxLimit);return err
+}
+func(s *Service)appendNotice(ctx context.Context,event,title,detail string)error{
+ if s.historyDB==nil{return nil}
+ tx,err:=s.historyDB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
+ if err=insertNotice(ctx,tx,noticeFor(event,title,detail));err!=nil{return err};return tx.Commit()
+}
+func(s *Service)Inbox(ctx context.Context)(Inbox,error){
+ result:=Inbox{Rows:[]Notice{}}
+ if s.historyDB==nil{return result,nil}
+ tx,err:=s.historyDB.BeginTx(ctx,&sql.TxOptions{ReadOnly:true});if err!=nil{return result,err};defer tx.Rollback()
+ if err=tx.QueryRowContext(ctx,"SELECT COUNT(*) FROM notification_inbox WHERE read_at=''").Scan(&result.Unread);err!=nil{return result,err}
+ rows,err:=tx.QueryContext(ctx,"SELECT id,at,event,title,detail,route,read_at FROM notification_inbox ORDER BY id DESC LIMIT 100");if err!=nil{return result,err}
+ for rows.Next(){var n Notice;if err=rows.Scan(&n.ID,&n.At,&n.Event,&n.Title,&n.Detail,&n.Route,&n.ReadAt);err!=nil{rows.Close();return result,err};result.Rows=append(result.Rows,n)}
+ err=rows.Err();rows.Close();if err!=nil{return result,err};return result,tx.Commit()
+}
+func(s *Service)ReadInbox(ctx context.Context,through int64)error{
+ if through<=0||s.historyDB==nil{return nil}
+ _,err:=s.historyDB.ExecContext(ctx,"UPDATE notification_inbox SET read_at=? WHERE id<=? AND read_at=''",time.Now().UTC().Format(time.RFC3339Nano),through);return err
+}
+// Baseline and local notification commit together; failed probes preserve
+// baseline, first observation is silent, unchanged addresses do not alert.
+func(s *Service)ObservePublicIPs(ctx context.Context,v4,v6 string)error{
+ if s==nil||s.historyDB==nil{return nil}
+ cfg,err:=s.store.Load(ctx);if err!=nil{return err}
+ tx,err:=s.historyDB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
+ var changes []string
+ for _,v:=range []struct{family int;address string;valid bool}{{4,v4,publicip.IsPublicIPv4(v4)},{6,v6,publicip.IsPublicIPv6(v6)}}{
+  if !v.valid{continue}
+  var old string;err=tx.QueryRowContext(ctx,"SELECT address FROM notification_public_ip WHERE family=?",v.family).Scan(&old)
+  if err!=nil&&err!=sql.ErrNoRows{return err}
+  if old==v.address{continue}
+  if _,err=tx.ExecContext(ctx,"INSERT INTO notification_public_ip(family,address) VALUES(?,?) ON CONFLICT(family) DO UPDATE SET address=excluded.address",v.family,v.address);err!=nil{return err}
+  if old!=""{changes=append(changes,fmt.Sprintf("IPv%d: %s → %s",v.family,old,v.address))}
+ }
+ detail:=strings.Join(changes,"\n")
+ if len(changes)>0&&cfg.OnPublicIPChange{if err=insertNotice(ctx,tx,noticeFor(EventPublicIPChange,"公网 IP 已变化",detail));err!=nil{return err}}
+ if err=tx.Commit();err!=nil{return err}
+ if len(changes)>0&&cfg.OnPublicIPChange{
+  sendCtx,cancel:=context.WithTimeout(context.WithoutCancel(ctx),20*time.Second);defer cancel()
+  s.deliver(sendCtx,EventPublicIPChange,"公网 IP 已变化",detail)
+ }
+ return nil
+}

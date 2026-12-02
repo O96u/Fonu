@@ -16,7 +16,7 @@ type attackState struct{start,lastScan,lastCC time.Time; hosts map[string]*attac
 func(s *Service) cachedAccessConfig(ctx context.Context)(RuntimeConfig,error){
  s.accessConfigMu.Lock();defer s.accessConfigMu.Unlock()
  now:=time.Now();if now.Before(s.accessConfigUntil){return s.accessConfig,nil}
- cfg,err:=s.store.LoadRuntime(ctx);if err!=nil{return RuntimeConfig{},err}
+ view,err:=s.store.Load(ctx);if err!=nil{return RuntimeConfig{},err};cfg:=view.Runtime("","","")
  s.accessConfig=cfg;s.accessConfigUntil=now.Add(5*time.Second);return cfg,nil
 }
 func(s *Service) enqueueAlert(event,title,detail string){
@@ -29,7 +29,7 @@ func(s *Service) enqueueAlert(event,title,detail string){
 }
 func publicAttackIP(raw string)(string,bool){
  ip,err:=netip.ParseAddr(strings.TrimSpace(raw));if err!=nil{return "",false};ip=ip.Unmap()
- if !ip.IsGlobalUnicast()||ip.IsPrivate()||ip.IsLoopback()||ip.IsLinkLocalUnicast(){return "",false};return ip.String(),true
+ if !ip.IsGlobalUnicast()||ip.IsPrivate()||ip.IsLoopback()||ip.IsLinkLocalUnicast()||netip.MustParsePrefix("100.64.0.0/10").Contains(ip){return "",false};return ip.String(),true
 }
 type attackNotice struct{event,title,detail string}
 func(st *attackState) observe(entry logstore.AccessEntry,now time.Time,scan,cc bool)[]attackNotice{
@@ -59,7 +59,7 @@ func(st *attackState) observe(entry logstore.AccessEntry,now time.Time,scan,cc b
 }
 func(s *Service) ObserveAttack(ctx context.Context,entry logstore.AccessEntry,now time.Time){
  if s==nil||s.store==nil{return}
- cfg,err:=s.cachedAccessConfig(ctx);if err!=nil||cfg.Type==""||(!cfg.OnScan&&!cfg.OnCC){return}
+ cfg,err:=s.cachedAccessConfig(ctx);if err!=nil||(!cfg.OnScan&&!cfg.OnCC){return}
  s.securityMu.Lock();alerts:=s.securityState.observe(entry,now,cfg.OnScan,cfg.OnCC);s.securityMu.Unlock()
  for _,a:=range alerts{s.enqueueAlert(a.event,a.title,a.detail)}
 }

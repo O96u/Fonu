@@ -1,6 +1,9 @@
 package notify
 
 const (
+	EventPublicIPChange = "public_ip_change"
+	EventWAFBlock = "waf_block"
+	EventWAFBan = "waf_ban"
 	EventDDNSIPChange       = "ddns_ip_change"
 	EventDDNSFailure        = "ddns_failure"
 	EventCertExpiry         = "cert_expiry"
@@ -82,6 +85,9 @@ type Config struct {
 	Email                 EmailConfig   `json:"email"`
 	Webhook               WebhookConfig `json:"webhook"`
 	Telegram              TelegramConfig `json:"telegram"`
+	OnPublicIPChange bool `json:"on_public_ip_change"`
+	OnWAFBlock bool `json:"on_waf_block"`
+	OnWAFBan bool `json:"on_waf_ban"`
 	OnDDNSIPChange         bool `json:"on_ddns_ip_change"`
 	OnDDNSFailure          bool `json:"on_ddns_failure"`
 	OnCertExpiry           bool `json:"on_cert_expiry"`
@@ -113,6 +119,9 @@ type SaveInput struct {
 	WebhookSecret       string
 	Telegram            TelegramConfig
 	TelegramToken       string
+	OnPublicIPChange bool
+	OnWAFBlock bool
+	OnWAFBan bool
 	OnDDNSIPChange         bool
 	OnDDNSFailure          bool
 	OnCertExpiry           bool

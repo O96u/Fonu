@@ -51,6 +51,9 @@ const (
 	KeyNotifyTelegramToken          = "notify_telegram_token"
 	KeyNotifyOnDDNSError            = "notify_on_ddns_error"  // legacy, migrated to KeyNotifyOnDDNSFailure
 	KeyNotifyOnCertError            = "notify_on_cert_error"  // legacy, migrated to KeyNotifyOnCertExpiry
+	KeyNotifyOnPublicIPChange = "notify_on_public_ip_change"
+	KeyNotifyOnWAFBlock = "notify_on_waf_block"
+	KeyNotifyOnWAFBan = "notify_on_waf_ban"
 	KeyNotifyOnDDNSIPChange         = "notify_on_ddns_ip_change"
 	KeyNotifyOnDDNSFailure          = "notify_on_ddns_failure"
 	KeyNotifyOnCertExpiry           = "notify_on_cert_expiry"
