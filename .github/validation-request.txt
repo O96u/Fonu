@@ -1,1 +1,1 @@
-v3 validation: reclaim fonu identity, retain existing package data, reverse migration tests
+v3 validation: original package identity and corrected reverse migration fixture

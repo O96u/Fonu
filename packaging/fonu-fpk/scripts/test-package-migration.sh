@@ -23,11 +23,11 @@ for app in ('com.muxui.fonu','fonu'):
     (root/app/'etc/fonu.env').write_text('FONU_ADMIN_PORT=16893\n')
     (root/app/'shares/keep.txt').write_text(app)
 # Reproduce the rsync quick-check collision deterministically.
-a=root/'fonu/var/fonu.db'; b=root/'fonu/var/fonu.db'
+a=root/'com.muxui.fonu/var/fonu.db'; b=root/'fonu/var/fonu.db'
 assert a.stat().st_size==b.stat().st_size
 os.utime(b,ns=(a.stat().st_atime_ns,a.stat().st_mtime_ns))
-(root/'fonu/var/geo').mkdir()
-(root/'fonu/var/geo/db.xdb').write_bytes(b'geo-fixture')
+(root/'com.muxui.fonu/var/geo').mkdir()
+(root/'com.muxui.fonu/var/geo/db.xdb').write_bytes(b'geo-fixture')
 (root/'backups').mkdir()
 PY
 bash "$root/test.sh" --apply "$root/backups"
