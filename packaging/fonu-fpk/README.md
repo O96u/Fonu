@@ -20,7 +20,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 
 ## 构建
 
-> v3 正在迁移 fnpack 1.3.3 开发者签名体系。普通包使用开发者签名作为商店送审候选，Root 版始终未签名，仅 GitHub 分发，详见 [签名迁移](../../docs/fnos-signing.md)。历史包不受影响。
+> 为适配飞牛开发者中心改版后的应用发布规范，Fonu 从 v3.0.0-beta.22 起将应用包名由 `fonu` 调整为 `com.muxui.fonu`。飞牛会将它识别为一个新应用，因此旧版不能直接覆盖升级，需要进行一次数据迁移。 请参考 [应用迁移说明](../../docs/fpk-identity-migration.md)。普通版优先推荐，Root 版未签名，仅通过 GitHub 分发。
 
 [`scripts/build-fpk.sh`](scripts/build-fpk.sh) 在 Ubuntu 24.04 / 24.04-arm 上构建 Go 网关，再打出两个包：`fonu_<version>_<arch>_unsigned.fpk`（应用用户）和 `fonu_<version>_<arch>_root_unsigned.fpk`（root）。公开 Beta 同时提供普通签名包与 Root 未签名包；普通未签名仅供调试。只要其中一个时设置 `FPK_VARIANT=package` 或 `FPK_VARIANT=root`。
 
@@ -162,6 +162,6 @@ Fonu **不能**直接写入系统证书库。推荐：
 
 升级回调保留历史配置兼容，正常启停仅管理 Fonu 和 FRP。旧反代进程必须先停止；未完成的旧版文件发布须在 v2 恢复。已有数据、证书和历史备份保留，新导出不再包含退役配置目录。详见 [v3 升级说明](../../docs/v3-upgrade.md)。
 
-新版 fnpack 仅接受数字 Manifest 版本；例如应用 `3.0.0-beta.21` 对应 FPK `3.0.0-21`，文件名和应用界面保留 Beta 版本。详见签名迁移文档。
+新版 fnpack 仅接受数字 Manifest 版本；例如应用 `3.0.0-beta.21` 对应 FPK `3.0.0-21`，文件名和应用界面保留 Beta 版本。
 
 > v3 beta.22 起应用标识迁移为 `com.muxui.fonu`、专用用户 `fonu_v3`。旧 `fonu` 与新包不能直接覆盖升级，务必停止旧服务并按 [应用标识迁移](../../docs/fpk-identity-migration.md) 执行。共享目录由系统管理，卸载不自动删除共享文件。旧包不受新包卸载影响。

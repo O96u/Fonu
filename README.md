@@ -83,7 +83,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用�
 
 详细安装、权限与迁移说明见 [FPK 部署文档](packaging/fonu-fpk/README.md)。
 
-从 beta.22 起的 v3 Release 工作流构建四个 FPK：普通 AMD64/ARM64 使用 fnpack 1.3.3 开发者证书签名（飞牛商店送审候选），Root AMD64/ARM64 始终使用 --nosign，仅在 GitHub 分发。未签名 Root 包可能被系统拒绝安装；签名不等于商店审核通过。飞牛真机验签及迁移仍需验证，详见 [签名迁移](docs/fnos-signing.md)。v2 不受影响。
+v3 提供普通签名版和 Root 未签名版，支持 AMD64 / ARM64。普通用户推荐安装普通版；Root 版仅通过 GitHub 分发，系统可能限制安装。两种版本只需选择一个。
 
 ### Docker 部署
 
@@ -194,4 +194,4 @@ go test ./...
 
 > 从 v2 迁移：Docker/独立部署须先停止旧反代，按 [升级说明](docs/v3-upgrade.md) 处理旧配置，并在 v2 正常完成未提交的配置发布、转换手写配置后备份升级。新备份仅包含原生运行数据；历史目录不自动删除，详见 [升级说明](docs/v3-upgrade.md)。
 
-> v3 beta.22 起使用应用标识 `com.muxui.fonu`，旧包不能直接覆盖升级。请参照 [应用标识迁移](docs/fpk-identity-migration.md)。v2 和 Docker 数据目录保持原样。
+> 为适配飞牛开发者中心改版后的应用发布规范，Fonu 从 v3.0.0-beta.22 起将应用包名由 `fonu` 调整为 `com.muxui.fonu`。飞牛会将它识别为一个新应用，因此旧版不能直接覆盖升级，需要进行一次数据迁移。 请按 [应用迁移说明](docs/fpk-identity-migration.md) 操作。v2 和 Docker 不受包名调整影响。
