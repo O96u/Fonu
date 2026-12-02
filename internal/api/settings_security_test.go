@@ -52,10 +52,19 @@ func TestMixedSettingsRollbackNotification(t *testing.T){
  if err!=nil||value!="true"{t.Fatalf("notification missing: %q %v",value,err)}
 }
 
-func TestChinaCIDRSourceSettings(t *testing.T){
- h:=&SettingsHandler{}
- for _,key:=range []string{settings.KeyChinaCIDRSourceV4,settings.KeyChinaCIDRSourceV6}{
-  for _,value:=range []string{"","https://example.com/china.txt"}{if err:=h.validateSetting(key,value);err!=nil{t.Fatal(err)}}
-  for _,value:=range []string{"file:///etc/passwd","http://example.com/china.txt","https://user:secret@example.com/china.txt","https://example.com/#fragment","https://"}{if h.validateSetting(key,value)==nil{t.Fatalf("accepted invalid source: %s",value)}}
+func TestRetiredGeoSettingsHiddenAndNotWritable(t *testing.T){
+ ctx:=context.Background()
+ conn,err:=db.Open(filepath.Join(t.TempDir(),"test.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
+ store:=settings.NewStore(conn)
+ retired:=[]string{settings.KeyAnalyticsGeoRemoteURL,settings.KeyAnalyticsGeoMode,settings.KeyAnalyticsGeoRemoteEnabled,settings.KeyAnalyticsGeoRemoteFallback,settings.KeyChinaCIDRSourceV4,settings.KeyChinaCIDRSourceV6,settings.KeyChinaCIDRUpdateHours,settings.KeyChinaCIDRUpdatedAt,settings.KeyChinaCIDRCountV4,settings.KeyChinaCIDRCountV6,settings.KeyChinaCIDRLastError}
+ for _,key:=range retired{if err=store.Set(ctx,key,"legacy");err!=nil{t.Fatal(err)}}
+ h:=NewSettingsHandler(store,nil,nil)
+ for _,method:=range []string{http.MethodGet,http.MethodPut}{
+  w:=httptest.NewRecorder()
+  req:=httptest.NewRequest(method,"/api/settings",strings.NewReader(`{"theme":"dark","china_cidr_source_url_v4":"new","analytics_geo_remote_url":"new"}`))
+  if method==http.MethodGet{h.Get(w,req)}else{h.Put(w,req)}
+  if w.Code!=http.StatusOK{t.Fatalf("%s %d %s",method,w.Code,w.Body.String())}
+  for _,key:=range retired{if strings.Contains(w.Body.String(),key){t.Fatalf("%s exposed retired %s",method,key)};v,e:=store.Get(ctx,key);if e!=nil||v!="legacy"{t.Fatalf("retired data rewritten: %s %q %v",key,v,e)}}
  }
 }

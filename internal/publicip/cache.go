@@ -13,7 +13,7 @@ type Snapshot struct {
  CheckedAt time.Time
  Err error
 }
-type probeFlight struct { done chan struct{}; value Snapshot }
+type probeFlight struct { done chan struct{}; value Snapshot; cancel context.CancelFunc }
 type observation struct {
  generation uint64
  v4,v6 string
@@ -33,6 +33,7 @@ type Cache struct {
 }
 func(c *Cache) resetLocked(){
  c.generation++
+ if c.flight!=nil{c.flight.cancel()}
  c.flight=nil
  c.value=Snapshot{}
  c.pending=nil
@@ -69,7 +70,11 @@ func(c *Cache) observeLoop(){
   ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second)
   c.cancelObservation=cancel
   c.mu.Unlock()
-  _=job.fn(ctx,job.v4,job.v6)
+  // One bounded retry preserves FIFO order after transient SQLite contention.
+  if err:=job.fn(ctx,job.v4,job.v6);err!=nil&&ctx.Err()==nil{
+   timer:=time.NewTimer(100*time.Millisecond)
+   select{case <-ctx.Done():timer.Stop();case <-timer.C:_=job.fn(ctx,job.v4,job.v6)}
+  }
   cancel()
   c.mu.Lock();c.cancelObservation=nil;c.mu.Unlock()
  }
@@ -77,15 +82,16 @@ func(c *Cache) observeLoop(){
 // Get shares an independent bounded probe. Notification latency does not
 // delay callers, and invalidated probes cannot publish a stale snapshot.
 func(c *Cache) Get(ctx context.Context,key string,force bool,probe func(context.Context)(string,string,error),observe func(context.Context,string,string)error) Snapshot{
+ if err:=ctx.Err();err!=nil{return Snapshot{Err:err}}
  c.mu.Lock()
  if c.key!=key{c.resetLocked();c.key=key}
  if !force&&c.flight==nil&&!c.value.CheckedAt.IsZero()&&time.Since(c.value.CheckedAt)<time.Minute{v:=c.value;c.mu.Unlock();return v}
  flight:=c.flight
  generation:=c.generation
  if flight==nil{
-  flight=&probeFlight{done:make(chan struct{})};c.flight=flight
+  pctx,cancel:=context.WithTimeout(context.Background(),6*time.Second)
+  flight=&probeFlight{done:make(chan struct{}),cancel:cancel};c.flight=flight
   go func(f *probeFlight){
-   pctx,cancel:=context.WithTimeout(context.Background(),6*time.Second)
    v4,v6,err:=probe(pctx);cancel()
    if !IsPublicIPv4(v4){v4=""};if !IsPublicIPv6(v6){v6=""}
    c.mu.Lock();defer c.mu.Unlock();defer close(f.done)

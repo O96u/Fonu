@@ -122,7 +122,6 @@ var Defaults = map[string]string{
  KeyLocalBackupKeep:"7",
 	KeyCertRenewThreshold:           "30",
 	KeyACMECA:                       "letsencrypt",
-	KeyChinaCIDRUpdateHours:         "24",
 	KeyLegacyGlobalConfigMode:              "auto",
 	KeyAnalyticsRetentionDays:       "30",
 	KeyAnalyticsExcludePrivateIPs:   "true",

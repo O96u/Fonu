@@ -16,7 +16,7 @@ type wafPendingEvent struct {
  firstName,firstIP,firstReason string
  name,ip,reason string
 }
-// Requests update only bounded in-memory aggregates. The scheduled writer
+// Requests update only bounded in-memory aggregates. The batch writer
 // commits first notices, counters and outbox rows together, not per request.
 // Raw WAF events are logged independently. A wake-driven writer reduces the
 // uncommitted window; abrupt termination can still lose queued events.
@@ -44,15 +44,18 @@ func(s *Service)ObserveWAF(ctx context.Context,id int64,name,ip,reason string,bl
 func(s *Service)RunWAFNotices(ctx context.Context){
  // Wake on traffic, batch for 100ms, and periodically flush expired windows.
  tick:=time.NewTicker(2*time.Second);defer tick.Stop()
- flush:=func(){c,cancel:=context.WithTimeout(ctx,20*time.Second);defer cancel();if err:=s.FlushWAFNotices(c);err!=nil&&ctx.Err()==nil{s.logger.Warn("WAF notice flush failed","error",err.Error())}}
+ flush:=func(expire bool){c,cancel:=context.WithTimeout(ctx,20*time.Second);defer cancel();if err:=s.flushWAFNotices(c,expire);err!=nil&&ctx.Err()==nil{s.logger.Warn("WAF notice flush failed","error",err.Error())}}
  for{
   select{
   case <-ctx.Done():return
-  case <-tick.C:flush()
+  case <-tick.C:flush(true)
   case <-s.wafWake:
    timer:=time.NewTimer(100*time.Millisecond)
    select{case <-ctx.Done():timer.Stop();return;case <-timer.C:}
-   flush()
+   // The timer already coalesced incoming wake signals. Drain before flushing;
+   // arrivals during the flush still schedule another batch.
+   select{case <-s.wafWake:default:}
+   flush(false)
   }
  }
 }
@@ -104,7 +107,8 @@ func(s *Service)persistWAFBatch(ctx context.Context,cfg RuntimeConfig,entries []
  if cfg.OnWAFBan{for _,n:=range bans{if err=insertEvent(ctx,tx,n,cfg);err!=nil{return 0,err}}}
  return dropped,tx.Commit()
 }
-func(s *Service)FlushWAFNotices(ctx context.Context)error{
+func(s *Service)FlushWAFNotices(ctx context.Context)error{return s.flushWAFNotices(ctx,true)}
+func(s *Service)flushWAFNotices(ctx context.Context,expire bool)error{
  if s==nil||s.historyDB==nil{return nil}
  s.wafFlushMu.Lock();defer s.wafFlushMu.Unlock()
  view,err:=s.store.Load(ctx);if err!=nil{return err};cfg:=view.Runtime("","","")
@@ -118,6 +122,9 @@ func(s *Service)FlushWAFNotices(ctx context.Context)error{
   if err!=nil{s.restoreWAFBatch(entries,bans);return err}
   if dropped>0{s.logger.Warn("WAF notification window capacity exceeded","dropped",dropped)}
  }
+ // Expired windows need only the periodic tick or shutdown drain, not a
+ // separate write transaction on every burst of WAF traffic.
+ if !expire{return nil}
  // Committed windows survive restart; consume with the local notice and outbox.
  for i:=0;i<128;i++{
   if err:=ctx.Err();err!=nil{return err}

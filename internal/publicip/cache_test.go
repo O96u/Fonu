@@ -1,5 +1,5 @@
 package publicip
-import("context";"sync/atomic";"testing";"time")
+import("context";"errors";"sync/atomic";"testing";"time")
 func TestSharedProbeCache(t *testing.T){
  var c Cache;var calls,observed atomic.Int32
  observedDone:=make(chan struct{},1)
@@ -52,4 +52,24 @@ func TestObservationQueuePreservesDistinctProbes(t *testing.T){
  if c.pending[0].v4!="1.1.1.1"||c.pending[1].v4!=""||c.pending[1].v6!="2606:4700::1111"||c.pending[2].v4!="9.9.9.9"{c.mu.Unlock();t.Fatal("observations merged or reordered")}
  c.mu.Unlock()
  // Do not wait for the blocked observer while probes complete.
+}
+
+func TestInvalidateCancelsOldProbe(t *testing.T){
+ var c Cache
+ ctx,cancel:=context.WithTimeout(context.Background(),time.Second);defer cancel()
+ started:=make(chan struct{});result:=make(chan Snapshot,1)
+ go func(){result<-c.Get(ctx,"old",true,func(p context.Context)(string,string,error){close(started);<-p.Done();return "","",p.Err()},nil)}()
+ select{case <-started:case <-ctx.Done():t.Fatal("probe never started")}
+ c.Invalidate()
+ select{case v:=<-result:if !errors.Is(v.Err,context.Canceled){t.Fatalf("old result: %+v",v)};case <-ctx.Done():t.Fatal("old probe was not cancelled")}
+ if v:=c.Get(ctx,"new",true,func(context.Context)(string,string,error){return "1.1.1.1","",nil},nil);v.IPv4!="1.1.1.1"{t.Fatalf("new probe: %+v",v)}
+}
+func TestObservationRetriesTransientFailure(t *testing.T){
+ var c Cache
+ ctx,cancel:=context.WithTimeout(context.Background(),2*time.Second);defer cancel()
+ seen:=make(chan string,3)
+ var attempts atomic.Int32
+ observe:=func(_ context.Context,a,b string)error{seen<-a;if attempts.Add(1)==1{return errors.New("transient failure")};return nil}
+ for _,ip:=range []string{"8.8.8.8","1.1.1.1"}{c.Get(ctx,"a",true,func(context.Context)(string,string,error){return ip,"",nil},observe)}
+ for _,want:=range []string{"8.8.8.8","8.8.8.8","1.1.1.1"}{select{case got:=<-seen:if got!=want{t.Fatalf("got %s, want %s",got,want)};case <-ctx.Done():t.Fatal("retry or next observation missing")}}
 }

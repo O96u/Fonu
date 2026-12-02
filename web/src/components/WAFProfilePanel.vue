@@ -12,9 +12,9 @@ const emit=defineEmits<{dirty:[value:boolean];busy:[value:boolean]}>()
 const state=ref<WAFProfileState|null>(null),draft=ref<WAFProfiles|null>(null),activeId=ref(''),loading=ref(false),saving=ref(false),error=ref('')
 const dialog=useDialog(),message=useMessage()
 const showEditor=ref(false),serviceRows=ref<ProxyRule[]|null>(null)
-const httpPolicyOpen=ref(false)
+const httpPolicyOpen=ref(false),customHTTPMethod=ref('')
 function linked(id:string){return serviceRows.value?.filter(r=>(r.security?.waf_profile_id||draft.value?.default_id)===id).length}
-function editGroup(id:string){activeId.value=id;httpPolicyOpen.value=httpPolicyTotal.value>0;showEditor.value=true;ruleQuery.value='';ruleFilter.value='all';bodyUnit.value=(active.value?.body_limit_kib||0)%1024===0?'MiB':'KiB'}
+function editGroup(id:string){customHTTPMethod.value='';activeId.value=id;httpPolicyOpen.value=httpPolicyTotal.value>0;showEditor.value=true;ruleQuery.value='';ruleFilter.value='all';bodyUnit.value=(active.value?.body_limit_kib||0)%1024===0?'MiB':'KiB'}
 function closeEditor(){if(saving.value)return;showEditor.value=false}
 const clone=<T,>(value:T):T=>JSON.parse(JSON.stringify(value)) as T
 const active=computed(()=>draft.value?.profiles.find(p=>p.id===activeId.value))
@@ -65,11 +65,27 @@ const categories:Record<number,string>={911:'协议与请求',920:'协议与请�
 const visibleGroups=computed(()=>{const q=ruleQuery.value.trim().toLowerCase();const groups:Record<string,typeof optionalFiles.value>={};for(const f of optionalFiles.value){const category=categories[f.group]||'其他防护';if(ruleFilter.value==='disabled'&&!active.value?.disabled_files?.includes(f.name))continue;if(q&&!(category+' '+f.name+' '+(names[f.group]||'')+' '+(f.rule_ids||[]).join(' ')+' '+(f.rules||[]).map(r=>r.message||'').join(' ')).toLowerCase().includes(q))continue;(groups[category]??=[]).push(f)}return Object.entries(groups)})
 const presets=[{label:'通用网站',value:'web'},{label:'图床与文件上传',value:'upload'},{label:'大文件与 WebDAV',value:'webdav'}]
 const preset=ref('web')
-const httpMethodOptions=['GET','HEAD','POST','OPTIONS','PUT','PATCH','DELETE','PROPFIND','PROPPATCH','MKCOL','MOVE','COPY','LOCK','UNLOCK','REPORT','SEARCH'].map(value=>({label:value,value}))
+const httpMethods=['GET','HEAD','POST','OPTIONS','PUT','PATCH','DELETE','PROPFIND','PROPPATCH','MKCOL','MOVE','COPY','LOCK','UNLOCK','REPORT','SEARCH']
+const selectedHTTPMethods=computed(()=>new Set(active.value?.http_policy?.methods||[]))
+const httpMethodChoices=computed(()=>[...new Set([...httpMethods,...selectedHTTPMethods.value])])
+function toggleHTTPMethod(method:string){
+ if(saving.value)return
+ const next=new Set(selectedHTTPMethods.value)
+ if(next.has(method))next.delete(method);else{if(next.size>=44){message.warning('最多添加 44 种请求方法');return}next.add(method)}
+ updateHTTPPolicy('methods',[...next])
+}
+function addHTTPMethod(){
+ if(saving.value)return
+ const method=customHTTPMethod.value.trim().toUpperCase()
+ if(!/^[A-Z][A-Z0-9-]{0,31}$/.test(method)){message.warning('请输入有效的 HTTP 方法（最多 32 个字符）');return}
+ if(!selectedHTTPMethods.value.has(method)){if(selectedHTTPMethods.value.size>=44){message.warning('最多添加 44 种请求方法');return}updateHTTPPolicy('methods',[...selectedHTTPMethods.value,method])}
+ customHTTPMethod.value=''
+}
 const httpMediaOptions=['application/json','application/octet-stream','text/plain','application/xml','text/xml','application/x-www-form-urlencoded','multipart/form-data'].map(value=>({label:value,value}))
 const httpHeaderOptions=['lock-token','content-range','if'].map(value=>({label:value,value}))
 const webdavPolicy:WAFHTTPPolicy={methods:['PUT','DELETE','PATCH','PROPFIND','PROPPATCH','MKCOL','MOVE','COPY','LOCK','UNLOCK','REPORT','SEARCH'],content_types:['application/octet-stream','text/plain'],headers:['lock-token','content-range','if']}
 const policyKeys=['methods','content_types','headers'] as const
+const httpPolicyLimits={methods:44,content_types:34,headers:3} as const
 const httpPolicyCounts=computed(()=>Object.fromEntries(policyKeys.map(key=>[key,new Set(active.value?.http_policy?.[key]||[]).size])) as Record<typeof policyKeys[number],number>)
 const httpPolicyTotal=computed(()=>policyKeys.reduce((n,key)=>n+httpPolicyCounts.value[key],0))
 const webdavTotal=policyKeys.reduce((n,key)=>n+(webdavPolicy[key]?.length||0),0)
@@ -80,9 +96,12 @@ function applyWebDAV(){
  if(!active.value)return
  httpPolicyOpen.value=true
  if(webdavComplete.value)return
- for(const key of policyKeys)updateHTTPPolicy(key,[...new Set([...(active.value.http_policy?.[key]||[]),...(webdavPolicy[key]||[])])])
+ const next:WAFHTTPPolicy={}
+ for(const key of policyKeys)next[key]=[...new Set([...(active.value.http_policy?.[key]||[]),...(webdavPolicy[key]||[])])]
+ if(policyKeys.some(key=>(next[key]?.length||0)>httpPolicyLimits[key])){message.warning('补齐预设会超出 HTTP 策略条目上限，请先移除不需要的条目');return}
+ active.value.http_policy=next
 }
-function updateHTTPPolicy(key:keyof WAFHTTPPolicy,values:string[]){if(!active.value)return;const next={...active.value.http_policy,[key]:values};if(!next.methods?.length&&!next.content_types?.length&&!next.headers?.length)delete active.value.http_policy;else active.value.http_policy=next}
+function updateHTTPPolicy(key:keyof WAFHTTPPolicy,values:string[]){if(!active.value||saving.value)return;const unique=[...new Set(values)];if(unique.length>httpPolicyLimits[key]){message.warning('HTTP 策略条目数量超限');return}const next={...active.value.http_policy,[key]:unique};if(!next.methods?.length&&!next.content_types?.length&&!next.headers?.length)delete active.value.http_policy;else active.value.http_policy=next}
 const levels=[{value:1,label:'PL1 · 基础（推荐）',desc:'通用 NAS、影视、网盘及普通 Web 服务的起点，误报相对较少。'},{value:2,label:'PL2 · 增强',desc:'增加检测规则，适合可观察误报并调整例外的公网应用。'},{value:3,label:'PL3 · 严格',desc:'进一步检测特定攻击，误报风险更高，需专门调优。'},{value:4,label:'PL4 · 极严格',desc:'最严格规则集，适合特殊高安全需求，不建议直接用于普通服务。'}]
 const levelOptions=levels.map(({value,label})=>({value,label}))
 function changeBlockingLevel(value:number){
@@ -160,7 +179,7 @@ onMounted(()=>void load())
       <div class="http-policy-fields">
         <p class="profile-hint">仅追加允许列表，不替换 CRS 默认值。预设和手动选择共用同一份列表；删除或添加任意条目会实时更新预设匹配状态。</p>
         <div v-if="active.id===draft.default_id" class="profile-hint">当前为全局默认组，放宽协议限制会影响继承此组的服务。</div>
-        <div class="http-policy-field"><label>额外请求方法 <small>{{httpPolicyCounts.methods}} 项</small></label><n-select multiple filterable tag size="small" placeholder="追加请求方法" aria-label="额外请求方法" :value="active.http_policy?.methods||[]" :options="httpMethodOptions" class="http-policy-select" @update:value="updateHTTPPolicy('methods',$event)"/></div>
+        <div class="http-policy-field"><div class="http-method-label">额外请求方法 <small>{{httpPolicyCounts.methods}} 项</small></div><div class="http-policy-select http-method-options" role="group" aria-label="额外请求方法"><button v-for="method in httpMethodChoices" :key="method" type="button" class="http-method-option" :aria-pressed="selectedHTTPMethods.has(method)" :disabled="saving||(!selectedHTTPMethods.has(method)&&httpPolicyCounts.methods>=44)" @click="toggleHTTPMethod(method)">{{method}}</button></div><div class="http-method-custom"><n-input v-model:value="customHTTPMethod" :disabled="saving" size="small" placeholder="其他方法，如 PURGE" :maxlength="32" :input-props="{'aria-label':'自定义 HTTP 方法'}" @keydown.enter.prevent="addHTTPMethod"/><n-button size="small" :disabled="saving||!customHTTPMethod.trim()||httpPolicyCounts.methods>=44" @click="addHTTPMethod">添加方法</n-button></div></div>
         <div class="http-policy-field"><label>额外内容类型 <small>{{httpPolicyCounts.content_types}} 项</small></label><n-select multiple filterable tag size="small" placeholder="追加内容类型" aria-label="额外内容类型" :value="active.http_policy?.content_types||[]" :options="httpMediaOptions" class="http-policy-select" @update:value="updateHTTPPolicy('content_types',$event)"/></div>
         <div class="http-policy-field"><label>额外兼容请求头 <small>{{httpPolicyCounts.headers}} 项</small></label><n-select multiple size="small" placeholder="选择兼容请求头" aria-label="额外兼容请求头" :value="active.http_policy?.headers||[]" :options="httpHeaderOptions" class="http-policy-select" @update:value="updateHTTPPolicy('headers',$event)"/></div>
         <p class="profile-hint">额外放宽会降低部分协议防护。保存规则组后生效。</p>
@@ -194,6 +213,6 @@ onMounted(()=>void load())
 .profile-rule>div.rule-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-shrink:0}.profile-rule small{overflow-wrap:anywhere}@container(max-width:420px){.profile-rule>div.rule-actions{gap:5px}}
 .rule-file-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}.rule-file-meta small{overflow-wrap:anywhere}.custom-rules{border-top:1px solid var(--fonu-border);padding-top:12px}.custom-rule-head{justify-content:space-between}.custom-rule-head>strong{flex:1;min-width:0}.custom-file-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}.custom-rule-head small{margin-left:auto}
 .rule-file-meta :deep(.rule-download){width:28px;height:28px;padding:0;flex-shrink:0;border-radius:6px;color:var(--fonu-text-secondary)}.rule-file-meta :deep(.rule-download:hover){color:var(--fonu-brand-text);background:var(--fonu-brand-soft)}.rule-file-meta :deep(.rule-download:focus-visible){outline:2px solid var(--fonu-brand);outline-offset:2px}
-.http-policy-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.http-policy-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}.http-policy-status small,.http-policy-details summary small,.http-policy-field small{font-size:12px;color:var(--fonu-text-secondary);font-weight:400}.http-policy-status .policy-complete{color:var(--fonu-brand-text)}.http-policy-details summary{line-height:1.7}.http-policy-details summary small{margin-left:10px;display:inline-block}.http-policy-details .http-policy-fields{display:grid;gap:10px;padding:10px 12px;background:var(--fonu-bg-muted);border-radius:8px;margin-top:8px;min-width:0}.http-policy-field{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;min-width:0}.http-policy-field label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}.http-policy-select{width:100%;min-width:0;max-width:100%}.rule-list-head{justify-content:space-between}.profile-rule{align-items:start;gap:12px;padding:10px 0}.profile-rule>div.rule-actions{align-self:start;padding-top:3px}.rule-detail{font-size:12px;min-width:0}.rule-detail summary{cursor:pointer;color:var(--fonu-text-secondary);padding:3px 0}.rule-detail-link{color:var(--fonu-brand-text);margin-left:8px}.rule-detail-table{margin:6px 0 2px;border:1px solid var(--fonu-border);border-radius:6px;overflow:hidden}.rule-detail-heading,.rule-detail-item{display:grid;grid-template-columns:76px minmax(0,1fr) minmax(86px,auto);align-items:start;gap:8px;padding:6px 8px;line-height:1.5;font-size:12px}.rule-detail-heading{background:var(--fonu-bg-muted);color:var(--fonu-text-secondary)}.rule-detail-item+.rule-detail-item{border-top:1px solid var(--fonu-border)}.rule-detail-item strong{font-size:12px;font-variant-numeric:tabular-nums}.rule-detail-tags{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.rule-detail-tags .rule-critical{color:var(--fonu-error)}.rule-detail-item>span{overflow-wrap:anywhere}
+.http-policy-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.http-policy-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}.http-policy-status small,.http-policy-details summary small,.http-policy-field small{font-size:12px;color:var(--fonu-text-secondary);font-weight:400}.http-policy-status .policy-complete{color:var(--fonu-brand-text)}.http-policy-details summary{line-height:1.7}.http-policy-details summary small{margin-left:10px;display:inline-block}.http-policy-details .http-policy-fields{display:grid;gap:10px;padding:10px 12px;background:var(--fonu-bg-muted);border-radius:8px;margin-top:8px;min-width:0}.http-policy-field{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;min-width:0}.http-policy-field label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}.http-policy-select{width:100%;min-width:0;max-width:100%}.http-method-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}.http-method-options{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.http-method-option{border:1px solid var(--fonu-border);background:var(--fonu-surface);color:var(--fonu-text-secondary);font:inherit;font-size:12px;line-height:1.4;border-radius:6px;padding:5px 9px;cursor:pointer;max-width:100%;overflow-wrap:anywhere}.http-method-option[aria-pressed=true]{background:var(--fonu-brand-soft);border-color:var(--fonu-brand);color:var(--fonu-brand-text);font-weight:600}.http-method-option:focus-visible{outline:2px solid var(--fonu-brand);outline-offset:2px}.http-method-option:disabled{opacity:.5;cursor:not-allowed}.http-method-custom{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}.rule-list-head{justify-content:space-between}.profile-rule{align-items:start;gap:12px;padding:10px 0}.profile-rule>div.rule-actions{align-self:start;padding-top:3px}.rule-detail{font-size:12px;min-width:0}.rule-detail summary{cursor:pointer;color:var(--fonu-text-secondary);padding:3px 0}.rule-detail-link{color:var(--fonu-brand-text);margin-left:8px}.rule-detail-table{margin:6px 0 2px;border:1px solid var(--fonu-border);border-radius:6px;overflow:hidden}.rule-detail-heading,.rule-detail-item{display:grid;grid-template-columns:76px minmax(0,1fr) minmax(86px,auto);align-items:start;gap:8px;padding:6px 8px;line-height:1.5;font-size:12px}.rule-detail-heading{background:var(--fonu-bg-muted);color:var(--fonu-text-secondary)}.rule-detail-item+.rule-detail-item{border-top:1px solid var(--fonu-border)}.rule-detail-item strong{font-size:12px;font-variant-numeric:tabular-nums}.rule-detail-tags{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.rule-detail-tags .rule-critical{color:var(--fonu-error)}.rule-detail-item>span{overflow-wrap:anywhere}
 @container(max-width:420px){.profile-editor .profile-section .profile-select,.http-policy-details .profile-select{width:100%!important}.rule-detail-heading{display:none}.rule-detail-item{grid-template-columns:70px minmax(0,1fr)}.rule-detail-tags{grid-column:2}}
 </style>

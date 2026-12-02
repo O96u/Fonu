@@ -57,3 +57,19 @@ func TestWAFWorkerWakesAndPersists(t *testing.T){
   select{case <-ctx.Done():t.Fatalf("worker did not persist: %v",err);case <-ticker.C:}
  }
 }
+
+func TestWAFWakeDoesNotExpireWindows(t *testing.T){
+ ctx:=context.Background()
+ conn,err:=db.Open(filepath.Join(t.TempDir(),"waf-expiry.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
+ s:=New(settings.NewStore(conn),nil,nil,conn)
+ for i:=0;i<3;i++{s.ObserveWAF(ctx,1,"svc","8.8.8.8","threshold",true,false)}
+ if err=s.flushWAFNotices(ctx,false);err!=nil{t.Fatal(err)}
+ if _,err=conn.Exec("UPDATE notification_waf_window SET due_at=0");err!=nil{t.Fatal(err)}
+ s.ObserveWAF(ctx,2,"other","8.8.4.4","threshold",true,false)
+ if err=s.flushWAFNotices(ctx,false);err!=nil{t.Fatal(err)}
+ var n int
+ if err=conn.QueryRow("SELECT count FROM notification_waf_window WHERE service_id=1").Scan(&n);err!=nil||n!=2{t.Fatalf("wake unexpectedly expired window: %d %v",n,err)}
+ if err=s.FlushWAFNotices(ctx);err!=nil{t.Fatal(err)}
+ if err=conn.QueryRow("SELECT count FROM notification_waf_window WHERE service_id=1").Scan(&n);err!=nil||n!=0{t.Fatalf("periodic flush did not expire window: %d %v",n,err)}
+}

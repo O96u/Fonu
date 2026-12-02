@@ -37,7 +37,6 @@ func (h *SettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sanitizeSettingsResponse(values)
- for _,key:=range []string{settings.KeyAnalyticsGeoMode,settings.KeyAnalyticsGeoRemoteEnabled,settings.KeyAnalyticsGeoRemoteURL,settings.KeyAnalyticsGeoRemoteFallback}{delete(values,key)}
 	writeJSON(w, http.StatusOK, values)
 }
 
@@ -181,6 +180,8 @@ func sanitizeSettingsResponse(values map[string]string){
  for key,value:=range values {if isMaskedSetting(key)&&strings.TrimSpace(value)!=""{values[key]=notify.MaskedSecret}}
  // DNSHE multi-account storage belongs to the dedicated account API.
  delete(values,settings.KeyDNSHEAccounts)
+ // Both GET and PUT responses must hide retired remote lookup/download settings.
+ for _,key:=range []string{settings.KeyAnalyticsGeoMode,settings.KeyAnalyticsGeoRemoteEnabled,settings.KeyAnalyticsGeoRemoteURL,settings.KeyAnalyticsGeoRemoteFallback,settings.KeyChinaCIDRUpdateHours,settings.KeyChinaCIDRSourceV4,settings.KeyChinaCIDRSourceV6,settings.KeyChinaCIDRUpdatedAt,settings.KeyChinaCIDRCountV4,settings.KeyChinaCIDRCountV6,settings.KeyChinaCIDRLastError}{delete(values,key)}
 }
 func isNotifySettingKey(key string) bool {
 	switch key {
@@ -232,12 +233,10 @@ func (h *SettingsHandler) validateSetting(key, value string) error {
   if value!="system"&&value!="light"&&value!="dark"{return fmt.Errorf("无效的主题模式")}
  case settings.KeyTimezone:
   if strings.TrimSpace(value)==""{return fmt.Errorf("请选择时区")};if _,err:=time.LoadLocation(value);err!=nil{return fmt.Errorf("无效的时区")}
- case settings.KeyDDNSCheckInterval,settings.KeyCertRenewThreshold,settings.KeyChinaCIDRUpdateHours,settings.KeyACMEDNSPropagationTimeout:
+ case settings.KeyDDNSCheckInterval,settings.KeyCertRenewThreshold,settings.KeyACMEDNSPropagationTimeout:
   min,max:=1,1440
-  switch key{case settings.KeyCertRenewThreshold:max=90;case settings.KeyChinaCIDRUpdateHours:max=168;case settings.KeyACMEDNSPropagationTimeout:min,max=30,900}
+  switch key{case settings.KeyCertRenewThreshold:max=90;case settings.KeyACMEDNSPropagationTimeout:min,max=30,900}
   n,err:=strconv.Atoi(value);if err!=nil||n<min||n>max{return fmt.Errorf("设置值需在 %d–%d 之间",min,max)}
- case settings.KeyChinaCIDRSourceV4,settings.KeyChinaCIDRSourceV6:
-  if value!=""{u,err:=url.Parse(value);if len(value)>2048||err!=nil||u.Hostname()==""||u.Scheme!="https"||u.User!=nil||u.Fragment!=""{return fmt.Errorf("中国 IP 数据源必须为不含认证信息或片段的 HTTPS 地址")}}
  case settings.KeyFreeSSLDirectoryURL,settings.KeyCustomACMEDirectoryURL:
   if value!=""{u,err:=url.Parse(value);if err!=nil||u.Hostname()==""||(u.Scheme!="https"&&u.Scheme!="http")||u.User!=nil{return fmt.Errorf("请输入有效的 HTTP/HTTPS 服务地址")}}
 	case settings.KeyNotifyEmailJSON, settings.KeyNotifyWebhookJSON, settings.KeyNotifyTelegramJSON:
