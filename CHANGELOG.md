@@ -1,5 +1,11 @@
 # Changelog
 
+## [v3.0.0-beta.25]
+
+- [完整发布说明](docs/releases/v3.0.0-beta.25.md)
+- 飞牛普通版应用显示名称调整为 Fonu 反代；Root 版、包名及数据目录不变。
+- 简化面向用户的迁移说明，修复 Release 文档跳转。
+
 ## [v3.0.0-beta.24]
 
 - [完整发布说明](docs/releases/v3.0.0-beta.24.md)
