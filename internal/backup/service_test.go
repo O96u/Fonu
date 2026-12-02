@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/fonu/fonu/internal/db"
@@ -358,4 +359,29 @@ func TestExportUsesEffectiveRuntimeKey(t *testing.T){
  if err=ApplyPending(target);err!=nil{t.Fatal(err)}
  saved,err:=os.ReadFile(filepath.Join(target,secret.KeyFileName));if err!=nil||string(saved)!=actual{t.Fatal("backup did not restore runtime key")}
  if path,err:=New(dir,"",stale).Export(ctx);err==nil{os.Remove(path);t.Fatal("mismatched backup exported")}
+}
+
+func TestRestoreReportsMixedCredentialsWithoutLeakingSecrets(t *testing.T){
+ ctx:=context.Background()
+ dir:=t.TempDir()
+ key:="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+ other:="abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+ box,e:=secret.NewBox(key);if e!=nil{t.Fatal(e)}
+ a,e:=box.Encrypt("private-token");if e!=nil{t.Fatal(e)}
+ box,e=secret.NewBox(other);if e!=nil{t.Fatal(e)}
+ b,e:=box.Encrypt("private-password");if e!=nil{t.Fatal(e)}
+ c,e:=db.Open(filepath.Join(dir,"fonu.db"));if e!=nil{t.Fatal(e)}
+ if _,e=c.Exec("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT)");e!=nil{t.Fatal(e)}
+ if _,e=c.Exec("INSERT INTO settings VALUES('frp_auth_token',?),('notify_smtp_password',?)",a,b);e!=nil{t.Fatal(e)}
+ if e=c.Close();e!=nil{t.Fatal(e)}
+ raw,e:=os.ReadFile(filepath.Join(dir,"fonu.db"));if e!=nil{t.Fatal(e)}
+ archive:=filepath.Join(t.TempDir(),"mixed.tar.gz")
+ if e=writeArchive(archive,map[string][]byte{"fonu.db":raw,secret.KeyFileName:[]byte(key)});e!=nil{t.Fatal(e)}
+ target:=t.TempDir()
+ e=New(target).Restore(ctx,archive,key)
+ if e==nil{t.Fatal("mixed credentials accepted")}
+ msg:=e.Error()
+ if !strings.Contains(msg,"1/2")||!strings.Contains(msg,"notify_smtp_password"){t.Fatalf("missing diagnostic: %s",msg)}
+ for _,v:=range []string{key,other,a,b,"private-token","private-password"}{if strings.Contains(msg,v){t.Fatal("secret leaked")}}
+ if _,e=os.Stat(filepath.Join(target,pendingDirName));!os.IsNotExist(e){t.Fatal("failed restore staged")}
 }

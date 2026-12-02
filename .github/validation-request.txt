@@ -1,1 +1,1 @@
-v3 validation: verified portable backup runtime key, explicit key export dialog and legacy restore
+v3 validation: diagnose failed backup credential fields without exposing secrets or bypassing validation
