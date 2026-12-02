@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build Fonu native .fpk for fnOS (linux/amd64 or linux/arm64).
 # Usage: ./scripts/build-fpk.sh <amd64|arm64> [version]
-# FPK_VARIANT=package|root|both (default both). Unsigned output is for private device testing only.
+# FPK_VARIANT=package|root|both (default both). Unsigned output is for developer device testing only.
 # Intended for Linux CI. Requires curl, go, node/pnpm, python3, fnpack.
 set -euo pipefail
 
@@ -132,6 +132,11 @@ stage_pack_tree() {
 }
 
 stage_pack_tree
+# Fail rather than package signing material accidentally placed in app/config.
+if find "${STAGING}" \( -name 'developer.key' -o -name 'developer.csr' -o -name 'developer.crt' -o -name 'developer.pem' -o -name 'developer.cer' -o -name 'developer.p12' -o -name 'developer.pfx' -o -name '.fnp-signing' \) -print -quit | grep -q .; then
+  echo "Signing material found in package staging; remove it before building" >&2
+  exit 1
+fi
 mkdir -p "${STAGING}/app"
 # A cached local package tree must never reintroduce retired runtime assets.
 rm -f -- "${STAGING}/app/Nginx" "${STAGING}/app/nginx" "${STAGING}/app/mime.types"
@@ -370,7 +375,7 @@ PYVERIFY
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum "${DIST_DIR}/${fpk_name}"
   fi
-  echo "==> Unsigned private-test artifact: ${DIST_DIR}/${fpk_name}"
+  echo "==> Unsigned device-test artifact: ${DIST_DIR}/${fpk_name}"
 }
 
 FPK_VARIANT="${FPK_VARIANT:-both}"

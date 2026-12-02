@@ -22,3 +22,5 @@ bash packaging/fonu-fpk/scripts/check-signing-material.sh developer.key develope
 fnpack 1.3.3 使用明确的 --nosign 生成仅供开发及个人设备测试的 _unsigned.fpk，保留 AMD64/ARM64 和普通/Root 测试变体。新版工具的可信 SHA256 配置为仓库变量 FNPACK_133_LINUX_AMD64_SHA256；旧 1.2.3 的摘要不可复用。Validation 中独立诊断任务只输出官方下载候选文件摘要及帮助，不接触签名凭据；观测摘要本身不代表官方认证。Release 使用固定 HTTPS URL 和独立核对过的摘要，不接受未校验二进制。
 
 暂时禁止公开发布 v3 FPK（包含 Beta），避免误分发未签名包。选择 v3 的 Release 手动构建且 publish=false 可生成短期测试 Artifacts；未签名包不保证在新系统可安装，不能用于应用审核或公开分发。保留既有正式版和 Release，不删除历史资产。签名参数、官方验签机制、证书信任、签名后归档结构、旧包覆盖升级及 Root 分发限制需要通过官方工具与测试设备确认后，才能启用签名构建和发布。普通包保留 run-as=package 作为上架候选。
+
+GitHub 公共仓库 Actions Artifacts 并不是私有存储，命名为设备测试包不等于限制访问；不要把证书私钥、实际签名凭据或内部数据放入 Artifacts。
