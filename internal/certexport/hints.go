@@ -2,6 +2,7 @@ package certexport
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/fonu/fonu/internal/config"
@@ -19,7 +20,7 @@ type PathHints struct {
 func PathHintsFor(cfg config.Config) PathHints {
 	shares := splitEnvPaths(os.Getenv("TRIM_DATA_SHARE_PATHS"))
 	accessible := splitEnvPaths(os.Getenv("TRIM_DATA_ACCESSIBLE_PATHS"))
-	suggested := suggestExportTargets(shares, accessible)
+	suggested := suggestExportTargets(accessible)
 
 	return PathHints{
 		CertsDir:               cfg.CertsDir(),
@@ -64,28 +65,18 @@ func splitEnvPaths(raw string) []string {
 	return out
 }
 
-func suggestExportTargets(shares, accessible []string) []string {
-	var out []string
+// Only recommend explicitly authorized directories. Legacy declared shares
+// remain visible to API clients for compatibility, but are never implicit targets.
+func suggestExportTargets(accessible []string) []string {
+	out := make([]string, 0, len(accessible))
 	seen := map[string]bool{}
-	add := func(p string) {
-		p = strings.TrimSpace(p)
-		if p == "" || seen[p] {
-			return
+	for _, p := range accessible {
+		p = filepath.Clean(strings.TrimSpace(p))
+		if !filepath.IsAbs(p) || p == filepath.VolumeName(p)+string(filepath.Separator) || seen[p] {
+			continue
 		}
 		seen[p] = true
 		out = append(out, p)
-	}
-	for _, p := range shares {
-		lower := strings.ToLower(strings.TrimRight(p, "/"))
-		if strings.HasSuffix(lower, "/certs") || strings.HasSuffix(lower, "certs") {
-			add(p)
-		}
-	}
-	for _, p := range accessible {
-		add(p)
-	}
-	for _, p := range shares {
-		add(p)
 	}
 	return out
 }

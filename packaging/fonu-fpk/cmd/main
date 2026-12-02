@@ -45,7 +45,7 @@ ensure_runtime_dirs() {
     "${TRIM_PKGVAR}/logs"
   # Go owns gateway storage and certificates after interrupted-restore recovery.
   seed_bundled_geo
-  # Shared directories are provisioned by fnOS from config/resource; do not create old-app paths.
+  # Runtime data stays in the private package directories; do not provision shares.
 }
 
 load_env() {

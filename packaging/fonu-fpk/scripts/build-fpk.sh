@@ -371,6 +371,8 @@ with tarfile.open(fpk, 'r:gz') as outer:
     assert fields.get('version') == version, fields
     assert fields.get('display_name') == display_name, fields
     assert fields.get('desktop_applaunchname') == 'fonu.Application', fields
+    resource = json.loads(outer.extractfile(members['config/resource']).read().decode('utf-8'))
+    assert resource == {}, 'Fonu must not declare unused shared resources'
     privilege = json.loads(outer.extractfile(members['config/privilege']).read().decode('utf-8'))
     assert privilege.get('defaults', {}).get('run-as') == run_as, privilege
     assert privilege.get('username') == privilege.get('groupname') == 'fonu', privilege

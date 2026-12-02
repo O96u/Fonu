@@ -1,9 +1,1 @@
-{
-    "data-share": {
-        "shares": [
-            { "name": "fonu/etc" },
-            { "name": "fonu/www" },
-            { "name": "fonu/certs" }
-        ]
-    }
-}
+{}

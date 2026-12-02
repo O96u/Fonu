@@ -1,1 +1,1 @@
-v3 validation: original package identity and corrected reverse migration fixture
+v3 validation: remove unused default FPK shares and recommend authorized certificate export paths

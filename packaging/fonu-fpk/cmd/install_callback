@@ -12,7 +12,7 @@ mkdir -p \
   "${TRIM_PKGVAR}/logs" \
   "${TRIM_PKGVAR}/certs"
 
-# Shared directories are provisioned by fnOS from config/resource; do not create old-app paths.
+# No default shared directories: certificate deployments use user-authorized paths.
 
 valid_port() {
   local p="${1:-}"

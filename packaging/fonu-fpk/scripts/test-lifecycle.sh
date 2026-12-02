@@ -11,6 +11,12 @@ unset wizard_http_port wizard_https_port
 mkdir -p "$TRIM_APPDEST/ui"
 printf '%s\n' '{".url":{"fonu.Application":{"port":"6893"}}}' > "$TRIM_APPDEST/ui/config"
 cmd="$(cd "$(dirname "${BASH_SOURCE[0]}")/../cmd" && pwd)"
+# No default shared folders may be provisioned by an FPK.
+python3 - "$cmd/../config/resource" <<'PYRESOURCE'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    assert json.load(f) == {}, "unused FPK resource declarations"
+PYRESOURCE
 bash "$cmd/install_callback"
 test -d "$TRIM_PKGVAR/gateway"
 test ! -e "$TRIM_PKGVAR/nginx"

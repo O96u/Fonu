@@ -21,13 +21,14 @@
               {{ exportTip }}
             </p>
             <p v-if="suggestedExportTargets.length" class="cert-export-panel__tip cert-export-panel__tip--muted">
-              建议路径：{{ suggestedExportTargets.join('、') }}
+              {{ deployKind === 'fnos' ? '已授权目录' : '建议路径' }}：{{ suggestedExportTargets.join('、') }}
             </p>
             <div class="cert-export__targets">
               <div v-for="(_, index) in form.targets" :key="index" class="cert-export__target-row">
                 <DirectoryPathInput
                   :value="form.targets[index]"
                   :placeholder="targetPlaceholder"
+                  :initial-path="suggestedExportTargets[0]"
                   size="small"
                   @update:value="form.targets[index] = $event"
                 />
@@ -290,7 +291,9 @@ const exportTip = computed(() => {
     if (props.runAsRoot) {
       return '飞牛 Root 包：填写本进程可写的绝对路径。'
     }
-    return '飞牛普通包仅支持已授权的可写目录。系统目录可使用 Root 包或 SSH。'
+    return props.suggestedExportTargets.length
+      ? '选择已授权目录，或填写 Fonu 有写入权限的绝对路径。系统目录可使用 Root 包或 SSH。'
+      : '请先在飞牛应用中心 → Fonu → 应用设置 → 访问权限中，为目标文件夹授予读写权限。然后填写其绝对路径。'
   }
   if (props.deployKind === 'docker') {
     return 'Docker：请先把宿主机目录挂载到下方填写的路径。'
@@ -299,7 +302,7 @@ const exportTip = computed(() => {
 })
 
 const targetPlaceholder = computed(
-  () => props.suggestedExportTargets[0] || '/path/to/export',
+  () => props.suggestedExportTargets[0] || '请输入目标目录的绝对路径',
 )
 
 const sshKeyPlaceholder = computed(() => {

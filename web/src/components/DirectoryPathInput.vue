@@ -67,6 +67,7 @@ const props = withDefaults(
   defineProps<{
     value: string
     placeholder?: string
+    initialPath?: string
     size?: 'small' | 'medium' | 'large'
   }>(),
   {
@@ -92,7 +93,7 @@ function onInput(v: string) {
 
 function seedPath() {
   const trimmed = props.value.trim()
-  return trimmed || ''
+  return trimmed || props.initialPath || ''
 }
 
 async function load(path?: string) {

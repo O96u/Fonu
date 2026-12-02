@@ -54,8 +54,8 @@ PY
     fi
   done
 
-  # User files in shared folders are deliberately retained. fnOS manages
-  # declared shares; never recursively delete user-authorized directories.
+  # Never remove external deployments or user-authorized directories,
+  # including legacy shared files.
   log_msg "purge: done"
 }
 
