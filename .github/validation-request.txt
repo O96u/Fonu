@@ -1,1 +1,1 @@
-v3 validation: fix WAF notification format and verify persisted unread interaction in Chromium
+v3 validation: shared version update state and sidebar version card

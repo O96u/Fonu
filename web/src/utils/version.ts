@@ -349,8 +349,11 @@ export function pickReleaseNotes(all: ReleaseNote[], current: string, limit = 5)
 
 /** 最近若干次发布，供版本页挑选。失败时返回 null，由页面改用本地说明。 */
 export async function fetchRecentReleases(limit = 20): Promise<ReleaseNote[] | null> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 10_000)
   try {
     const response = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=${limit}`, {
+      signal: controller.signal,
       headers: { Accept: 'application/vnd.github+json' },
     })
     if (!response.ok) return null
@@ -374,5 +377,7 @@ export async function fetchRecentReleases(limit = 20): Promise<ReleaseNote[] | n
     return notes.length ? notes : null
   } catch {
     return null
+  } finally {
+    clearTimeout(timer)
   }
 }

@@ -26,19 +26,20 @@
 
       <nav class="side-nav" aria-label="主导航"><button v-for="item in menuDefs" :key="item.key" type="button" :title="item.label" :aria-label="item.label" :aria-current="activeKey === item.key ? 'page' : undefined" @click="handleMenu(item.key)"><n-icon :component="item.icon"/><span v-if="!collapsed">{{ item.label }}</span></button></nav>
 
-      <div v-if="!collapsed" class="sider-footer">
-        <div class="sider-footer__row">
-          <router-link
-            class="sider-footer__version-chip"
-            :class="{ 'sider-footer__version-chip--update': hasUpdate }"
-            :to="{ name: 'settings', query: { tab: 'version' } }"
-            :title="hasUpdate && latestVersion ? `有新版本 v${latestVersion}，打开更新日志` : `当前版本 v${appVersion}`"
-          >
-            <span class="sider-footer__version">v{{ appVersion }}</span>
-            <span v-if="hasUpdate" class="sider-footer__update-dot" aria-label="有新版本" />
-          </router-link>
-        </div>
-
+      <div class="sider-footer" :class="{'sider-footer--compact':collapsed}">
+        <router-link class="sider-footer__version-chip"
+          :class="{'sider-footer__version-chip--update':hasUpdate}"
+          :to="{name:'settings',query:{tab:'version'}}"
+          :title="versionTitle" :aria-label="versionTitle" data-testid="sidebar-version">
+          <span class="sider-footer__icon"><n-icon :component="hasUpdate?CloudDownloadOutline:InformationCircleOutline"/><span v-if="hasUpdate&&collapsed" class="sider-footer__update-dot"/></span>
+          <span v-if="!collapsed" class="sider-footer__body">
+            <span class="sider-footer__top"><strong class="sider-footer__version">v{{appVersion}}</strong><span v-if="hasUpdate" class="sider-footer__update-dot" aria-label="有新版本"/></span>
+            <span class="sider-footer__channel">{{channelLabel}}</span>
+            <span v-if="hasUpdate&&latest" class="sider-footer__status sider-footer__status--update">v{{latest.version}} 可更新</span>
+            <span v-else class="sider-footer__status">{{statusLabel}}</span>
+          </span>
+          <n-icon v-if="!collapsed" class="sider-footer__chevron" :component="ChevronForwardOutline"/>
+        </router-link>
       </div>
     </n-layout-sider>
 
@@ -209,6 +210,9 @@ import {
 } from "naive-ui";
 import {
   ChevronDownOutline,
+  ChevronForwardOutline,
+  CloudDownloadOutline,
+  InformationCircleOutline,
   CloudOutline,
   CogOutline,
   DocumentTextOutline,
@@ -229,7 +233,7 @@ import type {NotificationNotice} from "../api/types";
 import { routeAuthStatus, invalidateRouteAuth } from "../router";
 import { GITHUB_REPO_URL } from "../constants/app";
 import { useTheme, themePresets, previewTheme } from "../composables/useTheme";
-import { fetchLatestRelease, isNewerVersion } from "../utils/version";
+import { useVersionUpdate } from "../composables/useVersionUpdate";
 import logoImg from "../assets/brand/logo.png";
 
 const route = useRoute();
@@ -257,7 +261,8 @@ const collapsed = computed(() => manualCollapsed.value ?? compactViewport.value)
 function setNavigation(value: boolean) { manualCollapsed.value = value; try { localStorage.setItem(navigationStorageKey, String(value)) } catch { /* storage unavailable */ } }
 function updateViewport() { viewportWidth.value = window.innerWidth; }
 
-const appVersion = ref(__APP_VERSION__);
+const {currentVersion:appVersion,latest,hasUpdate,channelLabel,statusLabel,refreshVersion}=useVersionUpdate();
+const versionTitle=computed(()=>hasUpdate.value&&latest.value?`当前 v${appVersion.value}，有新版本 v${latest.value.version}，查看更新日志`:`当前 v${appVersion.value} · ${channelLabel.value} · ${statusLabel.value}`);
 const adminUsername = ref("");
 const usernameModalOpen = ref(false);
 const passwordModalOpen = ref(false);
@@ -270,36 +275,9 @@ const passwordForm = reactive({
   confirm_password: "",
 });
 let updateTimer: number | undefined;
+let updateInterval: number | undefined;
 let layoutActive = true;
-const latestVersion = ref("");
-const hasUpdate = ref(false);
-
-
-async function checkForUpdate() {
-  const release = await fetchLatestRelease(appVersion.value);
-  if (!release) {
-    hasUpdate.value=false;
-    return;
-  }
-
-  latestVersion.value = release.version;
-  hasUpdate.value = isNewerVersion(release.version, appVersion.value);
-}
-
-async function loadVersion() {
-  try {
-    const { version } = await api.getVersion();
-    if (version && /^\d+\.\d+/.test(version.replace(/^v/i, "").trim())) {
-      appVersion.value = version;
-    }
-  } catch {
-    // keep build-time fallback
-  }
-
-  // Release metadata is nonessential during startup.
-  if (layoutActive) updateTimer = window.setTimeout(() => { void checkForUpdate(); }, 2500);
-}
-
+function checkVisibleVersion(){if(document.visibilityState==='visible')void refreshVersion()}
 const menuDefs = [
   { label: "仪表盘", key: "dashboard", icon: GridOutline },
   { label: "动态域名", key: "ddns", icon: CloudOutline },
@@ -464,7 +442,10 @@ async function handleUserMenu(key: string) {
 }
 
 onMounted(() => {
-  loadVersion();
+  updateTimer=window.setTimeout(()=>void refreshVersion(),2500);
+  updateInterval=window.setInterval(checkVisibleVersion,15*60_000);
+  document.addEventListener('visibilitychange',checkVisibleVersion);
+  window.addEventListener('focus',checkVisibleVersion);
   loadAuthProfile();
   void refreshNotifications();notificationTimer=window.setInterval(()=>{if(!notificationOpen.value&&!notificationLoading.value)void refreshNotifications()},15000);
   window.addEventListener("resize", updateViewport, { passive: true });
@@ -473,6 +454,9 @@ onMounted(() => {
 onUnmounted(() => {
   layoutActive = false;notificationGeneration++;if(notificationTimer!==undefined)window.clearInterval(notificationTimer);
   if (updateTimer !== undefined) window.clearTimeout(updateTimer);
+  if (updateInterval !== undefined) window.clearInterval(updateInterval);
+  document.removeEventListener('visibilitychange',checkVisibleVersion);
+  window.removeEventListener('focus',checkVisibleVersion);
   window.removeEventListener("resize", updateViewport);
 });
 </script>
@@ -579,72 +563,23 @@ onUnmounted(() => {
   display: none !important;
 }
 
-.sider-footer {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 16px 14px;
-  border-top: 1px solid var(--fonu-border);
-}
-
-.sider-footer__row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 22px;
-}
-
-.sider-footer__version-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--fonu-text-muted) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--fonu-border) 80%, transparent);
-  text-decoration: none;
-  flex-shrink: 0;
-  transition:
-    background 0.15s,
-    border-color 0.15s;
-}
-
-.sider-footer__version-chip--update {
-  cursor: pointer;
-  border-color: color-mix(in srgb, var(--fonu-error) 35%, var(--fonu-border));
-  background: color-mix(in srgb, var(--fonu-error) 8%, transparent);
-}
-
-.sider-footer__version-chip--update:hover {
-  background: color-mix(in srgb, var(--fonu-error) 14%, transparent);
-  border-color: color-mix(in srgb, var(--fonu-error) 45%, var(--fonu-border));
-}
-
-.sider-footer__version {
-  font-size: 11px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--fonu-text-secondary);
-  line-height: 1;
-}
-
-.sider-footer__version-chip--update .sider-footer__version {
-  color: var(--fonu-text);
-}
-
-.sider-footer__update-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--fonu-error);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fonu-error) 28%, transparent);
-  flex-shrink: 0;
-}
-
+.sider-footer{flex-shrink:0;padding:10px 12px;border-top:1px solid var(--fonu-border);min-width:0}
+.sider-footer__version-chip{display:flex;align-items:center;gap:8px;min-width:0;padding:8px;border:1px solid var(--fonu-border);border-radius:9px;background:var(--fonu-surface);color:var(--fonu-text-secondary);text-decoration:none;transition:background .15s,border-color .15s}
+.sider-footer__version-chip:hover{background:var(--fonu-brand-soft);border-color:var(--fonu-brand)}
+.sider-footer__version-chip:focus-visible{outline:2px solid var(--fonu-brand);outline-offset:2px}
+.sider-footer__icon{position:relative;display:grid;place-items:center;flex:0 0 27px;height:27px;border-radius:7px;background:var(--fonu-bg-muted);font-size:17px;color:var(--fonu-text-secondary)}
+.sider-footer__body{display:grid;gap:3px;flex:1;min-width:0}
+.sider-footer__top{display:flex;align-items:center;gap:5px;min-width:0}
+.sider-footer__version{font-size:12px;font-weight:600;line-height:1.35;color:var(--fonu-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sider-footer__channel,.sider-footer__status{font-size:10px;line-height:1.4;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sider-footer__status{color:var(--fonu-text-secondary)}
+.sider-footer__chevron{font-size:12px;flex-shrink:0;color:var(--fonu-text-muted)}
+.sider-footer__version-chip--update{border-color:color-mix(in srgb,var(--fonu-brand) 45%,var(--fonu-border));background:var(--fonu-brand-soft)}
+.sider-footer__version-chip--update .sider-footer__icon,.sider-footer__status--update{color:var(--fonu-brand-text);font-weight:600}
+.sider-footer__update-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:var(--fonu-brand);box-shadow:0 0 0 2px var(--fonu-brand-soft)}
+.sider-footer--compact{padding:8px 6px}
+.sider-footer--compact .sider-footer__version-chip{justify-content:center;padding:6px 0}
+.sider-footer--compact .sider-footer__update-dot{position:absolute;right:-2px;top:-2px}
 .app-main {
   display: flex;
   flex-direction: column;
@@ -805,7 +740,8 @@ onUnmounted(() => {
 .app-layout--fpk.app-layout--compact .side-nav { padding:16px 0; gap:7px; }
 .app-layout--fpk.app-layout--compact .side-nav button { width:42px; padding:0; justify-content:center; }
 .app-layout--fpk .sider-footer { padding:12px; }
-.app-layout--fpk .sider-footer__row { justify-content:center; }
+.app-layout--fpk .sider-footer--compact { padding:8px 6px; }
+.app-layout--fpk .sider-footer:not(.sider-footer--compact){padding:10px 8px;}
 .app-layout--fpk .app-sider :deep(.n-layout-toggle-bar) { z-index:3; }
 .app-layout--fpk .topbar { justify-content:space-between; padding-inline:16px; height:44px; box-sizing:border-box; gap:8px; }
 .app-layout--fpk .topbar__page { font-size:14px; }

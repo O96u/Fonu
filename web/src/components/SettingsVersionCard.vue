@@ -1,62 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted } from 'vue'
 import { NButton } from 'naive-ui'
-import { api } from '../api/client'
 import { GITHUB_RELEASES_URL } from '../constants/app'
-import {
-  FALLBACK_RELEASE_NOTES,
-  fetchRecentReleases,
-  isNewerVersion,
-  LOCAL_PREVIEW_RELEASE,
-  pickReleaseNotes,
-  renderReleaseMarkdown,
-  withLocalPreview,
-  type ReleaseNote,
-} from '../utils/version'
+import { LOCAL_PREVIEW_RELEASE, renderReleaseMarkdown } from '../utils/version'
+import { useVersionUpdate } from '../composables/useVersionUpdate'
 import FonuCard from './FonuCard.vue'
 
 const SHOW_COUNT = 5
-
-const currentVersion = ref(__APP_VERSION__)
-const notes = ref<ReleaseNote[]>(
-  pickReleaseNotes(withLocalPreview(FALLBACK_RELEASE_NOTES), __APP_VERSION__, SHOW_COUNT),
-)
-const fromGitHub = ref(false)
-const checking=ref(false)
-
-function sameVersion(a: string, b: string): boolean {
-  return a.replace(/^v/i, '').trim() === b.replace(/^v/i, '').trim()
-}
-
-function isReleaseVersion(version: string): boolean {
-  return /^\d+\.\d+/.test(version.replace(/^v/i, '').trim())
-}
-
-const latest = computed(() => notes.value[0])
-const hasUpdate = computed(
-  () => fromGitHub.value && !!latest.value && isNewerVersion(latest.value.version, currentVersion.value),
-)
-const currentIsOlder = computed(
-  () => notes.value.length > SHOW_COUNT && sameVersion(notes.value[notes.value.length - 1]?.version ?? '', currentVersion.value),
-)
-
-async function refreshNotes(){
-  if(checking.value)return
-  checking.value=true
-  try{
-  try {
-    const { version } = await api.getVersion()
-    if (version && isReleaseVersion(version)) currentVersion.value = version
-  } catch {
-    /* 使用构建期版本 */
-  }
-  const remote = await fetchRecentReleases(20)
-  const source = withLocalPreview(remote?.length ? remote : FALLBACK_RELEASE_NOTES)
-  fromGitHub.value = !!remote?.length
-  notes.value = pickReleaseNotes(source, currentVersion.value, SHOW_COUNT)
-  }finally{checking.value=false}
-}
-onMounted(()=>void refreshNotes())
+const {currentVersion,notes,fromGitHub,checking,checkFailed,latest,hasUpdate,channelLabel,statusLabel,refreshVersion}=useVersionUpdate()
+function sameVersion(a:string,b:string){return a.replace(/^v/i,'').trim()===b.replace(/^v/i,'').trim()}
+const currentIsOlder=computed(()=>notes.value.length>SHOW_COUNT&&sameVersion(notes.value[notes.value.length-1]?.version??'',currentVersion.value))
+onMounted(()=>void refreshVersion())
 </script>
 
 <template>
@@ -65,11 +19,12 @@ onMounted(()=>void refreshNotes())
       <div class="version-card__current">
         <span class="version-card__current-label">当前版本</span>
         <span class="version-card__current-value">v{{ currentVersion }}</span>
+        <span class="version-card__badge">{{channelLabel}}</span>
         <span v-if="hasUpdate && latest" class="version-card__badge version-card__badge--update">有新版本 v{{ latest.version }}</span>
-        <span v-else class="version-card__badge">{{ checking ? '检查中…' : fromGitHub ? '已是最新' : '未确认最新版本' }}</span>
+        <span v-else class="version-card__badge">{{ statusLabel }}</span>
       </div>
       <div class="version-card__actions">
-        <n-button size="small" :loading="checking" @click="refreshNotes">检查更新</n-button>
+        <n-button size="small" :loading="checking" @click="refreshVersion(true)">检查更新</n-button>
         <a v-if="hasUpdate && latest" class="version-card__update-link" :href="latest.url" target="_blank" rel="noreferrer">前往 GitHub 查看</a>
       </div>
     </div>
@@ -87,7 +42,7 @@ onMounted(()=>void refreshNotes())
 
     <p v-if="currentIsOlder" class="version-card__hint">当前版本早于最近五次，已附在列表末尾。</p>
     <p v-if="LOCAL_PREVIEW_RELEASE" class="version-card__hint">v{{ LOCAL_PREVIEW_RELEASE.version }} 只在本地预览，没有发布到 GitHub。</p>
-    <p class="version-card__hint">{{ fromGitHub ? '更新说明来自 GitHub Releases；正式版仅检查正式发布，测试版同时检查测试发布。' : '暂时连不上 GitHub，以下为本地保存的说明，不代表最新版本。' }}</p>
+    <p class="version-card__hint">{{ fromGitHub ? '更新说明来自 GitHub Releases；仅检查当前版本所属发布线。' : checkFailed ? '暂未确认当前发布线最新版本，保留最近可用说明；可手动重新检查。' : '正在获取更新说明，暂不代表最新版本。' }}</p>
     <a class="version-card__more" :href="GITHUB_RELEASES_URL" target="_blank" rel="noreferrer">
       更早的更新在 GitHub Releases 查看
     </a>

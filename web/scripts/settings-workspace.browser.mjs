@@ -17,6 +17,8 @@ try {
  page.on('pageerror',err=>errors.push(err.message))
  const saved={theme:'system',timezone:'Asia/Shanghai',ddns_check_interval_minutes:'5',log_retention_days:'30',analytics_retention_days:'30',notify_type:'telegram',notify_telegram_json:JSON.stringify({chat_id:'123',proxy_url:'',has_bot_token:true}),acme_email:'',zerossl_eab_kid:'********',zerossl_eab_hmac_key:'********'}
  const writes=[]
+ let remoteVersion='2.0.0-beta.42'
+ let releaseRequests=0
  const noticeRows=[{id:101,at:'2026-12-02T00:00:00Z',event:'public_ip_change',title:'公网 IP 已变化',detail:'IPv4: 8.8.8.8 → 1.1.1.1',route:'ddns',read_at:''}]
  const noticeReads=[]
  let fail=false
@@ -28,6 +30,10 @@ try {
  let provider={mode:'builtin',has_token:false,timeout_seconds:30,update_hours:24,ipv4:0,ipv6:0,district_v4:false,district_v6:false,isp_v4:true,isp_v6:true}
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url())
+  if(url.origin==='https://api.github.com'&&url.pathname==='/repos/O96u/Fonu/releases'){
+   releaseRequests++
+   return route.fulfill({headers:{'access-control-allow-origin':'*'},json:[{tag_name:'v'+remoteVersion,html_url:'https://github.com/O96u/Fonu/releases/tag/v'+remoteVersion,published_at:'2026-12-02T00:00:00Z',body:'测试版本说明',prerelease:true,draft:false}]})
+  }
   if(url.origin!==base)return route.abort()
   if(!url.pathname.startsWith('/api/'))return route.continue()
   let data={}
@@ -134,6 +140,20 @@ try {
  await page.getByTestId('settings-tab-version').click()
  await page.getByText('当前版本',{exact:true}).first().waitFor()
  await page.getByRole('button',{name:'检查更新',exact:true}).waitFor()
+ const sidebarVersion=page.getByTestId('sidebar-version')
+ await page.locator('.version-card__badge').filter({hasText:/^已是最新$/}).waitFor()
+ assert.equal(await sidebarVersion.locator('.sider-footer__update-dot').count(),0)
+ const beforeUpdateRequests=releaseRequests
+ remoteVersion='2.0.0-beta.43'
+ await page.getByRole('button',{name:'检查更新',exact:true}).click()
+ await page.getByText('有新版本 v2.0.0-beta.43',{exact:true}).waitFor()
+ await sidebarVersion.locator('.sider-footer__update-dot').waitFor()
+ assert.match(await sidebarVersion.getAttribute('title'),/v2\.0\.0-beta\.43/)
+ assert.equal(releaseRequests,beforeUpdateRequests+1)
+ await page.getByTestId('settings-tab-general').click()
+ await sidebarVersion.click()
+ await page.getByText('有新版本 v2.0.0-beta.43',{exact:true}).waitFor()
+ assert.equal(releaseRequests,beforeUpdateRequests+1)
  assert.equal(await page.getByTestId('settings-save-bar').count(),0)
  assert.equal(await page.getByTestId('settings-tab-security').count(),0)
  assert.equal(await page.getByTestId('settings-tab-advanced').count(),0)
