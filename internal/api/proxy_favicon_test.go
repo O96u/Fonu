@@ -17,7 +17,7 @@ func TestFaviconCandidatesSameOrigin(t *testing.T){
 
 func TestLocalFaviconRestrictsConfiguredOrigin(t *testing.T){
  for _,s:=range []string{"http://127.0.0.1:80","http://169.254.169.254","http://100.64.0.1","http://example.local","http://user:pass@192.168.1.2","file://192.168.1.2","http://[::ffff:192.168.1.2]"}{if _,ok:=localFaviconURL(s);ok{t.Errorf("allowed %s",s)}}
- got,ok:=localFaviconURL("http://192.168.1.2:8080/base");if !ok||got!="http://192.168.1.2:8080/favicon.ico"{t.Fatalf("%s %v",got,ok)}
+ got,ok:=localFaviconURL("http://192.168.1.2:8080/base");if !ok||got!="http://192.168.1.2:8080/base"{t.Fatalf("%s %v",got,ok)}
  u,_:=url.Parse(got);if _,err:=faviconDialFor(u,true)(context.Background(),"tcp","192.168.1.3:8080");err==nil{t.Fatal("different origin allowed")}
 }
 func TestFaviconManifestSameOrigin(t *testing.T){
@@ -84,4 +84,14 @@ func TestFaviconConcurrentRequestsAndStaleRecovery(t *testing.T){
  faviconCache.Lock();delete(faviconCache.entries,dir+"\n"+key);faviconCache.Unlock()
  got,ok:=cachedFavicon(context.Background(),dir,key,func(context.Context)faviconEntry{return faviconEntry{SavedAt:time.Now(),Expires:time.Now().Add(time.Hour)}})
  if !ok||!bytes.Equal(got.Data,data){t.Fatal("last good image discarded")}
+}
+
+func TestFaviconSubpathDiscovery(t *testing.T){
+ data:=testIconPNG(t)
+ server:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  switch r.URL.Path{case "/app/":fmt.Fprint(w,`<link rel="icon" href="assets/icon.png">`);case "/app/assets/icon.png":w.Write(data);default:http.NotFound(w,r)}
+ }));defer server.Close()
+ ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel()
+ got:=discoverFavicon(ctx,server.URL+"/app/",http.DefaultTransport)
+ if !bytes.Equal(got.Data,data){t.Fatal("subpath icon not discovered")}
 }

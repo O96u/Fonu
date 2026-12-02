@@ -6,50 +6,88 @@ import (
  "time"
 )
 
-// Snapshot contains only the results of the most recent probe, not DNS records.
-// An absent family is never substituted with an old address for DNS updates.
+// Snapshot is the latest probe, never a merge with stale DNS addresses.
 type Snapshot struct {
  IPv4, IPv6 string
  CheckedAt time.Time
  Err error
 }
+type probeFlight struct { done chan struct{}; value Snapshot }
+type observation struct {
+ generation uint64
+ v4,v6 string
+ fn func(context.Context,string,string)error
+}
 type Cache struct {
  mu sync.Mutex
  key string
  generation uint64
- flight chan struct{}
+ flight *probeFlight
  value Snapshot
+ pending *observation
+ observing bool
+ cancelObservation context.CancelFunc
+}
+func(c *Cache) resetLocked(){
+ c.generation++
+ c.flight=nil
+ c.value=Snapshot{}
+ c.pending=nil
+ if c.cancelObservation!=nil{c.cancelObservation()}
 }
 func(c *Cache) Invalidate(){
  c.mu.Lock();defer c.mu.Unlock()
- c.generation++;c.flight=nil;c.value=Snapshot{};c.key=""
+ c.resetLocked();c.key=""
 }
-// Get shares an independent, bounded probe between callers. Short caller
-// deadlines do not cancel a probe needed by other consumers.
+// A single coalescing worker preserves observation order without holding
+// the probe/cache mutex during database or notification work.
+func(c *Cache) queueObservationLocked(job observation){
+ if c.pending!=nil&&c.pending.generation==job.generation{
+  if job.v4==""{job.v4=c.pending.v4};if job.v6==""{job.v6=c.pending.v6}
+ }
+ c.pending=&job
+ if c.observing{return}
+ c.observing=true
+ go c.observeLoop()
+}
+func(c *Cache) observeLoop(){
+ for{
+  c.mu.Lock()
+  job:=c.pending;c.pending=nil
+  if job==nil{c.observing=false;c.mu.Unlock();return}
+  if job.generation!=c.generation{c.mu.Unlock();continue}
+  ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second)
+  c.cancelObservation=cancel
+  c.mu.Unlock()
+  _=job.fn(ctx,job.v4,job.v6)
+  cancel()
+  c.mu.Lock();c.cancelObservation=nil;c.mu.Unlock()
+ }
+}
+// Get shares an independent bounded probe. Notification latency does not
+// delay callers, and invalidated probes cannot publish a stale snapshot.
 func(c *Cache) Get(ctx context.Context,key string,force bool,probe func(context.Context)(string,string,error),observe func(context.Context,string,string)error) Snapshot{
  c.mu.Lock()
- if c.key!=key{c.generation++;c.key=key;c.flight=nil;c.value=Snapshot{}}
+ if c.key!=key{c.resetLocked();c.key=key}
  if !force&&c.flight==nil&&!c.value.CheckedAt.IsZero()&&time.Since(c.value.CheckedAt)<time.Minute{v:=c.value;c.mu.Unlock();return v}
  flight:=c.flight
+ generation:=c.generation
  if flight==nil{
-  flight=make(chan struct{});c.flight=flight;generation:=c.generation
-  go func(done chan struct{}){
+  flight=&probeFlight{done:make(chan struct{})};c.flight=flight
+  go func(f *probeFlight){
    pctx,cancel:=context.WithTimeout(context.Background(),6*time.Second)
    v4,v6,err:=probe(pctx);cancel()
    if !IsPublicIPv4(v4){v4=""};if !IsPublicIPv6(v6){v6=""}
-   c.mu.Lock()
-   defer c.mu.Unlock();defer close(done)
-   if c.generation!=generation||c.flight!=done{return}
-   if observe!=nil&&(v4!=""||v6!=""){
-    octx,stop:=context.WithTimeout(context.Background(),5*time.Second)
-    _=observe(octx,v4,v6);stop()
-   }
-   c.value=Snapshot{IPv4:v4,IPv6:v6,CheckedAt:time.Now(),Err:err};c.flight=nil
+   c.mu.Lock();defer c.mu.Unlock();defer close(f.done)
+   if c.generation!=generation||c.flight!=f{return}
+   f.value=Snapshot{IPv4:v4,IPv6:v6,CheckedAt:time.Now(),Err:err}
+   c.value=f.value;c.flight=nil
+   if observe!=nil&&(v4!=""||v6!=""){c.queueObservationLocked(observation{generation:generation,v4:v4,v6:v6,fn:observe})}
   }(flight)
  }
- generation:=c.generation;c.mu.Unlock()
- select{case <-flight:case <-ctx.Done():return Snapshot{Err:ctx.Err()}}
+ c.mu.Unlock()
+ select{case <-flight.done:case <-ctx.Done():return Snapshot{Err:ctx.Err()}}
  c.mu.Lock();defer c.mu.Unlock()
  if generation!=c.generation{return Snapshot{Err:context.Canceled}}
- return c.value
+ return flight.value
 }

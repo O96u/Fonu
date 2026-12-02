@@ -33,11 +33,12 @@ type faviconEntry struct {
  Expires time.Time `json:"expires"`
  SavedAt time.Time `json:"saved_at"`
 }
+type faviconFlight struct { done chan struct{}; entry faviconEntry }
 var faviconCache = struct {
  sync.Mutex
  entries map[string]faviconEntry
- inflight map[string]chan struct{}
-}{entries: make(map[string]faviconEntry), inflight: make(map[string]chan struct{})}
+ inflight map[string]*faviconFlight
+}{entries: make(map[string]faviconEntry), inflight: make(map[string]*faviconFlight)}
 var faviconSlots = make(chan struct{}, 4)
 
 // Only public addresses are allowed, including after DNS resolution.
@@ -104,7 +105,7 @@ func localFaviconURL(upstream string)(string,bool){
  if err!=nil||u.User!=nil||(u.Scheme!="http"&&u.Scheme!="https")||u.Host==""{return "",false}
  ip,err:=netip.ParseAddr(u.Hostname());if err!=nil||ip.Zone()!=""||ip.Is4In6()||!ip.IsPrivate(){return "",false}
  if u.Port()!=""{n,e:=strconv.Atoi(u.Port());if e!=nil||n<1||n>65535{return "",false}}
- u.Path="/favicon.ico";u.RawPath="";u.RawQuery="";u.Fragment=""
+ if u.Path==""||u.Path=="/"{u.Path="/favicon.ico";u.RawPath=""};u.RawQuery="";u.Fragment=""
  return u.String(),true
 }
 func faviconDialFor(origin *url.URL,local bool)func(context.Context,string,string)(net.Conn,error){
@@ -165,8 +166,9 @@ func discoverFavicon(ctx context.Context,target string,transport http.RoundTripp
   return true
  }
  if image(target){return result}
- root:=*origin;root.Path="/";root.RawQuery=""
- data,base:=read(root.String(),"text/html",256*1024)
+ page:=*origin;page.RawQuery=""
+ if strings.HasSuffix(strings.ToLower(page.Path),".ico")||strings.HasSuffix(strings.ToLower(page.Path),".png")||strings.HasSuffix(strings.ToLower(page.Path),".jpg"){page.Path="/";page.RawPath=""}
+ data,base:=read(page.String(),"text/html",256*1024)
  if base!=nil{
   for _,candidate:=range faviconCandidates(base,data){if candidate!=target&&image(candidate){return result}}
   if manifest:=manifestFaviconURL(base,data);manifest!=""{
@@ -174,7 +176,7 @@ func discoverFavicon(ctx context.Context,target string,transport http.RoundTripp
    if manifestBase!=nil{for _,candidate:=range manifestFaviconCandidates(manifestBase,raw){if image(candidate){return result}}}
   }
  }
- for _,path:=range []string{"/apple-touch-icon.png","/favicon.png"}{u:=*origin;u.Path=path;u.RawQuery="";if image(u.String()){return result}}
+ for _,path:=range []string{"/favicon.ico","/apple-touch-icon.png","/favicon.png"}{u:=*origin;u.Path=path;u.RawPath="";u.RawQuery="";if u.String()!=target&&image(u.String()){return result}}
  return result
 }
 // Catalog lookup sends only an allowlisted generic product slug, never a
@@ -251,17 +253,15 @@ func writeFaviconDisk(dir,key string,entry faviconEntry){
 // browser deadlines. Successful and negative results survive process restarts.
 func cachedFavicon(ctx context.Context,dir,key string,fetch func(context.Context)faviconEntry)(faviconEntry,bool){
  cacheKey:=dir+"\n"+key
- for{
-  faviconCache.Lock()
-  entry,exists:=faviconCache.entries[cacheKey]
-  if exists&&time.Now().Before(entry.Expires){faviconCache.Unlock();return entry,true}
-  if done,ok:=faviconCache.inflight[cacheKey];ok{
-   faviconCache.Unlock();select{case <-done:continue;case <-ctx.Done():return faviconEntry{},false}
-  }
+ faviconCache.Lock()
+ entry,exists:=faviconCache.entries[cacheKey]
+ if exists&&time.Now().Before(entry.Expires){faviconCache.Unlock();return entry,true}
+ flight:=faviconCache.inflight[cacheKey]
+ if flight==nil{
   if len(faviconCache.inflight)>=64{faviconCache.Unlock();return faviconEntry{},false}
-  done:=make(chan struct{});faviconCache.inflight[cacheKey]=done;faviconCache.Unlock()
-  go func(stale faviconEntry){
-   defer func(){faviconCache.Lock();delete(faviconCache.inflight,cacheKey);close(done);faviconCache.Unlock()}()
+  flight=&faviconFlight{done:make(chan struct{})};faviconCache.inflight[cacheKey]=flight
+  go func(stale faviconEntry,f *faviconFlight){
+   defer func(){faviconCache.Lock();delete(faviconCache.inflight,cacheKey);close(f.done);faviconCache.Unlock()}()
    disk:=readFaviconDisk(dir,key)
    if disk.SavedAt.After(stale.SavedAt){stale=disk}
    result:=stale
@@ -274,11 +274,17 @@ func cachedFavicon(ctx context.Context,dir,key string,fetch func(context.Context
     case <-fetchCtx.Done():return}
    }
    faviconCache.Lock()
-   if len(faviconCache.entries)>=128{for k,v:=range faviconCache.entries{if time.Now().After(v.Expires){delete(faviconCache.entries,k)}};if len(faviconCache.entries)>=128{for k:=range faviconCache.entries{delete(faviconCache.entries,k);break}}}
+   // Waiters retain their immutable result even if another service evicts
+   // the cache entry before their goroutine wakes up.
+   f.entry=result
+   if len(faviconCache.entries)>=128{
+    for k,v:=range faviconCache.entries{if time.Now().After(v.Expires){delete(faviconCache.entries,k)}}
+    if len(faviconCache.entries)>=128{var oldest string;var expiry time.Time;for k,v:=range faviconCache.entries{if oldest==""||v.Expires.Before(expiry){oldest=k;expiry=v.Expires}};delete(faviconCache.entries,oldest)}
+   }
    faviconCache.entries[cacheKey]=result;faviconCache.Unlock()
-  }(entry)
-  select{case <-done:
-   faviconCache.Lock();result,ok:=faviconCache.entries[cacheKey];faviconCache.Unlock();return result,ok&&time.Now().Before(result.Expires)
-  case <-ctx.Done():return faviconEntry{},false}
+  }(entry,flight)
  }
+ faviconCache.Unlock()
+ select{case <-flight.done:return flight.entry,time.Now().Before(flight.entry.Expires)
+ case <-ctx.Done():return faviconEntry{},false}
 }
