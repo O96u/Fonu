@@ -21,7 +21,6 @@ func TestNativeAccessFeedsDashboard(t *testing.T){
  if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
  path:=filepath.Join(dir,"access.log")
  in:=ingest.NewService(ingest.NewStore(conn),path,nil,nil,nil,nil,nil)
- in.EnableDirectAccess()
  writer:=nativegateway.NewDirectAccessLog(in.WriteAccessBatch)
  defer writer.Close()
  upstream:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.WriteHeader(200)}))

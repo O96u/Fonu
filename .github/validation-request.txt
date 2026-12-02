@@ -1,1 +1,1 @@
-v3 validation: persist service favicon cache and discover saved upstream and known catalog icons
+v3 validation: fix retired test references and verify favicon discovery, concurrency, stale disk cache

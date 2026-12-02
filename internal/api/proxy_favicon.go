@@ -140,6 +140,11 @@ func fetchFavicon(ctx context.Context, target string,local bool) faviconEntry {
  origin,err:=url.Parse(target);if err!=nil{return result}
  transport:= &http.Transport{DialContext:faviconDialFor(origin,local),DisableKeepAlives:true,TLSHandshakeTimeout:2*time.Second}
  defer transport.CloseIdleConnections()
+ return discoverFavicon(ctx,target,transport)
+}
+func discoverFavicon(ctx context.Context,target string,transport http.RoundTripper)faviconEntry{
+ result:=faviconEntry{Expires:time.Now().Add(faviconNegativeTTL),SavedAt:time.Now()}
+ origin,err:=url.Parse(target);if err!=nil{return result}
  client:= &http.Client{Transport:transport,Timeout:3*time.Second,CheckRedirect:func(req *http.Request,via []*http.Request)error{
   if len(via)>=3||!sameFaviconOrigin(origin,req.URL){return http.ErrUseLastResponse};return nil
  }}

@@ -23,7 +23,7 @@ func TestDirectAccessHistoryIncludesOldAndNew(t *testing.T){
  path:=filepath.Join(cfg.LogsDir(),"access.log")
  old:=time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)+" example.com 443 GET /old 403 0.01 192.0.2.1 - 0 0 \"test\"\n"
  if err=os.WriteFile(path,[]byte(old),0600);err!=nil{t.Fatal(err)}
- svc:=ingest.NewService(ingest.NewStore(conn),path,nil,nil,nil,nil,nil);svc.EnableDirectAccess()
+ svc:=ingest.NewService(ingest.NewStore(conn),path,nil,nil,nil,nil,nil)
  if err=svc.WriteAccessBatch([]logstore.AccessEntry{logstore.NormalizeNativeAccess(logstore.AccessEntry{Time:time.Now().UTC().Format(time.RFC3339),Domain:"example.com",ServerPort:443,Method:"GET",Path:"/new",ClientIP:"192.0.2.1",Status:403})});err!=nil{t.Fatal(err)}
  h:=NewLogsHandler(cfg,nil,nil);h.ingest=svc
  for i,want:=range []string{"/new","/old"}{
