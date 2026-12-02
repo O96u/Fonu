@@ -13,5 +13,5 @@ func(s *Service)ObserveWAF(ctx context.Context,id int64,name,ip,reason string,bl
  b,ok:=s.wafNoticeBuckets[id];if !ok&&len(s.wafNoticeBuckets)>=1024{s.wafNoticeMu.Unlock();return}
  b.count++;send:=b.last.IsZero()||now.Sub(b.last)>=5*time.Minute
  count:=b.count;if send{b.count=0;b.last=now};s.wafNoticeBuckets[id]=b;s.wafNoticeMu.Unlock()
- if send{s.enqueueAlert(EventWAFBlock,"WAF 已拒绝请求",fmt.Sprintf("服务：%s（#%d），本轮累计拒绝 %d 次，最近来源 IP：%s，原因：%s。请查看 WAF 日志。",name,id,count,reason))}
+ if send{s.enqueueAlert(EventWAFBlock,"WAF 已拒绝请求",fmt.Sprintf("服务：%s（#%d），本轮累计拒绝 %d 次，最近来源 IP：%s，原因：%s。请查看 WAF 日志。",name,id,count,ip,reason))}
 }

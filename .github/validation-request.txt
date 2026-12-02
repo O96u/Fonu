@@ -1,1 +1,1 @@
-v3 unified validation: WAF UI, expanded service layout, persistent notification inbox, public IP and WAF alerts
+v3 validation: fix WAF notification format and verify persisted unread interaction in Chromium

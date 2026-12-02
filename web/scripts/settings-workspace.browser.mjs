@@ -17,6 +17,8 @@ try {
  page.on('pageerror',err=>errors.push(err.message))
  const saved={theme:'system',timezone:'Asia/Shanghai',ddns_check_interval_minutes:'5',log_retention_days:'30',analytics_retention_days:'30',notify_type:'telegram',notify_telegram_json:JSON.stringify({chat_id:'123',proxy_url:'',has_bot_token:true}),acme_email:'',zerossl_eab_kid:'********',zerossl_eab_hmac_key:'********'}
  const writes=[]
+ const noticeRows=[{id:101,at:'2026-12-02T00:00:00Z',event:'public_ip_change',title:'公网 IP 已变化',detail:'IPv4: 8.8.8.8 → 1.1.1.1',route:'ddns',read_at:''}]
+ const noticeReads=[]
  let fail=false
  let accountName='admin',accountFail=true
  const accountWrites=[]
@@ -44,7 +46,12 @@ try {
    }
    data=saved
   }
-  else if(url.pathname==='/api/notifications')data={rows:[],unread:0}
+  else if(url.pathname==='/api/notifications')data={rows:noticeRows,unread:noticeRows.filter(n=>!n.read_at).length}
+  else if(url.pathname==='/api/notifications/read'){
+   const body=route.request().postDataJSON();noticeReads.push(body.through);assert.equal(body.through,101)
+   for(const n of noticeRows)if(n.id<=body.through&&!n.read_at)n.read_at=new Date().toISOString()
+   data={through:body.through}
+  }
   else if(url.pathname==='/api/settings/notify/history')data=Array.from({length:12},(_,i)=>({at:new Date(Date.UTC(2026,10,28,0,i)).toISOString(),event:i===1?'ddns_failure':'test',channel:i===1?'wecom_app':'telegram',state:i===1?'failed':'sent',detail:i===1?'通道未确认接收':'测试消息已获通道确认'}))
   else if(url.pathname==='/api/native-gateway/compatibility')data={rules:2,compatible:1,listeners:1,routes:1,low_ports:[],issues:[{rule_id:2,service:'Test service',code:'custom_rule',message:'历史手动规则需要转换'}],ready:false}
   else if(url.pathname==='/api/native-gateway/status')data={production_engine:'go',state:'disabled',mode:'off',coraza_version:'3.8.1',crs_version:'4.31.0',requests:0,matches:0,blocks:0,partial:0,dropped_events:0,body_limit:131072,live:{state:'running',listeners:1,revision:1,waf_engines:1,metrics:{waf_requests:10,waf_micros:25000,waf_overload:0}}}
@@ -105,6 +112,23 @@ try {
  }
 
  await save.waitFor()
+ // Verify the bell's unread marker, persisted read acknowledgement and reopening.
+ const bell=page.getByRole('button',{name:'通知',exact:true})
+ await bell.locator('.notification-badge').waitFor()
+ assert.equal(await bell.locator('.notification-badge').innerText(),'1')
+ await bell.click()
+ await page.locator('.notification-list').getByText('公网 IP 已变化',{exact:true}).waitFor()
+ await page.locator('.notification-list .notice-dot').waitFor()
+ await bell.locator('.notification-badge').waitFor({state:'hidden'})
+ assert.deepEqual(noticeReads,[101])
+ await bell.click()
+ await page.locator('.notification-list').waitFor({state:'hidden'})
+ await bell.click()
+ await page.locator('.notification-list').getByText('公网 IP 已变化',{exact:true}).waitFor()
+ assert.equal(await page.locator('.notification-list .notice-dot').count(),0)
+ assert.deepEqual(noticeReads,[101])
+ await bell.click()
+ await page.locator('.notification-list').waitFor({state:'hidden'})
  await page.waitForFunction(()=>document.querySelector('[data-testid="settings-save-bar"] button:last-child')?.disabled)
  await page.screenshot({path:'ui-screenshots/settings-general-desktop.png',fullPage:true})
  await page.getByTestId('settings-tab-version').click()
@@ -431,7 +455,7 @@ try {
  assert.equal(await page.getByTestId('settings-save-bar').count(),0)
  await page.getByTestId('settings-tab-notify').click()
  await page.getByText('原生网关发布失败',{exact:true}).first().waitFor()
- const scanHelp=page.getByRole('button',{name:'疑似恶意扫描说明',exact:true})
+ const scanHelp=page.getByRole('button',{name:'访问日志扫描特征说明',exact:true})
  const scanSwitch=page.getByTestId('notify-event-on_scan')
  const scanState=await scanSwitch.getAttribute('aria-checked')
  assert.equal(await page.getByText(/60 秒内同一公网 IP 命中 5 次探测特征/).count(),0)
