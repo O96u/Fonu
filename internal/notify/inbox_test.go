@@ -22,9 +22,9 @@ func TestInboxPublicIPAndReadPersistence(t *testing.T){
  s.Alert(ctx,EventDDNSFailure,"DDNS 更新失败","secret-token=abc")
  box,err=s.Inbox(ctx);if err!=nil||box.Unread!=2||len(box.Rows)!=2{t.Fatalf("inbox %+v %v",box,err)}
  if strings.Contains(box.Rows[0].Detail,"secret-token")||box.Rows[1].Event!=EventPublicIPChange||!strings.Contains(box.Rows[1].Detail,"8.8.8.8 → 1.1.1.1"){t.Fatalf("notice %+v",box.Rows)}
- through:=box.Rows[0].ID
+ ids:=[]int64{box.Rows[0].ID,box.Rows[1].ID}
  s.Alert(ctx,EventCertRenewSuccess,"续签成功","example.test")
- if err=s.ReadInbox(ctx,through);err!=nil{t.Fatal(err)}
+ if _,err=s.ReadInboxIDs(ctx,ids);err!=nil{t.Fatal(err)}
  if err=conn.Close();err!=nil{t.Fatal(err)}
  conn,err=db.Open(path);if err!=nil{t.Fatal(err)}
  s=New(settings.NewStore(conn),nil,nil,conn)

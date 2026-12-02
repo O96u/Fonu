@@ -27,8 +27,8 @@
     <div class="service-target"><span :title="rule.upstream">{{ rule.upstream }}</span><small v-if="summary" :title="summary.listen">{{summary.listen}}</small><small v-else>{{ rule.listen_port }} · {{ rule.https_enabled?'HTTPS':'HTTP' }} · {{ rule.listen_ipv4?'IPv4':'' }}{{ rule.listen_ipv4&&rule.listen_ipv6?'/':'' }}{{ rule.listen_ipv6?'IPv6':'' }}</small></div>
     <button type="button" class="service-visitors" :title="summary?'各独立规则近期访问 IP 数相加，非全局去重':'近期访问 IP 数（非实时 TCP 连接数）'" @click="summary?emit('expand'):emit('detail')"><n-icon :component="PeopleOutline"/><span v-if="card">近期 IP</span><span>{{ traffic?.connections??'—' }}</span></button>
     <ProxyCardTraffic v-if="card" class="service-card-traffic" :upload-rate="traffic?.upload_rate" :download-rate="traffic?.download_rate" :upload-total="traffic?.upload_total" :download-total="traffic?.download_total"/>
-    <div v-if="!card" class="service-rate"><small v-if="card" class="card-metric-label">实时流量</small><span>↑ {{ traffic?formatRate(traffic.upload_rate):'—' }}</span><span>↓ {{ traffic?formatRate(traffic.download_rate):'—' }}</span></div>
-    <div v-if="!card" class="service-total"><small v-if="card" class="card-metric-label">累计流量</small><span>↑ {{ traffic?formatBytes(traffic.upload_total):'—' }}</span><span>↓ {{ traffic?formatBytes(traffic.download_total):'—' }}</span></div>
+    <div v-if="!card" class="service-rate"><span>↑ {{ traffic?formatRate(traffic.upload_rate):'—' }}</span><span>↓ {{ traffic?formatRate(traffic.download_rate):'—' }}</span></div>
+    <div v-if="!card" class="service-total"><span>↑ {{ traffic?formatBytes(traffic.upload_total):'—' }}</span><span>↓ {{ traffic?formatBytes(traffic.download_total):'—' }}</span></div>
     <div class="service-security" :title="tags.map(tag=>securityLabel(tag)).join(' · ') || '未设置安全策略'">
       <span v-for="tag in visibleTags" :key="tag" class="security-chip" :class="'security-chip--'+tagTone(tag)">{{securityLabel(tag)}}</span>
       <span v-if="tags.length>visibleTags.length" class="security-chip security-chip--more">+{{tags.length-visibleTags.length}}</span>

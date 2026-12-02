@@ -1,13 +1,9 @@
 package traffic
 
 import (
-	"bufio"
 	"context"
 	"database/sql"
-	"io"
-	"os"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -39,7 +35,6 @@ type ClientConn struct {
 }
 
 type Collector struct {
-	path   string
 	store  *Store
 	notify *notify.Service
 
@@ -65,9 +60,8 @@ type sample struct {
 	down int64
 }
 
-func NewCollector(db *sql.DB, accessLogPath string, notifySvc *notify.Service) *Collector {
+func NewCollector(db *sql.DB, _ string, notifySvc *notify.Service) *Collector {
 	return &Collector{
-		path:   accessLogPath,
 		store:  NewStore(db),
 		notify: notifySvc,
 		hosts:  map[string]*hostState{},
@@ -108,62 +102,6 @@ func(c *Collector) Wait(ctx context.Context)error{
 
 // Flush is called after the ingest producer has stopped.
 func(c *Collector) Flush(ctx context.Context)error{return c.persist(ctx)}
-
-func (c *Collector) tailLoop(ctx context.Context) {
-	offset := c.logOffset()
-	for {
-		if ctx.Err() != nil {
-			return
-		}
-		offset = c.readFrom(offset)
-		time.Sleep(500 * time.Millisecond)
-	}
-}
-
-func (c *Collector) logOffset() int64 {
-	info, err := os.Stat(c.path)
-	if err != nil {
-		return 0
-	}
-	return info.Size()
-}
-
-func (c *Collector) readFrom(offset int64) int64 {
-	file, err := os.Open(c.path)
-	if err != nil {
-		return offset
-	}
-	defer file.Close()
-
-	info, err := file.Stat()
-	if err != nil {
-		return offset
-	}
-	if info.Size() < offset {
-		offset = 0
-	}
-	if _, err := file.Seek(offset, 0); err != nil {
-		return offset
-	}
-
-	reader := bufio.NewReader(file)
-	for {
-		line, err := reader.ReadString('\n')
-		if len(line) > 0 {
-			c.ingestLine(strings.TrimRight(line, "\r\n"), true)
-		}
-		if err != nil {
-			if err == io.EOF {
-				pos, seekErr := file.Seek(0, io.SeekCurrent)
-				if seekErr == nil {
-					return pos
-				}
-				return info.Size()
-			}
-			return offset
-		}
-	}
-}
 
 func (c *Collector) persistLoop(ctx context.Context) {
 	ticker := time.NewTicker(persistInterval)

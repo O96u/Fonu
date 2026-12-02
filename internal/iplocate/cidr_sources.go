@@ -4,7 +4,6 @@ import (
  "bufio"
  "bytes"
  "context"
- "encoding/binary"
  "encoding/json"
  "fmt"
  "io"
@@ -63,34 +62,6 @@ func(d *RemoteDataset) ValidatePolicy(p proxy.RegionPolicy)error{
   if r.ISP!=""&&!d.isp[0]&&!d.isp[1]{return fmt.Errorf("当前 CIDR 数据没有运营商字段")}
  }
  return nil
-}
-
-func parseAPNICDataset(ctx context.Context,body []byte)(DatasetPayload,error){
- out:=DatasetPayload{}
- scanner:=bufio.NewScanner(bytes.NewReader(body));scanner.Buffer(make([]byte,4096),64*1024)
- var count [2]int
- for scanner.Scan(){
-  if err:=ctx.Err();err!=nil{return DatasetPayload{},err}
-  line:=strings.TrimSpace(scanner.Text());if line==""||strings.HasPrefix(line,"#"){continue}
-  f:=strings.Split(line,"|")
-  if len(f)>=7&&(f[0]=="2"||f[0]=="2.3")&&f[1]=="apnic"{out.Version="apnic-"+f[2];continue}
-  if len(f)<7||f[0]!="apnic"||f[1]!="CN"||(f[2]!="ipv4"&&f[2]!="ipv6")||(f[6]!="allocated"&&f[6]!="assigned"){continue}
-  a,err:=netip.ParseAddr(f[3]);if err!=nil||a.Is4In6()||a.Zone()!=""{return DatasetPayload{},fmt.Errorf("APNIC 地址无效")}
-  n,err:=strconv.ParseUint(f[4],10,64);if err!=nil{return DatasetPayload{},fmt.Errorf("APNIC 网段长度无效")}
-  var prefixes []netip.Prefix
-  if f[2]=="ipv4"{
-   if !a.Is4()||n==0{return DatasetPayload{},fmt.Errorf("APNIC IPv4 数据无效")}
-   b:=a.As4();start:=uint64(binary.BigEndian.Uint32(b[:]));if n>1<<32||start+n>1<<32{return DatasetPayload{},fmt.Errorf("APNIC IPv4 范围越界")}
-   var last [4]byte;binary.BigEndian.PutUint32(last[:],uint32(start+n-1));prefixes,err=appendRangeCIDRs(nil,a,netip.AddrFrom4(last));if err!=nil{return DatasetPayload{},err};count[0]++
-  }else{
-   if !a.Is6()||n==0||n>128{return DatasetPayload{},fmt.Errorf("APNIC IPv6 数据无效")}
-   p:=netip.PrefixFrom(a,int(n));if p!=p.Masked(){return DatasetPayload{},fmt.Errorf("APNIC IPv6 网段未对齐")};prefixes=[]netip.Prefix{p};count[1]++
-  }
-  for _,p:=range prefixes{if p.Bits()==0||len(out.Rows)>=maxDatasetRows{return DatasetPayload{},fmt.Errorf("APNIC 网段数量或范围无效")};out.Rows=append(out.Rows,DatasetRow{CIDR:p.String(),Country:"中国"})}
- }
- if err:=scanner.Err();err!=nil{return DatasetPayload{},err}
- if out.Version==""||count[0]<100||count[1]<100{return DatasetPayload{},fmt.Errorf("APNIC 数据不完整或格式无效")}
- return out,nil
 }
 
 func ReadLocalCIDR(ctx context.Context,r io.Reader,ipv4,ipv6 string)(DatasetConfig,error){

@@ -48,11 +48,6 @@ func insertNotice(ctx context.Context,tx *sql.Tx,n Notice)error{
  if _,err:=tx.ExecContext(ctx,"INSERT INTO notification_inbox(at,event,title,detail,route) VALUES(?,?,?,?,?)",n.At,n.Event,n.Title,n.Detail,n.Route);err!=nil{return err}
  _,err:=tx.ExecContext(ctx,"DELETE FROM notification_inbox WHERE id <= (SELECT id FROM notification_inbox ORDER BY id DESC LIMIT 1 OFFSET ?)",inboxLimit);return err
 }
-func(s *Service)appendNotice(ctx context.Context,event,title,detail string)error{
- if s.historyDB==nil{return nil}
- tx,err:=s.historyDB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
- if err=insertNotice(ctx,tx,noticeFor(event,title,detail));err!=nil{return err};return tx.Commit()
-}
 func(s *Service)Inbox(ctx context.Context)(Inbox,error){return s.InboxPage(ctx,0)}
 func(s *Service)InboxPage(ctx context.Context,before int64)(Inbox,error){
  result:=Inbox{Rows:[]Notice{}}
@@ -62,10 +57,6 @@ func(s *Service)InboxPage(ctx context.Context,before int64)(Inbox,error){
  rows,err:=tx.QueryContext(ctx,"SELECT id,at,event,title,detail,route,read_at FROM notification_inbox WHERE (?=0 OR id<?) ORDER BY id DESC LIMIT 101",before,before);if err!=nil{return result,err}
  for rows.Next(){var n Notice;if err=rows.Scan(&n.ID,&n.At,&n.Event,&n.Title,&n.Detail,&n.Route,&n.ReadAt);err!=nil{rows.Close();return result,err};result.Rows=append(result.Rows,n)}
  err=rows.Err();rows.Close();if err!=nil{return result,err};if len(result.Rows)>100{result.Rows=result.Rows[:100];result.NextBefore=result.Rows[99].ID};return result,tx.Commit()
-}
-func(s *Service)ReadInbox(ctx context.Context,through int64)error{
- if through<=0||s.historyDB==nil{return nil}
- _,err:=s.historyDB.ExecContext(ctx,"UPDATE notification_inbox SET read_at=? WHERE id<=? AND read_at=''",time.Now().UTC().Format(time.RFC3339Nano),through);return err
 }
 // Acknowledge exactly the displayed rows, not unseen older notifications.
 func(s *Service)ReadInboxIDs(ctx context.Context,ids []int64)(int,error){
