@@ -41,7 +41,7 @@
                     <div v-for="(entry,index) in form.waf_exceptions" :key="index" class="waf-exception-row">
                       <n-form-item label="精确路径"><ProxyDraftInput :value="entry.path" label="例外路径" placeholder="/api/example" @update:value="patchException(index,'path',$event)"/></n-form-item>
                       <n-form-item label="规则 ID"><n-select filterable aria-label="例外规则 ID" :value="entry.rule_id||null" :options="exceptionRuleOptions" placeholder="搜索规则 ID 或文件" @update:value="patchException(index,'rule_id',$event||'')"/></n-form-item>
-                      <n-form-item label="排除变量"><n-select :value="entry.variable||''" :options="exceptionVariables" @update:value="changeExceptionVariable(index,$event)" aria-label="例外变量"/></n-form-item>
+                      <n-form-item label="排除变量"><n-select :value="entry.variable||''" :options="exceptionVariableOptions(entry.rule_id,entry.variable)" @update:value="changeExceptionVariable(index,$event)" aria-label="例外变量"/></n-form-item>
                       <n-form-item v-if="fieldVariables.includes(entry.variable||'')" label="字段名（留空为整个变量）"><ProxyDraftInput :value="entry.field||''" label="例外字段名" placeholder="实际字段名" @update:value="patchException(index,'field',$event)"/></n-form-item>
                       <n-button size="small" type="error" quaternary @click="removeException(index)">删除</n-button>
                     </div>
@@ -239,15 +239,21 @@ function updateGatewayLimit(value:number|null){
 function formatGatewayLimit(mb:number){return mb>=1024&&mb%1024===0?mb/1024+' GB':mb+' MB'}
 const advancedOpen=ref(!!props.eventRuleIds?.length||props.form.waf_exceptions.length>0||!!props.form.waf_large_body_paths_text.trim())
 watch(()=>props.eventRuleIds,ids=>{if(ids?.length)advancedOpen.value=true})
-const exceptionRuleOptions=computed(()=>{const options=(profiles.value?.files||[]).filter(f=>!f.locked).flatMap(f=>(f.rule_ids||[]).map(id=>{const rule=f.rules?.find(r=>r.id===id);return {label:`${id} · ${rule?.message||f.name}${rule?.paranoia?' · PL'+rule.paranoia:''}`,value:String(id)}}));for(const e of props.form.waf_exceptions){if(e.rule_id&&!options.some(o=>o.value===e.rule_id))options.push({label:`${e.rule_id} · 待核实`,value:e.rule_id})}return options})
+const exceptionRuleOptions=computed(()=>{const options=(profiles.value?.files||[]).filter(f=>!f.locked&&!activeProfile.value?.disabled_files.includes(f.name)).flatMap(f=>(f.rule_ids||[]).filter(id=>!f.rules?.find(r=>r.id===id)?.control).map(id=>{const rule=f.rules?.find(r=>r.id===id);return {label:`${id} · ${rule?.message||f.name}${rule?.paranoia?' · PL'+rule.paranoia:''}`,value:String(id)}}));for(const e of props.form.waf_exceptions){if(e.rule_id&&!options.some(o=>o.value===e.rule_id))options.push({label:`${e.rule_id} · 待核实`,value:e.rule_id})}return options})
 function useEventRule(id:number){if(props.form.waf_exceptions.length>=16)return;emit('patch',{waf_exceptions:[...props.form.waf_exceptions,{path:'',rule_id:String(id)}]})}
 function onAdvancedToggle(event:Event){advancedOpen.value=(event.target as HTMLDetailsElement).open}
 const profiles=ref<WAFProfileState|null>(null),profilesLoading=ref(false),profilesError=ref('')
 function addException(){if(props.form.waf_exceptions.length<16)emit('patch',{waf_exceptions:[...props.form.waf_exceptions,{path:'',rule_id:''}]})}
 const fieldVariables=['ARGS','ARGS_GET','ARGS_POST','REQUEST_COOKIES','REQUEST_HEADERS']
 const exceptionVariables=[{label:'整条规则（范围较宽）',value:''},...fieldVariables.map(value=>({label:value,value})),...['ARGS_NAMES','REQUEST_COOKIES_NAMES','REQUEST_HEADERS_NAMES','REQUEST_BODY','REQUEST_URI','REQUEST_FILENAME','REQUEST_METHOD'].map(value=>({label:value,value}))]
+function exceptionVariableOptions(id:string,selected?:string){
+ const rule=profiles.value?.files.flatMap(f=>f.rules||[]).find(r=>String(r.id)===id)
+ const options=exceptionVariables.filter(o=>!o.value||!rule?.targets?.length||rule.targets.includes(o.value))
+ if(selected&&!options.some(o=>o.value===selected))options.push({label:selected+' · 待核实',value:selected})
+ return options
+}
 function changeExceptionVariable(index:number,variable:string){emit('patch',{waf_exceptions:props.form.waf_exceptions.map((e,i)=>i===index?{...e,variable,field:''}:e)})}
-function patchException(index:number,key:'path'|'rule_id'|'field',value:string){emit('patch',{waf_exceptions:props.form.waf_exceptions.map((e,i)=>i===index?{...e,[key]:value}:e)})}
+function patchException(index:number,key:'path'|'rule_id'|'field',value:string){emit('patch',{waf_exceptions:props.form.waf_exceptions.map((e,i)=>i===index?{...e,[key]:value,...(key==='rule_id'?{variable:'',field:''}:{})}:e)})}
 function removeException(index:number){emit('patch',{waf_exceptions:props.form.waf_exceptions.filter((_,i)=>i!==index)})}
 const activeProfile=computed(()=>profiles.value?.config.profiles.find(p=>p.id===(props.form.waf_profile_id||profiles.value?.config.default_id)))
 const profileOptions=computed(()=>{

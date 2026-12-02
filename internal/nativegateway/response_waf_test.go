@@ -2,6 +2,9 @@ package nativegateway
 
 import (
  "io"
+ "context"
+ "errors"
+ "time"
  "net/http"
  "net/http/httptest"
  "net/url"
@@ -43,4 +46,21 @@ func BenchmarkWAFBoundedResponse(b *testing.B){
  h:=NewProxy(target,engine,nil,responseFixtureTransport{body,"text/plain",int64(len(body))})
  b.ReportAllocs();b.ResetTimer()
  for i:=0;i<b.N;i++{r:=httptest.NewRequest("GET","http://example.test/",nil);r.Header.Set("Accept","*/*");r.Header.Set("User-Agent","Fonu-test");w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=200{b.Fatal(w.Code)}}
+}
+
+type stalledResponseBody struct{closed chan struct{}}
+func(b *stalledResponseBody)Read([]byte)(int,error){<-b.closed;return 0,io.ErrClosedPipe}
+func(b *stalledResponseBody)Close()error{close(b.closed);return nil}
+func TestResponseInspectionBodyDeadline(t *testing.T){
+ b:=&stalledResponseBody{closed:make(chan struct{})}
+ if _,err:=readInspectionBody(b,10*time.Millisecond);!errors.Is(err,context.DeadlineExceeded){t.Fatalf("expected deadline, got %v",err)}
+}
+func TestResponseAdmissionPreservesRequestSlots(t *testing.T){
+ p:=proxy.DefaultWAFProfile();p.ResponseInspection=true
+ e,err:=newProfileEngine(Detect,nil,nil,p);if err!=nil{t.Fatal(err)}
+ for i:=0;i<cap(wafResponseSlots);i++{wafResponseSlots<-struct{}{}}
+ defer func(){for i:=0;i<cap(wafResponseSlots);i++{<-wafResponseSlots}}()
+ r:=httptest.NewRequest("GET","http://example.test/",nil)
+ if _,err=e.inspect(r,&responseInspection{});!errors.Is(err,errWAFCapacity){t.Fatalf("response admitted: %v",err)}
+ if _,err=e.Inspect(r);err!=nil{t.Fatalf("request-only denied: %v",err)}
 }

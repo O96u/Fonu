@@ -301,3 +301,12 @@ func TestNativeProcessPartialMultipartReplay(t *testing.T){
   got,err:=io.ReadAll(r.Body);if err!=nil||!bytes.Equal(got,body.Bytes()){t.Fatal("upload replay changed")}
  }
 }
+
+func TestCatalogRejectsDisabledAndControlExceptions(t *testing.T){
+ p:=proxy.DefaultWAFProfile();files,err:=RuleCatalog();if err!=nil{t.Fatal(err)}
+ for _,f:=range files{if f.Group==942{p.DisabledFiles=[]string{f.Name};break}}
+ if err:=validateProfileExceptions([]proxy.WAFException{{Path:"/api",RuleID:942290}},p);err==nil{t.Fatal("disabled rule exception accepted")}
+ if err:=validateCatalogExceptions([]proxy.WAFException{{Path:"/api",RuleID:921011}});err==nil{t.Fatal("control rule exception accepted")}
+ rules:=parseRuleMetadata("SecRule ARGS|!ARGS:secret|REQUEST_HEADERS \"@rx test\" \"id:942290,phase:2,pass\"",942)
+ if len(rules)!=1||len(rules[0].Targets)!=2||rules[0].Targets[0]!="ARGS"{t.Fatalf("targets %+v",rules)}
+}

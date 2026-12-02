@@ -233,7 +233,7 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
   if opts.WAFDefaultMode!=""||r.Security.WAFMode!=""||len(r.Security.WAFExceptions)>0||len(r.Security.WAFLargeBodyPaths)>0||r.Security.WAFProfileID!=""{
    mode:=Mode(proxy.EffectiveWAFMode(r.Security.WAFMode,opts.WAFDefaultMode))
    if err:=proxy.ValidateWAFMode(string(mode),false);err!=nil{issue(r,"waf_mode","WAF 模式无效");continue}
-   if err:=validateCatalogExceptions(r.Security.WAFExceptions);err!=nil{issue(r,"waf_exception",err.Error());continue}
+   if err:=validateProfileExceptions(r.Security.WAFExceptions,profile);err!=nil{issue(r,"waf_exception",err.Error());continue}
    switch mode{
    case Off: selected=nil;report.WAFOff++
    case Detect,Block:

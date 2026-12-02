@@ -2,6 +2,7 @@ package nativegateway
 
 import (
  "bytes"
+ "context"
  "fmt"
  "io"
  "mime"
@@ -30,8 +31,18 @@ func(s *responseInspection)finish(){
  if s.tx==nil{return}
  s.tx=nil
  if s.decision.ResponseState=="pending"{s.decision.ResponseState="unavailable"}
- if s.release!=nil{defer s.release()}
+ if s.release!=nil{s.release()}
  if s.publish!=nil{s.publish(s.decision)}
+}
+const responseBodyInspectionTimeout=5*time.Second
+// The upstream body is still owned by ReverseProxy. Closing it cancels a
+// stalled network read, without putting a deadline on non-inspected streams.
+func readInspectionBody(body io.ReadCloser,timeout time.Duration)([]byte,error){
+ fired:=make(chan struct{})
+ timer:=time.AfterFunc(timeout,func(){defer close(fired);_ = body.Close()})
+ data,err:=io.ReadAll(io.LimitReader(body,maxResponseInspectionBytes+1))
+ if !timer.Stop(){<-fired;return nil,context.DeadlineExceeded}
+ return data,err
 }
 func responseBodyEligible(resp *http.Response)bool{
  if resp.Body==nil||resp.Body==http.NoBody||resp.ContentLength<0||resp.ContentLength>maxResponseInspectionBytes||resp.StatusCode==101||resp.StatusCode==206{return false}
@@ -52,7 +63,7 @@ func(s *responseInspection)inspect(resp *http.Response)(err error){
  if it==nil {
   if responseBodyEligible(resp)&&tx.IsResponseBodyProcessable(){
    original:=resp.Body
-   data,e:=io.ReadAll(io.LimitReader(original,maxResponseInspectionBytes+1))
+   data,e:=readInspectionBody(original,responseBodyInspectionTimeout)
    if e!=nil{d.ResponseState="failed";return e}
    if int64(len(data))!=resp.ContentLength||int64(len(data))>maxResponseInspectionBytes{d.ResponseState="failed";return fmt.Errorf("invalid upstream response length")}
    resp.Body=&replayBody{Reader:bytes.NewReader(data),original:original}

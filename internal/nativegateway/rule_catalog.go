@@ -32,7 +32,7 @@ var catalogErr error
 func RuleCatalog() ([]RuleFile,error) {
  catalogOnce.Do(func(){cachedCatalog,catalogErr=readRuleCatalog()})
  out:=append([]RuleFile(nil),cachedCatalog...)
- for i:=range out{out[i].RuleIDs=append([]int(nil),out[i].RuleIDs...);out[i].Rules=append([]RuleInfo(nil),out[i].Rules...)}
+ for i:=range out{out[i].RuleIDs=append([]int(nil),out[i].RuleIDs...);out[i].Rules=append([]RuleInfo(nil),out[i].Rules...);for j:=range out[i].Rules{out[i].Rules[j].Targets=append([]string(nil),out[i].Rules[j].Targets...)}}
  return out,catalogErr
 }
 var ruleIDAction=regexp.MustCompile(`(?:^|[",[:space:]])id:[[:space:]]*([0-9]+)(?:[,[:space:]"]|$)`)
@@ -72,11 +72,20 @@ func ReadRuleFile(name string) ([]byte, error) {
 }
 
 // Validate against the pinned official catalog, not only the legacy numeric range.
-func validateCatalogExceptions(exceptions []proxy.WAFException) error {
+func validateCatalogExceptions(exceptions []proxy.WAFException)error{return validateProfileExceptions(exceptions,proxy.DefaultWAFProfile())}
+func validateProfileExceptions(exceptions []proxy.WAFException,profile proxy.WAFProfile)error{
  if err:=proxy.ValidateWAFExceptions(exceptions);err!=nil{return err};if len(exceptions)==0{return nil}
- catalog,err:=RuleCatalog();if err!=nil{return err};allowed:=map[int]bool{}
- for _,f:=range catalog{if !f.Locked{for _,id:=range f.RuleIDs{allowed[id]=true}}}
- for _,e:=range exceptions{if !allowed[e.RuleID]{return fmt.Errorf("CRS %s 中不存在可排除规则 %d",CRSVersion,e.RuleID)}}
+ catalog,err:=RuleCatalog();if err!=nil{return err}
+ disabled:=map[string]bool{};for _,name:=range profile.DisabledFiles{disabled[name]=true}
+ allowed:=map[int]RuleInfo{}
+ for _,f:=range catalog{if !f.Locked&&!disabled[f.Name]{for _,r:=range f.Rules{if !r.Control{allowed[r.ID]=r}}}}
+ for _,e:=range exceptions{
+  info,ok:=allowed[e.RuleID];if !ok{return fmt.Errorf("CRS %s：规则 %d 不存在、已停用或属于流程控制规则",CRSVersion,e.RuleID)}
+  if e.Variable!=""&&len(info.Targets)>0{
+   found:=false;for _,target:=range info.Targets{if target==e.Variable{found=true;break}}
+   if !found{return fmt.Errorf("CRS 规则 %d 未声明检测变量 %s，请核对规则详情",e.RuleID,e.Variable)}
+  }
+ }
  return nil
 }
 

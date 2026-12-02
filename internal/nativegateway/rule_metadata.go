@@ -7,10 +7,26 @@ type RuleInfo struct {
  Message string `json:"message,omitempty"`
  Severity string `json:"severity,omitempty"`
  Control bool `json:"control,omitempty"`
+ Targets []string `json:"targets,omitempty"`
 }
 var rulePhaseAction=regexp.MustCompile(`(?:^|[",[:space:]])phase:([1-5])(?:[,[:space:]"]|$)`)
 var rulePLTag=regexp.MustCompile(`tag:'paranoia-level/([1-4])'`)
 var ruleSeverityAction=regexp.MustCompile(`severity:'?([A-Za-z]+|[0-7])`)
+// Extract positive variable names from the rule's declared target list.
+// Unknown/dynamic selectors remain unclassified rather than guessed.
+var ruleTargetList=regexp.MustCompile(`^SecRule[[:space:]]+(?:"([^"]+)"|([^[:space:]]+))`)
+var ruleTargetName=regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+func ruleTargets(directive string)[]string{
+ m:=ruleTargetList.FindStringSubmatch(directive);if len(m)!=3{return nil}
+ raw:=m[1];if raw==""{raw=m[2]}
+ seen:=map[string]bool{};var out []string
+ for _,part:=range strings.Split(raw,"|"){
+  part=strings.TrimSpace(part);if strings.HasPrefix(part,"!"){continue}
+  part=strings.TrimPrefix(part,"&");name,_,_:=strings.Cut(part,":")
+  if ruleTargetName.MatchString(name)&&!seen[name]{seen[name]=true;out=append(out,name)}
+ }
+ sort.Strings(out);return out
+}
 func parseRuleMetadata(text string,group int)[]RuleInfo{
  byID:=map[int]RuleInfo{}
  var logical strings.Builder
@@ -18,7 +34,7 @@ func parseRuleMetadata(text string,group int)[]RuleInfo{
   directive:=logical.String();logical.Reset()
   for _,m:=range ruleIDAction.FindAllStringSubmatch(directive,-1){
    id,_:=strconv.Atoi(m[1]);if id/1000!=group{continue}
-   rule:=RuleInfo{ID:id}
+   rule:=RuleInfo{ID:id,Targets:ruleTargets(directive)}
    if v:=rulePhaseAction.FindStringSubmatch(directive);len(v)==2{rule.Phase,_=strconv.Atoi(v[1])}
    if v:=rulePLTag.FindStringSubmatch(directive);len(v)==2{rule.Paranoia,_=strconv.Atoi(v[1])}
    if v:=staticRuleMessage.FindStringSubmatch(directive);len(v)==2&&!strings.Contains(v[1],"%{"){rule.Message=v[1]}

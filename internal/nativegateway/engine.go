@@ -35,6 +35,11 @@ const BodyLimit = 128 * 1024
 // Bound aggregate CRS transactions, even with several configured rule sets.
 const maxWAFTransactions=32
 var wafSlots=make(chan struct{},maxWAFTransactions)
+// Retained response transactions cannot consume all request-only slots.
+var wafResponseSlots=make(chan struct{},8)
+var wafResponseBudget atomic.Int64
+const maxWAFResponseBudget int64=64*1024*1024
+func reserveWAFResponse(n int64)bool{for{used:=wafResponseBudget.Load();if n>maxWAFResponseBudget-used{return false};if wafResponseBudget.CompareAndSwap(used,used+n){return true}}}
 // Conservative admission budget for concurrent request inspection buffers.
 // This is not a process-wide heap limit or a limit on streamed uploads.
 const maxWAFBodyBudget int64 = 128 * 1024 * 1024
@@ -93,7 +98,7 @@ func newEngine(mode Mode,exceptions []proxy.WAFException)(*Engine,error){return 
 func newConfiguredEngine(mode Mode,exceptions []proxy.WAFException,paths []string)(*Engine,error){return newProfileEngine(mode,exceptions,paths,proxy.DefaultWAFProfile())}
 func newProfileEngine(mode Mode,exceptions []proxy.WAFException,paths []string,profile proxy.WAFProfile)(*Engine,error){
  if err:=proxy.ValidateWAFLargeBodyPaths(paths);err!=nil{return nil,err}
- if err:=validateCatalogExceptions(exceptions);err!=nil{return nil,err}
+ if err:=validateProfileExceptions(exceptions,profile);err!=nil{return nil,err}
  if !mode.Valid(){return nil,fmt.Errorf("invalid WAF mode")}
  profileRules,err:=profileDirectives(profile);if err!=nil{return nil,err}
  limit:=profile.BodyLimitKiB*1024
@@ -142,7 +147,13 @@ func(e *Engine) inspect(r *http.Request,response *responseInspection)(d Decision
  select{case wafSlots<-struct{}{}:defer func(){if !retained{<-wafSlots}}();default:return d,errWAFCapacity}
  reserve:=int64(0)
  if r.Body!=nil&&r.Body!=http.NoBody {reserve=int64(e.bodyLimit)*2+2}
- if response!=nil {reserve+=2*(maxResponseInspectionBytes+1)}
+ if response!=nil {
+  reserve+=2*(maxResponseInspectionBytes+1)
+  select{case wafResponseSlots<-struct{}{}:default:return d,errWAFCapacity}
+  defer func(){if !retained{<-wafResponseSlots}}()
+  if !reserveWAFResponse(reserve){return d,errWAFCapacity}
+  defer func(){if !retained{wafResponseBudget.Add(-reserve)}}()
+ }
  if !reserveWAFBody(reserve){return d,errWAFCapacity}
  defer func(){if !retained{wafBodyBudget.Add(-reserve)}}()
  tx:=e.waf.NewTransaction()
@@ -212,18 +223,18 @@ func(e *Engine) inspect(r *http.Request,response *responseInspection)(d Decision
  collectDiagnostics(tx,&d)
  // Direct parser interruptions occur before CRS evaluation. Do not report
  // the initialization zero as an evaluated score.
- if it!=nil&&it.RuleID>=200000&&it.RuleID<200010{
+ if d.InterruptRuleID>=200000&&d.InterruptRuleID<200010{
   d.Score=-1;d.DetectionScore=nil;d.ThresholdReached=nil;d.LevelScores=nil
  }
  if d.Partial&&!partialAllowed{v:=true;d.WouldBlock=&v;if d.Reason==""{d.Reason="body_limit"}}
  if response!=nil&&d.Status==0{
-  response.tx=tx;response.release=func(){defer func(){wafBodyBudget.Add(-reserve);<-wafSlots;<-e.slots}();defer tx.Close();tx.ProcessLogging()};retained=true
+  response.tx=tx;response.release=func(){defer func(){wafBodyBudget.Add(-reserve);wafResponseBudget.Add(-reserve);<-wafResponseSlots;<-wafSlots;<-e.slots}();defer tx.Close();tx.ProcessLogging()};retained=true
   d.ResponseState="pending"
  }
  return d,nil
 }
 
-// The caches compile only on explicit use. No CRS allocation for ordinary v2.1
+// The caches compile only on explicit use. No CRS allocation for ordinary v3
 // startup with the preview disabled.
 type Engines struct{detectOnce,blockOnce sync.Once;detect,block *Engine;detectErr,blockErr error}
 func(e *Engines)Get(mode Mode)(*Engine,error){

@@ -160,4 +160,4 @@ jobs:
       - name: Benchmark analytics rollups (100k events)
         run: go test ./internal/analytics -run '^$' -bench '^BenchmarkSeriesRawVsRollup$' -benchtime=3x -benchmem
       - name: Benchmark native gateway and WAF allocations
-        run: go test ./internal/nativegateway -run '^$' -bench '^BenchmarkNativeGateway' -benchtime=1s -benchmem
+        run: go test ./internal/nativegateway -run '^$' -bench '^(BenchmarkNativeGateway|BenchmarkWAFInspect|BenchmarkWAFBoundedResponse)' -benchtime=1s -benchmem
