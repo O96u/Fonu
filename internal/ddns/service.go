@@ -605,42 +605,9 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 			continue
 		}
 		fqdn = joinDomainLine(zone, record)
-		dr := DomainRecord{Domain: fqdn}
-
-		var familyErrors []error
-		var successful int
-		changed := false
-		for _, family := range []struct{ enabled bool; kind, address string }{
-			{cfg.IPv4Enabled,"A",detectedIPv4},{cfg.IPv6Enabled,"AAAA",detectedIPv6},
-		} {
-			if !family.enabled { continue }
-			if family.address == "" {
-				familyErrors=append(familyErrors,fmt.Errorf("%s 公网地址探测失败，未修改 DNS",family.kind))
-				continue
-			}
-			current,getErr:=provider.GetRecordIP(ctx,cred,zone,record,family.kind)
-			if getErr!=nil { familyErrors=append(familyErrors,fmt.Errorf("%s: %w",family.kind,getErr));continue }
-			if family.kind=="A" {dr.IPv4=current} else {dr.IPv6=current}
-			if current!=family.address {
-				if updateErr:=provider.UpdateRecord(ctx,cred,zone,record,family.kind,family.address);updateErr!=nil {
-					familyErrors=append(familyErrors,fmt.Errorf("%s: %w",family.kind,updateErr));continue
-				}
-				if family.kind=="A" {dr.IPv4=family.address} else {dr.IPv6=family.address}
-				changes=append(changes,describeDNSChange(fqdn,family.kind,current,family.address))
-				changed=true
-				s.logger.Info("ddns record updated","domain",fqdn,"type",family.kind,"ip",family.address)
-			}
-			successful++
-		}
-		if len(familyErrors)>0 {
-			lastErr=errors.Join(familyErrors...)
-			dr.Status="error";dr.Message=lastErr.Error()
-			errCount++
-			if successful>0 {okCount++}
-		} else {
-			okCount++
-			if changed {dr.Status="ok";dr.Message="已更新"} else {dr.Status="unchanged";dr.Message="记录未变化"}
-		}
+		dr,recordChanges,successful,syncErr:=syncRecordFamilies(ctx,provider,cred,zone,record,fqdn,cfg,detectedIPv4,detectedIPv6,s.logger)
+		changes=append(changes,recordChanges...)
+		if syncErr!=nil{lastErr=syncErr;errCount++;if successful>0{okCount++}}else{okCount++}
 		domainRecords = append(domainRecords, dr)
 	}
 
@@ -785,4 +752,40 @@ func validateSaveInput(in SaveInput) error {
 		return fmt.Errorf("不支持的 DNS Provider")
 	}
 	return nil
+}
+
+// syncRecordFamilies never receives or substitutes a historical DNS address.
+func syncRecordFamilies(ctx context.Context,provider Provider,cred Credentials,zone,record,fqdn string,cfg Config,detectedIPv4,detectedIPv6 string,logger *slog.Logger)(DomainRecord,[]string,int,error){
+ dr:=DomainRecord{Domain:fqdn};var changes []string
+ if !publicip.IsPublicIPv4(detectedIPv4){detectedIPv4=""}
+ if !publicip.IsPublicIPv6(detectedIPv6){detectedIPv6=""}
+		var familyErrors []error
+		var successful int
+		changed := false
+		for _, family := range []struct{ enabled bool; kind, address string }{
+			{cfg.IPv4Enabled,"A",detectedIPv4},{cfg.IPv6Enabled,"AAAA",detectedIPv6},
+		} {
+			if !family.enabled { continue }
+			if family.address == "" {
+				familyErrors=append(familyErrors,fmt.Errorf("%s 公网地址探测失败，未修改 DNS",family.kind))
+				continue
+			}
+			current,getErr:=provider.GetRecordIP(ctx,cred,zone,record,family.kind)
+			if getErr!=nil { familyErrors=append(familyErrors,fmt.Errorf("%s: %w",family.kind,getErr));continue }
+			if family.kind=="A" {dr.IPv4=current} else {dr.IPv6=current}
+			if current!=family.address {
+				if updateErr:=provider.UpdateRecord(ctx,cred,zone,record,family.kind,family.address);updateErr!=nil {
+					familyErrors=append(familyErrors,fmt.Errorf("%s: %w",family.kind,updateErr));continue
+				}
+				if family.kind=="A" {dr.IPv4=family.address} else {dr.IPv6=family.address}
+				changes=append(changes,describeDNSChange(fqdn,family.kind,current,family.address))
+				changed=true
+				logger.Info("ddns record updated","domain",fqdn,"type",family.kind,"ip",family.address)
+			}
+			successful++
+		}
+
+ err:=errors.Join(familyErrors...)
+ if err!=nil{dr.Status="error";dr.Message=err.Error()}else if changed{dr.Status="ok";dr.Message="已更新"}else{dr.Status="unchanged";dr.Message="记录未变化"}
+ return dr,changes,successful,err
 }

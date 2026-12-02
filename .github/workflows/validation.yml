@@ -47,6 +47,18 @@ jobs:
         run: node --experimental-strip-types --test scripts/live-access-log.test.mjs
       - run: pnpm run build
         working-directory: web
+      - name: Report unused frontend declarations
+        continue-on-error: true
+        working-directory: web
+        run: |
+          set -o pipefail
+          pnpm exec vue-tsc --noEmit --noUnusedLocals --noUnusedParameters 2>&1 | tee unused-declarations.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: frontend-unused-report
+          path: web/unused-declarations.txt
+          if-no-files-found: ignore
       - name: Share built frontend for browser and Go validation
         uses: actions/upload-artifact@v6
         with:
@@ -132,6 +144,18 @@ jobs:
       - name: Test native gateway and transaction rollback
         run: go test -v ./internal/nativegateway ./internal/service -count=1
       - run: go test ./...
+      - name: Report unreachable Go functions
+        # Report first: migration paths and test-only fixtures require review.
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          go run golang.org/x/tools/cmd/deadcode@v0.51.0 -test ./... 2>&1 | tee deadcode-report.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: go-deadcode-report
+          path: deadcode-report.txt
+          if-no-files-found: ignore
   race:
     name: Go race detection
     runs-on: ubuntu-24.04
@@ -140,7 +164,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - run: go test -race ./internal/auth ./internal/certresolve ./internal/proxytrust ./internal/service ./internal/secret ./internal/scheduler ./internal/api ./internal/backup ./internal/acme ./internal/ddns ./internal/frp ./internal/notify ./internal/ingest ./internal/certexport ./internal/logstore ./internal/analytics ./internal/nativegateway ./internal/waflog
+      - run: go test -race ./internal/auth ./internal/certresolve ./internal/proxytrust ./internal/service ./internal/secret ./internal/scheduler ./internal/api ./internal/backup ./internal/acme ./internal/ddns ./internal/frp ./internal/notify ./internal/ingest ./internal/certexport ./internal/logstore ./internal/analytics ./internal/nativegateway ./internal/waflog ./internal/publicip ./internal/iplocate ./internal/traffic
   performance:
     name: Runtime soak and performance benchmarks
     runs-on: ubuntu-24.04
@@ -149,8 +173,8 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Runtime resource sampling smoke soak (30 seconds)
-        run: FONU_SOAK_SECONDS=30 go test -v ./internal/api -run '^TestRuntimeSamplingSoak$' -count=1
+      - name: Runtime resource sampling smoke soak (120 seconds)
+        run: FONU_SOAK_SECONDS=120 go test -v ./internal/api -run '^TestRuntimeSamplingSoak$' -count=1
       - name: Benchmark realtime access aggregation
         run: go test ./internal/ingest -run '^$' -bench '^BenchmarkRealtimeRing$' -benchtime=1s -benchmem
       - name: Benchmark million access events

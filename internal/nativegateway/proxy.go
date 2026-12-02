@@ -2,10 +2,8 @@ package nativegateway
 
 import (
  "context"
- "crypto/subtle"
  "crypto/tls"
  "errors"
- "fmt"
  "io"
  "net"
  "net/http"
@@ -104,25 +102,6 @@ func newUpstreamTransport(skipTLSVerify bool) *http.Transport {
 }
 
 func loopbackHost(host string)bool{ip:=net.ParseIP(host);return ip!=nil&&ip.IsLoopback()}
-func validatePreview(addr,upstream,token string)(*url.URL,error){
- host,port,err:=net.SplitHostPort(addr)
- if err!=nil||!loopbackHost(host)||port==""||port=="0"{return nil,fmt.Errorf("preview listener must use a literal loopback IP and nonzero port")}
- target,err:=url.Parse(upstream)
- if err!=nil||target==nil||(target.Scheme!="http"&&target.Scheme!="https")||!loopbackHost(target.Hostname())||target.Port()==""||target.User!=nil||target.Fragment!=""||target.RawQuery!=""{return nil,fmt.Errorf("preview upstream must be an explicit HTTP(S) loopback target with a port")}
- // Prevent loops even if different loopback addresses are supplied.
- if target.Port()==port{return nil,fmt.Errorf("preview upstream and listener must use different ports")}
- if len(token)<32{return nil,fmt.Errorf("preview requires a token of at least 32 characters")}
- return target,nil
-}
-func protectedPreview(next http.Handler,addr,token string)http.Handler{
- return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-  if !strings.EqualFold(r.Host,addr)||subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Fonu-Preview-Token")),[]byte(token))!=1{
-   http.Error(w,"preview access denied",http.StatusForbidden);return
-  }
-  r.Header.Del("X-Fonu-Preview-Token")
-  next.ServeHTTP(w,r)
- })
-}
 type memoryTransport struct{}
 func(memoryTransport)RoundTrip(r *http.Request)(*http.Response,error){
  return &http.Response{StatusCode:200,Status:"200 OK",Header:make(http.Header),Body:io.NopCloser(strings.NewReader("ok")),ContentLength:2,Request:r},nil

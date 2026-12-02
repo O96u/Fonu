@@ -1,1 +1,1 @@
-v3 validation: unified public IP, durable notifications, WAF policy/resource checks and legacy runtime cleanup
+v3 validation: native-only runtime cleanup, independent DNS families, durable WAF windows, expanded static and race checks
