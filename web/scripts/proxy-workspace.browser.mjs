@@ -172,6 +172,19 @@ try{
  assert.equal(await header.getByRole('button',{name:'新建入口',exact:true}).count(),0)
  assert.equal(await page.locator('.service-block').count(),4)
  assert.equal(await page.evaluate(()=>localStorage.getItem('fonu.proxy.presentation')),'service')
+ const groupRow=page.locator('.service-row--group').first()
+ const singleRow=page.locator('.service-row:not(.service-row--group):not(.service-row--child)').first()
+ assert.equal(await groupRow.locator('[role=switch]').count(),0)
+ assert.equal(await groupRow.locator('.group-enabled').count(),1)
+ const compareColumns=async()=>{
+  const columns=['.service-identity','.service-target','.service-rate','.service-total','.service-visitors','.service-security','.service-status','.service-actions']
+  for(const selector of columns){
+   const g=await groupRow.locator(selector).boundingBox(),s=await singleRow.locator(selector).boundingBox()
+   assert.ok(g&&s&&Math.abs(selector==='.service-status'?(g.x+g.width)-(s.x+s.width):g.x-s.x)<2,JSON.stringify({selector,g,s}))
+  }
+ }
+ await compareColumns()
+
  await page.locator('.summary-identity').first().click()
  assert.equal(await page.locator('.service-row--child').count(),3)
  assert.match(await page.locator('.summary-identity').first().innerText(),/3 条独立规则/)

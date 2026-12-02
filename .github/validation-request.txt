@@ -1,1 +1,1 @@
-v3 validation: simplify sidebar version entry and remove duplicate release channel labels
+v3 validation: unify grouped and single proxy service rows and cards
