@@ -1,1 +1,1 @@
-v3 validation: P2 cleanup and performance, auth no-op regression, narrow navigation, release metadata, gateway admission reuse and bounded analytics cache
+v3 validation: remove retired static images and Docker copies, audit tracked frontend resources and FPK icon contract

@@ -72,6 +72,8 @@ jobs:
         working-directory: web
       - name: Check retired proxy runtime references
         run: python3 .github/scripts/check_retired_proxy.py
+      - name: Audit tracked static resources and retired references
+        run: python3 .github/scripts/check_static_assets.py
       - name: Validate FPK lifecycle shell scripts
         run: |
           bash -n packaging/fonu-fpk/scripts/build-fpk.sh
