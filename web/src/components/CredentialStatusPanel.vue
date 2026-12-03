@@ -2,7 +2,7 @@
 import {computed,onMounted,onUnmounted,onActivated,onDeactivated,ref} from 'vue'
 import {NAlert,NButton,NTag} from 'naive-ui'
 import {api,type CredentialModule,type CredentialStatusReport} from '../api/client'
-const props=defineProps<{modules?:CredentialModule[]}>()
+const props=defineProps<{modules?:CredentialModule[];issuesOnly?:boolean}>()
 const report=ref<CredentialStatusReport|null>(null),error=ref(''),busy=ref(false),expanded=ref(false)
 const items=computed(()=>Array.isArray(report.value?.items)?report.value.items.filter(x=>!props.modules||props.modules.includes(x.module)):[])
 const invalid=computed(()=>items.value.filter(x=>x.state==='invalid'))
@@ -23,9 +23,9 @@ function deactivate(){active=false;window.removeEventListener('fonu:credentials-
 onMounted(activate);onActivated(activate);onUnmounted(deactivate);onDeactivated(deactivate)
 </script>
 <template>
-  <div class="credential-status" data-testid="credential-status">
+  <div v-if="!issuesOnly||error||invalid.length" class="credential-status" data-testid="credential-status">
     <div class="credential-status__head">
-      <span>加密凭据</span>
+      <span>{{issuesOnly?'部署凭据检查':'加密凭据'}}</span>
       <n-tag v-if="error" size="small" :bordered="false">状态未知</n-tag>
       <n-tag v-else-if="busy&&!report" size="small" :bordered="false">检查中</n-tag>
       <n-tag v-else-if="invalid.length" size="small" type="warning" :bordered="false">{{invalid.length}} 项失效</n-tag>
@@ -34,7 +34,7 @@ onMounted(activate);onActivated(activate);onUnmounted(deactivate);onDeactivated(
       <n-button size="tiny" quaternary :loading="busy" @click="refresh">刷新检查</n-button>
       <n-button v-if="items.length" size="tiny" quaternary @click="expanded=!expanded">{{expanded?'收起':'详情'}}</n-button>
     </div>
-    <n-alert v-if="invalid.length" type="warning" :bordered="false">部分凭据无法解密，请在对应配置中重新填写。此检查不验证第三方服务是否接受凭据。</n-alert>
+    <n-alert v-if="invalid.length" type="warning" :bordered="false">{{issuesOnly?'部分远程部署凭据无法解密，请在远程部署中重新填写。':'部分凭据无法解密，请在对应配置中重新填写。'}}此检查仅验证本地解密，不代表连接成功。</n-alert>
     <small v-if="error">{{error}}，请重试。</small>
     <div v-if="expanded" class="credential-status__items">
       <div v-for="(item,i) in items" :key="item.label+'-'+i" class="credential-status__item">

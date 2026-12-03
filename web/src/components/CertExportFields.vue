@@ -81,7 +81,7 @@
     <div class="cert-export-panel">
       <div class="cert-export-panel__head">
         <div class="cert-export-panel__intro">
-          <div class="cert-export-panel__title">{{hostEditor?'连接配置':'SSH 远程部署'}}</div>
+          <div class="cert-export-panel__title">{{hostEditor?'连接配置':'远程部署'}}</div>
           <div class="cert-export-panel__sub">{{hostEditor?'配置 SSH 登录与网络连接':'通过 SFTP 复制到远程目录（可选）'}}</div>
         </div>
         <n-switch v-if="!hostEditor" v-model:value="form.ssh.enabled" size="small" />
@@ -90,10 +90,10 @@
       <n-collapse-transition :show="hostEditor||form.ssh.enabled">
         <div class="cert-export-panel__body">
           <template v-if="!hostEditor">
-            <n-form-item label="SSH 主机" required :show-feedback="false">
-              <n-select :value="form.ssh.host_id??null" :options="hostOptions" filterable placeholder="选择已保存的 SSH 主机" @update:value="selectHost"/>
+            <n-form-item label="远程服务器" required :show-feedback="false">
+              <n-select :value="form.ssh.host_id??null" :options="hostOptions" filterable placeholder="选择已保存的远程服务器" @update:value="selectHost"/>
             </n-form-item>
-            <n-button text type="primary" size="small" @click="emit('manage-hosts')">管理 SSH 主机</n-button>
+            <n-button text type="primary" size="small" @click="emit('manage-hosts')">管理远程服务器</n-button>
             <p v-if="!form.ssh.host_id&&form.ssh.host" class="cert-export-panel__tip">历史连接配置仍保留；建议选择已迁移的主机。</p>
           </template>
           <template v-if="hostEditor">
@@ -145,7 +145,7 @@
                   <small>{{keyName?'点击更换文件':'支持 PEM、KEY、OpenSSH、无扩展名及 ZIP'}}</small>
                 </button>
                 <input ref="sshKeyPasteInput" type="file" class="file-input" @change="onSSHKeyPasteFile" data-testid="ssh-key-file"/>
-                <n-select v-if="keyCandidates.length>1" :value="keyChoice" :options="keyCandidates.map((k,i)=>({label:k.name+' · '+k.format,value:i}))" placeholder="检测到多个私钥，请选择" @update:value="chooseKey"/>
+                <n-select v-if="keyCandidates.length>1" data-testid="ssh-key-candidates" :value="keyChoice" :options="keyCandidates.map((k,i)=>({label:k.name+' · '+k.format,value:i}))" placeholder="检测到多个私钥，请选择" @update:value="chooseKey"/>
                 <n-alert v-if="keyError" type="error" :bordered="false">{{keyError}}</n-alert>
                 <n-button v-if="keyError||keyCandidates.length>1&&keyChoice===null" text size="small" @click="cancelKeyImport">取消此次文件导入</n-button>
                 <n-alert v-if="form.ssh.private_key&&keyFormat(form.ssh.private_key)&&keyFormat(form.ssh.private_key)!=='PPK'" type="success" :bordered="false">已识别 {{keyFormat(form.ssh.private_key)}} 私钥（实际有效性将在连接测试时验证）</n-alert>

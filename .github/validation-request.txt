@@ -9,3 +9,5 @@ ssh-host-first-use-confirmation
 ssh-private-key-import-and-verified-save
 
 ssh-key-archive-and-auth-regression
+
+remote-deployment-labels-password-validation

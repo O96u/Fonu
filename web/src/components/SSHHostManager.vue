@@ -14,13 +14,15 @@ const loading=ref(false)
 const probing=ref(false)
 const keyImportBlocked=ref(false)
 const verifiedAlgorithm=ref('')
+const draftResult=ref<{ok:boolean;detail:string}|null>(null)
+const operation=ref<'test'|'save'|null>(null)
 const confirming=ref(false)
 let request=0
 const form=reactive(emptyExportForm())
 const message=useMessage(),dialog=useDialog()
 const filtered=computed(()=>hosts.value.filter(h=>[h.name,h.ssh.host,h.ssh.username].join(' ').toLowerCase().includes(query.value.trim().toLowerCase())))
 const selected=computed(()=>hosts.value.find(h=>h.id===id.value))
-function clear(){keyImportBlocked.value=false;verifiedAlgorithm.value='';editing.value=false;id.value=0;name.value='';Object.assign(form,emptyExportForm())}
+function clear(){keyImportBlocked.value=false;verifiedAlgorithm.value='';draftResult.value=null;editing.value=false;id.value=0;name.value='';Object.assign(form,emptyExportForm())}
 async function refresh(){const token=++request;loading.value=true;error.value='';try{const rows=asList(await api.listSSHHosts());if(token!==request)return;hosts.value=rows;emit('changed',rows)}catch(e){if(token===request)error.value=e instanceof Error?e.message:'读取主机失败'}finally{if(token===request)loading.value=false}}
 watch(open,v=>{if(v){clear();query.value='';void refresh()}else clear()})
 function edit(h?:SSHHostRecord){
@@ -38,20 +40,29 @@ watch(()=>[form.ssh.host,form.ssh.port],(next,previous)=>{
 },{flush:'sync'})
 const editorSnapshot=ref('')
 function snapshot(){return JSON.stringify({name:name.value,ssh:exportPayload(form).ssh})}
-watch(()=>snapshot(),()=>{verifiedAlgorithm.value=''},{flush:'sync'})
+watch(()=>snapshot(),()=>{verifiedAlgorithm.value='';draftResult.value=null},{flush:'sync'})
 function back(){
  if(busy.value||probing.value||confirming.value)return
  if(snapshot()===editorSnapshot.value){clear();return}
  dialog.warning({title:'放弃未保存修改？',content:'当前 SSH 主机配置尚未保存。',positiveText:'放弃修改',negativeText:'继续编辑',onPositiveClick:clear})
 }
 async function persist(testOnly=false){
- busy.value=true
+ busy.value=true;operation.value=testOnly?'test':'save';draftResult.value=null;verifiedAlgorithm.value=''
+ const before=snapshot()
  try{
-  if(testOnly){const result=await api.testSSHHostDraft(id.value,name.value,exportPayload(form).ssh!);verifiedAlgorithm.value=result.key_algorithm||'';message.success('主机身份及登录验证通过（未保存，未测试部署目录）');return}
-  await api.saveSSHHost(id.value,name.value,exportPayload(form).ssh!);message.success('SSH 登录验证通过，主机已保存');clear();await refresh()
- }
- catch(e){message.error(e instanceof Error?e.message:'保存失败')}
- finally{busy.value=false}
+  if(testOnly){
+   const result=await api.testSSHHostDraft(id.value,name.value,exportPayload(form).ssh!)
+   if(snapshot()!==before||!editing.value)return
+   verifiedAlgorithm.value=result.key_algorithm||''
+   draftResult.value={ok:true,detail:'连接验证通过（未保存，未测试部署目录权限）'}
+   message.success(draftResult.value.detail);return
+  }
+  await api.saveSSHHost(id.value,name.value,exportPayload(form).ssh!);message.success('连接验证通过，远程服务器已保存');clear();await refresh()
+ }catch(e){
+  const detail=e instanceof Error?e.message:testOnly?'连接测试失败':'保存失败'
+  if(editing.value&&snapshot()===before)draftResult.value={ok:false,detail}
+  message.error(detail)
+ }finally{busy.value=false;operation.value=null}
 }
 async function save(testOnly=false){
  if(busy.value||probing.value||confirming.value)return
@@ -66,7 +77,7 @@ async function save(testOnly=false){
  const connection=connectionSnapshot()
  if(connection.proxy_enabled&&form.ssh.has_proxy_password&&!connection.proxy_password){message.warning('请重新填写代理密码，以便获取主机指纹');return}
  const before=snapshot()
- probing.value=true
+ draftResult.value=null;verifiedAlgorithm.value='';operation.value=testOnly?'test':'save';probing.value=true
  try{
   const {fingerprint}=await api.probeSSHHostKey(connection)
   if(!editing.value||snapshot()!==before){message.warning('连接配置已改变，请重新获取指纹');return}
@@ -81,8 +92,8 @@ async function save(testOnly=false){
    form.ssh.host_key_fingerprint=fingerprint
    await persist(testOnly)
   },onNegativeClick:()=>{confirming.value=false},onClose:()=>{confirming.value=false}})
- }catch(e){message.error(e instanceof Error?e.message:'获取主机指纹失败')}
- finally{probing.value=false}
+ }catch(e){const detail=e instanceof Error?e.message:'获取主机指纹失败';draftResult.value={ok:false,detail};message.error(detail)}
+ finally{probing.value=false;if(!busy.value)operation.value=null}
 }
 async function test(h:SSHHostRecord){
  testing.value=h.id
@@ -91,15 +102,15 @@ async function test(h:SSHHostRecord){
  finally{testing.value=0;await refresh()}
 }
 function remove(h:SSHHostRecord){
- dialog.warning({title:'删除 SSH 主机',content:'确定删除 '+h.name+'？不会删除远程文件。',positiveText:'删除',negativeText:'取消',onPositiveClick:async()=>{try{await api.deleteSSHHost(h.id);await refresh()}catch(e){message.error(e instanceof Error?e.message:'删除失败')}}})
+ dialog.warning({title:'删除远程服务器',content:'确定删除 '+h.name+'？不会删除远程文件。',positiveText:'删除',negativeText:'取消',onPositiveClick:async()=>{try{await api.deleteSSHHost(h.id);await refresh()}catch(e){message.error(e instanceof Error?e.message:'删除失败')}}})
 }
 </script>
 <template>
- <n-modal v-model:show="open" preset="card" title="SSH 主机管理" :style="{width:'min(760px,94vw)',maxHeight:'calc(100dvh - 32px)'}" :content-style="{overflowY:'auto',maxHeight:'calc(100dvh - 140px)'}" :mask-closable="!busy&&!probing&&!confirming&&!editing" :close-on-esc="!busy&&!probing&&!confirming&&!editing" :closable="!editing&&!busy">
+ <n-modal v-model:show="open" preset="card" title="远程部署管理" :style="{width:'min(760px,94vw)',maxHeight:'calc(100dvh - 32px)'}" :content-style="{overflowY:'auto',maxHeight:'calc(100dvh - 140px)'}" :mask-closable="!busy&&!probing&&!confirming&&!editing" :close-on-esc="!busy&&!probing&&!confirming&&!editing" :closable="!editing&&!busy">
   <div v-if="!editing" class="host-list">
-   <small>集中管理远程部署主机，证书仅保存主机引用及部署目录。</small>
-   <div class="host-toolbar"><n-input v-model:value="query" placeholder="搜索名称、地址或用户名" clearable/><n-button type="primary" @click="edit()">添加主机</n-button></div>
-   <div v-if="loading" class="host-empty" role="status">正在加载 SSH 主机…</div>
+   <small>管理用于证书自动上传的远程服务器，通过 SSH / SFTP 连接，不提供 SSH 终端。</small>
+   <div class="host-toolbar"><n-input v-model:value="query" placeholder="搜索名称、地址或用户名" clearable/><n-button type="primary" @click="edit()">添加服务器</n-button></div>
+   <div v-if="loading" class="host-empty" role="status">正在加载远程服务器…</div>
    <n-alert v-if="error" type="error">{{error}} <n-button text @click="refresh">重试</n-button></n-alert>
    <div v-for="host in filtered" :key="host.id" class="host-row">
     <div class="host-head"><div><strong>{{host.name}}</strong><small>{{host.ssh.username}}@{{host.ssh.host}}:{{host.ssh.port}}</small></div><n-tag size="small" :type="host.credential_error?'warning':!host.tested_at?'default':host.test_ok?'success':'error'">{{host.credential_error?'凭据失效':!host.tested_at?'未验证':host.test_ok?'最近测试通过':'最近测试失败'}}</n-tag></div>
@@ -108,18 +119,18 @@ function remove(h:SSHHostRecord){
     <small v-if="host.tested_at">最近测试：{{new Date(host.tested_at).toLocaleString()}}</small>
     <n-space justify="end"><n-button size="small" quaternary :loading="testing===host.id" @click="test(host)">测试连接</n-button><n-button size="small" quaternary @click="edit(host)">编辑</n-button><n-button size="small" quaternary type="error" :disabled="!!host.references?.length" @click="remove(host)">删除</n-button></n-space>
    </div>
-   <div v-if="!filtered.length&&!error&&!loading" class="host-empty">{{hosts.length ? '没有匹配的主机' : '暂无 SSH 主机，请添加'}}</div>
+   <div v-if="!filtered.length&&!error&&!loading" class="host-empty">{{hosts.length ? '没有匹配的主机' : '暂无远程服务器，请添加'}}</div>
   </div>
   <div v-else class="host-editor">
-   <div class="host-editor-heading"><n-button quaternary circle aria-label="返回主机列表" title="返回主机列表" :disabled="busy||probing||confirming" @click="back"><template #icon><n-icon :component="ChevronBackOutline"/></template></n-button><div><strong>{{id ? '编辑主机' : '添加主机'}}</strong><small>填写连接信息，首次保存时确认主机身份</small></div></div>
+   <div class="host-editor-heading"><n-button quaternary circle aria-label="返回服务器列表" title="返回服务器列表" :disabled="busy||probing||confirming" @click="back"><template #icon><n-icon :component="ChevronBackOutline"/></template></n-button><div><strong>{{id ? '编辑服务器' : '添加服务器'}}</strong><small>填写连接信息，首次保存时确认主机身份</small></div></div>
    <n-form label-placement="top" :disabled="busy||probing||confirming">
-   <n-form-item label="主机名称" required><n-input v-model:value="name" placeholder="例如：家庭服务器" data-testid="ssh-host-name"/></n-form-item>
+   <n-form-item label="服务器名称" required><n-input v-model:value="name" placeholder="例如：家庭服务器" data-testid="ssh-host-name"/></n-form-item>
    <n-alert v-if="selected?.credential_error" type="warning">历史凭据无法解密，保存时必须重新填写认证信息。</n-alert>
    <CertExportFields :form="form" :host-busy="busy||probing||confirming" host-editor @key-import-state="keyImportBlocked=$event" @update:form="Object.assign(form,$event)"/>
-   <n-alert v-if="verifiedAlgorithm" type="success" :bordered="false">密钥算法：{{verifiedAlgorithm}} · 登录验证通过</n-alert>
+   <n-alert v-if="draftResult" :type="draftResult.ok?'success':'error'" :bordered="false" data-testid="remote-connection-result">{{draftResult.detail}}<template v-if="draftResult.ok&&verifiedAlgorithm"> · 密钥算法：{{verifiedAlgorithm}}</template></n-alert>
    </n-form>
   </div>
-  <template #footer v-if="editing"><div class="host-footer"><n-button :disabled="busy||probing||confirming" @click="back">取消</n-button><n-button :disabled="busy||probing||confirming" @click="save(true)">测试连接</n-button><n-button type="primary" :loading="busy||probing" :disabled="confirming" @click="save(false)">{{probing?'正在获取主机指纹…':'保存主机'}}</n-button></div></template>
+  <template #footer v-if="editing"><div class="host-footer"><n-button :disabled="busy||probing||confirming" @click="back">取消</n-button><n-button :loading="(busy||probing)&&operation==='test'" :disabled="busy||probing||confirming" @click="save(true)">测试连接</n-button><n-button type="primary" :loading="(busy||probing)&&operation==='save'" :disabled="busy||probing||confirming" @click="save(false)">保存服务器</n-button></div></template>
  </n-modal>
 </template>
 <style scoped>

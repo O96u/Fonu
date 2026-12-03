@@ -59,7 +59,8 @@ try{
   else if(url.pathname==='/api/proxies'&&method==='GET')data=rules
   else if(url.pathname==='/api/proxy-entries/reorder'&&method==='PUT'){const {ids}=route.request().postDataJSON();entryOrders.push(ids);const order=ids.map((id,i)=>({...entries.find(e=>e.id===id),sort_order:i+1}));entries.splice(0,entries.length,...order);data={}}
   else if(url.pathname==='/api/proxy-entries')data=entries
-  else if(url.pathname==='/api/certificate-ssh-hosts/test-draft'&&method==='POST'){const p=route.request().postDataJSON();assert.ok(p.ssh.host_key_fingerprint);data={ok:true}}
+  else if(url.pathname==='/api/certificate-ssh-hosts/test-draft'&&method==='POST'){const p=route.request().postDataJSON();assert.ok(p.ssh.host_key_fingerprint);assert.equal(p.ssh.auth_type,'password');if(p.ssh.password==='wrong-password')return route.fulfill({status:400,json:{error:'SSH 认证失败'}});assert.equal(p.ssh.password,'fixture-password');data={ok:true}}
+  else if(url.pathname==='/api/credentials/status')data={items:[],valid:0,invalid:0}
   else if(url.pathname==='/api/certificate-ssh-hosts/probe-key'&&method==='POST'){const p=route.request().postDataJSON();assert.equal(p.host,'192.0.2.2');assert.equal('password' in p,false);assert.equal('private_key' in p,false);data={fingerprint:'SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'}}
   else if(url.pathname==='/api/certificate-ssh-hosts'&&method==='GET')data=sshHosts
   else if(url.pathname==='/api/certificate-ssh-hosts'&&method==='POST'){const h=route.request().postDataJSON();const id=hostSequence++;sshHosts.push({id,name:h.name,ssh:{...h.ssh,password:'',has_password:true},references:[],credential_error:false,tested_at:'',test_ok:false});data={id}}
@@ -533,6 +534,8 @@ try{
  renewalFixture=true
  await page.setViewportSize({width:1440,height:980})
  await page.goto(base+'/certificates')
+ await page.getByTestId('ssh-host-manager').getByText('远程部署',{exact:true}).waitFor()
+ await page.getByTestId('credential-status').waitFor({state:'hidden'})
  await page.locator('.cert-wide').getByRole('button',{name:'待同步',exact:true}).click()
  const renewal=page.getByTestId('certificate-renewal-detail')
  await renewal.getByText('到期前 7 天',{exact:true}).waitFor()
@@ -556,7 +559,7 @@ try{
  assert.equal(await nearExpiry.getByText('已过期',{exact:true}).count(),0)
  // SSH hosts CRUD and import preview.
  await page.getByTestId('ssh-host-manager').click()
- const manager=page.locator('.n-card').filter({has:page.getByText('SSH 主机管理',{exact:true})}).last()
+ const manager=page.locator('.n-card').filter({has:page.getByText('远程部署管理',{exact:true})}).last()
  await manager.getByText('历史主机',{exact:true}).waitFor()
  const hostSearch=manager.getByPlaceholder('搜索名称、地址或用户名')
  await hostSearch.fill('不存在的测试主机')
@@ -564,7 +567,7 @@ try{
  await hostSearch.fill('')
  await manager.getByText('历史主机',{exact:true}).waitFor()
  assert.equal(await manager.locator('.host-row').filter({hasText:'历史主机'}).getByRole('button',{name:'删除',exact:true}).isDisabled(),true)
- await manager.getByRole('button',{name:'添加主机',exact:true}).click()
+ await manager.getByRole('button',{name:'添加服务器',exact:true}).click()
  await manager.getByTestId('ssh-host-name').locator('input').fill('新主机')
  await manager.getByTestId('ssh-host-address').locator('input').fill('192.0.2.2')
  await manager.getByTestId('ssh-host-username').locator('input').fill('admin')
@@ -573,25 +576,32 @@ try{
  await manager.getByTestId('ssh-key-file').setInputFiles({name:'id_ed25519',mimeType:'application/octet-stream',buffer:Buffer.from(keyText)})
  await manager.getByText('已识别 OpenSSH 私钥（实际有效性将在连接测试时验证）',{exact:true}).waitFor()
  await manager.getByTestId('ssh-key-file').setInputFiles({name:'keys.zip',mimeType:'application/zip',buffer:keyZip([['id_ed25519',keyText],['id_ed25519.pub','ssh-ed25519 public'],['id_rsa',keyText]])})
- await manager.getByText('检测到多个私钥，请选择',{exact:true}).click()
+ await manager.getByTestId('ssh-key-candidates').locator('.n-base-selection-label').click()
  await page.getByText('id_rsa · OpenSSH',{exact:true}).click()
- await manager.getByText('id_rsa',{exact:true}).waitFor()
+ await manager.getByTestId('ssh-key-drop').getByText('id_rsa',{exact:true}).waitFor()
  await manager.getByTestId('ssh-key-file').setInputFiles({name:'public.pub',mimeType:'text/plain',buffer:Buffer.from('ssh-ed25519 public')})
  await manager.getByText('未识别到私钥。公钥（.pub）、证书或其他文件不能用于 SSH 登录。',{exact:true}).waitFor()
  await manager.getByRole('button',{name:'取消此次文件导入',exact:true}).click()
  await manager.getByText('密码',{exact:true}).click()
- await manager.getByTestId('ssh-host-password').locator('input').fill('fixture-password')
- await manager.getByRole('button',{name:'保存主机',exact:true}).click()
+ await manager.getByTestId('ssh-host-password').locator('input').fill('wrong-password')
+ await manager.getByRole('button',{name:'测试连接',exact:true}).click()
  await page.getByText('首次信任 SSH 主机',{exact:true}).waitFor()
  assert.equal(sshHosts.length,1)
- await page.getByRole('button',{name:'确认信任并保存',exact:true}).click()
+ await page.getByRole('button',{name:'确认信任并测试',exact:true}).click()
+ await manager.getByTestId('remote-connection-result').getByText('SSH 认证失败',{exact:true}).waitFor()
+ assert.equal(sshHosts.length,1)
+ await manager.getByTestId('ssh-host-password').locator('input').fill('fixture-password')
+ await manager.getByRole('button',{name:'测试连接',exact:true}).click()
+ await manager.getByTestId('remote-connection-result').getByText('连接验证通过（未保存，未测试部署目录权限）',{exact:true}).waitFor()
+ assert.equal(sshHosts.length,1)
+ await manager.getByRole('button',{name:'保存服务器',exact:true}).click()
  const added=manager.locator('.host-row').filter({hasText:'新主机'})
  await added.waitFor()
  await added.getByRole('button',{name:'测试连接',exact:true}).click()
  await added.getByText('最近测试通过',{exact:true}).waitFor()
  await added.getByRole('button',{name:'编辑',exact:true}).click()
  await manager.getByTestId('ssh-host-name').locator('input').fill('修改主机')
- await manager.getByRole('button',{name:'保存主机',exact:true}).click()
+ await manager.getByRole('button',{name:'保存服务器',exact:true}).click()
  await manager.getByText('修改主机',{exact:true}).waitFor()
  await manager.locator('.host-row').filter({hasText:'修改主机'}).getByRole('button',{name:'删除',exact:true}).click()
  await page.locator('.n-dialog').getByRole('button',{name:'删除',exact:true}).click()

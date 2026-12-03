@@ -5,7 +5,7 @@
   >
     <template #actions>
       <n-button @click="openImport">导入证书</n-button>
-      <n-button data-testid="ssh-host-manager" @click="showSSHHosts=true">SSH 主机</n-button>
+      <n-button data-testid="ssh-host-manager" @click="showSSHHosts=true">远程部署</n-button>
       <n-button type="primary" @click="openApply">
         <template #icon><n-icon :component="AddOutline" :size="18" /></template>
         申请证书
@@ -16,7 +16,7 @@
   <LoadError v-if="loadError" :message="loadError" @retry="load" />
 
   <template v-else>
-    <CredentialStatusPanel :modules="['certificate']"/>
+    <CredentialStatusPanel :modules="['certificate']" issues-only/>
     <div class="stats-row">
       <button v-for="stat in certificateStats" :key="stat.key" type="button" class="stat-card stat-filter" :aria-pressed="statusFilter === stat.key" @click="statusFilter = statusFilter === stat.key ? 'all' : stat.key">
         <span class="stat-filter__label"><n-icon :component="stat.icon" :class="'stat-card__icon stat-card__icon--' + stat.tone" />{{ stat.label }}</span>
