@@ -189,16 +189,15 @@ func (m *Manager) ApplyWithOptions(ctx context.Context, rules []proxy.Rule, cert
 	if err != nil { return ApplyResult{}, err }
 	defer os.Remove(tmpPath)
 
-	if err := ValidateConfigSyntax(content); err != nil {
-		_ = os.Remove(tmpPath)
-		return ApplyResult{}, err
-	}
 	if m.available() {
 		if err := m.validate(ctx, tmpPath); err != nil {
 			_ = os.Remove(tmpPath)
 			return ApplyResult{}, err
 		}
 	} else {
+		if err := ValidateConfigSyntax(content); err != nil {
+			return ApplyResult{}, err
+		}
 		m.logger.Warn("nginx binary not found, applied syntax-only validation", "bin", m.cfg.NginxBin)
 	}
 
@@ -288,10 +287,10 @@ func (m *Manager) ValidateOnlyWithOptions(ctx context.Context, rules []proxy.Rul
 	if err != nil {
 		return err
 	}
-	if err := ValidateConfigSyntax(content); err != nil {
-		return err
-	}
 	if !m.available() {
+		if err := ValidateConfigSyntax(content); err != nil {
+			return err
+		}
 		m.logger.Warn("nginx binary not found, syntax-only validation", "bin", m.cfg.NginxBin)
 		return nil
 	}
@@ -512,10 +511,10 @@ func (m *Manager) isRunningQuick() bool {
 func (m *Manager) ValidateContent(ctx context.Context, content string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if err := ValidateConfigSyntax(content); err != nil {
-		return err
-	}
 	if !m.available() {
+		if err := ValidateConfigSyntax(content); err != nil {
+			return err
+		}
 		m.logger.Warn("nginx binary not found, syntax-only validation", "bin", m.cfg.NginxBin)
 		return nil
 	}

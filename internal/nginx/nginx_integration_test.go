@@ -49,6 +49,28 @@ func TestApplyWithNginxIfAvailable(t *testing.T) {
 	first,err:=mgr.Apply(ctx,rules,nil);if err!=nil{t.Fatal(err)}
 	if workerConfirmationSupported()&&!first.Confirmed{t.Fatal("worker not confirmed")}
 	check("first")
+	rules[0].Security.BlockSensitivePaths = true
+	rules[0].Security.AllowedMethods = []string{"GET", "HEAD", "POST"}
+	if _, err := mgr.Apply(ctx, rules, nil); err != nil {
+		t.Fatalf("apply request protection: %v", err)
+	}
+	check("first")
+	checkStatus := func(method, path string, want int) {
+		t.Helper()
+		client := http.Client{Timeout: 2*time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+		req, err := http.NewRequestWithContext(ctx, method, fmt.Sprintf("http://127.0.0.1:%d%s", port, path), nil)
+		if err != nil { t.Fatal(err) }
+		req.Host = "nas.example.com"
+		res, err := client.Do(req)
+		if err != nil { t.Fatal(err) }
+		defer res.Body.Close()
+		if res.StatusCode != want { t.Fatalf("%s %s: got %d, want %d", method, path, res.StatusCode, want) }
+	}
+	for _, path := range []string{"/.env", "/.git/config", "/.svn/entries"} {
+		checkStatus(http.MethodGet, path, http.StatusForbidden)
+	}
+	checkStatus(http.MethodDelete, "/", http.StatusMethodNotAllowed)
+	checkStatus(http.MethodPost, "/", http.StatusOK)
 	same,err:=mgr.Apply(ctx,rules,nil);if err!=nil{t.Fatal(err)}
 	if workerConfirmationSupported()&&!same.Unchanged{t.Fatal("unchanged publication should not reload")}
 	rules[0].Upstream=second.URL

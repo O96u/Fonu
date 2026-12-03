@@ -226,10 +226,10 @@ func writeLocationSecurity(b *strings.Builder, cfg config.Config, rule proxy.Rul
 		fmt.Fprintf(b, "        client_max_body_size %dm;\n", sec.MaxBodyMB)
 	}
 	if sec.BlockSensitivePaths {
-		b.WriteString("        if ($uri ~* \"(^|/)[.](env([./]|$)|git(/|$)|svn(/|$))\") { return 403; }\n")
+		b.WriteString("        if ($uri ~* \"(^|/)[.](env([./]|$)|git(/|$)|svn(/|$))\") {\n            return 403;\n        }\n")
 	}
 	if len(sec.AllowedMethods)>0 {
-		fmt.Fprintf(b, "        if ($request_method !~ \"^(%s)$\") { return 405; }\n", strings.Join(sec.AllowedMethods,"|"))
+		fmt.Fprintf(b, "        if ($request_method !~ \"^(%s)$\") {\n            return 405;\n        }\n", strings.Join(sec.AllowedMethods,"|"))
 	}
 	writeLocationSecurityComments(b, rule, opts)
 

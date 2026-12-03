@@ -64,11 +64,14 @@ func TestGenerateSecurityDirectives(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generate: %v", err)
 	}
+	if err := ValidateConfigSyntax(content); err != nil {
+		t.Fatalf("generated security config failed syntax validation: %v", err)
+	}
 	checks := []string{
 		"allow 10.0.0.0/8;",
 		"client_max_body_size 128m;",
-		"if ($uri ~*",
-		"if ($request_method !~ \"^(GET|HEAD|POST)$\")",
+		"if ($uri ~* \"(^|/)[.](env([./]|$)|git(/|$)|svn(/|$))\") {\n            return 403;\n        }",
+		"if ($request_method !~ \"^(GET|HEAD|POST)$\") {\n            return 405;\n        }",
 		"add_header Referrer-Policy",
 		"allow 203.0.113.10;",
 		"deny 8.8.8.8;",

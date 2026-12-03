@@ -35,6 +35,10 @@ func TestApplyWithoutNginxBinary(t *testing.T) {
 		Hosts:        []proxy.Host{{Hostname: "nas.example.com"}},
 		HTTPSEnabled: false,
 		Enabled:      true,
+		Security: proxy.SecurityConfig{
+			BlockSensitivePaths: true,
+			AllowedMethods: []string{"GET", "HEAD", "POST"},
+		},
 	}}
 
 	result, err := mgr.Apply(context.Background(), rules, nil)
