@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+ "math"
 	"strings"
 	"time"
 
@@ -13,6 +14,8 @@ import (
 )
 
 type Record struct {
+ Renewal RenewalState `json:"renewal"`
+ ExportCredentialError string `json:"export_credential_error,omitempty"`
 	AutoRenew bool `json:"auto_renew"`
 	DNSConfigID int64 `json:"dns_config_id"`
 	ID          int64      `json:"id"`
@@ -45,7 +48,7 @@ func NewStore(db *sql.DB, boxes ...*secret.Box) *Store {
 func (s *Store) List(ctx context.Context) ([]Record, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, domain, COALESCE(name, ''), COALESCE(domains, ''), wildcard, COALESCE(acme_ca, ''), COALESCE(cert_path, ''), COALESCE(key_path, ''),
-		       expires_at, last_renew_at, status, COALESCE(last_error, ''), COALESCE(export_json, ''), auto_renew, dns_config_id
+		       expires_at, last_renew_at, status, COALESCE(last_error, ''), COALESCE(export_json, ''), auto_renew, dns_config_id, renewal_json
 		FROM certificates ORDER BY id ASC
 	`)
 	if err != nil {
@@ -55,7 +58,7 @@ func (s *Store) List(ctx context.Context) ([]Record, error) {
 
 	var records []Record
 	for rows.Next() {
-		rec, err := s.scanRecord(rows)
+		rec, err := s.scanRecord(rows,true)
 		if err != nil {
 			return nil, err
 		}
@@ -65,9 +68,20 @@ func (s *Store) List(ctx context.Context) ([]Record, error) {
 }
 
 func (s *Store) Upsert(ctx context.Context, domain string, wildcard bool, domainsJSON, acmeCA, certPath, keyPath string, expiresAt time.Time, status string, lastError string) (Record, error) {
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO certificates(domain, domains, wildcard, acme_ca, cert_path, key_path, expires_at, last_renew_at, status, last_error, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'), ?, ?, datetime('now'))
+ return s.upsert(ctx,domain,wildcard,domainsJSON,acmeCA,certPath,keyPath,expiresAt,status,lastError,RenewalState{},false)
+}
+
+// UpsertRenewed commits the signed certificate metadata and pending delivery
+// stages in one SQLite statement. A restart cannot mistake issuance for delivery.
+func (s *Store) UpsertRenewed(ctx context.Context, domain string, wildcard bool, domainsJSON, acmeCA, certPath,keyPath string,expiresAt time.Time) (Record,error) {
+ now:=time.Now().UTC()
+ return s.upsert(ctx,domain,wildcard,domainsJSON,acmeCA,certPath,keyPath,expiresAt,"ok","",RenewalState{IssuedAt:&now,LastCheckedAt:&now,Gateway:"pending",Local:"pending",SSH:"pending"},true)
+}
+func (s *Store) upsert(ctx context.Context, domain string,wildcard bool,domainsJSON,acmeCA,certPath,keyPath string,expiresAt time.Time,status,lastError string,state RenewalState,tolerant bool)(Record,error){
+ raw,err:=json.Marshal(state);if err!=nil{return Record{},err}
+ _, err = s.db.ExecContext(ctx, `
+		INSERT INTO certificates(domain, domains, wildcard, acme_ca, cert_path, key_path, expires_at, last_renew_at, status, last_error, updated_at, renewal_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'), ?, ?, datetime('now'), ?)
 		ON CONFLICT(domain) DO UPDATE SET
 			domains = excluded.domains,
 			wildcard = excluded.wildcard,
@@ -78,12 +92,13 @@ func (s *Store) Upsert(ctx context.Context, domain string, wildcard bool, domain
 			last_renew_at = datetime('now'),
 			status = excluded.status,
 			last_error = excluded.last_error,
+   renewal_json = excluded.renewal_json,
 			updated_at = datetime('now')
-	`, domain, domainsJSON, boolInt(wildcard), acmeCA, certPath, keyPath, expiresAt.UTC().Format(time.RFC3339), status, lastError)
+	`, domain, domainsJSON, boolInt(wildcard), acmeCA, certPath, keyPath, expiresAt.UTC().Format(time.RFC3339), status, lastError,string(raw))
 	if err != nil {
 		return Record{}, err
 	}
-	return s.GetByDomain(ctx, domain)
+	return s.getByDomain(ctx, domain,tolerant)
 }
 
 func (s *Store) SetDNSConfig(ctx context.Context, domain string, id int64) error {
@@ -180,39 +195,57 @@ func (s *Store) Delete(ctx context.Context, domain string) error {
 }
 
 func (s *Store) GetByDomain(ctx context.Context, domain string) (Record, error) {
-	row := s.db.QueryRowContext(ctx, `
+ return s.getByDomain(ctx,domain,false)
+}
+// GetForRenewal permits unrelated local certificate work when deployment
+// credentials cannot be decrypted. It never returns guessed plaintext.
+func (s *Store) GetForRenewal(ctx context.Context,domain string)(Record,error){
+ return s.getByDomain(ctx,domain,true)
+}
+func (s *Store) getByDomain(ctx context.Context,domain string,tolerant bool)(Record,error){
+ row := s.db.QueryRowContext(ctx, `
 		SELECT id, domain, COALESCE(name, ''), COALESCE(domains, ''), wildcard, COALESCE(acme_ca, ''), COALESCE(cert_path, ''), COALESCE(key_path, ''),
-		       expires_at, last_renew_at, status, COALESCE(last_error, ''), COALESCE(export_json, ''), auto_renew, dns_config_id
+		       expires_at, last_renew_at, status, COALESCE(last_error, ''), COALESCE(export_json, ''), auto_renew, dns_config_id, renewal_json
 		FROM certificates WHERE domain = ?
 	`, domain)
-	rec, err := s.scanRecord(row)
+	rec, err := s.scanRecord(row,tolerant)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Record{}, fmt.Errorf("证书不存在")
 	}
 	return rec, err
 }
 
-func (s *Store) scanRecord(row interface{ Scan(dest ...any) error }) (Record, error) {
+func (s *Store) scanRecord(row interface{ Scan(dest ...any) error },tolerant bool) (Record, error) {
 	var rec Record
 	var wildcard, autoRenew int
 	var domainsJSON string
 	var expiresAt, lastRenewAt sql.NullString
-	var exportJSON string
-	if err := row.Scan(&rec.ID, &rec.Domain, &rec.Name, &domainsJSON, &wildcard, &rec.ACMECA, &rec.CertPath, &rec.KeyPath, &expiresAt, &lastRenewAt, &rec.Status, &rec.LastError, &exportJSON, &autoRenew, &rec.DNSConfigID); err != nil {
+	var exportJSON,renewalJSON string
+	if err := row.Scan(&rec.ID, &rec.Domain, &rec.Name, &domainsJSON, &wildcard, &rec.ACMECA, &rec.CertPath, &rec.KeyPath, &expiresAt, &lastRenewAt, &rec.Status, &rec.LastError, &exportJSON, &autoRenew, &rec.DNSConfigID,&renewalJSON); err != nil {
 		return Record{}, err
 	}
 	exportCfg, err := s.decodeExportConfig(exportJSON)
-	if err != nil {
-		return Record{}, err
-	}
-	rec.Export = exportCfg
+ if err != nil {
+  if !tolerant{return Record{},err}
+  // Preserve deployment metadata for display and local copying, but never
+  // expose or reuse failed SSH credentials. Editing still uses strict reads.
+  var envelope exportEnvelope
+  if json.Unmarshal([]byte(exportJSON),&envelope)!=nil{return Record{},err}
+  exportCfg=envelope.ExportConfig.RedactSecrets()
+  rec.ExportCredentialError="证书部署凭据无法解密，请重新配置"
+ }
+ if err:=json.Unmarshal([]byte(renewalJSON),&rec.Renewal);err!=nil{return Record{},fmt.Errorf("证书续签状态格式无效")}
+ rec.Export = exportCfg
 	rec.Wildcard = wildcard == 1
 	rec.AutoRenew = autoRenew == 1 && rec.ACMECA != "imported"
 	rec.Domains = decodeDomains(domainsJSON, rec.Domain, rec.Wildcard)
 	if expiresAt.Valid {
 		t := parseTime(expiresAt.String)
-		rec.ExpiresAt = &t
-		rec.DaysLeft = int(time.Until(t).Hours() / 24)
+		if !t.IsZero(){
+   rec.ExpiresAt=&t
+   days:=time.Until(t).Hours()/24
+   if days>0{rec.DaysLeft=int(math.Ceil(days))}else{rec.DaysLeft=int(math.Floor(days))}
+  }
 	}
 	if lastRenewAt.Valid {
 		t := parseTime(lastRenewAt.String)

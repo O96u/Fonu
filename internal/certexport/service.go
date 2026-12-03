@@ -35,7 +35,7 @@ func (s *Service) SyncAllEnabled(ctx context.Context) {
 		return
 	}
 	for _, rec := range records {
-		if !exportSyncEnabled(rec.Export) {
+		if rec.Renewal.Pending() || !exportSyncEnabled(rec.Export) {
 			continue
 		}
 		if err := s.SyncRecord(ctx, rec.Domain); err != nil {
@@ -86,14 +86,27 @@ func exportSyncEnabled(cfg certstore.ExportConfig) bool {
 	return cfg.Enabled && len(cfg.Targets) > 0
 }
 
+// SyncRenewalChannel retries only one requested channel, never another successful hook.
+func (s *Service) SyncRenewalChannel(ctx context.Context,domain,channel string)error{
+ if channel!="local"&&channel!="ssh"{return fmt.Errorf("未知部署渠道")}
+ rec,err:=s.certs.GetForRenewal(ctx,domain);if err!=nil{return err}
+ return s.syncRecordChannel(ctx,rec,false,channel)
+}
 func (s *Service) syncRecord(ctx context.Context, rec certstore.Record, remove bool) error {
-	s.deploymentMu.Lock()
+ return s.syncRecordChannel(ctx,rec,remove,"")
+}
+func (s *Service) syncRecordChannel(ctx context.Context,rec certstore.Record,remove bool,channel string)error{
+ s.deploymentMu.Lock()
 	defer s.deploymentMu.Unlock()
 	if err:=ctx.Err();err!=nil{return err}
-	if !remove { latest,err:=s.certs.GetByDomain(ctx,rec.Domain);if err!=nil{return err};rec=latest }
+	if !remove {
+  var latest certstore.Record;var err error
+  if channel==""{latest,err=s.certs.GetByDomain(ctx,rec.Domain)}else{latest,err=s.certs.GetForRenewal(ctx,rec.Domain)}
+  if err!=nil{return err};rec=latest
+ }
 	cfg := rec.Export
 	if !exportSyncEnabled(cfg) {
-		if remove {
+		if remove || channel!="" {
 			return nil
 		}
 		return fmt.Errorf("未启用本地映射或 SSH 上传")
@@ -102,7 +115,7 @@ func (s *Service) syncRecord(ctx context.Context, rec certstore.Record, remove b
 	display := displayName(rec)
 	var firstErr error
 
-	if cfg.Enabled && len(cfg.Targets) > 0 {
+	if (channel==""||channel=="local")&&cfg.Enabled && len(cfg.Targets) > 0 {
 		err := s.syncStorages(ctx, cfg, names, display, remove)
 		s.recordLocalSyncResult(ctx, rec.Domain, err)
 		s.recordDeployment(ctx, rec.Domain, "local", remove, err)
@@ -111,8 +124,9 @@ func (s *Service) syncRecord(ctx context.Context, rec certstore.Record, remove b
 		}
 	}
 
-	if cfg.SSH.Enabled {
-		err := syncSSHUpload(ctx, cfg.SSH, s.cfg.CertsDir(), names, display, remove)
+	if (channel==""||channel=="ssh")&&cfg.SSH.Enabled {
+  var err error
+  if rec.ExportCredentialError!=""{err=fmt.Errorf("SSH 部署凭据无法解密")}else{err=syncSSHUpload(ctx,cfg.SSH,s.cfg.CertsDir(),names,display,remove)}
 		s.recordSSHSyncResult(ctx, rec.Domain, err)
 		s.recordDeployment(ctx, rec.Domain, "ssh", remove, err)
 		if err != nil && firstErr == nil {

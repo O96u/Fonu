@@ -66,7 +66,11 @@ func NewService(cfg config.Config, store *certstore.Store, ddnsSvc *ddns.Service
 }
 
 func (s *Service) List(ctx context.Context) ([]certstore.Record, error) {
-	return s.store.List(ctx)
+	rows,err:=s.store.List(ctx);if err!=nil{return nil,err}
+ threshold:=s.renewThreshold(ctx)
+ now:=time.Now()
+ for i:=range rows{decorateRenewal(&rows[i],threshold,now)}
+ return rows,nil
 }
 
 func (s *Service) Get(ctx context.Context, domain string) (certstore.Record, error) {
@@ -268,7 +272,7 @@ func (s *Service) runApplyJob(ctx context.Context, job *Job, dnsZone string, dom
 	job.Info(fmt.Sprintf("覆盖域名: %s", formatApplyDomains(domains)))
 	job.Info(fmt.Sprintf("DNS 凭证: %s (%s)", dnsZone, provider))
 
-	rec, err := s.obtain(ctx, job, ca, email, provider, cred, primary, domains)
+	rec, err := s.obtain(ctx, job, ca, email, provider, cred, primary, domains,false)
 	if err != nil {
   if ctx.Err()!=nil{job.Finish(JobDonePayload{OK:false,Error:ctx.Err().Error(),Domain:primary});return}
 		s.markCertError(ctx, primary, domains, ca, err)
@@ -382,72 +386,43 @@ func (s *Service) Delete(ctx context.Context, domain string) error {
 	return nil
 }
 
-func (s *Service) Renew(ctx context.Context, domain string, ca string) (_ certstore.Record, renewErr error) {
-	if !s.operationMu.TryLock() { return certstore.Record{},fmt.Errorf("已有证书操作正在执行，请稍后重试") }
-	defer s.operationMu.Unlock()
-	if err:=ctx.Err();err!=nil {return certstore.Record{},err}
-	rootDomain := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(domain, "*.")))
-	if rootDomain == "" {
-		return certstore.Record{}, fmt.Errorf("请选择要续签的证书域名")
-	}
-	existing, err := s.store.GetByDomain(ctx, rootDomain)
-	if err != nil {
-		return certstore.Record{}, err
-	}
-	if existing.ACMECA == "imported" {
-		return certstore.Record{}, fmt.Errorf("手动导入的证书无法自动续签，请在编辑中更换证书或重新导入")
-	}
- defer func(){if renewErr!=nil&&s.notify!=nil&&ctx.Err()==nil{s.notify.Alert(ctx,notify.EventCertRenewFailure,"证书续签失败",fmt.Sprintf("%s: %s",rootDomain,renewErr.Error()))}}()
-	if ca == "" {
-		ca = existing.ACMECA
-	}
-	ca, err = s.resolveCA(ctx, ca)
-	if err != nil {
-		return certstore.Record{}, err
-	}
-	email, err := s.resolveACMEEmail(ctx, "")
-	if err != nil {
-		return certstore.Record{}, err
-	}
-	domains := existing.Domains
-	if len(domains) == 0 {
-		domains = LegacyCertDomains(existing.Domain, existing.Wildcard)
-	}
-	var provider string
-	var cred ddns.Credentials
-	if existing.DNSConfigID > 0 {
-		cfg, p, c, e := s.ddnsSvc.CredentialsForConfigID(ctx, existing.DNSConfigID)
-		if e != nil { return certstore.Record{}, fmt.Errorf("已关联 DNS 凭证不可用：%w", e) }
-		if e = DomainsUnderZones(domains, cfg.ManagedDNSZones()); e != nil { return certstore.Record{}, e }
-		provider, cred = p, c
-	} else {
-		_, p, c, e := s.ddnsSvc.CredentialsForCertDomains(ctx, domains)
-		if e != nil { return certstore.Record{}, e }
-		provider, cred = p, c
-	}
-	if err := validateDNSCredentials(provider, cred); err != nil { return certstore.Record{}, err }
-	rec, err := s.obtain(ctx, nil, ca, email, provider, cred, existing.Domain, domains)
-	if err != nil {
-		s.markCertError(ctx, rootDomain, domains, ca, err)
-		return certstore.Record{}, err
-	}
-	s.syncCertExport(ctx, rec)
-	if err := s.proxySvc.ReloadAll(ctx); err != nil {
-		s.logger.Error("gateway publication after cert renew failed", "error", err.Error())
-	}
-	out, err := s.store.GetByDomain(ctx, rootDomain)
-	if err != nil {
-		return certstore.Record{}, err
-	}
-	if s.notify != nil {
-		expires := "未知"
-		if out.ExpiresAt != nil {
-			expires = out.ExpiresAt.Local().Format("2006-01-02")
-		}
-		s.notify.Alert(ctx, notify.EventCertRenewSuccess, "证书续签成功",
-			fmt.Sprintf("%s 已续签，到期 %s", rootDomain, expires))
-	}
-	return out, nil
+func (s *Service) Renew(ctx context.Context,domain,ca string)(certstore.Record,error){
+ if !s.operationMu.TryLock(){return certstore.Record{},fmt.Errorf("已有证书操作正在执行，请稍后重试")}
+ defer s.operationMu.Unlock()
+ domain=strings.ToLower(strings.TrimSpace(strings.TrimPrefix(domain,"*.")))
+ if domain==""{return certstore.Record{},fmt.Errorf("请选择要续签的证书域名")}
+ rec,err:=s.store.GetForRenewal(ctx,domain);if err!=nil{return rec,err}
+ if rec.ACMECA=="imported"{return rec,fmt.Errorf("手动导入的证书无法自动续签，请重新导入")}
+ runCtx,cancel:=context.WithTimeout(ctx,30*time.Minute);defer cancel()
+ out,err:=s.renewLocked(runCtx,rec,ca,s.renewActions())
+ decorateRenewal(&out,s.renewThreshold(ctx),time.Now())
+ return out,err
+}
+
+func (s *Service) issueRenewal(ctx context.Context,existing certstore.Record,ca string)(certstore.Record,error){
+ fail:=func(stage,msg string,err error)(certstore.Record,error){return existing,&renewalFailure{stage:stage,message:msg,cause:err}}
+ if ca==""{ca=existing.ACMECA}
+ ca,err:=s.resolveCA(ctx,ca);if err!=nil{return fail("configuration","颁发机构配置无效，请检查 ACME 设置",err)}
+ email,err:=s.resolveACMEEmail(ctx,"");if err!=nil{return fail("configuration","ACME 邮箱不可用，请检查证书设置",err)}
+ domains:=existing.Domains
+ if len(domains)==0{domains=LegacyCertDomains(existing.Domain,existing.Wildcard)}
+ if err:=ValidateCADomains(ca,domains);err!=nil{return fail("configuration","域名与颁发机构配置不兼容",err)}
+ var provider string
+ var cred ddns.Credentials
+ if existing.DNSConfigID>0{
+  cfg,p,c,e:=s.ddnsSvc.CredentialsForConfigID(ctx,existing.DNSConfigID)
+  if e!=nil{return fail("credentials","已关联 DNS 凭据不可用，请检查凭据及加密状态",e)}
+  if e=DomainsUnderZones(domains,cfg.ManagedDNSZones());e!=nil{return fail("credentials","DNS 凭据无法管理证书域名",e)}
+  provider,cred=p,c
+ }else{
+  _,p,c,e:=s.ddnsSvc.CredentialsForCertDomains(ctx,domains)
+  if e!=nil{return fail("credentials","未找到可用的 DNS 凭据，请重新关联",e)}
+  provider,cred=p,c
+ }
+ if err:=validateDNSCredentials(provider,cred);err!=nil{return fail("credentials","DNS 凭据配置不完整，请重新填写",err)}
+ rec,err:=s.obtain(ctx,nil,ca,email,provider,cred,existing.Domain,domains,true)
+ if err!=nil{return fail("issuance","ACME 签发失败，请检查 DNS 验证、CA 状态及网络",err)}
+ return rec,nil
 }
 
 func (s *Service) saveCertExport(ctx context.Context, domain string, export certstore.ExportConfig) {
@@ -633,48 +608,6 @@ func (s *Service) SetAutoRenew(ctx context.Context, domain string, enabled bool)
 }
 
 
-func (s *Service) TickErr(ctx context.Context) error {
-	records, err := s.store.List(ctx)
-	if err != nil { return err }
-	failed := 0
-	threshold, err := s.settings.GetInt(ctx, settings.KeyCertRenewThreshold)
-	if err != nil || threshold <= 0 {
-		threshold = 30
-	}
-	for _, rec := range records {
-		if err:=ctx.Err();err!=nil {return err}
-		if rec.ExpiresAt == nil {
-			continue
-		}
-		if rec.DaysLeft <= threshold {
-			s.maybeAlertCertExpiry(ctx, rec.Domain, rec.DaysLeft)
-		}
-		if rec.DaysLeft <= threshold {
-			if rec.ACMECA == "imported" || !rec.AutoRenew {
-				continue
-			}
-			if _, err := s.Renew(ctx, rec.Domain, rec.ACMECA); err != nil {
-				failed++
-				s.logger.Error("certificate renew failed", "domain", rec.Domain, "error", err.Error())
-
-			}
-		}
-	}
-	if failed > 0 { return fmt.Errorf("%d certificate renewals failed",failed) }
-	return ctx.Err()
-}
-
-func (s *Service) maybeAlertCertExpiry(ctx context.Context, domain string, daysLeft int) {
-	if s.notify == nil {
-		return
-	}
-	msg := fmt.Sprintf("%s 剩余 %d 天到期", domain, daysLeft)
-	if daysLeft <= 0 {
-		msg = fmt.Sprintf("%s 已到期或即将失效", domain)
-	}
-	s.notify.AlertOnce(ctx, notify.EventCertExpiry, "证书即将到期", msg,domain+":"+time.Now().Format("2006-01-02"),48*time.Hour)
-}
-
 // setCertName 保存证书自定义名称（仅本地识别用途）；名称为空则跳过，保留原名。
 func (s *Service) setCertName(ctx context.Context, primary, name string) {
 	name = strings.TrimSpace(name)
@@ -805,8 +738,14 @@ func (s *Service) registerACMEAccount(ctx context.Context, client *lego.Client, 
 	}
 }
 
-func (s *Service) obtain(ctx context.Context, job *Job, ca, email, provider string, cred ddns.Credentials, rootDomain string, domains []string) (certstore.Record, error) {
-	logStep := func(msg string) {
+func (s *Service) obtain(ctx context.Context, job *Job, ca, email, provider string, cred ddns.Credentials, rootDomain string, domains []string, renewal bool) (_ certstore.Record, obtainErr error) {
+ var rateLimitUntil time.Time
+ var rateMu sync.Mutex
+ defer func(){
+  rateMu.Lock();defer rateMu.Unlock()
+  if obtainErr!=nil&&!rateLimitUntil.IsZero(){obtainErr=&caRetryError{until:rateLimitUntil,cause:obtainErr}}
+ }()
+ logStep := func(msg string) {
 		if job != nil {
 			job.Info(msg)
 		}
@@ -844,7 +783,7 @@ func (s *Service) obtain(ctx context.Context, job *Job, ca, email, provider stri
   clientCopy:=*config.HTTPClient
   base:=clientCopy.Transport
   if base==nil{base=http.DefaultTransport}
-  clientCopy.Transport=jobTransport{ctx:ctx,base:base}
+  clientCopy.Transport=jobTransport{ctx:ctx,base:base,onRateLimit:func(until time.Time){rateMu.Lock();defer rateMu.Unlock();if until.After(rateLimitUntil){rateLimitUntil=until}}}
   config.HTTPClient=&clientCopy
  }
 
@@ -900,7 +839,8 @@ func (s *Service) obtain(ctx context.Context, job *Job, ca, email, provider stri
 		return certstore.Record{}, err
 	}
 	logStep(fmt.Sprintf("到期时间: %s", expiresAt.Local().Format("2006-01-02 15:04:ss")))
-	rec, err := s.store.Upsert(ctx, rootDomain, HasWildcardDomain(domains), EncodeCertDomains(domains), ca, certPath, keyPath, expiresAt, "ok", "")
+	var rec certstore.Record
+ if renewal{rec,err=s.store.UpsertRenewed(ctx,rootDomain,HasWildcardDomain(domains),EncodeCertDomains(domains),ca,certPath,keyPath,expiresAt)}else{rec,err=s.store.Upsert(ctx,rootDomain,HasWildcardDomain(domains),EncodeCertDomains(domains),ca,certPath,keyPath,expiresAt,"ok","")}
 	if err != nil {
 		return certstore.Record{}, err
 	}

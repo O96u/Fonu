@@ -237,11 +237,12 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		},
 		scheduler.Job{
 			Name:     "acme",
-			Timeout: 30 * time.Minute,
-			Interval: 24 * time.Hour,
-			RunErr: acmeSvc.TickErr,
-			RetryMin: 2*time.Hour,
-			RetryMax: 12*time.Hour,
+			// Each certificate has its own 30-minute budget; a slow certificate
+   // cannot consume the deadline of the whole collection.
+   Interval: 15*time.Minute,
+   RunErr: acmeSvc.TickErr,
+   RetryMin: 15*time.Minute,
+   RetryMax: time.Hour,
 		},
 		scheduler.Job{
 			Name:     "dnshe_renew",
