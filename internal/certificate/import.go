@@ -8,12 +8,15 @@ import (
 	"encoding/pem"
 	"fmt"
 	"net"
+ "io"
 	"os"
 	"strings"
 	"time"
 )
 
 type ImportInfo struct {
+ Issuer string `json:"issuer"`
+ NotBefore time.Time `json:"not_before"`
 	Primary   string
 	Domains   []string
 	Wildcard  bool
@@ -38,6 +41,7 @@ func InspectImport(certPEM, keyPEM []byte) (ImportInfo, error) {
 	}
 	return ImportInfo{
 		Primary:   primaryDomain(domains),
+ Issuer:cert.Issuer.CommonName,NotBefore:cert.NotBefore.UTC(),
 		Domains:   domains,
 		Wildcard:  hasWildcardDomain(domains),
 		ExpiresAt: cert.NotAfter.UTC(),
@@ -113,7 +117,8 @@ func validateDomainLabel(domain string) error {
 	}
 	parts := strings.Split(domain, ".")
 	for _, part := range parts {
-		if part == "" || len(part) > 63 {
+  for _,r:=range part{if !(r>='a'&&r<='z'||r>='0'&&r<='9'||r=='-'){return fmt.Errorf("域名格式无效")}}
+		if part == "" || len(part) > 63 || strings.HasPrefix(part,"-")||strings.HasSuffix(part,"-") {
 			return fmt.Errorf("域名格式无效")
 		}
 	}
@@ -163,7 +168,7 @@ func publicKeysMatch(certKey crypto.PublicKey, privateKey crypto.PrivateKey) boo
 	switch pub := certKey.(type) {
 	case *rsa.PublicKey:
 		priv, ok := privateKey.(*rsa.PrivateKey)
-		return ok && pub.N.Cmp(priv.N) == 0
+		return ok && pub.N.Cmp(priv.N) == 0 && pub.E==priv.E
 	case *ecdsa.PublicKey:
 		priv, ok := privateKey.(*ecdsa.PrivateKey)
 		return ok && pub.X.Cmp(priv.X) == 0 && pub.Y.Cmp(priv.Y) == 0
@@ -182,7 +187,8 @@ func ResolvePEMSource(content, path string) ([]byte, error) {
 		return ReadPEMFile(path)
 	}
 	data := NormalizePEM(content)
-	if len(data) == 0 {
+	if len(data)>1<<20{return nil,fmt.Errorf("文件过大（最大 1MB）")}
+ if len(data) == 0 {
 		return nil, fmt.Errorf("内容不能为空")
 	}
 	return data, nil
@@ -197,17 +203,20 @@ func ReadPEMFile(path string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("无法读取文件 %s：%w", path, err)
 	}
-	if info.IsDir() {
+	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s 是目录，不是文件", path)
 	}
 	if info.Size() > 1<<20 {
 		return nil, fmt.Errorf("文件过大（最大 1MB）")
 	}
-	data, err := os.ReadFile(path)
+	file,err:=os.Open(path);if err!=nil{return nil,fmt.Errorf("读取文件失败")};defer file.Close()
+ opened,err:=file.Stat();if err!=nil||!opened.Mode().IsRegular(){return nil,fmt.Errorf("仅支持普通文件")}
+ data, err := io.ReadAll(io.LimitReader(file,1<<20+1))
 	if err != nil {
 		return nil, fmt.Errorf("读取文件失败：%w", err)
 	}
-	if len(strings.TrimSpace(string(data))) == 0 {
+	if len(data)>1<<20{return nil,fmt.Errorf("文件过大（最大 1MB）")}
+ if len(strings.TrimSpace(string(data))) == 0 {
 		return nil, fmt.Errorf("文件内容为空")
 	}
 	return data, nil

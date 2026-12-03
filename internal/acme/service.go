@@ -327,6 +327,8 @@ func (s *Service) Import(ctx context.Context, certPEM, keyPEM, certFile, keyFile
 		return certstore.Record{}, err
 	}
 
+ norm,err:=export.Normalize(s.cfg.CertsDir());if err!=nil{return certstore.Record{},err}
+ if err=s.store.CheckStorageConflict(ctx,info.Primary,info.Domains,false);err!=nil{return certstore.Record{},err}
  if err:=ctx.Err();err!=nil{return certstore.Record{},err}
 	unlockPublication:=s.proxySvc.LockCertificateMutation()
 	defer unlockPublication()
@@ -337,28 +339,12 @@ func (s *Service) Import(ctx context.Context, certPEM, keyPEM, certFile, keyFile
 	}
 	defer finishFiles(false)
 
-	status := "ok"
-	if time.Now().After(info.ExpiresAt) {
-		status = "expired"
-	}
-
-	domainsJSON := EncodeCertDomains(info.Domains)
-	record, err := s.store.Upsert(ctx, info.Primary, info.Wildcard, domainsJSON, "imported", certPath, keyPath, info.ExpiresAt, status, "")
-	if err != nil {
-		return certstore.Record{}, err
-	}
-
-	if err := finishFiles(true); err != nil { return certstore.Record{}, err }
-	unlockPublication()
-	s.saveCertExport(ctx, info.Primary, export)
-	rec, err := s.store.GetByDomain(ctx, info.Primary)
-	if err != nil {
-		return record, nil
-	}
-	s.syncCertExport(ctx, rec)
-	if err := s.proxySvc.ReloadAll(ctx); err != nil {
-		s.logger.Warn("gateway publication after cert import failed", "error", err.Error())
-	}
+ record,err:=s.store.ImportNew(ctx,info,certPath,keyPath,norm);if err!=nil{return certstore.Record{},err}
+ if err:=finishFiles(true);err!=nil{return record,err}
+ unlockPublication()
+ rec,deliveryErr:=s.finishRenewal(ctx,record,s.renewActions())
+ if deliveryErr!=nil{s.logger.Warn("imported certificate delivery incomplete","domain",info.Primary)}
+ decorateRenewal(&rec,s.renewThreshold(ctx),time.Now())
 	s.logger.Info("certificate imported", "domain", info.Primary, "domains", info.Domains, "expires_at", info.ExpiresAt.Format(time.RFC3339))
 	return rec, nil
 }
@@ -382,7 +368,7 @@ func (s *Service) Delete(ctx context.Context, domain string) error {
 		s.logger.Warn("remove cert files failed", "domain", domain, "error", err.Error())
 	}
 	unlockPublication()
-	s.removeCertExport(ctx, existing)
+	// External deployments are intentionally retained on deletion.
 	if err := s.proxySvc.ReloadAll(ctx); err != nil {
 		s.logger.Warn("gateway publication after cert delete failed", "error", err.Error())
 	}
@@ -491,7 +477,8 @@ func (s *Service) Update(ctx context.Context, domain, name string, export certst
 		return certstore.Record{}, fmt.Errorf("新证书与当前记录域名不一致，请删除后重新导入")
 	}
 
-	oldNames := certstore.RecordStorageNames(existing)
+	if err=s.store.CheckStorageConflict(ctx,existing.Domain,info.Domains,true);err!=nil{return certstore.Record{},err}
+ oldNames := certstore.RecordStorageNames(existing)
 	unlockPublication:=s.proxySvc.LockCertificateMutation()
 	defer unlockPublication()
 	certPath, keyPath, finishFiles, err := stageCertFiles(s.cfg.CertsDir(), info.Domains, certBytes, keyBytes)
@@ -942,4 +929,11 @@ func validateIssuedCertificate(certPEM,keyPEM []byte,domains []string,now time.T
   if !found{return time.Time{},fmt.Errorf("签发证书缺少请求的域名")}
  }
  return parseCertExpiry(certPEM)
+}
+
+func(s *Service) PreviewImport(ctx context.Context,certPEM,keyPEM,certFile,keyFile string)(certstore.ImportInfo,error){
+ c,err:=certstore.ResolvePEMSource(certPEM,certFile);if err!=nil{return certstore.ImportInfo{},err}
+ k,err:=certstore.ResolvePEMSource(keyPEM,keyFile);if err!=nil{return certstore.ImportInfo{},err}
+ info,err:=certstore.InspectImport(c,k);if err!=nil{return info,err}
+ return info,s.store.CheckStorageConflict(ctx,info.Primary,info.Domains,false)
 }

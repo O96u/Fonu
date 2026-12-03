@@ -37,6 +37,7 @@ func syncSSHUpload(ctx context.Context, cfg certstore.SSHExportConfig, certsDir 
 	var firstErr error
 	for _, storageName := range storageNames {
 		remoteDir := path.Join(cfg.RemoteDir, storageName)
+  if err:=checkRemotePath(sftpClient,remoteDir);err!=nil{if firstErr==nil{firstErr=err};continue}
 		if remove {
 			for _, name := range []string{certFileName, keyFileName} {
 				if err := sftpClient.Remove(path.Join(remoteDir, name)); err != nil && !os.IsNotExist(err) && firstErr == nil { firstErr = fmt.Errorf("删除远程证书文件：%w", err) }
@@ -76,10 +77,12 @@ func sshMetaForStorage(remoteRoot, storageName, displayName string) sshCertMeta 
 }
 
 func uploadPEMPairSFTP(client *sftp.Client, localDir, remoteDir string) error {
-	if err := client.MkdirAll(remoteDir); err != nil {
+	if err:=checkRemotePath(client,remoteDir);err!=nil{return err}
+ if err := client.MkdirAll(remoteDir); err != nil {
 		return fmt.Errorf("创建远程目录 %s：%w", remoteDir, err)
 	}
-	return publishPEMPair(localDir,remoteDir,path.Join,pairOps{
+	if err:=checkRemotePath(client,remoteDir);err!=nil{return err}
+ return publishPEMPair(localDir,remoteDir,path.Join,pairOps{
 		stat:client.Lstat,rename:client.Rename,remove:client.Remove,
 		write:func(name string,data []byte)error{
 			f,err:=client.OpenFile(name,os.O_WRONLY|os.O_CREATE|os.O_EXCL)
@@ -173,4 +176,14 @@ func testSSH(ctx context.Context, cfg certstore.SSHExportConfig) error {
 	info,err := sftpClient.Stat(cfg.RemoteDir); if err != nil { return fmt.Errorf("无法访问远程目录：%w",err) }
 	if !info.IsDir() { return fmt.Errorf("远程路径不是目录") }
 	return nil
+}
+
+func checkRemotePath(client *sftp.Client,p string)error{
+ if !path.IsAbs(p){return fmt.Errorf("远程目录须为绝对路径")}
+ for p=path.Clean(p);;p=path.Dir(p){
+  info,err:=client.Lstat(p)
+  if err==nil&&(!info.IsDir()||info.Mode()&os.ModeSymlink!=0){return fmt.Errorf("远程路径包含非目录或符号链接")}
+  if err!=nil&&!os.IsNotExist(err){return fmt.Errorf("远程目录检查失败：%w",err)}
+  if path.Dir(p)==p{return nil}
+ }
 }

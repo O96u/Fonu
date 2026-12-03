@@ -77,12 +77,14 @@ func (s *Store) UpsertRenewed(ctx context.Context, domain string, wildcard bool,
  now:=time.Now().UTC()
  return s.upsert(ctx,domain,wildcard,domainsJSON,acmeCA,certPath,keyPath,expiresAt,"ok","",RenewalState{IssuedAt:&now,LastCheckedAt:&now,Gateway:"pending",Local:"pending",SSH:"pending"},true)
 }
-func (s *Store) upsert(ctx context.Context, domain string,wildcard bool,domainsJSON,acmeCA,certPath,keyPath string,expiresAt time.Time,status,lastError string,state RenewalState,tolerant bool)(Record,error){
+func (s *Store) upsert(ctx context.Context, domain string,wildcard bool,domainsJSON,acmeCA,certPath,keyPath string,expiresAt time.Time,status,lastError string,state RenewalState,tolerant bool,exports ...ExportConfig)(Record,error){
+ var exportRaw any
+ if len(exports)>0{encoded,err:=s.encodeExportConfig(exports[0]);if err!=nil{return Record{},err};exportRaw=encoded}
  raw,err:=json.Marshal(state);if err!=nil{return Record{},err}
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return Record{},err};defer tx.Rollback()
  _, err = tx.ExecContext(ctx, `
-		INSERT INTO certificates(domain, domains, wildcard, acme_ca, cert_path, key_path, expires_at, last_renew_at, status, last_error, updated_at, renewal_json)
-		VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'), ?, ?, datetime('now'), ?)
+		INSERT INTO certificates(domain, domains, wildcard, acme_ca, cert_path, key_path, expires_at, last_renew_at, status, last_error, updated_at, renewal_json, export_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'), ?, ?, datetime('now'), ?, COALESCE(?, '{}'))
 		ON CONFLICT(domain) DO UPDATE SET
 			domains = excluded.domains,
 			wildcard = excluded.wildcard,
@@ -94,8 +96,9 @@ func (s *Store) upsert(ctx context.Context, domain string,wildcard bool,domainsJ
 			status = excluded.status,
 			last_error = excluded.last_error,
    renewal_json = excluded.renewal_json,
+   export_json=COALESCE(?,certificates.export_json),
 			updated_at = datetime('now')
-	`, domain, domainsJSON, boolInt(wildcard), acmeCA, certPath, keyPath, expiresAt.UTC().Format(time.RFC3339), status, lastError,string(raw))
+	`, domain, domainsJSON, boolInt(wildcard), acmeCA, certPath, keyPath, expiresAt.UTC().Format(time.RFC3339), status, lastError,string(raw),exportRaw,exportRaw)
 	if err != nil {
 		return Record{}, err
 	}
@@ -294,3 +297,21 @@ const certificateSelectByDomain = `
 		       expires_at, last_renew_at, status, COALESCE(last_error, ''), COALESCE(export_json, ''), auto_renew, dns_config_id, renewal_json
 		FROM certificates WHERE domain = ?
 	`
+
+func(s *Store) ImportNew(ctx context.Context,info ImportInfo,certPath,keyPath string,export ExportConfig)(Record,error){
+ now:=time.Now().UTC()
+ state:=RenewalState{IssuedAt:&now,LastCheckedAt:&now,Gateway:"pending",Local:"pending",SSH:"pending"}
+ status:="ok";if !info.ExpiresAt.After(now){status="expired"}
+ raw,err:=json.Marshal(info.Domains);if err!=nil{return Record{},err}
+ return s.upsert(ctx,info.Primary,info.Wildcard,string(raw),"imported",certPath,keyPath,info.ExpiresAt,status,"",state,true,export)
+}
+func(s *Store) CheckStorageConflict(ctx context.Context,primary string,domains []string,allowOwn bool)error{
+ rows,err:=s.List(ctx);if err!=nil{return err}
+ names:=map[string]bool{};for _,name:=range StorageNames(domains){names[name]=true}
+ for _,row:=range rows{
+  if allowOwn&&row.Domain==primary{continue}
+  if row.Domain==primary{return fmt.Errorf("已有同域名证书，请在现有证书中编辑或续签")}
+  for _,name:=range RecordStorageNames(row){if names[name]{return fmt.Errorf("证书存储目录与已有证书冲突：%s",row.Domain)}}
+ }
+ return nil
+}

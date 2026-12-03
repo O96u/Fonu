@@ -252,3 +252,12 @@ func (h *CertHandler) Renew(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, redactCertRecord(record))
 }
+
+func(h *CertHandler) PreviewImport(w http.ResponseWriter,r *http.Request){
+ var req struct{Certificate string `json:"certificate"`;PrivateKey string `json:"private_key"`;CertPath string `json:"cert_path"`;KeyPath string `json:"key_path"`}
+ r.Body=http.MaxBytesReader(w,r.Body,4<<20)
+ if err:=json.NewDecoder(r.Body).Decode(&req);err!=nil{writeError(r,w,400,"请求格式无效或文件过大");return}
+ info,err:=h.svc.PreviewImport(r.Context(),req.Certificate,req.PrivateKey,req.CertPath,req.KeyPath)
+ if err!=nil{writeError(r,w,400,err.Error());return}
+ w.Header().Set("Cache-Control","no-store");writeJSON(w,200,info)
+}
