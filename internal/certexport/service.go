@@ -65,10 +65,10 @@ func (s *Service) RemoveFromRecord(ctx context.Context, rec certstore.Record) {
 }
 
 func (s *Service) SaveExport(ctx context.Context, domain string, cfg certstore.ExportConfig) (certstore.Record, error) {
-	existing, err := s.certs.GetByDomain(ctx, domain)
-	if err == nil {
-		cfg = certstore.MergeExportSecrets(cfg, existing.Export)
-	}
+	existing, err := s.certs.GetForRenewal(ctx, domain)
+ if err!=nil{return certstore.Record{},err}
+ if existing.ExportCredentialError!=""{return existing,fmt.Errorf("旧 SSH 凭据无法解密，请在证书编辑中确认替换")}
+ cfg=certstore.MergeExportSecrets(cfg,existing.Export)
 	norm, err := cfg.Normalize(s.cfg.CertsDir())
 	if err != nil {
 		return certstore.Record{}, err

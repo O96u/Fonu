@@ -25,7 +25,7 @@ try{
   {id:6,name:'相册',domain:'photo.example.com',upstream:'http://192.168.1.10:2283',listen_port:443,entry_id:1,enabled:true,security:{}}
  ].map(r=>({...r,hosts:[{id:r.id,hostname:r.domain}],listen_ipv4:true,listen_ipv6:false,https_enabled:true,http_redirect:true,sort_order:r.id,created_at:'2026-11-26T00:00:00Z',updated_at:'2026-11-26T00:00:00Z'}))
  const entries=[{id:1,name:'默认入口',listen_port:443,rule_count:3},{id:2,name:'影音入口',listen_port:8009,rule_count:3}].map(e=>({...e,listen_ipv4:true,listen_ipv6:false,https_enabled:true,http_redirect:true,sort_order:e.id,created_at:'',updated_at:''}))
- let nextId=7, failBatch=true, geoStatusReads=0
+ let nextId=7, failBatch=true, geoStatusReads=0, renewalFixture=false
  let business={groups:[{id:1,name:'影音娱乐'},{id:2,name:'常用服务'}],members:[{rule_id:1,group_id:1},{rule_id:2,group_id:1},{rule_id:3,group_id:1},{rule_id:4,group_id:2},{rule_id:6,group_id:2}]}
  const traffic=rules.map(r=>({rule_id:r.id,connections:r.enabled?2:0,upload_rate:65536,download_rate:1048576,upload_total:1073741824,download_total:5368709120}))
  const mutations=[],batches=[],deletes=[],entryOrders=[]
@@ -44,7 +44,10 @@ try{
   else if(url.pathname==='/api/proxies'&&method==='GET')data=rules
   else if(url.pathname==='/api/proxy-entries/reorder'&&method==='PUT'){const {ids}=route.request().postDataJSON();entryOrders.push(ids);const order=ids.map((id,i)=>({...entries.find(e=>e.id===id),sort_order:i+1}));entries.splice(0,entries.length,...order);data={}}
   else if(url.pathname==='/api/proxy-entries')data=entries
-  else if(url.pathname==='/api/certificates')data=[{id:1,domain:'example.com',name:'测试证书',domains:['*.example.com'],cert_path:'/test/cert.pem',key_path:'/test/key.pem',expires_at:new Date(Date.now()+86400000*60).toISOString(),status:'valid'}]
+  else if(url.pathname==='/api/certificates')data=renewalFixture?[
+    {id:1,domain:'pending.example.test',name:'待同步证书',domains:['pending.example.test'],wildcard:false,auto_renew:true,acme_ca:'letsencrypt',status:'ok',days_left:80,expires_at:new Date(Date.now()+86400000*80).toISOString(),renewal:{threshold_days:7,issued_at:new Date().toISOString(),gateway:'ok',local:'ok',ssh:'failed',ssh_error:'SSH 证书部署失败',next_attempt_at:new Date(Date.now()+900000).toISOString()}},
+    {id:2,domain:'valid.example.test',name:'即将到期证书',domains:['valid.example.test'],wildcard:false,auto_renew:true,acme_ca:'letsencrypt',status:'ok',days_left:0,expires_at:new Date(Date.now()+3600000*10).toISOString(),renewal:{threshold_days:7}}
+   ]:[{id:1,domain:'example.com',name:'测试证书',domains:['*.example.com'],cert_path:'/test/cert.pem',key_path:'/test/key.pem',expires_at:new Date(Date.now()+86400000*60).toISOString(),status:'valid'}]
   else if(url.pathname==='/api/proxies/traffic')data=traffic
   else if(url.pathname==='/api/proxies/traffic/snapshot')data={rules:traffic,total:{rule_id:0,connections:2,upload_rate:65536,download_rate:1048576,upload_total:1073741824,download_total:5368709120},sampled_at:new Date().toISOString(),active_window_seconds:65,rate_window_seconds:5}
   else if(url.pathname==='/api/waf/summary')data={detect:2,block:1,whitelist:4,preview:0,categories:[],trend:[],dropped:0}
@@ -501,6 +504,22 @@ try{
  await fpk.locator('.proxy-table').first().waitFor()
  await page.screenshot({path:'ui-screenshots/fpk-proxy-port-1100.png'})
 
+ // Verify certificate stage state without issuing a real CA order.
+ renewalFixture=true
+ await page.setViewportSize({width:1440,height:980})
+ await page.goto(base+'/certificates')
+ await page.locator('.cert-wide').getByRole('button',{name:'待同步',exact:true}).click()
+ const renewal=page.getByTestId('certificate-renewal-detail')
+ await renewal.getByText('到期前 7 天',{exact:true}).waitFor()
+ await renewal.getByText('SSH 证书部署失败',{exact:true}).waitFor()
+ await renewal.getByRole('button',{name:'重试未完成阶段',exact:true}).waitFor()
+ assert.equal(await renewal.getByText('成功',{exact:true}).count(),3)
+ await page.screenshot({path:'ui-screenshots/certificate-renewal.png',fullPage:true})
+ await page.keyboard.press('Escape')
+ await renewal.waitFor({state:'hidden'})
+ const nearExpiry=page.locator('.cert-wide tbody tr').filter({hasText:'即将到期证书'})
+ await nearExpiry.getByText('即将过期',{exact:true}).waitFor()
+ assert.equal(await nearExpiry.getByText('已过期',{exact:true}).count(),0)
  assert.deepEqual(errors,[])
  console.log('Proxy workspace: independent toggles, domain search, group creation, list/cards, narrow width and screenshot capture passed')
 }catch(error){

@@ -8,6 +8,8 @@ import (
 )
 
 type ExportConfig struct {
+ // Request-only acknowledgement; Normalize deliberately drops it.
+ ReplaceUnreadableSSH bool `json:"replace_unreadable_ssh,omitempty"`
 	Enabled       bool             `json:"enabled"`
 	Targets       []string         `json:"targets"`
 	OnChangeShell string           `json:"on_change_shell"`

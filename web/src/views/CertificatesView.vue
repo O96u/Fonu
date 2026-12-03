@@ -585,6 +585,10 @@
         <span v-if="!editDNSChanging" class="cert-dns-binding__value">{{ editDNSLabel }}</span>
         <n-select v-else v-model:value="editDNSConfig" :options="[{label:'自动匹配（旧证书兼容）',value:0}, ...applyDdnsConfigs.map(c => ({label: (c.remark || providerLabel(c.provider)) + ' · ' + c.root_domain,value:c.id}))]" />
       </div>
+      <n-alert v-if="editHasUnreadableSSH" type="warning" :bordered="false">
+        旧 SSH 部署凭据无法解密。请重新填写需要使用的凭据；确认后才会替换旧密文，不影响证书或 DNS 凭据。
+        <n-checkbox v-model:checked="replaceUnreadableSSH">确认替换无法解密的 SSH 凭据</n-checkbox>
+      </n-alert>
       <CertExportFields
         :certificate-domain="editCertDomain"
         v-model:form="editExportForm"
@@ -723,6 +727,8 @@ const downloadingDomain = ref('')
 const loadError = ref('')
 const showCertEdit = ref(false)
 const editCertDomain = ref('')
+const replaceUnreadableSSH=ref(false)
+const editHasUnreadableSSH=computed(()=>!!records.value.find(row=>row.domain===editCertDomain.value)?.export_credential_error)
 const editDNSConfig = ref(0)
 const editDNSChanging = ref(false)
 const editDNSOriginal = ref(0)
@@ -1360,6 +1366,7 @@ function confirmRenew(row: CertificateRecord) {
 
 function editCert(row: CertificateRecord) {
   editCertDomain.value = row.domain
+  replaceUnreadableSSH.value=false
   editDNSConfig.value = row.dns_config_id ?? 0
   editDNSOriginal.value = editDNSConfig.value
   editDNSChanging.value = false
@@ -1373,6 +1380,11 @@ function editCert(row: CertificateRecord) {
   editImportKey.value = ''
   editCertSourceHint.value = certSourceDir(certExportHints.value?.certs_dir ?? '', row)
   Object.assign(editExportForm, loadExportFormFromSettings(row.export))
+  if(row.export_credential_error){
+   // Do not let the form advertise unreadable credentials as reusable.
+   const clean=loadExportFormFromSettings({...row.export!,ssh:{...row.export!.ssh!,has_password:false,has_private_key:false,has_passphrase:false,has_proxy_password:false}})
+   Object.assign(editExportForm,clean)
+  }
   showCertEdit.value = true
 }
 
@@ -1397,6 +1409,7 @@ async function refreshDeploymentHistory(domain: string) {
 }
 async function saveCertEdit() {
   if (!editCertDomain.value) return
+  if(editHasUnreadableSSH.value&&!replaceUnreadableSSH.value){message.warning('请确认替换无法解密的 SSH 凭据');return}
   const certPEM = editImportCert.value.trim()
   const keyPEM = editImportKey.value.trim()
   if (editCertImported.value && ((certPEM && !keyPEM) || (!certPEM && keyPEM))) {
@@ -1412,7 +1425,7 @@ async function saveCertEdit() {
     }
     const updated = await api.updateCertificate(editCertDomain.value, {
       name: editCertName.value.trim(),
-      export: exportPayload(editExportForm),
+      export: {...exportPayload(editExportForm),replace_unreadable_ssh:replaceUnreadableSSH.value},
       ...(editCertImported.value && certPEM && keyPEM
         ? { certificate: certPEM, private_key: keyPEM }
         : {}),

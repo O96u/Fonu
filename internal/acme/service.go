@@ -15,6 +15,7 @@ import (
 	"net/mail"
 	"os"
 	"path/filepath"
+ "reflect"
 	"strings"
 	"sync"
 	"time"
@@ -549,10 +550,14 @@ func (s *Service) UpdateMeta(ctx context.Context, domain, name string, export ce
 	if domain == "" {
 		return certstore.Record{}, fmt.Errorf("域名不能为空")
 	}
-	existing, err := s.store.GetByDomain(ctx, domain)
-	if err != nil {
-		return certstore.Record{}, err
-	}
+	existing, err := s.store.GetForRenewal(ctx, domain)
+ if err!=nil{return certstore.Record{},err}
+ if existing.ExportCredentialError!=""{
+  if !export.ReplaceUnreadableSSH{return existing,fmt.Errorf("旧 SSH 凭据无法解密，请确认替换并重新填写后保存")}
+  // Acknowledged replacement must not rely on old presence markers.
+  export.SSH.HasPassword=false;export.SSH.HasPrivateKey=false;export.SSH.HasPassphrase=false;export.SSH.HasProxyPassword=false
+  if export.SSH.Enabled&&export.SSH.ProxyEnabled&&existing.Export.SSH.HasProxyPassword&&export.SSH.ProxyPassword==""{return existing,fmt.Errorf("请重新填写 SSH 代理密码")}
+ }
 	if export.LastSyncAt == "" {
 		export.LastSyncAt = existing.Export.LastSyncAt
 	}
@@ -570,17 +575,20 @@ func (s *Service) UpdateMeta(ctx context.Context, domain, name string, export ce
 	if err != nil {
 		return certstore.Record{}, err
 	}
-	if err := s.store.UpdateMeta(ctx, domain, name, norm); err != nil {
-		return certstore.Record{}, err
-	}
-	rec, err := s.store.GetByDomain(ctx, domain)
-	if err != nil {
-		return certstore.Record{}, err
-	}
-	if rec.Export.Enabled || rec.Export.SSH.Enabled {
-		s.syncCertExport(ctx, rec)
-	}
-	return rec, nil
+	st:=existing.Renewal
+ if st.Pending(){
+  if existing.Export.Enabled!=norm.Enabled||!reflect.DeepEqual(existing.Export.Targets,norm.Targets)||existing.Export.OnChangeShell!=norm.OnChangeShell{st.Local="pending";st.LocalError=""}
+  oldSSH,newSSH:=existing.Export.SSH,norm.SSH
+  oldSSH.LastError="";newSSH.LastError="";oldSSH.LastSyncAt="";newSSH.LastSyncAt=""
+  if existing.ExportCredentialError!=""||!reflect.DeepEqual(oldSSH,newSSH){st.SSH="pending";st.SSHError=""}
+  st.NextAttemptAt=nil
+  if err:=s.store.UpdateMeta(ctx,domain,name,norm,st);err!=nil{return existing,err}
+  return s.Get(ctx,domain)
+ }
+ if err:=s.store.UpdateMeta(ctx,domain,name,norm);err!=nil{return existing,err}
+ rec,err:=s.store.GetByDomain(ctx,domain);if err!=nil{return rec,err}
+ if rec.Export.Enabled||rec.Export.SSH.Enabled{s.syncCertExport(ctx,rec)}
+ return s.Get(ctx,domain)
 }
 
 func (s *Service) SetDNSConfig(ctx context.Context, domain string, id int64) (certstore.Record, error) {

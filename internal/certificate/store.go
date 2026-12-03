@@ -172,14 +172,16 @@ func (s *Store) SetDeploymentResult(ctx context.Context,domain string,remote boo
 }
 
 // UpdateMeta updates display name and export mapping for an existing certificate.
-func (s *Store) UpdateMeta(ctx context.Context, domain, name string, cfg ExportConfig) error {
+func (s *Store) UpdateMeta(ctx context.Context, domain, name string, cfg ExportConfig,states ...RenewalState) error {
 	raw, err := s.encodeExportConfig(cfg)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `
-		UPDATE certificates SET name = ?, export_json = ?, updated_at = datetime('now') WHERE domain = ?
-	`, strings.TrimSpace(name), raw, domain)
+	var renewal any
+ if len(states)>0{state:=states[0];state.ThresholdDays=0;state.NextCheckAt=nil;b,e:=json.Marshal(state);if e!=nil{return e};renewal=string(b)}
+ _, err = s.db.ExecContext(ctx, `
+  UPDATE certificates SET name=?, export_json=?, renewal_json=COALESCE(?,renewal_json), updated_at=datetime('now') WHERE domain=?
+ `,strings.TrimSpace(name),raw,renewal,domain)
 	return err
 }
 

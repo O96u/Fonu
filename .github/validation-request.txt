@@ -1,1 +1,1 @@
-v3 validation: structured proxy diagnostics, bounded local bindings, microsecond timings and explicit TLS policy; browser regression
+v3 validation: certificate renewal lifecycle, independent stage retries, restart recovery, CA Retry-After, precise expiry and certificate UI regression

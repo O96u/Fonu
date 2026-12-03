@@ -496,6 +496,7 @@ export interface CertSSHExportSettings {
 }
 
 export interface CertExportSettings {
+  replace_unreadable_ssh?:boolean
   enabled: boolean
   targets: string[]
   on_change_shell: string
