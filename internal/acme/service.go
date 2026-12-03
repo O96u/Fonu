@@ -561,8 +561,7 @@ func (s *Service) UpdateMeta(ctx context.Context, domain, name string, export ce
   return s.Get(ctx,domain)
  }
  if err:=s.store.UpdateMeta(ctx,domain,name,norm);err!=nil{return existing,err}
- rec,err:=s.store.GetByDomain(ctx,domain);if err!=nil{return rec,err}
- return rec,nil
+ return s.Get(ctx,domain)
 }
 
 func (s *Service) SetDNSConfig(ctx context.Context, domain string, id int64) (certstore.Record, error) {

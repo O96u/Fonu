@@ -3,6 +3,7 @@ package certificate
 import (
 	"crypto"
 	"crypto/ecdsa"
+ "crypto/ed25519"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
@@ -84,9 +85,7 @@ func ExtractCertDomains(cert *x509.Certificate) ([]string, error) {
 			return nil, err
 		}
 	}
-	if err := add(cert.Subject.CommonName); err != nil {
-		return nil, err
-	}
+	if len(cert.DNSNames)==0{if err:=add(cert.Subject.CommonName);err!=nil{return nil,err}}
 	if len(domains) == 0 {
 		return nil, fmt.Errorf("证书中未包含有效域名")
 	}
@@ -171,7 +170,9 @@ func publicKeysMatch(certKey crypto.PublicKey, privateKey crypto.PrivateKey) boo
 		return ok && pub.N.Cmp(priv.N) == 0 && pub.E==priv.E
 	case *ecdsa.PublicKey:
 		priv, ok := privateKey.(*ecdsa.PrivateKey)
-		return ok && pub.X.Cmp(priv.X) == 0 && pub.Y.Cmp(priv.Y) == 0
+		return ok && pub.Equal(&priv.PublicKey)
+ case ed25519.PublicKey:
+  priv,ok:=privateKey.(ed25519.PrivateKey);return ok&&pub.Equal(priv.Public())
 	default:
 		return false
 	}

@@ -99,13 +99,13 @@
           <template v-if="hostEditor">
           <div class="cert-export-panel__field">
             <div class="cert-export-panel__label">SSH 主机指纹（SHA256）</div>
-            <n-input v-model:value="form.ssh.host_key_fingerprint" placeholder="SHA256:..." size="small" />
+            <n-input v-model:value="form.ssh.host_key_fingerprint" placeholder="SHA256:..." size="small" data-testid="ssh-host-fingerprint"/>
             <p class="cert-export-panel__tip">请从可信服务器端核实主机公钥指纹后填写；未填写或不匹配时禁止上传私钥。旧配置升级后也需要补充。</p>
           </div>
           <div class="cert-export-panel__grid">
             <div class="cert-export-panel__field">
               <div class="cert-export-panel__label">主机</div>
-              <n-input v-model:value="form.ssh.host" placeholder="IP 或域名" size="small" />
+              <n-input v-model:value="form.ssh.host" placeholder="IP 或域名" size="small" data-testid="ssh-host-address"/>
             </div>
             <div class="cert-export-panel__field cert-export-panel__field--port">
               <div class="cert-export-panel__label">端口</div>
@@ -120,7 +120,7 @@
           </div>
 
           <n-form-item label="用户名" :show-feedback="false">
-            <n-input v-model:value="form.ssh.username" placeholder="root" size="small" />
+            <n-input v-model:value="form.ssh.username" placeholder="root" size="small" data-testid="ssh-host-username"/>
           </n-form-item>
 
           <n-form-item label="认证方式" :show-feedback="false">
@@ -133,6 +133,7 @@
           <n-form-item v-if="form.ssh.auth_type === 'password'" label="密码" :show-feedback="false">
             <n-input
               v-model:value="form.ssh.password"
+              data-testid="ssh-host-password"
               type="password"
               show-password-on="click"
               :placeholder="form.ssh.has_password ? '已保存的密码显示为 ********' : 'SSH 登录密码'"

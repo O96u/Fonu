@@ -26,6 +26,8 @@ try{
  ].map(r=>({...r,hosts:[{id:r.id,hostname:r.domain}],listen_ipv4:true,listen_ipv6:false,https_enabled:true,http_redirect:true,sort_order:r.id,created_at:'2026-11-26T00:00:00Z',updated_at:'2026-11-26T00:00:00Z'}))
  const entries=[{id:1,name:'默认入口',listen_port:443,rule_count:3},{id:2,name:'影音入口',listen_port:8009,rule_count:3}].map(e=>({...e,listen_ipv4:true,listen_ipv6:false,https_enabled:true,http_redirect:true,sort_order:e.id,created_at:'',updated_at:''}))
  let nextId=7, failBatch=true, geoStatusReads=0, renewalFixture=false
+ let sshHosts=[{id:1,name:'历史主机',ssh:{enabled:true,host:'192.0.2.1',username:'admin',port:22,auth_type:'password',has_password:true},references:['pending.example.test'],credential_error:false,tested_at:'',test_ok:false}]
+ let hostSequence=2
  let business={groups:[{id:1,name:'影音娱乐'},{id:2,name:'常用服务'}],members:[{rule_id:1,group_id:1},{rule_id:2,group_id:1},{rule_id:3,group_id:1},{rule_id:4,group_id:2},{rule_id:6,group_id:2}]}
  const traffic=rules.map(r=>({rule_id:r.id,connections:r.enabled?2:0,upload_rate:65536,download_rate:1048576,upload_total:1073741824,download_total:5368709120}))
  const mutations=[],batches=[],deletes=[],entryOrders=[]
@@ -44,6 +46,11 @@ try{
   else if(url.pathname==='/api/proxies'&&method==='GET')data=rules
   else if(url.pathname==='/api/proxy-entries/reorder'&&method==='PUT'){const {ids}=route.request().postDataJSON();entryOrders.push(ids);const order=ids.map((id,i)=>({...entries.find(e=>e.id===id),sort_order:i+1}));entries.splice(0,entries.length,...order);data={}}
   else if(url.pathname==='/api/proxy-entries')data=entries
+  else if(url.pathname==='/api/certificate-ssh-hosts'&&method==='GET')data=sshHosts
+  else if(url.pathname==='/api/certificate-ssh-hosts'&&method==='POST'){const h=route.request().postDataJSON();const id=hostSequence++;sshHosts.push({id,name:h.name,ssh:{...h.ssh,password:'',has_password:true},references:[],credential_error:false,tested_at:'',test_ok:false});data={id}}
+  else if(/^\/api\/certificate-ssh-hosts\/\d+$/.test(url.pathname)){const id=Number(url.pathname.split('/').pop());if(method==='PUT'){const h=route.request().postDataJSON();sshHosts=sshHosts.map(old=>old.id===id?{...old,name:h.name,ssh:{...h.ssh,password:'',has_password:true}}:old);data={id}}else if(method==='DELETE'){sshHosts=sshHosts.filter(h=>h.id!==id);data={ok:true}}}
+  else if(/^\/api\/certificate-ssh-hosts\/\d+\/test$/.test(url.pathname)){const id=Number(url.pathname.split('/')[3]);sshHosts=sshHosts.map(h=>h.id===id?{...h,tested_at:new Date().toISOString(),test_ok:true}:h);data={ok:true}}
+  else if(url.pathname==='/api/certificates/import/preview')data={Primary:'preview.example.test',Domains:['preview.example.test'],Wildcard:false,ExpiresAt:new Date(Date.now()+86400000*30).toISOString(),issuer:'测试 CA',not_before:new Date().toISOString()}
   else if(url.pathname==='/api/certificates')data=renewalFixture?[
     {id:1,domain:'pending.example.test',name:'待同步证书',domains:['pending.example.test'],wildcard:false,auto_renew:true,acme_ca:'letsencrypt',status:'ok',days_left:80,expires_at:new Date(Date.now()+86400000*80).toISOString(),renewal:{threshold_days:7,issued_at:new Date().toISOString(),gateway:'ok',local:'ok',ssh:'failed',ssh_error:'SSH 证书部署失败',next_attempt_at:new Date(Date.now()+900000).toISOString()}},
     {id:2,domain:'valid.example.test',name:'即将到期证书',domains:['valid.example.test'],wildcard:false,auto_renew:true,acme_ca:'letsencrypt',status:'ok',days_left:0,expires_at:new Date(Date.now()+3600000*10).toISOString(),renewal:{threshold_days:7}}
@@ -520,6 +527,43 @@ try{
  const nearExpiry=page.locator('.cert-wide tbody tr').filter({hasText:'即将到期证书'})
  await nearExpiry.getByText('即将过期',{exact:true}).waitFor()
  assert.equal(await nearExpiry.getByText('已过期',{exact:true}).count(),0)
+ // SSH hosts CRUD and import preview.
+ await page.getByTestId('ssh-host-manager').click()
+ const manager=page.locator('.n-card').filter({has:page.getByText('SSH 主机管理',{exact:true})}).last()
+ await manager.getByText('历史主机',{exact:true}).waitFor()
+ assert.equal(await manager.locator('.host-row').filter({hasText:'历史主机'}).getByRole('button',{name:'删除',exact:true}).isDisabled(),true)
+ await manager.getByRole('button',{name:'添加主机',exact:true}).click()
+ await manager.getByTestId('ssh-host-name').locator('input').fill('新主机')
+ await manager.getByTestId('ssh-host-address').locator('input').fill('192.0.2.2')
+ await manager.getByTestId('ssh-host-username').locator('input').fill('admin')
+ await manager.getByTestId('ssh-host-fingerprint').locator('input').fill('SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+ await manager.getByTestId('ssh-host-password').locator('input').fill('fixture-password')
+ await manager.getByRole('button',{name:'保存主机',exact:true}).click()
+ const added=manager.locator('.host-row').filter({hasText:'新主机'})
+ await added.waitFor()
+ await added.getByRole('button',{name:'测试连接',exact:true}).click()
+ await added.getByText('最近测试通过',{exact:true}).waitFor()
+ await added.getByRole('button',{name:'编辑',exact:true}).click()
+ await manager.getByTestId('ssh-host-name').locator('input').fill('修改主机')
+ await manager.getByRole('button',{name:'保存主机',exact:true}).click()
+ await manager.getByText('修改主机',{exact:true}).waitFor()
+ await manager.locator('.host-row').filter({hasText:'修改主机'}).getByRole('button',{name:'删除',exact:true}).click()
+ await page.locator('.n-dialog').getByRole('button',{name:'删除',exact:true}).click()
+ await manager.getByText('修改主机',{exact:true}).waitFor({state:'hidden'})
+ await page.screenshot({path:'ui-screenshots/ssh-host-manager.png',fullPage:true})
+ await page.keyboard.press('Escape')
+ await manager.waitFor({state:'hidden'})
+ await page.getByRole('button',{name:'导入证书',exact:true}).first().click()
+ const importer=page.locator('.n-card').filter({has:page.getByText('导入证书',{exact:true})}).last()
+ await importer.locator('.import-file-drop').first().waitFor()
+ await importer.locator('input[type=file]').nth(0).setInputFiles({name:'fullchain.pem',mimeType:'text/plain',buffer:Buffer.from('fixture-cert')})
+ await importer.locator('input[type=file]').nth(1).setInputFiles({name:'privatekey.pem',mimeType:'text/plain',buffer:Buffer.from('fixture-key')})
+ await importer.getByRole('button',{name:'校验证书',exact:true}).click()
+ await importer.getByText('preview.example.test',{exact:true}).waitFor()
+ await page.screenshot({path:'ui-screenshots/certificate-import-preview.png',fullPage:true})
+ await importer.getByText('服务器路径',{exact:true}).click()
+ assert.equal(await importer.getByRole('button',{name:'导入',exact:true}).isDisabled(),true)
+ await importer.getByRole('button',{name:'取消',exact:true}).click()
  assert.deepEqual(errors,[])
  console.log('Proxy workspace: independent toggles, domain search, group creation, list/cards, narrow width and screenshot capture passed')
 }catch(error){

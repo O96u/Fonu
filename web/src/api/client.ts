@@ -104,7 +104,7 @@ async function requestWithSignal<T>(path: string, init?: RequestInit, signal?: A
     return undefined as T
   }
   const result=(await response.json()) as T
-  if (init?.method && /^(POST|PUT|PATCH|DELETE)$/i.test(init.method) && /^\/api\/(?:frp(?:\/|$)|ddns(?:\/|$)|dnshe(?:\/|$)|certificates(?:\/|$)|settings(?:$|\/notify))/.test(path)) {
+  if (init?.method && /^(POST|PUT|PATCH|DELETE)$/i.test(init.method) && /^\/api\/(?:frp(?:\/|$)|ddns(?:\/|$)|dnshe(?:\/|$)|certificates(?:\/|$)|certificate-ssh-hosts(?:\/|$)|settings(?:$|\/notify))/.test(path)) {
     window.dispatchEvent(new Event('fonu:credentials-changed'))
   }
   return result
@@ -335,10 +335,10 @@ export const api = {
     ),
 
   listCertificates: () => request<CertificateRecord[]>('/api/certificates'),
-  listSSHHosts:()=>request<import('./types').SSHHostRecord[]>('/api/certificates/ssh-hosts'),
-  saveSSHHost:(id:number,name:string,ssh:NonNullable<CertExportSettings['ssh']>)=>request<{id:number}>(id?'/api/certificates/ssh-hosts/'+id:'/api/certificates/ssh-hosts',{method:id?'PUT':'POST',body:JSON.stringify({name,ssh})}),
-  deleteSSHHost:(id:number)=>request<{ok:boolean}>('/api/certificates/ssh-hosts/'+id,{method:'DELETE'}),
-  testSSHHost:(id:number)=>request<{ok:boolean}>('/api/certificates/ssh-hosts/'+id+'/test',{method:'POST'}),
+  listSSHHosts:()=>request<import('./types').SSHHostRecord[]>('/api/certificate-ssh-hosts'),
+  saveSSHHost:(id:number,name:string,ssh:NonNullable<CertExportSettings['ssh']>)=>request<{id:number}>(id?'/api/certificate-ssh-hosts/'+id:'/api/certificate-ssh-hosts',{method:id?'PUT':'POST',body:JSON.stringify({name,ssh})}),
+  deleteSSHHost:(id:number)=>request<{ok:boolean}>('/api/certificate-ssh-hosts/'+id,{method:'DELETE'}),
+  testSSHHost:(id:number)=>request<{ok:boolean}>('/api/certificate-ssh-hosts/'+id+'/test',{method:'POST'}),
   previewCertificateImport:(payload:{certificate?:string;private_key?:string;cert_path?:string;key_path?:string})=>request<import('./types').CertImportPreview>('/api/certificates/import/preview',{method:'POST',body:JSON.stringify(payload)}),
   getCertificateExportPaths: () => request<CertExportPathHints>('/api/certificates/export-paths'),
   listCertificateCAOptions: () => request<CertificateCAOption[]>('/api/certificates/ca-options'),

@@ -4,6 +4,7 @@ import (
  "context"
  "database/sql"
  "encoding/json"
+ "encoding/base64"
  "fmt"
  "strings"
  "time"
@@ -94,7 +95,8 @@ func(s *Store) SaveSSHHost(ctx context.Context,h SSHHost)(int64,error){
  }
  cfg.HasPassword=cfg.Password!="";cfg.HasPrivateKey=cfg.PrivateKey!="";cfg.HasPassphrase=cfg.PrivateKeyPassphrase!="";cfg.HasProxyPassword=cfg.ProxyPassword!=""
  cfg.RemoteDir="/";if err:=cfg.Validate();err!=nil{return 0,err};cfg.RemoteDir=""
- if !strings.HasPrefix(cfg.HostKeyFingerprint,"SHA256:"){return 0,fmt.Errorf("请填写已核实的 SHA256 主机指纹")}
+ fingerprint,fpErr:=base64.RawStdEncoding.DecodeString(strings.TrimPrefix(cfg.HostKeyFingerprint,"SHA256:"))
+ if !strings.HasPrefix(cfg.HostKeyFingerprint,"SHA256:")||fpErr!=nil||len(fingerprint)!=32{return 0,fmt.Errorf("请填写已核实的 SHA256 主机指纹")}
  if cfg.Port>65535||cfg.ProxyPort>65535{return 0,fmt.Errorf("端口超出范围")}
  raw,err:=s.encodeExportConfig(ExportConfig{SSH:cfg});if err!=nil{return 0,err}
  if h.ID>0{

@@ -16,7 +16,9 @@ function clear(){editing.value=false;id.value=0;name.value='';Object.assign(form
 async function refresh(){try{hosts.value=asList(await api.listSSHHosts());emit('changed',hosts.value);error.value=''}catch(e){error.value=e instanceof Error?e.message:'读取主机失败'}}
 watch(open,v=>{if(v){clear();query.value='';void refresh()}else clear()})
 function edit(h?:SSHHostRecord){
- clear();id.value=h?.id??0;name.value=h?.name??'';Object.assign(form,h?loadExportFormFromSettings({enabled:false,targets:[],on_change_shell:'',ssh:h.ssh}):emptyExportForm());form.ssh.enabled=true;editing.value=true
+ clear();id.value=h?.id??0;name.value=h?.name??'';Object.assign(form,h?loadExportFormFromSettings({enabled:false,targets:[],on_change_shell:'',ssh:h.ssh}):emptyExportForm());form.ssh.enabled=true
+ if(h?.credential_error){form.ssh.has_password=false;form.ssh.has_private_key=false;form.ssh.has_passphrase=false;form.ssh.has_proxy_password=false}
+ editing.value=true
 }
 async function save(){
  busy.value=true
@@ -51,9 +53,9 @@ function remove(h:SSHHostRecord){
   </div>
   <div v-else>
    <n-button text @click="clear">返回主机列表</n-button>
-   <n-form-item label="主机名称" required><n-input v-model:value="name" placeholder="例如：家庭服务器"/></n-form-item>
+   <n-form-item label="主机名称" required><n-input v-model:value="name" placeholder="例如：家庭服务器" data-testid="ssh-host-name"/></n-form-item>
    <n-alert v-if="selected?.credential_error" type="warning">历史凭据无法解密，保存时必须重新填写认证信息。</n-alert>
-   <CertExportFields v-model:form="form" host-editor/>
+   <CertExportFields :form="form" host-editor @update:form="Object.assign(form,$event)"/>
    <n-space justify="end" class="host-footer"><n-button :disabled="busy" @click="clear">取消</n-button><n-button type="primary" :loading="busy" @click="save">保存主机</n-button></n-space>
   </div>
  </n-modal>

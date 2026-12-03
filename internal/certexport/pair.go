@@ -48,7 +48,7 @@ func recoverPair(dir string,join func(...string)string,ops pairOps)error{
  allowed:=map[string]bool{n:true,commitName(id):true}
  for _,name:=range pemNames{allowed[stageName(id,name)]=true;allowed[backupName(id,name)]=true}
  for _,name:=range names{if (strings.HasPrefix(name,".fonu-stage-")||strings.HasPrefix(name,".fonu-backup-")||strings.HasPrefix(name,".fonu-commit-"))&&!allowed[name]{return fmt.Errorf("存在其他证书恢复文件，已保留，请先人工检查")}}
- p:=join(dir,n);if ok,err:=existsRegular(ops,p);err!=nil||!ok{return fmt.Errorf("证书恢复记录不可读取")}
+ p:=join(dir,n);info,err:=ops.stat(p);if err!=nil||!info.Mode().IsRegular()||info.Size()>4096{return fmt.Errorf("证书恢复记录不可读取")}
  raw,err:=ops.read(p);if err!=nil{return err};var j pairJournal
  if len(raw)>4096||json.Unmarshal(raw,&j)!=nil||j.ID!=id{return fmt.Errorf("证书恢复记录损坏")}
  return finishPair(dir,join,ops,j)

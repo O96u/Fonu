@@ -5,7 +5,7 @@
   >
     <template #actions>
       <n-button @click="openImport">导入证书</n-button>
-      <n-button @click="showSSHHosts=true">SSH 主机</n-button>
+      <n-button data-testid="ssh-host-manager" @click="showSSHHosts=true">SSH 主机</n-button>
       <n-button type="primary" @click="openApply">
         <template #icon><n-icon :component="AddOutline" :size="18" /></template>
         申请证书
@@ -506,7 +506,7 @@
     </n-form>
     <template #footer>
       <n-space justify="end">
-        <n-button @click="showImport = false">取消</n-button>
+        <n-button :disabled="importing" @click="showImport = false">取消</n-button>
         <n-button type="primary" :loading="importing" :disabled="!importPreview" @click="submitImport">导入</n-button>
       </n-space>
     </template>
@@ -933,6 +933,7 @@ const certFileInput = ref<HTMLInputElement | null>(null)
 const keyFileInput = ref<HTMLInputElement | null>(null)
 const importMode = ref<ImportMode>('file')
 const importFileNames=ref({certificate:'',private_key:''})
+let importSession=0
 const importPreview=ref<CertImportPreview|null>(null)
 const previewBusy=ref(false)
 const previewError=ref('')
@@ -1791,6 +1792,7 @@ async function submitApply() {
 }
 
 function openImport() {
+  importSession++
   importMode.value = 'file'
   importFileNames.value={certificate:'',private_key:''}
   importPreview.value=null
@@ -1808,7 +1810,7 @@ function openImport() {
 const importReady=computed(()=>importMode.value==='path'?!!(importForm.value.cert_path.trim()&&importForm.value.key_path.trim()):!!(importForm.value.certificate.trim()&&importForm.value.private_key.trim()))
 function importSource(){return importMode.value==='path'?{cert_path:importForm.value.cert_path,key_path:importForm.value.key_path}:{certificate:importForm.value.certificate,private_key:importForm.value.private_key}}
 watch([importMode,importForm],()=>{previewRevision++;importPreview.value=null;previewError.value='';previewBusy.value=false},{deep:true,flush:'sync'})
-watch(showImport,v=>{if(!v){previewRevision++;importForm.value={certificate:'',private_key:'',cert_path:'',key_path:''};importFileNames.value={certificate:'',private_key:''};Object.assign(importExportForm,emptyExportForm())}})
+watch(showImport,v=>{if(!v){importSession++;previewRevision++;importForm.value={certificate:'',private_key:'',cert_path:'',key_path:''};importFileNames.value={certificate:'',private_key:''};Object.assign(importExportForm,emptyExportForm())}})
 async function previewImport(){
  const revision=++previewRevision;previewBusy.value=true;previewError.value='';importPreview.value=null
  try{const data=await api.previewCertificateImport(importSource());if(revision===previewRevision&&showImport.value)importPreview.value=data}
@@ -1818,7 +1820,8 @@ async function previewImport(){
 async function acceptImportFile(field:'certificate'|'private_key',file?:File){
  if(!file)return
  if(file.size>1048576){message.warning('文件过大（最大 1 MiB）');return}
- try{const value=await file.text();if(!showImport.value)return;importForm.value[field]=value;importFileNames.value[field]=file.name+' · '+Math.ceil(file.size/1024)+' KiB'}
+ const session=importSession
+ try{const value=await file.text();if(!showImport.value||session!==importSession)return;importForm.value[field]=value;importFileNames.value[field]=file.name+' · '+Math.ceil(file.size/1024)+' KiB'}
  catch{message.error('无法读取文件')}
 }
 async function readImportFile(field:'certificate'|'private_key',event:Event){const input=event.target as HTMLInputElement;await acceptImportFile(field,input.files?.[0]);input.value=''}

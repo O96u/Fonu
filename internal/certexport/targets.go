@@ -46,6 +46,7 @@ func(s *Service) syncLocalTargets(ctx context.Context,rec certstore.Record,names
    generationParts=append(generationParts,dst,digest)
    err=s.target(ctx,rec.Domain,"local",dst,digest,func()bool{
     if ValidateTargetPath(target,root)!=nil||rejectSymlinkPath(dst)!=nil{return false}
+    entries,e:=listLocalNames(dst);if e!=nil{return false};for _,entry:=range entries{if strings.HasPrefix(entry,".fonu-pair-")||strings.HasPrefix(entry,".fonu-stage-")||strings.HasPrefix(entry,".fonu-backup-")||strings.HasPrefix(entry,".fonu-commit-"){return false}}
     got,e:=pairDigest(dst);return e==nil&&got==digest
    },func()error{
     if err:=ValidateTargetPath(target,root);err!=nil{return err}

@@ -258,7 +258,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	trafficCollector.Start(ctx)
 	ingestSvc.Start(ctx)
  workers:=&sync.WaitGroup{}
- workers.Add(5)
+ workers.Add(4)
  go func(){
   defer workers.Done()
   checkCtx,cancel:=context.WithTimeout(ctx,5*time.Second);defer cancel()
@@ -280,7 +280,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 			logger.Info("ip2region ready", "module", "IPLOCATE", "path", ipLocateSvc.DBPath())
 		}
 	}()
-	go func(){defer workers.Done();certExportSvc.SyncAllEnabled(ctx)}()
+
  workersDone:=make(chan struct{})
  go func(){workers.Wait();close(workersDone)}()
 

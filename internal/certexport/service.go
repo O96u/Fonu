@@ -29,10 +29,6 @@ func New(cfg config.Config, certs *certstore.Store, logger *slog.Logger) *Servic
 }
 
 
-// Startup is handled by the persisted renewal/delivery scheduler. Legacy
-// records without a pending generation require an explicit deployment or renewal.
-func (s *Service) SyncAllEnabled(ctx context.Context) {}
-
 func (s *Service) SyncRecord(ctx context.Context, domain string) error {
 	rec, err := s.certs.GetByDomain(ctx, domain)
 	if err != nil {
