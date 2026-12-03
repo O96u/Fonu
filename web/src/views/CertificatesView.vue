@@ -16,7 +16,6 @@
   <LoadError v-if="loadError" :message="loadError" @retry="load" />
 
   <template v-else>
-    <CredentialStatusPanel :modules="['certificate']" issues-only/>
     <div class="stats-row">
       <button v-for="stat in certificateStats" :key="stat.key" type="button" class="stat-card stat-filter" :aria-pressed="statusFilter === stat.key" @click="statusFilter = statusFilter === stat.key ? 'all' : stat.key">
         <span class="stat-filter__label"><n-icon :component="stat.icon" :class="'stat-card__icon stat-card__icon--' + stat.tone" />{{ stat.label }}</span>
@@ -690,7 +689,6 @@ import {
   RefreshOutline,
 } from '@vicons/ionicons5'
 import { api, asList } from '../api/client'
-import CredentialStatusPanel from '../components/CredentialStatusPanel.vue'
 import type {
   CertificateCAOption,
   CertificateJobDone,

@@ -103,11 +103,7 @@ async function requestWithSignal<T>(path: string, init?: RequestInit, signal?: A
   if (response.status === 204) {
     return undefined as T
   }
-  const result=(await response.json()) as T
-  if (init?.method && /^(POST|PUT|PATCH|DELETE)$/i.test(init.method) && /^\/api\/(?:frp(?:\/|$)|ddns(?:\/|$)|dnshe(?:\/|$)|certificates(?:\/|$)|certificate-ssh-hosts(?:\/|$)|settings(?:$|\/notify))/.test(path)) {
-    window.dispatchEvent(new Event('fonu:credentials-changed'))
-  }
-  return result
+  return (await response.json()) as T
 }
 
 export interface DDNSNetworkConfig {
@@ -129,7 +125,6 @@ export interface NativeGatewayTest {normal_status:number;detect_status:number;bl
 export type CredentialModule='frp'|'ddns'|'dnshe'|'notify'|'certificate'
 export interface CredentialStatusReport {items:{module:CredentialModule;label:string;state:'valid'|'invalid'|'missing'}[];valid:number;invalid:number}
 export const api = {
-  getCredentialStatus: (signal?:AbortSignal) => request<CredentialStatusReport>('/api/credentials/status',{signal}),
   getWAFSummary:(serviceId?:number)=>request<WAFSummary>('/api/waf/summary'+(serviceId?`?service_id=${serviceId}`:'')),
   getWAFProfiles:()=>request<WAFProfileState>('/api/waf/profiles'),
   async downloadWAFRule(name:string) {

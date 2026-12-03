@@ -80,7 +80,7 @@
             <p class="field-hint">用户名和新密码留空则保持原值；修改密码后需重新登录。</p>
           </FonuCard>
         </div>
-        <div v-else-if="settingsTab==='notify'" class="settings-grid settings-grid--single"><CredentialStatusPanel :modules="['notify']"/><FonuCard title="通知" subtitle="告警通道与事件（仅可启用一种方式）">
+        <div v-else-if="settingsTab==='notify'" class="settings-grid settings-grid--single"><FonuCard title="通知" subtitle="告警通道与事件（仅可启用一种方式）">
         <div class="security-form notify-form"><div class="notify-channel">
           <div class="settings-field">
             <div class="settings-field__label">通知渠道</div><p class="field-hint">选择一种通知方式</p>
@@ -420,7 +420,7 @@
         </FonuCard>
       </div>
       </div>
-        <div v-else-if="settingsTab==='backup'" class="settings-grid settings-grid--single"><CredentialStatusPanel/><FonuCard title="备份与恢复" subtitle="导出系统配置或恢复已有备份">
+        <div v-else-if="settingsTab==='backup'" class="settings-grid settings-grid--single"><FonuCard title="备份与恢复" subtitle="导出系统配置或恢复已有备份">
         <div class="data-actions">
           <button type="button" class="data-action-card" :disabled="exporting" @click="exportBackup">
             <n-icon :component="DownloadOutline" class="data-action-card__icon" />
@@ -633,7 +633,6 @@ import { ACME_APPLY_LINKS } from '../constants/acmeApplyLinks'
 import FonuCard from '../components/FonuCard.vue'
 import NotifyHistory from '../components/NotifyHistory.vue'
 import LocalBackups from '../components/LocalBackups.vue'
-import CredentialStatusPanel from '../components/CredentialStatusPanel.vue'
 import SettingsVersionCard from '../components/SettingsVersionCard.vue'
 import LoadError from '../components/LoadError.vue'
 import PageHeader from '../components/PageHeader.vue'

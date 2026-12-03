@@ -23,7 +23,6 @@
   </n-alert>
 
   <template v-if="!loadError">
-    <CredentialStatusPanel :modules="['ddns','dnshe']"/>
     <div class="stats-row">
       <div class="stat-card stat-card--ip">
         <div class="stat-card__head">
@@ -403,7 +402,6 @@ import huaweicloudIcon from '../assets/brand/dns/huaweicloud.png'
 import baiducloudIcon from '../assets/brand/dns/baiducloud.svg'
 import dnsheIcon from '../assets/brand/dns/dnshe.png'
 import { api, asList } from '../api/client'
-import CredentialStatusPanel from '../components/CredentialStatusPanel.vue'
 import type { DDNSConfig, DDNSDomainRecord, DNSHEAccount } from '../api/types'
 import DdnsNetworkSettings from '../components/DdnsNetworkSettings.vue'
 import DdnsDnsheDetail from '../components/DdnsDnsheDetail.vue'
