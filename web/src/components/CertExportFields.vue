@@ -1,9 +1,9 @@
 <template>
   <div class="cert-export-wrap">
-    <div class="cert-export-panel">
+    <div v-if="!hostEditor" class="cert-export-panel">
       <div class="cert-export-panel__head">
         <div class="cert-export-panel__intro">
-          <div class="cert-export-panel__title">证书映射</div>
+          <div class="cert-export-panel__title">本地部署</div>
           <div class="cert-export-panel__sub">复制到本机其他目录（可选）</div>
         </div>
         <n-switch v-model:value="form.enabled" size="small" />
@@ -80,14 +80,22 @@
     <div class="cert-export-panel">
       <div class="cert-export-panel__head">
         <div class="cert-export-panel__intro">
-          <div class="cert-export-panel__title">上传到 SSH 主机</div>
+          <div class="cert-export-panel__title">{{hostEditor?'连接配置':'SSH 远程部署'}}</div>
           <div class="cert-export-panel__sub">通过 SFTP 复制到远程目录（可选）</div>
         </div>
-        <n-switch v-model:value="form.ssh.enabled" size="small" />
+        <n-switch v-if="!hostEditor" v-model:value="form.ssh.enabled" size="small" />
       </div>
 
-      <n-collapse-transition :show="form.ssh.enabled">
+      <n-collapse-transition :show="hostEditor||form.ssh.enabled">
         <div class="cert-export-panel__body">
+          <template v-if="!hostEditor">
+            <n-form-item label="SSH 主机" required :show-feedback="false">
+              <n-select :value="form.ssh.host_id??null" :options="hostOptions" filterable placeholder="选择已保存的 SSH 主机" @update:value="selectHost"/>
+            </n-form-item>
+            <n-button text type="primary" size="small" @click="emit('manage-hosts')">管理 SSH 主机</n-button>
+            <p v-if="!form.ssh.host_id&&form.ssh.host" class="cert-export-panel__tip">历史连接配置仍保留；建议选择已迁移的主机。</p>
+          </template>
+          <template v-if="hostEditor">
           <div class="cert-export-panel__field">
             <div class="cert-export-panel__label">SSH 主机指纹（SHA256）</div>
             <n-input v-model:value="form.ssh.host_key_fingerprint" placeholder="SHA256:..." size="small" />
@@ -215,6 +223,8 @@
             </div>
           </n-collapse-transition>
 
+          </template>
+          <template v-if="!hostEditor">
           <n-form-item label="远程目录" :show-feedback="false">
             <n-input v-model:value="form.ssh.remote_dir" placeholder="/etc/ssl/your-service" size="small" />
           </n-form-item>
@@ -229,7 +239,8 @@
             />
           </n-form-item>
 
-          <n-button size="small" :loading="testingSSH" @click="testSSH">测试 SSH 连接</n-button>
+          <p class="cert-export-panel__tip">最终路径：远程目录 / 证书域名目录 / fullchain.pem、privatekey.pem</p>
+          <n-button size="small" :loading="testingSSH" :disabled="!form.ssh.host_id" @click="testSSH">测试 SSH 部署目录</n-button>
           <div
             v-if="showSyncStatus && (form.ssh.last_sync_at || form.ssh.last_error)"
             class="cert-export-panel__status"
@@ -237,6 +248,7 @@
             <span v-if="form.ssh.last_sync_at">SSH 上次同步：{{ formatSyncTime(form.ssh.last_sync_at) }}</span>
             <span v-if="form.ssh.last_error" class="cert-export-panel__status-error">{{ form.ssh.last_error }}</span>
           </div>
+          </template>
         </div>
       </n-collapse-transition>
     </div>
@@ -256,11 +268,13 @@ import {
   NRadioButton,
   NRadioGroup,
   NSwitch,
+  NSelect,
   useMessage,
 } from 'naive-ui'
 import DirectoryPathInput from './DirectoryPathInput.vue'
 import { formatDate } from '../utils/format'
-import { exportPayload, type CertExportFormModel } from '../utils/certExportForm'
+import type { SSHHostRecord } from '../api/types'
+import { exportPayload, emptySSHExportForm, type CertExportFormModel } from '../utils/certExportForm'
 import { api } from '../api/client'
 
 const form = defineModel<CertExportFormModel>('form', { required: true })
@@ -270,6 +284,8 @@ const testingSSH = ref(false)
 
 const props = withDefaults(
   defineProps<{
+    hostEditor?:boolean
+    hosts?:SSHHostRecord[]
     certificateDomain?: string
     sourceDir?: string
     showSyncStatus?: boolean
@@ -278,6 +294,8 @@ const props = withDefaults(
     suggestedExportTargets?: string[]
   }>(),
   {
+    hostEditor:false,
+    hosts:()=>[],
     sourceDir: '',
     showSyncStatus: false,
     deployKind: 'generic',
@@ -286,6 +304,12 @@ const props = withDefaults(
   },
 )
 
+const emit=defineEmits<{'manage-hosts':[]}>()
+const hostOptions=computed(()=>props.hosts.map(h=>({label:h.name+' · '+h.ssh.username+'@'+h.ssh.host+(h.credential_error?'（凭据失效）':''),value:h.id})))
+function selectHost(id:number|null){
+ const old=form.value.ssh
+ form.value.ssh={...emptySSHExportForm(),enabled:old.enabled,host_id:id??undefined,remote_dir:old.remote_dir,on_upload_shell:old.on_upload_shell}
+}
 const exportTip = computed(() => {
   if (props.deployKind === 'fnos') {
     if (props.runAsRoot) {

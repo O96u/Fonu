@@ -1,6 +1,7 @@
 import type { CertExportSettings } from '../api/types'
 
 export type CertSSHExportFormModel = {
+  host_id?:number
   enabled: boolean
   host: string
   host_key_fingerprint: string
@@ -70,6 +71,7 @@ export function loadExportFormFromSettings(settings?: CertExportSettings): CertE
     last_sync_at: settings?.last_sync_at,
     last_error: settings?.last_error,
     ssh: {
+      host_id:ssh?.host_id,
       enabled: ssh?.enabled ?? false,
       host: ssh?.host ?? '',
       host_key_fingerprint: ssh?.host_key_fingerprint ?? '',
@@ -103,6 +105,7 @@ export function exportPayload(form: CertExportFormModel): CertExportSettings {
     targets: form.targets.map((t) => t.trim()).filter(Boolean),
     on_change_shell: form.on_change_shell.trim(),
     ssh: {
+      host_id:form.ssh.host_id,
       enabled: form.ssh.enabled,
       host: form.ssh.host.trim(),
       host_key_fingerprint: form.ssh.host_key_fingerprint.trim(),

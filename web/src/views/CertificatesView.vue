@@ -5,6 +5,7 @@
   >
     <template #actions>
       <n-button @click="openImport">导入证书</n-button>
+      <n-button @click="showSSHHosts=true">SSH 主机</n-button>
       <n-button type="primary" @click="openApply">
         <template #icon><n-icon :component="AddOutline" :size="18" /></template>
         申请证书
@@ -406,6 +407,7 @@
     </template>
   </n-modal>
 
+  <SSHHostManager v-model:show="showSSHHosts" @changed="sshHosts=$event"/>
   <!-- 导入 -->
   <n-modal
     v-model:show="showImport"
@@ -424,12 +426,24 @@
     <n-form label-placement="top" class="cert-form">
       <n-form-item label="导入方式" :show-feedback="false">
         <n-radio-group v-model:value="importMode" class="ca-buttons">
+          <n-radio-button value="file">文件导入</n-radio-button>
           <n-radio-button value="paste">粘贴 PEM</n-radio-button>
-          <n-radio-button value="path">文件路径</n-radio-button>
+          <n-radio-button value="path">服务器路径</n-radio-button>
         </n-radio-group>
       </n-form-item>
 
-      <template v-if="importMode === 'paste'">
+      <template v-if="importMode==='file'">
+        <div v-for="field in (['certificate','private_key'] as const)" :key="field" class="import-file-field">
+          <strong>{{field==='certificate'?'证书文件':'私钥文件'}} *</strong>
+          <label class="import-file-drop" @dragover.prevent @drop.prevent="dropImportFile(field,$event)">
+            <n-icon :component="CloudUploadOutline" :size="24"/>
+            <span>{{importFileNames[field]||'点击选择或拖入文件'}}</span>
+            <small>{{field==='certificate'?'.pem / .crt / .cer':'.pem / .key'}} · 最大 1 MiB</small>
+            <input type="file" :accept="field==='certificate'?'.pem,.crt,.cer':'.pem,.key'" class="file-input" @change="readImportFile(field,$event)"/>
+          </label>
+        </div>
+      </template>
+      <template v-else-if="importMode === 'paste'">
         <n-form-item label="证书 (PEM)" required :show-feedback="false">
           <div class="pem-field">
             <n-input
@@ -481,12 +495,19 @@
         </n-form-item>
       </template>
 
-      <CertExportFields v-model:form="importExportForm" v-bind="certExportFieldProps" />
+      <div class="import-preview">
+        <n-button :loading="previewBusy" :disabled="!importReady" @click="previewImport">校验证书</n-button>
+        <n-alert v-if="previewError" type="error">{{previewError}}</n-alert>
+        <n-alert v-if="importPreview" :type="Date.parse(importPreview.ExpiresAt)<=Date.now()?'warning':'success'">
+          <strong>{{importPreview.Domains.join('、')}}</strong><div>私钥匹配 · {{importPreview.issuer||'未知颁发机构'}}</div><div>有效期至 {{formatDate(importPreview.ExpiresAt)}}</div>
+        </n-alert>
+      </div>
+      <details class="import-deployment"><summary>部署设置（可选）</summary><CertExportFields v-model:form="importExportForm" v-bind="certExportFieldProps"/></details>
     </n-form>
     <template #footer>
       <n-space justify="end">
         <n-button @click="showImport = false">取消</n-button>
-        <n-button type="primary" :loading="importing" @click="submitImport">导入</n-button>
+        <n-button type="primary" :loading="importing" :disabled="!importPreview" @click="submitImport">导入</n-button>
       </n-space>
     </template>
   </n-modal>
@@ -607,7 +628,7 @@
           :disabled="!editExportForm.enabled && !editExportForm.ssh.enabled"
           @click="syncEditCertExport"
         >
-          立即同步
+          立即部署
         </n-button>
         <n-space>
           <n-button @click="showCertEdit = false">取消</n-button>
@@ -686,6 +707,8 @@ import huaweicloudIcon from '../assets/brand/dns/huaweicloud.png'
 import baiducloudIcon from '../assets/brand/dns/baiducloud.svg'
 import dnsheIcon from '../assets/brand/dns/dnshe.png'
 import CertExportFields from '../components/CertExportFields.vue'
+import SSHHostManager from '../components/SSHHostManager.vue'
+import type {SSHHostRecord,CertImportPreview} from '../api/types'
 import {
   emptyExportForm,
   exportPayload,
@@ -698,7 +721,7 @@ import { formatDate, formatRelativeTime } from '../utils/format'
 import { certSourceDir } from '../utils/certStorageNames'
 import { renderTableRowActions } from '../utils/tableActions'
 
-type ImportMode = 'paste' | 'path'
+type ImportMode = 'file' | 'paste' | 'path'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -763,7 +786,12 @@ const importExportForm = reactive<CertExportFormModel>(emptyExportForm())
 const editExportForm = reactive<CertExportFormModel>(emptyExportForm())
 const certExportHints = ref<CertExportPathHints | null>(null)
 
+const showSSHHosts=ref(false)
+const sshHosts=ref<SSHHostRecord[]>([])
+async function loadSSHHosts(){try{sshHosts.value=asList(await api.listSSHHosts())}catch{sshHosts.value=[]}}
 const certExportFieldProps = computed(() => ({
+  hosts:sshHosts.value,
+  onManageHosts:()=>{showSSHHosts.value=true},
   deployKind: certExportHints.value?.deploy_kind ?? 'generic',
   runAsRoot: certExportHints.value?.run_as_root ?? false,
   suggestedExportTargets: certExportHints.value?.suggested_export_targets ?? [],
@@ -901,7 +929,12 @@ const canSubmitApply = computed(() => {
 })
 const certFileInput = ref<HTMLInputElement | null>(null)
 const keyFileInput = ref<HTMLInputElement | null>(null)
-const importMode = ref<ImportMode>('paste')
+const importMode = ref<ImportMode>('file')
+const importFileNames=ref({certificate:'',private_key:''})
+const importPreview=ref<CertImportPreview|null>(null)
+const previewBusy=ref(false)
+const previewError=ref('')
+let previewRevision=0
 const importForm = ref({
   certificate: '',
   private_key: '',
@@ -1589,6 +1622,7 @@ async function load() {
   }
   loadCAOptions().catch(() => {})
   loadExportPathHints().catch(() => {})
+  void loadSSHHosts()
 }
 
 async function loadExportPathHints() {
@@ -1752,7 +1786,10 @@ async function submitApply() {
 }
 
 function openImport() {
-  importMode.value = 'paste'
+  importMode.value = 'file'
+  importFileNames.value={certificate:'',private_key:''}
+  importPreview.value=null
+  previewError.value=''
   importForm.value = {
     certificate: '',
     private_key: '',
@@ -1763,11 +1800,29 @@ function openImport() {
   showImport.value = true
 }
 
+const importReady=computed(()=>importMode.value==='path'?!!(importForm.value.cert_path.trim()&&importForm.value.key_path.trim()):!!(importForm.value.certificate.trim()&&importForm.value.private_key.trim()))
+function importSource(){return importMode.value==='path'?{cert_path:importForm.value.cert_path,key_path:importForm.value.key_path}:{certificate:importForm.value.certificate,private_key:importForm.value.private_key}}
+watch([importMode,importForm],()=>{previewRevision++;importPreview.value=null;previewError.value='';previewBusy.value=false},{deep:true,flush:'sync'})
+watch(showImport,v=>{if(!v){previewRevision++;importForm.value={certificate:'',private_key:'',cert_path:'',key_path:''};importFileNames.value={certificate:'',private_key:''};Object.assign(importExportForm,emptyExportForm())}})
+async function previewImport(){
+ const revision=++previewRevision;previewBusy.value=true;previewError.value='';importPreview.value=null
+ try{const data=await api.previewCertificateImport(importSource());if(revision===previewRevision&&showImport.value)importPreview.value=data}
+ catch(e){if(revision===previewRevision)previewError.value=e instanceof Error?e.message:'校验失败'}
+ finally{if(revision===previewRevision)previewBusy.value=false}
+}
+async function acceptImportFile(field:'certificate'|'private_key',file?:File){
+ if(!file)return
+ if(file.size>1048576){message.warning('文件过大（最大 1 MiB）');return}
+ try{const value=await file.text();if(!showImport.value)return;importForm.value[field]=value;importFileNames.value[field]=file.name+' · '+Math.ceil(file.size/1024)+' KiB'}
+ catch{message.error('无法读取文件')}
+}
+async function readImportFile(field:'certificate'|'private_key',event:Event){const input=event.target as HTMLInputElement;await acceptImportFile(field,input.files?.[0]);input.value=''}
+async function dropImportFile(field:'certificate'|'private_key',event:DragEvent){await acceptImportFile(field,event.dataTransfer?.files[0])}
 async function onCertFile(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
-  importForm.value.certificate = await file.text()
+  await acceptImportFile('certificate',file)
   input.value = ''
 }
 
@@ -1775,12 +1830,13 @@ async function onKeyFile(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
-  importForm.value.private_key = await file.text()
+  await acceptImportFile('private_key',file)
   input.value = ''
 }
 
 async function submitImport() {
-  if (importMode.value === 'paste') {
+  if(!importPreview.value){message.warning('请先校验证书');return}
+  if (importMode.value !== 'path') {
     if (!importForm.value.certificate.trim() || !importForm.value.private_key.trim()) {
       message.warning('请填写证书和私钥内容')
       return
@@ -1809,7 +1865,8 @@ async function submitImport() {
     records.value = [record, ...records.value.filter((r) => r.id !== record.id)]
     showImport.value = false
     const domains = record.domains?.length ? record.domains.join(', ') : record.domain
-    message.success(`证书导入成功：${domains}`)
+    if(pendingRenewal(record))message.warning('证书已导入，网关或部署尚未完成，将自动重试')
+    else message.success(`证书导入成功：${domains}`)
   } catch (error) {
     message.error(error instanceof Error ? error.message : '导入失败')
   } finally {
@@ -1822,6 +1879,8 @@ onUnmounted(stopApplyStream)
 </script>
 
 <style scoped>
+.import-file-field{display:grid;gap:8px;margin:12px 0;font-size:13px}.import-file-drop{border:1px dashed var(--fonu-border);border-radius:10px;display:grid;justify-items:center;gap:6px;padding:18px;cursor:pointer;overflow-wrap:anywhere}.import-file-drop small,.import-preview small{color:var(--fonu-text-muted)}.import-preview{display:grid;gap:8px;margin:12px 0}.import-deployment{padding:10px 0}.import-deployment summary{cursor:pointer;font-weight:500}
+
 .cert-renewal-cell{display:grid;justify-items:start;gap:5px}.cert-mobile-renewal{display:flex;align-items:center;justify-content:space-between;gap:8px}.renewal-detail{display:grid;gap:10px}.renewal-detail-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}.renewal-detail-row>span:first-child,.renewal-detail small{color:var(--fonu-text-secondary)}.renewal-detail-row>span:last-child,.renewal-detail-row>strong{text-align:right;overflow-wrap:anywhere}.renewal-stages{display:grid;gap:8px;border-top:1px solid var(--fonu-border);padding-top:10px}.renewal-stages small{display:block;margin:4px 0}.renewal-detail-actions{display:flex;justify-content:flex-end;gap:8px}
 
 .apply-log-box {

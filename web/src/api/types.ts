@@ -468,7 +468,10 @@ export interface FsDirListResponse {
   entries: FsDirEntry[]
 }
 
+export interface SSHHostRecord {id:number;name:string;ssh:CertSSHExportSettings;references:string[];credential_error:boolean;tested_at:string;test_ok:boolean}
+export interface CertImportPreview {Primary:string;Domains:string[];Wildcard:boolean;ExpiresAt:string;issuer:string;not_before:string}
 export interface CertSSHExportSettings {
+  host_id?:number
   enabled: boolean
   host: string
   host_key_fingerprint?: string
