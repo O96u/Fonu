@@ -211,3 +211,24 @@ func TestDeleteEntryProtectsMultipleRules(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if err := store.DeleteEntry(ctx, empty.ID); err != nil { t.Fatal(err) }
 }
+
+
+func TestNewRulesVerifyUpstreamTLSAndLegacyRulesRemainCompatible(t *testing.T) {
+ ctx:=context.Background()
+ conn,err:=db.Open(filepath.Join(t.TempDir(),"tls-default.db"));if err!=nil{t.Fatal(err)}
+ defer conn.Close()
+ if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
+ store:=NewStore(conn)
+ for _,tc:=range []struct{host string;off *bool;want bool}{
+  {"secure.example.test",nil,false},
+  {"explicit.example.test",func()*bool{v:=true;return &v}(),true},
+ }{
+  r,err:=store.Create(ctx,CreateInput{Upstream:"https://127.0.0.1:8443",Hosts:[]string{tc.host},Enabled:true,ListenPort:18080,ListenIPv4:true,Security:SecurityInput{ProxySSLVerifyOff:tc.off}})
+  if err!=nil{t.Fatal(err)}
+  stored,err:=store.Get(ctx,r.ID);if err!=nil{t.Fatal(err)}
+  if !stored.Security.ProxySSLVerifyConfigured||stored.Security.ProxySSLVerifyOff!=tc.want||RuleForAPI(stored).Security.ProxySSLVerifyOff!=tc.want{t.Fatalf("unexpected TLS policy: %+v",stored.Security)}
+ }
+ legacy:=Rule{Upstream:"https://127.0.0.1:8443",Security:SecurityConfig{}}
+ if !RuleForAPI(legacy).Security.ProxySSLVerifyOff{t.Fatal("legacy HTTPS rule behavior changed")}
+ merged,err:=MergeSecurity(legacy.Security,SecurityInput{});if err!=nil||merged.ProxySSLVerifyConfigured{t.Fatalf("legacy policy changed: %+v %v",merged,err)}
+}

@@ -2120,7 +2120,6 @@ onUnmounted(() => {
 
 <style scoped>
 
-
 .proxy-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -2329,54 +2328,6 @@ onUnmounted(() => {
   opacity: 0.35;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 .entry-batch {
   margin-top: var(--fonu-space-3, 12px);
   padding-top: var(--fonu-space-3, 12px);
@@ -2389,10 +2340,6 @@ onUnmounted(() => {
   opacity: 0.85;
   margin-bottom: var(--fonu-space-2, 8px);
 }
-
-
-
-
 
 .proxy-entry-card__body {
   padding: 0;
@@ -2477,10 +2424,6 @@ onUnmounted(() => {
   gap: var(--fonu-space-3);
   padding: var(--fonu-space-5) var(--fonu-space-4);
 }
-
-
-
-
 
 .proxy-drag-handle {
   display: inline-flex;
@@ -2788,102 +2731,6 @@ onUnmounted(() => {
   gap: var(--fonu-space-4);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-.proxy-detail__pane--logs,
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-@keyframes live-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
-}
-
-
-
-
-
-
-
-
-
-
-
 .log-panel-head {
   display: flex;
   align-items: center;
@@ -2936,8 +2783,6 @@ onUnmounted(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-
 
 .proxy-modal {
   display: flex;
@@ -3015,74 +2860,15 @@ onUnmounted(() => {
   padding: var(--fonu-space-4) var(--fonu-space-5) 0;
 }
 
-
-
-
-
 .proxy-modal__pane :deep(.n-form) {
   width: 100%;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 /* naive-ui 首个 collapse-item 默认 padding-top: 0，导致首项偏矮 */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 .w-full {
   width: 100%;
 }
-
-
 
 .proxy-security-tags {
   display: flex;
@@ -3164,62 +2950,16 @@ onUnmounted(() => {
   color: var(--fonu-warning);
 }
 
-
-
-
-
-
-
 .proxy-secret-label {
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 .proxy-modal__pane :deep(.n-form-item .n-form-item-blank) {
   display: block;
   width: 100%;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 .modal-title {
   margin: 0;

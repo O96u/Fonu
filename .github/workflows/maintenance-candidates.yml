@@ -1,0 +1,75 @@
+name: Maintenance candidates (no publication)
+on:
+  push:
+    branches: [v3]
+    paths: ['.github/maintenance-request.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Resolve security fixes and verify authentic module checksums
+        run: |
+          go get golang.org/x/net@v0.62.0 golang.org/x/crypto@v0.58.1-0.20261009181718-2f1f834330b2
+          mkdir -p cmd/fonu/web/dist
+          printf 'maintenance candidate\n' > cmd/fonu/web/dist/index.html
+          go mod tidy
+          go mod verify
+          go test ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -show verbose ./...
+      - name: Export tested candidate files (no write permissions)
+        run: |
+          git diff --stat -- go.mod go.sum
+          python3 - <<'PY'
+          import base64, pathlib, hashlib
+          for p in ('go.mod','go.sum'):
+              data=pathlib.Path(p).read_bytes()
+              print('CANDIDATE_FILE '+p+' '+hashlib.sha256(data).hexdigest()+' '+base64.b64encode(data).decode())
+          PY
+      - uses: actions/upload-artifact@v6
+        with:
+          name: verified-go-module-candidate
+          path: |
+            go.mod
+            go.sum
+          if-no-files-found: error
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Generate small transparent PNG candidates
+        run: |
+          python3 -c 'import PIL' || (sudo apt-get update && sudo apt-get install -y python3-pil)
+          /usr/bin/python3 - <<'PY'
+          import base64, hashlib, pathlib, io
+          from PIL import Image
+          for p in sorted(pathlib.Path('web/src/assets/brand').glob('*/*.png')):
+              original=p.read_bytes()
+              if len(original)<20000: continue
+              with Image.open(p) as src:
+                  im=src.convert('RGBA')
+                  im.thumbnail((192,192),Image.Resampling.LANCZOS)
+                  # Keep alpha, original aspect ratio and PNG format.
+                  out=io.BytesIO()
+                  im.save(out,format='PNG',optimize=True)
+                  data=out.getvalue()
+              if len(data)>=len(original): continue
+              with Image.open(io.BytesIO(data)) as result:
+                  result.verify()
+              p.write_bytes(data)
+              print(f'IMAGE_SIZE {p} {len(original)} {len(data)}')
+              print('CANDIDATE_FILE '+str(p)+' '+hashlib.sha256(data).hexdigest()+' '+base64.b64encode(data).decode())
+          PY
+      - uses: actions/upload-artifact@v6
+        with:
+          name: optimized-brand-image-candidates
+          path: web/src/assets/brand/
+          if-no-files-found: error

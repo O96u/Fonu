@@ -9,14 +9,10 @@ import type { AnalyticsOverview } from '../api/types'
 import { useTheme } from '../composables/useTheme'
 import { resolveProvinceCoord, resolveServerHub } from '../utils/chinaMapCoords'
 import { normalizeCountryKey, resolveCountryGeo, mapFeatureDisplayName } from '../utils/worldMapCoords'
-import chinaJson from '../assets/geo/china.json'
-import worldJson from '../assets/geo/world.json'
 import EmptyState from './EmptyState.vue'
 
 use([CanvasRenderer, MapChart, LinesChart, EffectScatterChart, ScatterChart, GeoComponent, TooltipComponent, VisualMapComponent])
 
-registerMap('china', chinaJson as unknown as Parameters<typeof registerMap>[1])
-registerMap('world', worldJson as unknown as Parameters<typeof registerMap>[1])
 
 const props = defineProps<{
   data: AnalyticsOverview | null
@@ -25,20 +21,48 @@ const props = defineProps<{
 type MapScope = 'china' | 'world'
 type MapMetric = 'requests' | 'intercept'
 
-const mapReady = ref(true)
+const mapReady = ref(false)
 const switching = ref(false)
-let switchFrame = 0
-function selectMap(nextScope: MapScope, nextMetric: MapMetric) {
-  if (nextScope === scope.value && nextMetric === metric.value && !switching.value) return
+const mapError = ref(false)
+const registered = new Set<MapScope>()
+let loadGeneration = 0
+let disposed = false
+
+// GeoJSON is loaded only for the selected scope and registered once per instance.
+async function loadMap(nextScope: MapScope) {
+  const generation = ++loadGeneration
+  mapError.value = false
+  if (registered.has(nextScope)) {
+    mapReady.value = true
+    switching.value = false
+    return
+  }
+  mapReady.value = false
   switching.value = true
-  cancelAnimationFrame(switchFrame)
-  switchFrame = requestAnimationFrame(() => {
-    switchFrame = requestAnimationFrame(() => {
-      scope.value = nextScope
-      metric.value = nextMetric
-      switchFrame = requestAnimationFrame(() => { switching.value = false })
-    })
-  })
+  try {
+    const data = nextScope === 'china'
+      ? (await import('../assets/geo/china.json')).default
+      : (await import('../assets/geo/world.json')).default
+    if (disposed || generation !== loadGeneration) return
+    registerMap(nextScope, data as unknown as Parameters<typeof registerMap>[1])
+    registered.add(nextScope)
+    mapReady.value = true
+  } catch {
+    if (!disposed && generation === loadGeneration) mapError.value = true
+  } finally {
+    if (!disposed && generation === loadGeneration) switching.value = false
+  }
+}
+
+function selectMap(nextScope: MapScope, nextMetric: MapMetric) {
+  metric.value = nextMetric
+  if (scope.value === nextScope) {
+    if (mapError.value) void loadMap(nextScope)
+    return
+  }
+  // Do not let the chart render options for an unregistered geography.
+  mapReady.value = registered.has(nextScope)
+  scope.value = nextScope
 }
 const mapStageRef = ref<HTMLElement | null>(null)
 const layoutSizePercent = ref(100)
@@ -128,7 +152,8 @@ onActivated(() => {
 })
 
 onUnmounted(() => {
-  cancelAnimationFrame(switchFrame)
+  disposed = true
+  loadGeneration++
   stageResizeObserver?.disconnect()
   stageResizeObserver = null
 })
@@ -389,10 +414,11 @@ watch(
   { immediate: true },
 )
 
-watch(scope, () => {
+watch(scope, (value) => {
+  void loadMap(value)
   updateMapLayout()
   void nextTick(bindStageObserver)
-})
+}, { immediate: true, flush: 'sync' })
 </script>
 
 <template>
@@ -444,6 +470,10 @@ watch(scope, () => {
       </div>
     </div>
     <EmptyState v-else-if="mapReady" title="暂无地图数据" description="产生带归属地的访问后将显示飞线。" />
+    <div v-else-if="mapError" class="map-load-placeholder" role="alert">
+      地图加载失败 <button type="button" class="access-map__seg-btn" @click="loadMap(scope)">重试</button>
+    </div>
+    <div v-else class="map-load-placeholder" role="status">正在加载地图…</div>
   </div>
 </template>
 
@@ -599,6 +629,7 @@ watch(scope, () => {
   border-radius: 50%;
   background: var(--fonu-chart-secondary);
 }
+.map-load-placeholder { min-height: 280px; display:flex; gap:8px; align-items:center; justify-content:center; color:var(--fonu-text-secondary); }
 .map-switch-status { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--fonu-text-secondary); }
 .map-switch-status i { width:12px; height:12px; border:2px solid var(--fonu-border); border-top-color:var(--fonu-brand); border-radius:50%; animation:map-spin .7s linear infinite; }
 @keyframes map-spin { to { transform:rotate(360deg); } }
