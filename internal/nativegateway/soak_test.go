@@ -38,12 +38,12 @@ func TestConcurrentGatewaySoak(t *testing.T){
  defer client.CloseIdleConnections()
  request:=func(n int)error{
   method,body,want,status:="GET","","abcdefghijklmnopqrstuvwxyz",200
-  if n%3==1{method,body,want="POST","hello world","hello world"}
+  if n%3==1{method,body,want="POST","name=hello","name=hello"}
   if n%3==2{want,status="abcde",206}
   req,e:=http.NewRequest(method,gateway.URL+"/fixture",strings.NewReader(body));if e!=nil{return e}
   req.Header.Set("User-Agent","Fonu-soak")
   req.Header.Set("Accept","*/*")
-  if method=="POST"{req.Header.Set("Content-Type","text/plain")}
+  if method=="POST"{req.Header.Set("Content-Type","application/x-www-form-urlencoded")}
   if status==206{req.Header.Set("Range","bytes=0-4")}
   resp,e:=client.Do(req);if e!=nil{return e}
   got,e:=io.ReadAll(resp.Body);resp.Body.Close()

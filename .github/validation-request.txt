@@ -1,1 +1,1 @@
-v3 validation: verified module upgrades, compressed provider icons, lazy geographic data, CSS syntax, TLS default regression and concurrent gateway/SQLite soak
+v3 validation: final maintenance candidate, corrected workflow command serialization, Go module verification, UI and resource audit, HTTP and SQLite soak

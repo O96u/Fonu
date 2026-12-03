@@ -101,7 +101,7 @@ jobs:
         run: |
           set -o pipefail
           pnpm run build 2>&1 | tee "$RUNNER_TEMP/frontend-build.log"
-          if grep -q '\[css-syntax-error\]' "$RUNNER_TEMP/frontend-build.log"; then
+          if grep -Fq '[css-syntax-error]' "$RUNNER_TEMP/frontend-build.log"; then
             echo '::error::CSS syntax warning detected'
             exit 1
           fi
@@ -237,29 +237,9 @@ jobs:
       - name: Runtime resource sampling smoke soak (120 seconds)
         run: FONU_SOAK_SECONDS=120 go test -v ./internal/api -run '^TestRuntimeSamplingSoak$' -count=1
       - name: Concurrent HTTP/WAF gateway soak
-        run: FONU_GATEWAY_SOAK_SECONDS=120 go test -v ./internal/nativegateway -run '^TestConcurrentGatewaySoak
-        run: go test ./internal/ingest -run '^$' -bench '^BenchmarkRealtimeRing$' -benchtime=1s -benchmem
-      - name: Benchmark million access events
-        run: go test ./internal/analytics -run '^$' -bench '^BenchmarkSeriesMillion$' -benchtime=3x -benchmem
-      - name: Benchmark dashboard summary vs full (100k events over 30 days)
-        run: go test ./internal/analytics -run '^$' -bench '^BenchmarkDashboardOverview30Days$' -benchtime=1x -benchmem
-      - name: Benchmark analytics rollups (100k events)
-        run: go test ./internal/analytics -run '^$' -bench '^BenchmarkSeriesRawVsRollup$' -benchtime=3x -benchmem
-      - name: Benchmark native gateway and WAF allocations
-        run: go test ./internal/nativegateway -run '^$' -bench '^(BenchmarkNativeGateway|BenchmarkWAFInspect|BenchmarkWAFBoundedResponse)' -benchtime=1s -benchmem
- -count=1 -timeout=5m
+        run: FONU_GATEWAY_SOAK_SECONDS=120 go test -v ./internal/nativegateway -run '^TestConcurrentGatewaySoak$' -count=1 -timeout=5m
       - name: Concurrent SQLite write, retention and query soak
-        run: FONU_SQLITE_SOAK_SECONDS=120 go test -v ./internal/ingest -run '^TestConcurrentAccessRetentionSoak
-        run: go test ./internal/ingest -run '^$' -bench '^BenchmarkRealtimeRing$' -benchtime=1s -benchmem
-      - name: Benchmark million access events
-        run: go test ./internal/analytics -run '^$' -bench '^BenchmarkSeriesMillion$' -benchtime=3x -benchmem
-      - name: Benchmark dashboard summary vs full (100k events over 30 days)
-        run: go test ./internal/analytics -run '^$' -bench '^BenchmarkDashboardOverview30Days$' -benchtime=1x -benchmem
-      - name: Benchmark analytics rollups (100k events)
-        run: go test ./internal/analytics -run '^$' -bench '^BenchmarkSeriesRawVsRollup$' -benchtime=3x -benchmem
-      - name: Benchmark native gateway and WAF allocations
-        run: go test ./internal/nativegateway -run '^$' -bench '^(BenchmarkNativeGateway|BenchmarkWAFInspect|BenchmarkWAFBoundedResponse)' -benchtime=1s -benchmem
- -count=1 -timeout=5m
+        run: FONU_SQLITE_SOAK_SECONDS=120 go test -v ./internal/ingest -run '^TestConcurrentAccessRetentionSoak$' -count=1 -timeout=5m
       - name: Benchmark realtime access aggregation
         run: go test ./internal/ingest -run '^$' -bench '^BenchmarkRealtimeRing$' -benchtime=1s -benchmem
       - name: Benchmark million access events
