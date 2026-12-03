@@ -26,6 +26,9 @@ func runOnChangeShell(ctx context.Context, shell string, meta CertMeta, logger *
 		"certDir="+meta.CertDir,
 		"certFile="+meta.CertFile,
 		"keyFile="+meta.KeyFile,
+  "targetDir="+meta.TargetDir,
+  "targetCertFile="+meta.TargetCertFile,
+  "targetKeyFile="+meta.TargetKeyFile,
 	)
 	if err := cmd.Run(); err != nil {
 		logger.Warn("cert export on-change shell failed",

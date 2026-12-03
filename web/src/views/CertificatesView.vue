@@ -617,6 +617,7 @@
         show-sync-status
         v-bind="certExportFieldProps"
       />
+      <details v-if="deploymentTargets.length" class="deployment-history"><summary>部署目标状态</summary><div v-for="target in deploymentTargets" :key="target.channel+target.target" class="deployment-history-row"><span style="overflow-wrap:anywhere">{{target.target}}</span><n-tag size="small" :type="target.ok?'success':'error'">{{target.ok?'成功':'失败'}}</n-tag><small>{{target.detail||formatDate(target.updated_at)}}</small></div></details>
       <div class="deployment-history"><div class="deployment-history__head"><strong>部署历史（最近 5 条）</strong><n-button size="tiny" quaternary :loading="historyLoading" title="刷新部署历史" aria-label="刷新部署历史" @click="refreshDeploymentHistory(editCertDomain)"><template #icon><n-icon :component="RefreshOutline" /></template></n-button></div><p v-if="historyError">{{ historyError }}</p><p v-else-if="!deploymentHistory.length">暂无部署记录</p><div v-for="event in deploymentHistory" :key="event.id" class="deployment-history-row"><span>{{ formatDate(event.created_at) }}</span><span>{{ event.channel === 'ssh' ? 'SSH' : '本地' }} · {{ event.operation === 'remove' ? '移除' : '同步' }}</span><n-tag size="small" :type="event.ok ? 'success' : 'error'">{{ event.ok ? '成功' : '失败' }}</n-tag></div></div>
     </n-form>
     <template #footer>
@@ -1433,7 +1434,10 @@ async function onEditKeyFile(event: Event) {
   editImportKey.value = await file.text()
 }
 
+const deploymentTargets=ref<Awaited<ReturnType<typeof api.listCertificateDeploymentTargets>>>([])
 async function refreshDeploymentHistory(domain: string) {
+  deploymentTargets.value=[]
+  void api.listCertificateDeploymentTargets(domain).then(rows=>{if(editCertDomain.value===domain)deploymentTargets.value=asList(rows)}).catch(()=>{})
   if (historyLoading.value && editCertDomain.value === domain) return
   historyLoading.value = true
   try { const rows = await api.listCertificateDeployments(domain); if (editCertDomain.value === domain) { deploymentHistory.value = rows; historyError.value = '' } }

@@ -930,6 +930,9 @@ func(s *Service) Deploy(ctx context.Context,domain string)(certstore.Record,erro
  rec,err:=s.store.GetForRenewal(ctx,domain);if err!=nil{return rec,err}
  if rec.Renewal.Pending(){return s.finishRenewal(ctx,rec,s.renewActions())}
  if s.certExport==nil{return rec,fmt.Errorf("证书部署服务未初始化")}
- if err=s.certExport.SyncRecord(ctx,domain);err!=nil{return rec,err}
- return s.Get(ctx,domain)
+ if !rec.Export.Enabled&&!rec.Export.SSH.Enabled{return rec,fmt.Errorf("未启用本地或 SSH 部署")}
+ if err=s.store.ResetDeploymentTargets(ctx,domain);err!=nil{return rec,err}
+ st:=rec.Renewal;st.Origin="deploy";st.CompletedAt=nil;st.Gateway="skipped";st.Local="pending";st.SSH="pending";st.NextAttemptAt=nil;st.Failures=0
+ if err=s.store.SaveRenewal(ctx,domain,st,nil);err!=nil{return rec,err}
+ rec.Renewal=st;return s.finishRenewal(ctx,rec,s.renewActions())
 }

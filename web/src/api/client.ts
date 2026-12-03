@@ -345,6 +345,7 @@ export const api = {
   setCertificateAutoRenew: (domain: string, enabled: boolean) => request<CertificateRecord>(`/api/certificates/${encodeURIComponent(domain)}/auto-renew`, { method: 'PUT', body: JSON.stringify({ auto_renew: enabled }) }),
   testCertificateSSH: (domain: string, ssh: NonNullable<CertExportSettings['ssh']>) => request<{ok:boolean}>('/api/certificates/ssh-test', {method:'POST',body:JSON.stringify({domain,ssh})}),
   setCertificateDNSConfig: (domain: string, id: number) => request<CertificateRecord>(`/api/certificates/${encodeURIComponent(domain)}/dns-config`, {method:'PUT',body:JSON.stringify({dns_config_id:id})}),
+  listCertificateDeploymentTargets:(domain:string)=>request<{channel:string;target:string;ok:boolean;detail:string;updated_at:string}[]>(`/api/certificates/${encodeURIComponent(domain)}/deployment-targets`),
   listCertificateDeployments: (domain: string) => request<{id:number;domain:string;channel:string;operation:string;ok:boolean;created_at:string}[]>(`/api/certificates/${encodeURIComponent(domain)}/deployment-history`),
   applyCertificate: (payload: {
     auto_renew?: boolean

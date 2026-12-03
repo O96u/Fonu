@@ -105,7 +105,8 @@ func (s *Service) syncRecordChannel(ctx context.Context,rec certstore.Record,rem
 	var firstErr error
 
 	if (channel==""||channel=="local")&&cfg.Enabled && len(cfg.Targets) > 0 {
-		err := s.syncStorages(ctx, cfg, names, display, remove)
+		var err error
+  if remove{err=s.syncStorages(ctx,cfg,names,display,true)}else{err=s.syncLocalTargets(ctx,rec,names,display)}
 		s.recordLocalSyncResult(ctx, rec.Domain, err)
 		s.recordDeployment(ctx, rec.Domain, "local", remove, err)
 		if err != nil && firstErr == nil {
@@ -115,7 +116,7 @@ func (s *Service) syncRecordChannel(ctx context.Context,rec certstore.Record,rem
 
 	if (channel==""||channel=="ssh")&&cfg.SSH.Enabled {
   var err error
-  if rec.ExportCredentialError!=""{err=fmt.Errorf("SSH 部署凭据无法解密")}else{var resolved certstore.SSHExportConfig;resolved,err=s.certs.ResolveSSH(ctx,cfg.SSH);if err==nil{err=syncSSHUpload(ctx,resolved,s.cfg.CertsDir(),names,display,remove)}}
+  if rec.ExportCredentialError!=""{err=fmt.Errorf("SSH 部署凭据无法解密")}else{var resolved certstore.SSHExportConfig;resolved,err=s.certs.ResolveSSH(ctx,cfg.SSH);if err==nil{if remove{err=syncSSHUpload(ctx,resolved,s.cfg.CertsDir(),names,display,true)}else{err=s.syncSSHTargets(ctx,rec,resolved,names,display)}}}
 		s.recordSSHSyncResult(ctx, rec.Domain, err)
 		s.recordDeployment(ctx, rec.Domain, "ssh", remove, err)
 		if err != nil && firstErr == nil {
@@ -199,3 +200,5 @@ func(s *Service) TestSSHHost(ctx context.Context,id int64)error{
  saveCtx,cancelSave:=context.WithTimeout(context.WithoutCancel(ctx),5*time.Second);defer cancelSave()
  if saveErr:=s.certs.SaveSSHHostTest(saveCtx,id,raw,err==nil);saveErr!=nil{return saveErr};return err
 }
+
+func(s *Service) DeploymentTargets(ctx context.Context,domain string)([]certstore.DeploymentTarget,error){return s.certs.DeploymentTargets(ctx,domain)}

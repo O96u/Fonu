@@ -277,3 +277,7 @@ func(h *CertHandler) TestSSHHost(w http.ResponseWriter,r *http.Request){
  id,err:=strconv.ParseInt(r.PathValue("id"),10,64);if err!=nil||id<=0{writeError(r,w,400,"主机 ID 无效");return}
  if err=h.export.TestSSHHost(r.Context(),id);err!=nil{writeError(r,w,400,err.Error());return};writeJSON(w,200,map[string]bool{"ok":true})
 }
+
+func(h *CertHandler) DeploymentTargets(w http.ResponseWriter,r *http.Request){
+ rows,err:=h.export.DeploymentTargets(r.Context(),r.PathValue("domain"));if err!=nil{writeError(r,w,500,"读取部署目标状态失败");return};writeJSON(w,200,rows)
+}

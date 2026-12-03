@@ -146,6 +146,7 @@ func NewRouter(deps Deps) http.Handler {
 	protect("PUT /api/certificates/{domain}/dns-config", r.certHandler.SetDNSConfig)
 	protect("POST /api/certificates/ssh-test", r.certHandler.TestSSH)
 	protect("GET /api/certificates/{domain}/deployment-history", r.certHandler.DeploymentHistory)
+ protect("GET /api/certificates/{domain}/deployment-targets",r.certHandler.DeploymentTargets)
 	protect("POST /api/certificates/{domain}/export/sync", r.certHandler.SyncExport)
 	protect("GET /api/certificates/{domain}/download", r.certHandler.Download)
 	protect("DELETE /api/certificates/{domain}", r.certHandler.Delete)

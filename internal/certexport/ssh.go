@@ -187,3 +187,10 @@ func checkRemotePath(client *sftp.Client,p string)error{
   if path.Dir(p)==p{return nil}
  }
 }
+
+func runSSHHook(ctx context.Context,cfg certstore.SSHExportConfig,meta sshCertMeta)error{
+ ctx,cancel:=context.WithTimeout(ctx,60*time.Second);defer cancel()
+ client,err:=sshClientConn(ctx,cfg);if err!=nil{return err};defer client.Close()
+ stop:=context.AfterFunc(ctx,func(){client.Close()});defer stop()
+ return runSSHCommand(client,cfg.OnUploadShell,meta)
+}

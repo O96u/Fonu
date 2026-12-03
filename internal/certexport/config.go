@@ -7,6 +7,9 @@ const (
 
 // CertMeta is passed to the on-change shell hook.
 type CertMeta struct {
+ TargetDir string
+ TargetCertFile string
+ TargetKeyFile string
 	Name        string
 	StorageName string
 	Deleted     bool
