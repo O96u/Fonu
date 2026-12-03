@@ -208,7 +208,8 @@ func (h *ProxyHandler) Favicon(w http.ResponseWriter,r *http.Request) {
  if err!=nil {http.NotFound(w,r);return}
  rule,err:=h.svc.Get(r.Context(),id)
  if err!=nil{http.NotFound(w,r);return}
- if !rule.Enabled {w.Header().Set("Cache-Control","private, max-age=300");http.NotFound(w,r);return}
+ // Icon discovery is independent of whether the reverse proxy is enabled.
+ // The same configured-origin restrictions, cache and concurrency budget apply.
  domain,port:=rule.Domain,rule.ListenPort
  if len(rule.Hosts)>0 {domain=rule.Hosts[0].Hostname;if rule.Hosts[0].ListenPort!=nil {port=*rule.Hosts[0].ListenPort}}
  target,_:=faviconURL(domain,port,rule.HTTPSEnabled)

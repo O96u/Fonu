@@ -1,5 +1,5 @@
 package api
-import("net/netip";"testing";"net/url";"context";"time";"sync/atomic";"os";"sync";"bytes";"image";"image/png";"net/http";"net/http/httptest";"fmt")
+import("net/netip";"testing";"net/url";"context";"time";"sync/atomic";"os";"sync";"bytes";"image";"image/png";"net/http";"net/http/httptest";"fmt";"path/filepath";"strings";"github.com/fonu/fonu/internal/config";"github.com/fonu/fonu/internal/db";"github.com/fonu/fonu/internal/proxy";"github.com/fonu/fonu/internal/service")
 func TestFaviconPublic(t *testing.T){
  for _,s:=range []string{"127.0.0.1","10.0.0.1","169.254.169.254","100.64.0.1","::1","::ffff:192.168.1.1","fc00::1","64:ff9b::a00:1"}{if faviconPublic(netip.MustParseAddr(s)){t.Errorf("allowed %s",s)}}
  if !faviconPublic(netip.MustParseAddr("8.8.8.8")){t.Error("public IP rejected")}
@@ -94,4 +94,26 @@ func TestFaviconSubpathDiscovery(t *testing.T){
  ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel()
  got:=discoverFavicon(ctx,server.URL+"/app/",http.DefaultTransport)
  if !bytes.Equal(got.Data,data){t.Fatal("subpath icon not discovered")}
+}
+
+func TestDisabledProxyServesCachedFavicon(t *testing.T){
+ ctx:=context.Background()
+ dir:=t.TempDir()
+ conn,err:=db.Open(filepath.Join(dir,"fonu.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
+ store:=proxy.NewStore(conn)
+ rule,err:=store.Create(ctx,proxy.CreateInput{Upstream:"http://192.168.1.20:8080",Hosts:[]string{"icon.example.test"},ListenPort:8080,ListenIPv4:true,Enabled:false,Name:"fixture"});if err!=nil{t.Fatal(err)}
+ if rule.Enabled{t.Fatal("expected disabled rule")}
+ cfg:=config.Config{DataDir:dir}
+ h:=NewProxyHandler(cfg,service.NewProxyService(cfg,conn,store,nil,nil),nil,nil)
+ target,_:=faviconURL("icon.example.test",8080,false)
+ local,_:=localFaviconURL(rule.Upstream)
+ key:=strings.Join([]string{"favicon-v2",local,target,""},"\n")
+ data:=testIconPNG(t)
+ writeFaviconDisk(filepath.Join(dir,"cache","service-icons"),key,faviconEntry{Data:data,MIME:"image/png",SavedAt:time.Now(),Expires:time.Now().Add(time.Hour)})
+ r:=httptest.NewRequest("GET",fmt.Sprintf("/api/proxies/%d/favicon",rule.ID),nil)
+ r.SetPathValue("id",fmt.Sprint(rule.ID))
+ w:=httptest.NewRecorder()
+ h.Favicon(w,r)
+ if w.Code!=200||!bytes.Equal(w.Body.Bytes(),data){t.Fatalf("disabled rule favicon status=%d",w.Code)}
 }

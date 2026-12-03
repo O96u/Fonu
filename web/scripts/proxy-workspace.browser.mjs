@@ -29,6 +29,10 @@ try{
  let business={groups:[{id:1,name:'影音娱乐'},{id:2,name:'常用服务'}],members:[{rule_id:1,group_id:1},{rule_id:2,group_id:1},{rule_id:3,group_id:1},{rule_id:4,group_id:2},{rule_id:6,group_id:2}]}
  const traffic=rules.map(r=>({rule_id:r.id,connections:r.enabled?2:0,upload_rate:65536,download_rate:1048576,upload_total:1073741824,download_total:5368709120}))
  const mutations=[],batches=[],deletes=[],entryOrders=[]
+ const iconRequests=new Set()
+ let releaseDisabledIcon
+ const disabledIconGate=new Promise(resolve=>{releaseDisabledIcon=resolve})
+ const iconPNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url())
   if(url.origin!==base)return route.abort()
@@ -70,7 +74,12 @@ try{
    mutations.push({id,change});rules=rules.map(r=>r.id===id?{...r,...change}:r);data=rules.find(r=>r.id===id)
   }else if(/^\/api\/proxies\/\d+$/.test(url.pathname)&&method==='DELETE'){
    const id=Number(url.pathname.split('/').pop());deletes.push(id);rules=rules.filter(r=>r.id!==id);return route.fulfill({status:204,body:''})
-  }else if(url.pathname.endsWith('/favicon'))return route.fulfill({status:404,body:''})
+  }else if(url.pathname.endsWith('/favicon')){
+   const id=Number(url.pathname.split('/')[3])
+   iconRequests.add(id)
+   if(id===2){await disabledIconGate;return route.fulfill({status:200,contentType:'image/png',body:iconPNG})}
+   return route.fulfill({status:404,body:''})
+  }
   else if(url.pathname==='/api/settings')data={}
   return route.fulfill({json:data})
  })
@@ -187,6 +196,16 @@ try{
 
  await page.locator('.summary-identity').first().click()
  assert.equal(await page.locator('.service-row--child').count(),3)
+ // A disabled rule must request its icon too, and show a real default while waiting.
+ const disabledIcon=page.locator('.service-row--child .service-favicon').filter({has:page.locator('img[src*="/api/proxies/2/favicon"]')})
+ await disabledIcon.waitFor()
+ await page.waitForFunction(()=>document.querySelector('.service-row--child img[src*="/api/proxies/2/favicon"]')!==null)
+ assert.equal(await disabledIcon.getAttribute('data-icon-state'),'loading')
+ await disabledIcon.locator('.service-favicon__fallback').waitFor()
+ releaseDisabledIcon()
+ await page.locator('.service-row--child .service-favicon[data-icon-state="ready"] img[src*="/api/proxies/2/favicon"]').waitFor()
+ assert.ok(iconRequests.has(2))
+ await page.locator('.service-row--child .service-favicon[data-icon-state="fallback"]').first().waitFor()
  assert.match(await page.locator('.summary-identity').first().innerText(),/3 条独立规则/)
  assert.equal(await page.locator('.service-row--child').first().getByRole('link',{name:'在新窗口打开'}).getAttribute('href'),'https://speedtest.muxui.com:8009')
  assert.equal(await page.locator('.service-row--child').first().getByRole('link',{name:'在新窗口打开'}).getAttribute('target'),'_blank')

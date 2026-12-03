@@ -1,1 +1,1 @@
-v3 validation: first-entry critical path, local dashboard status without external probe, independently loaded public IP, lazy WAF chart and route code prefetch
+v3 validation: favicon discovery for enabled and disabled rules, stable loading fallback and cache regression
