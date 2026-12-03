@@ -1,8 +1,7 @@
 <template>
   <div class="service-row" :class="{'service-row--child':child,'service-row--card':card,'service-row--group':!!summary}">
     <div class="service-identity">
-      <ServiceFavicon v-if="!child" :rule-id="rule.id" :revision="rule.updated_at"/>
-      <n-icon v-else :component="GlobeOutline" class="domain-icon"/>
+      <ServiceFavicon :rule-id="rule.id" :revision="rule.updated_at"/>
       <div class="service-identity__body">
         <template v-if="summary">
           <button class="service-name summary-identity" :title="name" type="button" :aria-expanded="summary.expanded" @click="emit('expand')">
@@ -49,7 +48,7 @@
 <script setup lang="ts">
 import {computed,h} from 'vue'
 import {NButton,NDropdown,NIcon,NPopover,NSwitch,type DropdownOption} from 'naive-ui'
-import {GlobeOutline,PeopleOutline,CopyOutline,CreateOutline,InformationCircleOutline,EllipsisHorizontalOutline,OpenOutline,ChevronDownOutline,ChevronForwardOutline} from '@vicons/ionicons5'
+import {PeopleOutline,CopyOutline,CreateOutline,InformationCircleOutline,EllipsisHorizontalOutline,OpenOutline,ChevronDownOutline,ChevronForwardOutline} from '@vicons/ionicons5'
 import type {ProxyRule,ProxyTraffic,ProxyBusinessGroup} from '../../api/types'
 import {formatBytes,formatRate} from '../../utils/format'
 import ServiceFavicon from '../ServiceFavicon.vue'
@@ -73,8 +72,8 @@ function selectAction(key:string|number){if(key==='delete')emit('delete');else i
 .service-rate,.service-total{display:grid;gap:3px;font-size:11px;line-height:1.4;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.service-rate span:first-of-type{color:var(--fonu-brand-text)}.service-rate span:last-child{color:var(--fonu-chart-secondary)}.service-total{color:var(--fonu-text-secondary)}
 .service-security{display:flex;gap:3px;flex-wrap:wrap;font-size:11px;color:var(--fonu-text-secondary)}.security-chip{font-size:10px;line-height:1.4;white-space:nowrap;padding:3px 6px;border-radius:5px;background:var(--fonu-bg-muted);color:var(--fonu-text-secondary)}.security-chip--auth,.security-chip--access{background:var(--fonu-brand-soft);color:var(--fonu-brand-text)}.security-chip--traffic,.security-chip--protect{background:var(--fonu-bg-muted);color:var(--fonu-text-secondary)}.security-chip--more{font-weight:600}.security-none{color:var(--fonu-text-muted)}.service-hosts .open-link{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:0 0 22px;color:var(--fonu-text-secondary);border-radius:4px}.service-hosts .open-link:hover{color:var(--fonu-brand-text);background:var(--fonu-brand-soft)}
 .service-actions{display:flex;align-items:center;justify-content:flex-end;gap:1px;flex-wrap:wrap}.service-actions :deep(.n-button){width:26px;padding:0}
-.domain-icon{color:var(--fonu-text-secondary);font-size:16px;flex-shrink:0}.host-popover{display:flex;align-items:center;gap:6px;overflow-wrap:anywhere;max-width:320px}
-.service-row--child{background:var(--fonu-surface)}.service-row--child .service-identity{padding-left:12px}
+.host-popover{display:flex;align-items:center;gap:6px;overflow-wrap:anywhere;max-width:320px}
+.service-row--child{background:var(--fonu-surface)}.service-row--child .service-identity{padding-left:12px}.service-row--child .service-identity :deep(.service-favicon){width:24px;height:24px;border-radius:6px}.service-row--child .service-identity :deep(.service-favicon img){width:18px;height:18px}
 .service-row--card{grid-template-columns:minmax(0,1fr) minmax(0,auto);grid-template-rows:auto auto 1fr auto auto;gap:8px;padding:12px;min-height:216px}.service-row--card .service-identity{grid-column:1;align-items:flex-start;min-height:48px;align-self:start}.service-row--card .service-identity :deep(.service-favicon){flex:0 0 34px;width:34px;height:34px;margin-top:1px}.service-row--card .service-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:20px}.service-row--card .service-hosts{flex-wrap:nowrap;align-items:center;min-height:23px}.service-hosts .primary-host{display:block;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal}.service-hosts :deep(.n-button){flex-shrink:0}.service-row--card .service-hosts :deep(.n-button){width:22px;padding:0}.service-row--card .service-hosts .open-link{width:20px;flex-basis:20px}.service-row--card .service-status{align-self:start;margin-top:8px}.service-row--card .service-status{grid-column:2;grid-row:1}.service-row--card .service-target{grid-column:1/-1}.service-row--card .service-visitors{grid-column:1}.service-row--card .service-security{grid-column:2;justify-content:flex-end}.service-row--card .service-rate{grid-column:1}.service-row--card .service-total{grid-column:2;text-align:right}.service-row--card .service-actions{grid-column:1/-1;border-top:1px solid var(--fonu-border);padding-top:6px}
 /* List mode remains a dense list at common fnOS window sizes.
    Explicit areas prevent CSS auto-placement from creating empty rows. */

@@ -199,6 +199,7 @@ try{
  // A disabled rule must request its icon too, and show a real default while waiting.
  const disabledIcon=page.locator('.service-row--child .service-favicon').filter({has:page.locator('img[src*="/api/proxies/2/favicon"]')})
  await disabledIcon.waitFor()
+ await disabledIcon.scrollIntoViewIfNeeded()
  await page.waitForFunction(()=>document.querySelector('.service-row--child img[src*="/api/proxies/2/favicon"]')!==null)
  assert.equal(await disabledIcon.getAttribute('data-icon-state'),'loading')
  const fallbackLogo=disabledIcon.locator('img.service-favicon__fallback[src="/favicon.png"]')

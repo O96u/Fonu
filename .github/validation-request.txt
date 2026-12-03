@@ -1,1 +1,1 @@
-v3 validation: backup snapshots on data volume, stage-specific safe creation failure messages and persistent UI errors
+v3 validation: backup snapshot on data disk and diagnostic messages; favicon display for grouped child rules, including disabled rules
