@@ -85,7 +85,8 @@ try{
   // Keep this fixture: the final browser error assertion guards region capability rendering.
   else if(url.pathname==='/api/settings/geo/database')data=++geoStatusReads===1?{}:{ipv4:{ready:true,size:1000000,source:'official',format:'open',district:false},ipv6:{ready:true,size:2000000,source:'official',format:'open',district:false},updating:false}
   else if(url.pathname==='/api/logs/history')data={rows:[],has_more:false}
-  else if(url.pathname==='/api/native-gateway/status')data={production_engine:'go',live:{state:'running',revision:1,listeners:1,connections:0}}
+  else if(url.pathname==='/api/native-gateway/status')data={coraza_version:'3.8.1',crs_version:'4.31.0',live:{state:'running',revision:1,listeners:1,connections:0,metrics:{requests:60,active:1,completed:59,forbidden:4,rate_limited:0,bad_gateway:0,unavailable:0,gateway_timeout:0,upstream_5xx:0}}}
+  else if(url.pathname==='/api/native-gateway/compatibility')data={rules:2,compatible:1,listeners:1,routes:1,low_ports:[],issues:[{rule_id:2,service:'诊断测试服务',code:'missing_cert',message:'缺少证书'}],ready:false}
   else if(/^\/api\/proxies\/\d+\/diagnostics$/.test(url.pathname))data=method==='POST'?{id:1,upstream:'http://192.168.1.10:5666',checked_at:new Date().toISOString(),state:'reachable',duration_ms:10,http_status:200,detail:'上游已响应 HTTP',metrics:{duration_us:734,tcp_us:125,ttfb_us:620,frontend_state:'checked',frontend_total:2,frontend_bindings:[{host:'nas.example.com',port:8080,ipv4:['192.0.2.1'],ipv6:[],warnings:[],listeners:[{family:'IPv4',state:'ok',detail:'本机 TCP 连接成功',tcp_us:100}]},{host:'media.example.com',port:8080,ipv4:['192.0.2.1'],ipv6:['2001:db8::1'],warnings:['域名存在 AAAA 记录，但本规则未启用 IPv6 监听'],listeners:[{family:'IPv4',state:'ok',detail:'本机 TCP 连接成功',tcp_us:100}]}]}}:[]
   else if(url.pathname==='/api/discovery/scan')data=[{name:'测试服务',port:8080,host:'127.0.0.1',upstream:'http://127.0.0.1:8080',detected:true,platform:'test'}]
   else if(url.pathname==='/api/proxies/batch'&&method==='POST'){
@@ -129,7 +130,14 @@ try{
  await header.getByRole('button',{name:'运行诊断',exact:true}).click()
  const gatewayDialog=page.getByRole('dialog',{name:'网关运行诊断',exact:true})
  await gatewayDialog.waitFor()
- await gatewayDialog.getByText('原生监听',{exact:true}).waitFor()
+ await gatewayDialog.getByText('运行中监听',{exact:true}).waitFor()
+ assert.equal(await gatewayDialog.getByText('测试监听',{exact:true}).count(),0)
+ assert.equal(await gatewayDialog.getByText('Coraza',{exact:true}).count(),0)
+ assert.equal(await gatewayDialog.getByRole('button',{name:'运行自检',exact:true}).count(),0)
+ await gatewayDialog.getByRole('button',{name:'检查配置',exact:true}).click()
+ await gatewayDialog.getByText('缺少证书',{exact:true}).waitFor()
+ await gatewayDialog.getByText('高级诊断',{exact:false}).click()
+ await gatewayDialog.getByText('配置版本',{exact:true}).waitFor()
  assert.equal(await page.locator('.service-block').count(),beforeDiagnostics)
  await gatewayDialog.getByRole('button',{name:'关闭诊断',exact:true}).click()
  await gatewayDialog.waitFor({state:'hidden'})

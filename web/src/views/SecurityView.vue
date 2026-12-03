@@ -15,8 +15,8 @@
           <WAFSummaryPanel>
             <template #recent><WAFRecentEvents :limit="5" compact/></template>
             <template #engine><FonuCard title="防护引擎" subtitle="Coraza + OWASP CRS">
-              <template #header><router-link class="waf-text-link" :to="{name:'proxies',query:{diagnostics:'1'}}">运行诊断 →</router-link></template>
-              <NativeGatewayPanel security-only/>
+              <template #header><router-link class="waf-text-link" :to="{name:'proxies',query:{diagnostics:'1'}}">网关诊断 →</router-link></template>
+              <WAFEnginePanel/>
             </FonuCard></template>
           </WAFSummaryPanel>
         </div>
@@ -108,7 +108,7 @@ import {api} from '../api/client'
 import type {RegionPolicy} from '../api/types'
 import {DEFAULT_PRIVATE_CIDRS} from '../constants/ipPolicy'
 import FonuCard from '../components/FonuCard.vue'
-import NativeGatewayPanel from '../components/NativeGatewayPanel.vue'
+import WAFEnginePanel from '../components/WAFEnginePanel.vue'
 import WAFSummaryPanel from '../components/WAFSummaryPanel.vue'
 import SecurityServicePanel from '../components/SecurityServicePanel.vue'
 import WAFProfilePanel from '../components/WAFProfilePanel.vue'

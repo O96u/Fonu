@@ -55,9 +55,9 @@ func NewRouter(deps Deps) http.Handler {
   protect("GET /api/waf/summary",func(w http.ResponseWriter,r *http.Request){var id int64;if raw:=r.URL.Query().Get("service_id");raw!=""{var e error;id,e=strconv.ParseInt(raw,10,64);if e!=nil||id<1{writeError(r,w,http.StatusBadRequest,"无效服务 ID");return}};result,err:=deps.WAFLogs.Summary24hForService(r.Context(),id);if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取 WAF 统计失败");return};writeJSON(w,http.StatusOK,result)})
  }
  if deps.NativeGateway!=nil{
-  protect("GET /api/native-gateway/compatibility",func(w http.ResponseWriter,r *http.Request){result,err:=deps.Proxy.NativeCompatibility(r.Context());if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取原生网关迁移配置失败");return};writeJSON(w,http.StatusOK,result)})
+  protect("GET /api/native-gateway/compatibility",func(w http.ResponseWriter,r *http.Request){result,err:=deps.Proxy.NativeCompatibility(r.Context());if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取代理配置检查失败");return};writeJSON(w,http.StatusOK,result)})
   protect("GET /api/native-gateway/status",func(w http.ResponseWriter,r *http.Request){st:=deps.NativeGateway.Status();engine,live,completed,failed:=deps.Proxy.EngineStatus();st.ProductionEngine=engine;var partial,partialBlocked uint64;if deps.WAFLogs!=nil{partial,partialBlocked=deps.WAFLogs.PartialCounts()};writeJSON(w,http.StatusOK,struct{nativegateway.Status;Live nativegateway.LiveStatus `json:"live"`;AccessCompleted uint64 `json:"access_completed"`;AccessFailed uint64 `json:"access_failed"`;LivePartial uint64 `json:"live_partial"`;LivePartialBlocked uint64 `json:"live_partial_blocked"`}{st,live,completed,failed,partial,partialBlocked})})
-  protect("POST /api/native-gateway/self-test",func(w http.ResponseWriter,r *http.Request){result,err:=deps.NativeGateway.SelfTest();if err!=nil{writeError(r,w,http.StatusServiceUnavailable,"Coraza/CRS 初始化失败，请检查开发构建");return};writeJSON(w,http.StatusOK,result)})
+  protect("POST /api/native-gateway/self-test",func(w http.ResponseWriter,r *http.Request){result,err:=deps.NativeGateway.SelfTest();if err!=nil{writeError(r,w,http.StatusServiceUnavailable,"防护引擎自检失败，请检查系统日志");return};writeJSON(w,http.StatusOK,result)})
  }
  protect("GET /api/public-ip",r.statusHandler.PublicIP)
  protect("GET /api/ddns/network", r.ddnsHandler.GetNetwork)

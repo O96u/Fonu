@@ -10,8 +10,8 @@
     </div>
   </header>
 
-  <ProxyEditorFrame :show="showGatewayDiagnostics" title="网关运行诊断" subtitle="全局网关状态、请求指标与配置检查" :icon="InformationCircleOutline" wide @close="closeGatewayDiagnostics">
-    <NativeGatewayPanel v-if="showGatewayDiagnostics"/>
+  <ProxyEditorFrame :show="showGatewayDiagnostics" title="网关运行诊断" subtitle="反向代理运行状态与配置检查" :icon="InformationCircleOutline" wide @close="closeGatewayDiagnostics">
+    <NativeGatewayPanel v-if="showGatewayDiagnostics" :enabled-count="enabledCount"/>
     <template #footer><n-button @click="closeGatewayDiagnostics">关闭诊断</n-button></template>
   </ProxyEditorFrame>
   <LoadError v-if="loadError" :message="loadError" @retry="load" />

@@ -17,3 +17,5 @@ certificate-bundle-import-p0-p2
 certificate-bundle-format-and-partial-retry-tests
 
 remove-global-credential-status-panel
+
+separate-gateway-and-waf-diagnostics
