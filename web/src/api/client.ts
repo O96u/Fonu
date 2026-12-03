@@ -348,7 +348,7 @@ export const api = {
   listPEMFiles:(path?:string)=>request<FsDirListResponse>('/api/fs/directories?kind=pem'+(path?'&path='+encodeURIComponent(path):'')),
   setCertificateDNSConfig: (domain: string, id: number) => request<CertificateRecord>(`/api/certificates/${encodeURIComponent(domain)}/dns-config`, {method:'PUT',body:JSON.stringify({dns_config_id:id})}),
   listCertificateDeploymentTargets:(domain:string)=>request<{channel:string;target:string;ok:boolean;detail:string;updated_at:string}[]>(`/api/certificates/${encodeURIComponent(domain)}/deployment-targets`),
-  listCertificateDeployments: (domain: string) => request<{id:number;domain:string;channel:string;operation:string;ok:boolean;created_at:string}[]>(`/api/certificates/${encodeURIComponent(domain)}/deployment-history`),
+  listCertificateDeployments: (domain: string) => request<{id:number;domain:string;channel:string;operation:string;ok:boolean;created_at:string;detail?:string}[]>(`/api/certificates/${encodeURIComponent(domain)}/deployment-history`),
   applyCertificate: (payload: {
     auto_renew?: boolean
     dns_zone?: string
@@ -391,6 +391,7 @@ export const api = {
       export?: CertExportSettings
       certificate?: string
       private_key?: string
+      dns_config_id?: number
     },
   ) =>
     request<CertificateRecord>(`/api/certificates/${encodeURIComponent(domain)}`, {

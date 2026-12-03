@@ -172,12 +172,13 @@ func (h *CertHandler) Update(w http.ResponseWriter, r *http.Request) {
 		Export      certstore.ExportConfig `json:"export"`
 		Certificate string                 `json:"certificate"`
 		PrivateKey  string                 `json:"private_key"`
+        DNSConfigID *int64 `json:"dns_config_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(r, w, http.StatusBadRequest, "请求格式无效")
 		return
 	}
-	record, err := h.svc.Update(r.Context(), domain, req.Name, req.Export, req.Certificate, req.PrivateKey)
+	record, err := h.svc.Update(r.Context(), domain, req.Name, req.Export, req.Certificate, req.PrivateKey, req.DNSConfigID)
 	if err != nil {
 		writeError(r, w, http.StatusBadRequest, err.Error())
 		return

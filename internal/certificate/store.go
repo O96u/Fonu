@@ -121,18 +121,20 @@ type DeploymentEvent struct {
 	Operation string `json:"operation"`
 	OK bool `json:"ok"`
 	CreatedAt string `json:"created_at"`
+ Detail string `json:"detail,omitempty"`
 }
 
-func (s *Store) AddDeploymentEvent(ctx context.Context, domain, channel, operation string, ok bool) error {
-	_, err := s.db.ExecContext(ctx, "INSERT INTO cert_deployment_history(domain, channel, operation, ok) VALUES (?, ?, ?, ?)", domain, channel, operation, boolInt(ok))
+func (s *Store) AddDeploymentEvent(ctx context.Context, domain, channel, operation string, ok bool,details ...string) error {
+ detail:="";if len(details)>0{detail=details[0]}
+	_, err := s.db.ExecContext(ctx, "INSERT INTO cert_deployment_history(domain, channel, operation, ok, detail) VALUES (?, ?, ?, ?, ?)", domain, channel, operation, boolInt(ok),detail)
 	return err
 }
 
 func (s *Store) DeploymentHistory(ctx context.Context, domain string) ([]DeploymentEvent, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id, domain, channel, operation, ok, created_at FROM cert_deployment_history WHERE domain = ? ORDER BY id DESC LIMIT 5", domain)
+	rows, err := s.db.QueryContext(ctx, "SELECT id, domain, channel, operation, ok, created_at, detail FROM cert_deployment_history WHERE domain = ? ORDER BY id DESC LIMIT 5", domain)
 	if err != nil { return nil, err }; defer rows.Close()
 	out := []DeploymentEvent{}
-	for rows.Next() { var e DeploymentEvent; if err := rows.Scan(&e.ID,&e.Domain,&e.Channel,&e.Operation,&e.OK,&e.CreatedAt); err != nil { return nil,err }; out = append(out,e) }
+	for rows.Next() { var e DeploymentEvent; if err := rows.Scan(&e.ID,&e.Domain,&e.Channel,&e.Operation,&e.OK,&e.CreatedAt,&e.Detail); err != nil { return nil,err }; out = append(out,e) }
 	return out, rows.Err()
 }
 
@@ -177,6 +179,9 @@ func (s *Store) SetDeploymentResult(ctx context.Context,domain string,remote boo
 
 // UpdateMeta updates display name and export mapping for an existing certificate.
 func (s *Store) UpdateMeta(ctx context.Context, domain, name string, cfg ExportConfig,states ...RenewalState) error {
+ return s.UpdateMetaWithDNS(ctx,domain,name,cfg,nil,states...)
+}
+func (s *Store) UpdateMetaWithDNS(ctx context.Context, domain, name string,cfg ExportConfig,dnsID *int64,states ...RenewalState) error {
 	raw, err := s.encodeExportConfig(cfg)
 	if err != nil {
 		return err
@@ -194,8 +199,8 @@ func (s *Store) UpdateMeta(ctx context.Context, domain, name string, cfg ExportC
  if localChanged{if _,err=tx.ExecContext(ctx,"DELETE FROM cert_deployment_targets WHERE domain=? AND channel IN ('local','local-hook')",domain);err!=nil{return err}}
  if sshChanged{if _,err=tx.ExecContext(ctx,"DELETE FROM cert_deployment_targets WHERE domain=? AND channel IN ('ssh','ssh-hook')",domain);err!=nil{return err}}
  _,err=tx.ExecContext(ctx,`
-  UPDATE certificates SET name=?, export_json=?, renewal_json=COALESCE(?,renewal_json), updated_at=datetime('now') WHERE domain=?
- `,strings.TrimSpace(name),raw,renewal,domain)
+  UPDATE certificates SET name=?, export_json=?, renewal_json=COALESCE(?,renewal_json), dns_config_id=COALESCE(?,dns_config_id), updated_at=datetime('now') WHERE domain=?
+ `,strings.TrimSpace(name),raw,renewal,dnsID,domain)
  if err!=nil{return err};return tx.Commit()
 }
 

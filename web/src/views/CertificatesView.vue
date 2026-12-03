@@ -70,9 +70,9 @@
             <div class="cert-mobile-head"><strong>{{ row.name?.trim() || certDisplayName(row.domain) }}</strong><n-tag size="small" round :bordered="false" :type="certLifeTagType(certLifeStatus(row))">{{ certLifeLabel(certLifeStatus(row)) }}</n-tag></div>
             <div class="cert-mobile-domains">{{ (row.domains?.length ? row.domains : [row.domain]).join(' · ') }}</div>
             <div class="cert-mobile-grid"><div><small>颁发机构</small>{{ caLabel(row.acme_ca) }}</div><div><small>有效期</small>{{ row.expires_at ? formatDate(row.expires_at) : '-' }}</div><div><small>续签策略</small><span v-if="row.acme_ca === 'imported'">手动更换</span><n-switch v-else size="small" :value="row.auto_renew" :loading="renewPolicySaving === row.domain" :disabled="!!renewPolicySaving" @update:value="(v: boolean) => setAutoRenew(row, v)" /></div><div><small>部署状态</small>{{ deploymentLabel(row) }}</div></div>
-            <div class="cert-mobile-renewal"><small>{{remainingTime(row)}}</small><n-button size="tiny" text :type="pendingRenewal(row)||row.renewal?.issue_error?'warning':'default'" @click="renewalDetailDomain=row.domain">{{renewalLabel(row)}}</n-button></div>
+            <div class="cert-mobile-renewal"><small>{{remainingTime(row)}}</small><n-button size="tiny" text :type="pendingRenewal(row)||row.renewal?.issue_error?'warning':'default'" @click="editCert(row)">{{renewalLabel(row)}}</n-button></div>
             <div v-if="row.last_error||row.export_credential_error" class="cert-mobile-error">{{row.last_error||row.export_credential_error}}</div>
-            <div class="cert-mobile-actions"><n-button size="small" quaternary @click="editCert(row)">编辑</n-button><n-button v-if="row.acme_ca !== 'imported'" size="small" quaternary @click="confirmRenew(row)">续签</n-button><n-button v-if="row.expires_at" size="small" quaternary @click="downloadCert(row, 'zip')">下载</n-button><n-button size="small" quaternary type="error" @click="confirmDelete(row)">删除</n-button></div>
+            <div class="cert-mobile-actions"><n-button size="small" quaternary @click="editCert(row)">详情</n-button><n-button v-if="row.acme_ca !== 'imported'" size="small" quaternary @click="confirmRenew(row)">续签</n-button><n-button v-if="row.expires_at" size="small" quaternary @click="downloadCert(row, 'zip')">下载</n-button><n-button size="small" quaternary type="error" @click="confirmDelete(row)">删除</n-button></div>
           </article>
         </div>
         <div v-if="filteredRecords.length > pageSize" class="cert-pagination">
@@ -407,12 +407,12 @@
     </template>
   </n-modal>
 
-  <SSHHostManager v-model:show="showSSHHosts" @changed="sshHosts=$event"/>
+  <SSHHostManager v-model:show="showSSHHosts" @changed="sshHosts=$event" @certificate="openAssociatedCertificate"/>
   <!-- 导入 -->
   <n-modal
     v-model:show="showImport"
     preset="card"
-    :style="{ width: 'min(640px, 92vw)', maxHeight: 'calc(100dvh - 32px)', display: 'flex', flexDirection: 'column' }"
+    :style="{ width: 'min(760px, 96vw)', maxHeight: 'calc(100dvh - 32px)', display: 'flex', flexDirection: 'column' }"
     :segmented="{ content: true, footer: 'soft' }"
     :content-style="{ paddingTop: '8px', minHeight: '0', overflowY: 'auto' }"
   >
@@ -512,37 +512,22 @@
     </template>
   </n-modal>
 
-  <n-modal :show="!!renewalDetailDomain" @update:show="v=>{if(!v)renewalDetailDomain=''}" preset="card" title="证书续签状态" :style="{width:'min(540px,92vw)'}">
-    <div v-if="renewalDetail" class="renewal-detail" data-testid="certificate-renewal-detail">
-      <div class="renewal-detail-row"><strong>{{renewalDetail.domain}}</strong><n-tag size="small" :type="pendingRenewal(renewalDetail)||renewalDetail.renewal?.issue_error?'warning':'default'">{{renewalLabel(renewalDetail)}}</n-tag></div>
-      <div class="renewal-detail-row"><span>有效期</span><strong>{{remainingTime(renewalDetail)}}</strong></div>
-      <div class="renewal-detail-row"><span>自动续签</span><strong>{{renewalDetail.acme_ca==='imported'?'手动更换':renewalDetail.auto_renew?'已启用':'已关闭'}}</strong></div>
-      <div class="renewal-detail-row"><span>续签阈值</span><strong>到期前 {{thresholdFor(renewalDetail)}} 天</strong></div>
-      <div class="renewal-detail-row"><span>上次检查</span><span>{{renewalTime(renewalDetail.renewal?.last_checked_at)}}</span></div>
-      <div class="renewal-detail-row"><span>下次检查 / 重试（预计）</span><span>{{renewalTime(renewalDetail.renewal?.next_check_at??renewalDetail.renewal?.next_attempt_at)}}</span></div>
-      <div class="renewal-detail-row"><span>最近签发</span><span>{{renewalTime(renewalDetail.renewal?.issued_at??renewalDetail.last_renew_at)}}</span></div>
-      <div class="renewal-detail-row"><span>DNS 凭据</span><span>{{renewalDetail.renewal?.issue_stage==='credentials'?'需要检查':renewalDetail.dns_config_id?'已关联（非在线验证）':'自动匹配（旧证书兼容）'}}</span></div>
-      <n-alert v-if="renewalDetail.renewal?.issue_error" type="warning" :bordered="false">{{renewalDetail.renewal.issue_error}}</n-alert>
-      <n-alert v-if="renewalDetail.export_credential_error" type="warning" :bordered="false">{{renewalDetail.export_credential_error}}</n-alert>
-      <div v-if="renewalDetail.renewal?.issued_at" class="renewal-stages">
-        <div v-for="stage in [{label:'证书签发',value:'ok',error:''},{label:'网关热更新',value:renewalDetail.renewal.gateway,error:renewalDetail.renewal.gateway_error},{label:'本地证书部署',value:renewalDetail.renewal.local,error:renewalDetail.renewal.local_error},{label:'SSH 证书部署',value:renewalDetail.renewal.ssh,error:renewalDetail.renewal.ssh_error}]" :key="stage.label">
-          <div class="renewal-detail-row"><span>{{stage.label}}</span><n-tag size="small" :type="stage.value==='ok'?'success':stage.value==='failed'||stage.value==='pending'?'warning':'default'">{{stageLabel(stage.value)}}</n-tag></div>
-          <small v-if="stage.error">{{stage.error}}</small>
-        </div>
-      </div>
-      <small>正常每小时检查，失败阶段独立退避重试；任务队列或 CA 限流可能延后。状态为配置发布结果，不代表外网实际握手已验证。</small>
-      <div class="renewal-detail-actions"><n-button size="small" @click="refreshRenewalDetail">刷新状态</n-button><n-button v-if="pendingRenewal(renewalDetail)" size="small" type="primary" :loading="renewingDomain===renewalDetail.domain" @click="confirmRenew(renewalDetail)">重试未完成阶段</n-button></div>
-    </div>
-  </n-modal>
   <n-modal
-    v-model:show="showCertEdit"
+    :show="showCertEdit" @update:show="v=>{if(!v)closeCertDetail()}" :mask-closable="!editSaving && !editExportSyncing"
     preset="card"
-    title="编辑证书"
+    title="证书详情"
     :content-style="{ minHeight: '0', overflowY: 'auto' }"
     :style="{ width: 'min(640px, 92vw)', maxHeight: 'calc(100dvh - 32px)', display: 'flex', flexDirection: 'column' }"
     :segmented="{ content: true, footer: 'soft' }"
   >
     <n-form label-placement="top">
+      <section v-if="renewalDetail" class="cert-detail-section">
+        <h3>基本信息</h3>
+        <div class="renewal-detail-row"><span>关联域名</span><strong>{{ (renewalDetail.domains?.length ? renewalDetail.domains : [renewalDetail.domain]).join("、") }}</strong></div>
+        <div class="renewal-detail-row"><span>颁发机构 / 来源</span><strong>{{ caLabel(renewalDetail.acme_ca) }}</strong></div>
+        <div class="renewal-detail-row"><span>到期时间</span><strong>{{ renewalTime(renewalDetail.expires_at) }}</strong></div>
+        <div class="renewal-detail-row"><span>剩余有效期</span><strong>{{ remainingTime(renewalDetail) }}</strong></div>
+      </section>
       <n-form-item label="证书名称" :show-feedback="false">
         <n-input v-model:value="editCertName" placeholder="本地识别用" />
       </n-form-item>
@@ -601,6 +586,27 @@
         </n-form-item>
       </template>
 
+    <section v-if="renewalDetail" class="renewal-detail cert-detail-section" data-testid="certificate-renewal-detail">
+      <h3>自动续签状态</h3>
+      <div class="renewal-detail-row"><strong>{{renewalDetail.domain}}</strong><n-tag size="small" :type="pendingRenewal(renewalDetail)||renewalDetail.renewal?.issue_error?'warning':'default'">{{renewalLabel(renewalDetail)}}</n-tag></div>
+      <div class="renewal-detail-row"><span>有效期</span><strong>{{remainingTime(renewalDetail)}}</strong></div>
+      <div class="renewal-detail-row"><span>自动续签</span><strong>{{renewalDetail.acme_ca==='imported'?'手动更换':renewalDetail.auto_renew?'已启用':'已关闭'}}</strong></div>
+      <div class="renewal-detail-row"><span>续签阈值</span><strong>到期前 {{thresholdFor(renewalDetail)}} 天</strong></div>
+      <div class="renewal-detail-row"><span>上次检查</span><span>{{renewalTime(renewalDetail.renewal?.last_checked_at)}}</span></div>
+      <div class="renewal-detail-row"><span>下次检查 / 重试（预计）</span><span>{{renewalTime(renewalDetail.renewal?.next_attempt_at??renewalDetail.renewal?.next_check_at)}}</span></div>
+      <div class="renewal-detail-row"><span>最近签发</span><span>{{renewalTime(renewalDetail.renewal?.issued_at??renewalDetail.last_renew_at)}}</span></div>
+      <div class="renewal-detail-row"><span>DNS 凭据</span><span>{{renewalDetail.renewal?.issue_stage==='credentials'?'需要检查':renewalDetail.dns_config_id?'已关联（非在线验证）':'自动匹配（旧证书兼容）'}}</span></div>
+      <n-alert v-if="renewalDetail.renewal?.issue_error" type="warning" :bordered="false">{{renewalDetail.renewal.issue_error}}</n-alert>
+      <n-alert v-if="renewalDetail.export_credential_error" type="warning" :bordered="false">{{renewalDetail.export_credential_error}}</n-alert>
+      <div v-if="renewalDetail.renewal?.issued_at" class="renewal-stages">
+        <div v-for="stage in [{label:'证书签发',value:'ok',error:''},{label:'网关热更新',value:renewalDetail.renewal.gateway,error:renewalDetail.renewal.gateway_error},{label:'本地证书部署',value:renewalDetail.renewal.local,error:renewalDetail.renewal.local_error},{label:'SSH 证书部署',value:renewalDetail.renewal.ssh,error:renewalDetail.renewal.ssh_error}]" :key="stage.label">
+          <div class="renewal-detail-row"><span>{{stage.label}}</span><n-tag size="small" :type="stage.value==='ok'?'success':stage.value==='failed'||stage.value==='pending'?'warning':'default'">{{stageLabel(stage.value)}}</n-tag></div>
+          <small v-if="stage.error">{{stage.error}}</small>
+        </div>
+      </div>
+      <small>正常每小时检查，失败阶段独立退避重试；任务队列或 CA 限流可能延后。状态为配置发布结果，不代表外网实际握手已验证。</small>
+      <div class="renewal-detail-actions"><n-button size="small" @click="refreshRenewalDetail">刷新状态</n-button><n-button v-if="pendingRenewal(renewalDetail)" size="small" type="primary" :loading="renewingDomain===renewalDetail.domain" :disabled="editDirty || editSaving || editExportSyncing" @click="confirmRenew(renewalDetail)">重试未完成阶段</n-button></div>
+    </section>
       <div v-if="!editCertImported" class="cert-dns-binding">
         <div class="cert-dns-binding__head"><span>DNS 验证凭证</span><n-button size="tiny" quaternary @click="editDNSChanging = !editDNSChanging; editDNSConfig = editDNSOriginal">{{ editDNSChanging ? '取消更换' : '更换' }}</n-button></div>
         <span v-if="!editDNSChanging" class="cert-dns-binding__value">{{ editDNSLabel }}</span>
@@ -617,23 +623,25 @@
         show-sync-status
         v-bind="certExportFieldProps"
       />
+      <n-alert v-if="targetsError" type="warning">部署目标读取失败：{{targetsError}} <n-button text @click="refreshDeploymentHistory(editCertDomain)">重试</n-button></n-alert>
       <details v-if="deploymentTargets.length" class="deployment-history"><summary>部署目标状态</summary><div v-for="target in deploymentTargets" :key="target.channel+target.target" class="deployment-history-row"><span style="overflow-wrap:anywhere">{{target.target}}</span><n-tag size="small" :type="target.ok?'success':'error'">{{target.ok?'成功':'失败'}}</n-tag><small>{{target.detail||formatDate(target.updated_at)}}</small></div></details>
-      <div class="deployment-history"><div class="deployment-history__head"><strong>部署历史（最近 5 条）</strong><n-button size="tiny" quaternary :loading="historyLoading" title="刷新部署历史" aria-label="刷新部署历史" @click="refreshDeploymentHistory(editCertDomain)"><template #icon><n-icon :component="RefreshOutline" /></template></n-button></div><p v-if="historyError">{{ historyError }}</p><p v-else-if="!deploymentHistory.length">暂无部署记录</p><div v-for="event in deploymentHistory" :key="event.id" class="deployment-history-row"><span>{{ formatDate(event.created_at) }}</span><span>{{ event.channel === 'ssh' ? 'SSH' : '本地' }} · {{ event.operation === 'remove' ? '移除' : '同步' }}</span><n-tag size="small" :type="event.ok ? 'success' : 'error'">{{ event.ok ? '成功' : '失败' }}</n-tag></div></div>
+      <div class="deployment-history"><div class="deployment-history__head"><strong>部署历史（最近 5 条）</strong><n-button size="tiny" quaternary :loading="historyLoading" title="刷新部署历史" aria-label="刷新部署历史" @click="refreshDeploymentHistory(editCertDomain)"><template #icon><n-icon :component="RefreshOutline" /></template></n-button></div><p v-if="historyLoading">正在读取部署记录…</p><p v-else-if="historyError">{{ historyError }} <n-button text @click="refreshDeploymentHistory(editCertDomain)">重试</n-button></p><p v-else-if="!deploymentHistory.length">暂无部署记录</p><div v-for="event in deploymentHistory" :key="event.id" class="deployment-history-row"><span>{{ formatDate(event.created_at) }}</span><span>{{ event.channel === 'ssh' ? 'SSH' : '本地' }} · {{ event.operation === 'remove' ? '移除' : '同步' }}</span><n-tag size="small" :type="event.ok ? 'success' : 'error'">{{ event.ok ? '成功' : '失败' }}</n-tag><small v-if="event.detail" class="deployment-event-detail">{{event.detail}}</small><small v-else-if="!event.ok" class="deployment-event-detail">历史记录未保存失败原因</small></div></div>
     </n-form>
     <template #footer>
+      <n-alert v-if="editDirty" type="info" :bordered="false">配置尚未保存，请先保存修改再部署。</n-alert>
       <div class="cert-edit-footer">
         <n-button
           quaternary
           type="primary"
           :loading="editExportSyncing"
-          :disabled="!editExportForm.enabled && !editExportForm.ssh.enabled"
+          :disabled="editDirty || editSaving || (!editExportForm.enabled && !editExportForm.ssh.enabled && !(renewalDetail && pendingRenewal(renewalDetail)))"
           @click="syncEditCertExport"
         >
           立即部署
         </n-button>
         <n-space>
-          <n-button @click="showCertEdit = false">取消</n-button>
-          <n-button type="primary" :loading="editSaving" @click="saveCertEdit">保存</n-button>
+          <n-button :disabled="editSaving || editExportSyncing" @click="closeCertDetail">关闭</n-button>
+          <n-button type="primary" :loading="editSaving" :disabled="!editDirty || editExportSyncing" @click="saveCertEdit">保存修改</n-button>
         </n-space>
       </div>
     </template>
@@ -729,8 +737,7 @@ const message = useMessage()
 const dialog = useDialog()
 const records = ref<CertificateRecord[]>([])
 const renewalThreshold=ref(30)
-const renewalDetailDomain=ref('')
-const renewalDetail=computed(()=>records.value.find(row=>row.domain===renewalDetailDomain.value))
+const renewalDetail=computed(()=>records.value.find(row=>row.domain===editCertDomain.value))
 function pendingRenewal(row:CertificateRecord){const st=row.renewal;return !!st&&(!!st.issued_at&&!st.completed_at||[st.gateway,st.local,st.ssh].some(v=>v==='pending'||v==='failed'))}
 function thresholdFor(row:CertificateRecord){return row.renewal?.threshold_days||renewalThreshold.value}
 function remainingTime(row:CertificateRecord){if(!row.expires_at)return '—';const delta=Date.parse(row.expires_at)-Date.now();if(!Number.isFinite(delta))return '—';if(delta<=0)return '已过期';const hours=Math.floor(delta/3600000);if(hours===0)return '剩余不足 1 小时';if(hours<24)return '剩余 '+hours+' 小时';const days=Math.floor(hours/24);return '剩余 '+days+' 天'+(hours%24?' '+hours%24+' 小时':'')}
@@ -763,8 +770,10 @@ const editDNSLabel = computed(() => {
   return cfg ? (cfg.remark || providerLabel(cfg.provider)) + ' · ' + cfg.root_domain : '已关联凭证 #' + editDNSOriginal.value + '（未列出）'
 })
 const historyLoading = ref(false)
-const deploymentHistory = ref<{id:number;channel:string;operation:string;ok:boolean;created_at:string}[]>([])
+const deploymentHistory = ref<{id:number;channel:string;operation:string;ok:boolean;created_at:string;detail?:string}[]>([])
 const historyError = ref('')
+const targetsError=ref('')
+let historyRequest=0
 const editCertName = ref('')
 const editCertSourceHint = ref('')
 const editCertImported = ref(false)
@@ -786,6 +795,10 @@ const showApply = ref(false)
 const applyExportForm = reactive<CertExportFormModel>(emptyExportForm())
 const importExportForm = reactive<CertExportFormModel>(emptyExportForm())
 const editExportForm = reactive<CertExportFormModel>(emptyExportForm())
+const editBaseline=ref('')
+function editSnapshot(){return JSON.stringify({name:editCertName.value.trim(),dns:editDNSConfig.value,export:exportPayload(editExportForm),cert:editImportCert.value,key:editImportKey.value,repair:replaceUnreadableSSH.value})}
+const editDirty=computed(()=>editSnapshot()!==editBaseline.value)
+function openAssociatedCertificate(domain:string){const row=records.value.find(r=>r.domain===domain);if(!row){message.warning('未找到关联证书，请刷新列表');return}if(showCertEdit.value&&editDirty.value){message.warning('请先保存或关闭当前证书详情');return}showSSHHosts.value=false;editCert(row)}
 const certExportHints = ref<CertExportPathHints | null>(null)
 
 const showSSHHosts=ref(false)
@@ -1308,7 +1321,7 @@ const columns: DataTableColumns<CertificateRecord> = [
     width: 112,
     render: (row) => h('div',{class:'cert-renewal-cell'},[
       row.acme_ca==='imported'?h('span','手动更换'):h(NSwitch,{size:'small',value:row.auto_renew,loading:renewPolicySaving.value===row.domain,disabled:!!renewPolicySaving.value,'onUpdate:value':(v:boolean)=>setAutoRenew(row,v)}),
-      h(NButton,{size:'tiny',text:true,type:pendingRenewal(row)||row.renewal?.issue_error?'warning':'default',onClick:()=>renewalDetailDomain.value=row.domain},()=>renewalLabel(row))
+      h(NButton,{size:'tiny',text:true,type:pendingRenewal(row)||row.renewal?.issue_error?'warning':'default',onClick:()=>editCert(row)},()=>renewalLabel(row))
     ]),
   },
   {
@@ -1326,7 +1339,7 @@ const columns: DataTableColumns<CertificateRecord> = [
       const canDownload = row.status !== 'error' || !!row.expires_at
       return renderTableRowActions([
         {
-          label: '编辑',
+          label: '详情',
           onClick: () => editCert(row),
         },
         {
@@ -1421,6 +1434,7 @@ function editCert(row: CertificateRecord) {
    const clean=loadExportFormFromSettings({...row.export!,ssh:{...row.export!.ssh!,has_password:false,has_private_key:false,has_passphrase:false,has_proxy_password:false}})
    Object.assign(editExportForm,clean)
   }
+  editBaseline.value=editSnapshot()
   showCertEdit.value = true
 }
 
@@ -1438,16 +1452,22 @@ async function onEditKeyFile(event: Event) {
 
 const deploymentTargets=ref<Awaited<ReturnType<typeof api.listCertificateDeploymentTargets>>>([])
 async function refreshDeploymentHistory(domain: string) {
+  const request=++historyRequest
+  historyLoading.value=true
+  historyError.value=''
+  targetsError.value=''
   deploymentTargets.value=[]
-  void api.listCertificateDeploymentTargets(domain).then(rows=>{if(editCertDomain.value===domain)deploymentTargets.value=asList(rows)}).catch(()=>{})
-  if (historyLoading.value && editCertDomain.value === domain) return
-  historyLoading.value = true
-  try { const rows = await api.listCertificateDeployments(domain); if (editCertDomain.value === domain) { deploymentHistory.value = rows; historyError.value = '' } }
-  catch (error) { if (editCertDomain.value === domain) historyError.value = error instanceof Error ? error.message : '读取失败' }
-  finally { historyLoading.value = false }
+  const [history,targets]=await Promise.allSettled([api.listCertificateDeployments(domain),api.listCertificateDeploymentTargets(domain)])
+  if(request!==historyRequest || editCertDomain.value!==domain)return
+  if(history.status==='fulfilled')deploymentHistory.value=asList(history.value)
+  else historyError.value=history.reason instanceof Error?history.reason.message:'读取部署历史失败'
+  if(targets.status==='fulfilled')deploymentTargets.value=asList(targets.value)
+  else targetsError.value=targets.reason instanceof Error?targets.reason.message:'读取部署目标失败'
+  historyLoading.value=false
 }
+function closeCertDetail(){if(editSaving.value||editExportSyncing.value)return;if(editDirty.value){dialog.warning({title:'放弃未保存修改？',content:'本次修改尚未保存。',positiveText:'放弃',negativeText:'继续编辑',onPositiveClick:()=>{showCertEdit.value=false}})}else showCertEdit.value=false}
 async function saveCertEdit() {
-  if (!editCertDomain.value) return
+  if (!editCertDomain.value || editExportSyncing.value || editSaving.value) return
   if(editHasUnreadableSSH.value&&!replaceUnreadableSSH.value){message.warning('请确认替换无法解密的 SSH 凭据');return}
   const certPEM = editImportCert.value.trim()
   const keyPEM = editImportKey.value.trim()
@@ -1457,13 +1477,9 @@ async function saveCertEdit() {
   }
   editSaving.value = true
   try {
-    if (editDNSChanging.value && editDNSConfig.value !== editDNSOriginal.value && !editCertImported.value) {
-      const bound = await api.setCertificateDNSConfig(editCertDomain.value, editDNSConfig.value)
-      records.value = records.value.map(r => r.id === bound.id ? bound : r)
-      editDNSOriginal.value = bound.dns_config_id ?? 0
-    }
     const updated = await api.updateCertificate(editCertDomain.value, {
       name: editCertName.value.trim(),
+      ...(!editCertImported.value && editDNSConfig.value !== editDNSOriginal.value ? {dns_config_id:editDNSConfig.value}:{}),
       export: {...exportPayload(editExportForm),replace_unreadable_ssh:replaceUnreadableSSH.value},
       ...(editCertImported.value && certPEM && keyPEM
         ? { certificate: certPEM, private_key: keyPEM }
@@ -1471,8 +1487,13 @@ async function saveCertEdit() {
     })
     records.value = records.value.map((r) => (r.id === updated.id ? updated : r))
     Object.assign(editExportForm, loadExportFormFromSettings(updated.export))
+    editDNSOriginal.value=updated.dns_config_id??0
+    editDNSConfig.value=editDNSOriginal.value
+    editDNSChanging.value=false
+    editImportCert.value='';editImportKey.value='';replaceUnreadableSSH.value=false
+    editBaseline.value=editSnapshot()
     message.success('已保存')
-    showCertEdit.value = false
+    void refreshDeploymentHistory(editCertDomain.value)
   } catch (error) {
     message.error(error instanceof Error ? error.message : '保存失败')
   } finally {
@@ -1481,16 +1502,21 @@ async function saveCertEdit() {
 }
 
 async function syncEditCertExport() {
-  if (!editCertDomain.value) return
+  if (!editCertDomain.value || editSaving.value || editExportSyncing.value) return
+  if(editDirty.value){message.warning('请先保存修改再部署');return}
   editExportSyncing.value = true
   try {
     const updated = await api.syncCertificateExport(editCertDomain.value)
     records.value = records.value.map((r) => (r.id === updated.id ? updated : r))
     Object.assign(editExportForm, loadExportFormFromSettings(updated.export))
-    message.success('已同步到目标目录')
+    editBaseline.value=editSnapshot()
+    if(pendingRenewal(updated))message.warning('仍有待完成的部署阶段，请查看状态')
+    else message.success('已同步到目标目录')
     void refreshDeploymentHistory(editCertDomain.value)
   } catch (error) {
     message.error(error instanceof Error ? error.message : '同步失败')
+    void refreshDeploymentHistory(editCertDomain.value)
+    void refreshRenewalDetail()
   } finally {
     editExportSyncing.value = false
   }
@@ -2719,6 +2745,7 @@ html.dark .apply-log-box {
 .apply-cert-modal :deep(.n-card__content) { flex:1 1 auto; min-height:0; overscroll-behavior:contain; }
 .apply-cert-modal :deep(.n-card-header), .apply-cert-modal :deep(.n-card__footer) { flex-shrink:0; }
 
+.cert-detail-section{display:grid;gap:10px;border-bottom:1px solid var(--fonu-border);padding:12px 0;margin-bottom:12px}.cert-detail-section h3{font-size:14px;margin:0}.deployment-event-detail{flex-basis:100%;overflow-wrap:anywhere;color:var(--fonu-text-secondary)}.deployment-history-row{flex-wrap:wrap}.cert-edit-footer{flex-wrap:wrap}
 .deployment-history { display:grid; gap:8px; margin-top:12px; }
 .deployment-history-row { display:flex; justify-content:space-between; gap:8px; align-items:center; font-size:12px; border-bottom:1px solid var(--fonu-border); padding:6px 0; }
 

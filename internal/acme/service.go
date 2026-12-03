@@ -438,15 +438,16 @@ func (s *Service) removeCertExport(ctx context.Context, rec certstore.Record) {
 	s.certExport.RemoveFromRecord(ctx, rec)
 }
 
-func (s *Service) Update(ctx context.Context, domain, name string, export certstore.ExportConfig, certPEM, keyPEM string) (certstore.Record, error) {
+func (s *Service) Update(ctx context.Context, domain, name string, export certstore.ExportConfig, certPEM, keyPEM string,dnsIDs ...*int64) (certstore.Record, error) {
 	if !s.operationMu.TryLock() { return certstore.Record{}, fmt.Errorf("已有证书操作正在执行，请稍后重试") }
 	defer s.operationMu.Unlock()
 	certPEM = strings.TrimSpace(certPEM)
 	keyPEM = strings.TrimSpace(keyPEM)
 	if certPEM == "" && keyPEM == "" {
-		return s.UpdateMeta(ctx, domain, name, export)
+		return s.UpdateMeta(ctx, domain, name, export,dnsIDs...)
 	}
 
+	if len(dnsIDs)>0&&dnsIDs[0]!=nil{return certstore.Record{},fmt.Errorf("导入证书不需要 DNS 凭证")}
 	existing, err := s.store.GetByDomain(ctx, domain)
 	if err != nil {
 		return certstore.Record{}, err
@@ -514,13 +515,16 @@ func storageNameInList(name string, list []string) bool {
 	return false
 }
 
-func (s *Service) UpdateMeta(ctx context.Context, domain, name string, export certstore.ExportConfig) (certstore.Record, error) {
+func (s *Service) UpdateMeta(ctx context.Context, domain, name string, export certstore.ExportConfig,dnsIDs ...*int64) (certstore.Record, error) {
 	domain = strings.ToLower(strings.TrimSpace(domain))
 	if domain == "" {
 		return certstore.Record{}, fmt.Errorf("域名不能为空")
 	}
 	existing, err := s.store.GetForRenewal(ctx, domain)
  if err!=nil{return certstore.Record{},err}
+ var dnsID *int64
+ if len(dnsIDs)>0{dnsID=dnsIDs[0]}
+ if dnsID!=nil{if err:=s.validateDNSBinding(ctx,existing,*dnsID);err!=nil{return existing,err}}
  if existing.ExportCredentialError!=""{
   if !export.ReplaceUnreadableSSH{return existing,fmt.Errorf("旧 SSH 凭据无法解密，请确认替换并重新填写后保存")}
   // Acknowledged replacement must not rely on old presence markers.
@@ -557,11 +561,23 @@ func (s *Service) UpdateMeta(ctx context.Context, domain, name string, export ce
   oldSSH.LastError="";newSSH.LastError="";oldSSH.LastSyncAt="";newSSH.LastSyncAt=""
   if existing.ExportCredentialError!=""||!reflect.DeepEqual(oldSSH,newSSH){st.SSH="pending";st.SSHError=""}
   st.NextAttemptAt=nil
-  if err:=s.store.UpdateMeta(ctx,domain,name,norm,st);err!=nil{return existing,err}
+  if err:=s.store.UpdateMetaWithDNS(ctx,domain,name,norm,dnsID,st);err!=nil{return existing,err}
   return s.Get(ctx,domain)
  }
- if err:=s.store.UpdateMeta(ctx,domain,name,norm);err!=nil{return existing,err}
+ if dnsID!=nil&&*dnsID!=existing.DNSConfigID{st.LastCheckedAt=nil;st.NextAttemptAt=st.RateLimitedUntil;if err:=s.store.UpdateMetaWithDNS(ctx,domain,name,norm,dnsID,st);err!=nil{return existing,err}}else if err:=s.store.UpdateMeta(ctx,domain,name,norm);err!=nil{return existing,err}
  return s.Get(ctx,domain)
+}
+
+func (s *Service) validateDNSBinding(ctx context.Context,rec certstore.Record,id int64)error{
+	if rec.ACMECA == "imported" { return fmt.Errorf("导入证书不需要 DNS 凭证") }
+	if id < 0 { return fmt.Errorf("无效的 DNS 凭证") }
+	if id > 0 {
+		cfg, provider, cred, e := s.ddnsSvc.CredentialsForConfigID(ctx, id)
+		if e != nil { return e }
+		if e = DomainsUnderZones(rec.Domains, cfg.ManagedDNSZones()); e != nil { return e }
+		if e = validateDNSCredentials(provider, cred); e != nil { return e }
+	}
+	return nil
 }
 
 func (s *Service) SetDNSConfig(ctx context.Context, domain string, id int64) (certstore.Record, error) {
@@ -569,14 +585,7 @@ func (s *Service) SetDNSConfig(ctx context.Context, domain string, id int64) (ce
 	defer s.operationMu.Unlock()
 	rec, err := s.store.GetForRenewal(ctx, domain)
 	if err != nil { return rec, err }
-	if rec.ACMECA == "imported" { return rec, fmt.Errorf("导入证书不需要 DNS 凭证") }
-	if id < 0 { return rec, fmt.Errorf("无效的 DNS 凭证") }
-	if id > 0 {
-		cfg, provider, cred, e := s.ddnsSvc.CredentialsForConfigID(ctx, id)
-		if e != nil { return rec, e }
-		if e = DomainsUnderZones(rec.Domains, cfg.ManagedDNSZones()); e != nil { return rec, e }
-		if e = validateDNSCredentials(provider, cred); e != nil { return rec, e }
-	}
+	if err=s.validateDNSBinding(ctx,rec,id);err!=nil{return rec,err}
 	if err = s.store.SetDNSConfig(ctx, domain, id); err != nil { return rec, err }
  if !rec.Renewal.Pending(){
   rec.Renewal.LastCheckedAt=nil;rec.Renewal.NextAttemptAt=rec.Renewal.RateLimitedUntil

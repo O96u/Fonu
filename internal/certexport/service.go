@@ -174,7 +174,8 @@ func (s *Service) recordSyncResult(ctx context.Context, domain string, remote bo
 
 func (s *Service) recordDeployment(ctx context.Context, domain, channel string, remove bool, err error) {
 	op := "sync"; if remove { op = "remove" }
-	if e := s.certs.AddDeploymentEvent(ctx, domain, channel, op, err == nil); e != nil { s.logger.Warn("save deployment history failed", "error", e.Error()) }
+	detail:="";if err!=nil{detail=err.Error()}
+ if e := s.certs.AddDeploymentEvent(ctx, domain, channel, op, err == nil,detail); e != nil { s.logger.Warn("save deployment history failed", "error", e.Error()) }
 }
 func (s *Service) DeploymentHistory(ctx context.Context, domain string) ([]certstore.DeploymentEvent,error) { return s.certs.DeploymentHistory(ctx,domain) }
 func (s *Service) TestSSH(ctx context.Context, domain string, cfg certstore.SSHExportConfig,writeTest ...bool) error {
