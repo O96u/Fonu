@@ -1,1 +1,0 @@
-Prepare verified Go dependency and brand image candidates for v3 acceptance; no release or write access.

@@ -34,7 +34,7 @@ export default defineConfig({
         manualChunks(id) {
           const path = id.replace(/\\/g, '/')
           if (!path.includes('/node_modules/')) return
-          if (/\/node_modules\/(echarts|zrender|vue-echarts)\//.test(path)) return 'charts'
+          // Let Rollup split chart features by their actual import graph.
           if (/\/node_modules\/(@codemirror\/|@lezer\/|codemirror\/|vue-codemirror\/)/.test(path)) return 'editor'
         },
       },

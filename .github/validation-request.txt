@@ -1,1 +1,1 @@
-v3 validation: remove retired static images and Docker copies, audit tracked frontend resources and FPK icon contract
+v3 validation: verified module upgrades, compressed provider icons, lazy geographic data, CSS syntax, TLS default regression and concurrent gateway/SQLite soak

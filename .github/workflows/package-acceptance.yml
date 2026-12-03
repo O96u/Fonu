@@ -1,0 +1,97 @@
+name: Package acceptance (no publication)
+on:
+  push:
+    branches: [v3]
+    paths: ['.github/package-acceptance-request.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fpk:
+    name: FPK unsigned ordinary and Root / ${{ matrix.arch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    env:
+      FNPACK_SHA256: ${{ vars.FNPACK_133_LINUX_AMD64_SHA256 }}
+      VERSION: 3.0.0-beta.28
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v5
+        with:
+          version: 10.28.2
+          run_install: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Verify official fnpack binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$FNPACK_SHA256" =~ ^[0-9a-fA-F]{64}$ ]]
+          mkdir -p "$RUNNER_TEMP/fnpack-bin"
+          curl --fail --location --proto '=https' --proto-redir '=https' --retry 3 --max-time 120 https://static2.fnnas.com/fnpack/fnpack-1.3.3-linux-amd64 -o "$RUNNER_TEMP/fnpack-bin/fnpack"
+          echo "$FNPACK_SHA256  $RUNNER_TEMP/fnpack-bin/fnpack" | sha256sum -c -
+          chmod 755 "$RUNNER_TEMP/fnpack-bin/fnpack"
+          echo "FNPACK_BIN=$RUNNER_TEMP/fnpack-bin/fnpack" >> "$GITHUB_ENV"
+      - name: Build and verify both package variants
+        env:
+          FPK_VARIANT: both
+          FPK_SIGN_MODE: unsigned
+        run: |
+          bash packaging/fonu-fpk/scripts/build-fpk.sh "${{ matrix.arch }}" "$VERSION"
+          test -s "packaging/dist/fonu_${VERSION}_${{ matrix.arch }}_unsigned.fpk"
+          test -s "packaging/dist/fonu_${VERSION}_${{ matrix.arch }}_root_unsigned.fpk"
+          (cd packaging/dist && sha256sum *.fpk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: acceptance-fpk-${{ matrix.arch }}
+          path: |
+            packaging/dist/*.fpk
+            packaging/dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
+  docker:
+    name: Docker build and health check / ${{ matrix.arch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-qemu-action@v4
+        if: matrix.arch == 'arm64'
+      - uses: docker/setup-buildx-action@v4
+      - name: Build local image without pushing
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          push: false
+          load: true
+          build-args: VERSION=3.0.0-beta.28
+          tags: fonu-acceptance:local
+      - name: Verify container starts and serves embedded UI
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --name fonu-acceptance --platform linux/${{ matrix.arch }} -d -p 127.0.0.1:16893:6893 fonu-acceptance:local
+          trap 'docker logs fonu-acceptance; docker rm -f -v fonu-acceptance' EXIT
+          for i in $(seq 1 120); do
+            if [[ "$(curl -fsS --max-time 3 http://127.0.0.1:16893/healthz 2>/dev/null || true)" == ok ]]; then
+              curl -fsS http://127.0.0.1:16893/ | grep -q '<html'
+              curl -fsS http://127.0.0.1:16893/api/version | grep -q '3.0.0-beta.28'
+              docker image inspect fonu-acceptance:local --format 'architecture={{.Architecture}} size={{.Size}}'
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1

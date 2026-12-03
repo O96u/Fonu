@@ -1,0 +1,1 @@
+Build amd64 and arm64 ordinary/Root unsigned FPK and local Docker images for acceptance; no registry push or Release.

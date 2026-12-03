@@ -16,7 +16,7 @@ try {
  const errors=[]
  page.on('pageerror',e=>errors.push(e.message))
  const now=new Date().toISOString()
- const analytics={updated_at:now,timezone:'Asia/Shanghai',range:'1h',retention_days:30,range_days:1,backfill_active:false,realtime:{},kpi:{total_requests:1200,unique_ips:520,risk_requests:15,yesterday_total:1000,yesterday_unique_ips:400,yesterday_risk:20,bytes_total:1000},series:{labels:['00:00','02:00','04:00'],requests:[30,120,60],unique_ips:[10,55,30],bytes:[0,0,0],granularity:'minute',current_bucket:2},by_province:[],by_country:[{country:'中国',requests:1200,intercept:0}],region_visitors:[],top_ips:[],clients:[],status_codes:[],funnel:{safe:1185,blocked_total:15,blocked_403:15,rate_limited_429:0,auth_failed_401:0,scan_suspected:5,yesterday_scan:10},recent_events:[{at:now,service:'demo-service',domain:'demo.example.com',client_ip:'192.0.2.10',geo:'中国',path:'/',status:200,kind:'normal'}],by_service:[{service:'demo-service',requests:1200,bytes:1000,unique_ips:520}]}
+ const analytics={updated_at:now,timezone:'Asia/Shanghai',range:'1h',retention_days:30,range_days:1,backfill_active:false,realtime:{},kpi:{total_requests:1200,unique_ips:520,risk_requests:15,yesterday_total:1000,yesterday_unique_ips:400,yesterday_risk:20,bytes_total:1000},series:{labels:['00:00','02:00','04:00'],requests:[30,120,60],unique_ips:[10,55,30],bytes:[0,0,0],granularity:'minute',current_bucket:2},by_province:[{province:'四川省',requests:1200,intercept:15}],by_country:[{country:'中国',requests:1200,intercept:0}],region_visitors:[],top_ips:[],clients:[],status_codes:[],funnel:{safe:1185,blocked_total:15,blocked_403:15,rate_limited_429:0,auth_failed_401:0,scan_suspected:5,yesterday_scan:10},recent_events:[{at:now,service:'demo-service',domain:'demo.example.com',client_ip:'192.0.2.10',geo:'中国',path:'/',status:200,kind:'normal'}],by_service:[{service:'demo-service',requests:1200,bytes:1000,unique_ips:520}]}
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url())
   if(url.origin!==base)return route.abort()
@@ -86,6 +86,19 @@ try {
  assert.notEqual(graphite.icon,initial.icon)
  assert.equal(graphite.status,initial.status)
  await page.screenshot({path:'ui-screenshots/dashboard-graphite.png',fullPage:true})
+ // The map and each geography are lazy-loaded; switching scopes must render a real chart.
+ await page.getByRole('button',{name:'访问分析',exact:true}).click()
+ const map=page.locator('.access-map')
+ await map.locator('.access-map__stage canvas').first().waitFor()
+ for(const scope of ['国内','全球','国内','全球']){
+  await map.getByRole('button',{name:scope,exact:true}).click()
+  await map.getByRole('button',{name:scope,exact:true}).filter({hasText:scope}).waitFor()
+  await page.waitForFunction(()=>document.querySelector('.access-map__toolbar')?.getAttribute('aria-busy')==='false')
+  await map.locator('.access-map__stage canvas').first().waitFor()
+  assert.equal(await map.getByRole('alert').count(),0)
+ }
+ await page.getByRole('button',{name:'概览',exact:true}).click()
+ await page.getByTestId('dashboard-recent').waitFor()
  // The FPK application is rendered inside an iframe, unlike Docker.
  await page.route(base+'/fpk-preview',route=>route.fulfill({contentType:'text/html',body:'<html><body style="margin:0"><iframe title="Fonu FPK" src="/dashboard" style="display:block;width:100vw;height:100vh;border:0"></iframe></body></html>'}))
  await page.setViewportSize({width:1100,height:800})
