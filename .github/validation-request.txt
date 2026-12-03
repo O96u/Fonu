@@ -1,1 +1,1 @@
-v3 validation: shared credential catalog, warning-preserving backups, mixed-key restore, FRP invalid token protection, credential health panels and startup notice
+v3 final credential validation: historic key recovery, degraded auto retention, backup reports and unified credential health UI

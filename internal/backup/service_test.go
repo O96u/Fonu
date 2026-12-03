@@ -364,7 +364,7 @@ func TestAutomaticRecoveryPreservesOtherCredentialsAndConfig(t *testing.T){
  ctx:=context.Background()
  key:="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
  wrong:="abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
- for _,mode:=range []string{"reset","legacy","valid","all-invalid","wrong-key","auto"}{
+ for _,mode:=range []string{"reset","legacy","valid","all-invalid","wrong-key","auto","historical"}{
   t.Run(mode,func(t *testing.T){
    dir:=t.TempDir()
    box,e:=secret.NewBox(key);if e!=nil{t.Fatal(e)}
@@ -384,6 +384,7 @@ func TestAutomaticRecoveryPreservesOtherCredentialsAndConfig(t *testing.T){
    if e=writeArchive(archive,map[string][]byte{"fonu.db":raw,secret.KeyFileName:[]byte(key)});e!=nil{t.Fatal(e)}
    target:=t.TempDir();unrelated:="1111111111111111111111111111111111111111111111111111111111111111";if e=secret.SaveStoredKey(target,unrelated);e!=nil{t.Fatal(e)}
    manual:=key
+   if mode=="historical"{if e=secret.SaveStoredKey(target,wrong);e!=nil{t.Fatal(e)}}
    if mode=="auto"{manual=""}
    if mode=="wrong-key"{manual=unrelated}
    report,e:=New(target).RestoreWithReport(ctx,archive,manual)

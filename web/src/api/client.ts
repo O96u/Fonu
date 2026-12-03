@@ -519,13 +519,13 @@ export const api = {
   deleteLocalBackup: (name:string) => request<{message:string}>('/api/backup/local/'+encodeURIComponent(name),{method:'DELETE'}),
   restoreLocalBackup: (name:string) => request<{message:string;ignored?:string[]}>('/api/backup/local/'+encodeURIComponent(name)+'/restore',{method:'POST'},BACKUP_REQUEST_TIMEOUT_MS),
   getBackupKey: () => request<{key:string}>('/api/backup/key',{method:'POST'}),
-  async exportBackup() {
+  async exportBackup(): Promise<number> {
     const filename = `fonu-backup-${new Date().toISOString().slice(0, 10)}.tar.gz`
     const url = `/api/backup/export?t=${Date.now()}`
     if (!window.isSecureContext) {
       // Native download avoids buffering large archives on non-secure NAS origins.
       // The preflight is advisory; the exact snapshot report is embedded in the archive.
-      const report=await api.getCredentialStatus()
+      const report=await request<CredentialStatusReport>('/api/credentials/status')
       if(report.invalid>0&&report.valid===0)throw new Error('当前密钥无法解密任何已保存凭据，请先检查凭据配置')
       const link = document.createElement('a')
       link.href = url

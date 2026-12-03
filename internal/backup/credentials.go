@@ -16,7 +16,7 @@ import (
 
 func credentialDB(stage string, writable bool)(*sql.DB,error){
  mode:="ro";if writable{mode="rw"}
- u:=url.URL{Scheme:"file",Path:filepath.ToSlash(filepath.Join(stage,"fonu.db")),RawQuery:"mode="+mode}
+ u:=url.URL{Scheme:"file",Path:filepath.ToSlash(filepath.Join(stage,"fonu.db")),RawQuery:"mode="+mode+"&_pragma=busy_timeout(3000)"}
  conn,err:=sql.Open("sqlite",u.String());if err!=nil{return nil,err}
  conn.SetMaxOpenConns(1)
  return conn,nil

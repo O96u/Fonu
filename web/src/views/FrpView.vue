@@ -522,6 +522,7 @@ import {
   watch,
 } from "vue";
 import {
+  NAlert,
   NButton,
   NCheckbox,
   NCheckboxGroup,
