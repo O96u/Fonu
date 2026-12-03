@@ -756,7 +756,8 @@ export interface ProxyBusinessState { groups: ProxyBusinessGroup[]; members: {ru
 export interface ProxyBusinessChange { action:'create'|'rename'|'delete'|'assign'|'reorder'; id?:number; name?:string; rule_ids?:number[]; ids?:number[] }
 
 export interface ProxyTrafficSnapshot {rules:ProxyTraffic[];total:ProxyTraffic;sampled_at:string;active_window_seconds:number;rate_window_seconds:number}
-export interface ProxyDiagnostic {id:number;upstream:string;checked_at:string;state:string;duration_ms:number;http_status:number;detail:string;metrics?:{dns_ms?:number;tcp_ms?:number;tls_ms?:number;ttfb_ms?:number;remote_address?:string;protocol?:string;tls_version?:string;certificate_expires?:string;frontend?:{host:string;port:number;ipv4:string[];ipv6:string[];dns_error?:string;warnings:string[];listeners:{family:string;state:string;detail:string}[]}}}
+export interface FrontendDiagnostic {host:string;port:number;ipv4:string[];ipv6:string[];dns_error?:string;warnings:string[];listeners:{family:string;state:string;detail:string;tcp_us?:number;tls_us?:number;tls_version?:string;certificate_expires?:string}[]}
+export interface ProxyDiagnostic {id:number;upstream:string;checked_at:string;state:string;duration_ms:number;http_status:number;detail:string;metrics?:{duration_us?:number;dns_us?:number;tcp_us?:number;tls_us?:number;ttfb_us?:number;dns_ms?:number;tcp_ms?:number;tls_ms?:number;ttfb_ms?:number;remote_address?:string;protocol?:string;tls_version?:string;certificate_expires?:string;failure_stage?:string;tls_verification?:string;frontend?:FrontendDiagnostic;frontend_bindings?:FrontendDiagnostic[];frontend_total?:number;frontend_state?:string}}
 
 export interface NotificationNotice {id:number;at:string;event:string;title:string;detail:string;route:string;read_at:string}
 

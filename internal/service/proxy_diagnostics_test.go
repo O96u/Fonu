@@ -22,3 +22,16 @@ func TestDiagnosticHistoryBounded(t *testing.T){
  if err=store.Delete(ctx,rule.ID);err!=nil{t.Fatal(err)}
  var n int;if err=conn.QueryRowContext(ctx,"SELECT count(*) FROM proxy_diagnostics").Scan(&n);err!=nil||n!=0{t.Fatalf("orphan history %d %v",n,err)}
 }
+
+func TestProbeHTTPStatusesAndConfiguredTLS(t *testing.T){
+ for _,tc:=range []struct{code int;state string}{{200,"reachable"},{302,"reachable"},{401,"http_restricted"},{403,"http_restricted"},{404,"http_client_error"},{405,"head_unsupported"},{501,"head_unsupported"},{503,"http_error"}}{
+  server:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){if r.Method!="HEAD"||r.Header.Get("Authorization")!=""{t.Error("unexpected probe")};w.WriteHeader(tc.code)}))
+  d:=probeProxy(context.Background(),server.URL);server.Close()
+  if d.State!=tc.state||d.HTTPStatus!=tc.code||d.Metrics.DurationUS==nil||d.Metrics.TCPUS==nil||d.Metrics.TTFBUS==nil{t.Fatalf("status %d: %+v",tc.code,d)}
+ }
+ server:=httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter,*http.Request){}));defer server.Close()
+ strict:=probeProxyWithPolicy(context.Background(),server.URL,false)
+ if strict.State!="tls_error"||strict.Metrics.TLSVerification!="strict"{t.Fatalf("strict: %+v",strict)}
+ configured:=probeProxyWithPolicy(context.Background(),server.URL,true)
+ if configured.State!="reachable"||configured.Metrics.TLSVerification!="skipped_by_rule"{t.Fatalf("configured: %+v",configured)}
+}
