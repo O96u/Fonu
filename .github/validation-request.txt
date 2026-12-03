@@ -1,1 +1,1 @@
-v3 validation: final maintenance candidate, corrected workflow command serialization, Go module verification, UI and resource audit, HTTP and SQLite soak
+v3 validation: official Node/pnpm setup action updates; compact GeoJSON data assets, geometry invariants, fetch retry and lazy-loading browser regression

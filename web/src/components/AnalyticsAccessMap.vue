@@ -10,6 +10,8 @@ import { useTheme } from '../composables/useTheme'
 import { resolveProvinceCoord, resolveServerHub } from '../utils/chinaMapCoords'
 import { normalizeCountryKey, resolveCountryGeo, mapFeatureDisplayName } from '../utils/worldMapCoords'
 import EmptyState from './EmptyState.vue'
+import chinaMapURL from '../assets/geo/china.json?url'
+import worldMapURL from '../assets/geo/world.json?url'
 
 use([CanvasRenderer, MapChart, LinesChart, EffectScatterChart, ScatterChart, GeoComponent, TooltipComponent, VisualMapComponent])
 
@@ -27,10 +29,13 @@ const mapError = ref(false)
 const registered = new Set<MapScope>()
 let loadGeneration = 0
 let disposed = false
+let mapController: AbortController | undefined
 
-// GeoJSON is loaded only for the selected scope and registered once per instance.
+// Fetch a fingerprinted data asset only for the selected scope; no large executable JS chunk.
 async function loadMap(nextScope: MapScope) {
   const generation = ++loadGeneration
+  mapController?.abort()
+  mapController = undefined
   mapError.value = false
   if (registered.has(nextScope)) {
     mapReady.value = true
@@ -39,10 +44,13 @@ async function loadMap(nextScope: MapScope) {
   }
   mapReady.value = false
   switching.value = true
+  const controller = new AbortController()
+  mapController = controller
   try {
-    const data = nextScope === 'china'
-      ? (await import('../assets/geo/china.json')).default
-      : (await import('../assets/geo/world.json')).default
+    const response = await fetch(nextScope === 'china' ? chinaMapURL : worldMapURL, { signal: controller.signal })
+    if (!response.ok) throw new Error('Map HTTP ' + response.status)
+    const data = await response.json()
+    if (data?.type !== 'FeatureCollection' || !Array.isArray(data.features)) throw new Error('Invalid map data')
     if (disposed || generation !== loadGeneration) return
     registerMap(nextScope, data as unknown as Parameters<typeof registerMap>[1])
     registered.add(nextScope)
@@ -50,6 +58,7 @@ async function loadMap(nextScope: MapScope) {
   } catch {
     if (!disposed && generation === loadGeneration) mapError.value = true
   } finally {
+    if (mapController === controller) mapController = undefined
     if (!disposed && generation === loadGeneration) switching.value = false
   }
 }
@@ -154,6 +163,8 @@ onActivated(() => {
 onUnmounted(() => {
   disposed = true
   loadGeneration++
+  mapController?.abort()
+  mapController = undefined
   stageResizeObserver?.disconnect()
   stageResizeObserver = null
 })

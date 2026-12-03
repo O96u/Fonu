@@ -59,11 +59,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6.1.1
         with:
           version: 10.28.2
           run_install: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: '22'
           cache: pnpm
@@ -105,6 +105,9 @@ jobs:
             echo '::error::CSS syntax warning detected'
             exit 1
           fi
+      - name: Verify map data assets and JavaScript size budget
+        working-directory: web
+        run: node scripts/check-map-assets.mjs
       - name: Check unused frontend declarations
         working-directory: web
         run: |
@@ -130,11 +133,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6.1.1
         with:
           version: 10.28.2
           run_install: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: '22'
           cache: pnpm

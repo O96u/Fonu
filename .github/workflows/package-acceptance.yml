@@ -23,11 +23,11 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6.1.1
         with:
           version: 10.28.2
           run_install: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: '22'
       - name: Verify official fnpack binary

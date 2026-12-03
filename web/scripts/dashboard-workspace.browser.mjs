@@ -14,12 +14,20 @@ try {
  browser=await chromium.launch({headless:true})
  page=await browser.newPage({viewport:{width:1720,height:980}})
  const errors=[]
+ const mapRequests={world:0,china:0}
+ let failWorldOnce=true
  page.on('pageerror',e=>errors.push(e.message))
  const now=new Date().toISOString()
  const analytics={updated_at:now,timezone:'Asia/Shanghai',range:'1h',retention_days:30,range_days:1,backfill_active:false,realtime:{},kpi:{total_requests:1200,unique_ips:520,risk_requests:15,yesterday_total:1000,yesterday_unique_ips:400,yesterday_risk:20,bytes_total:1000},series:{labels:['00:00','02:00','04:00'],requests:[30,120,60],unique_ips:[10,55,30],bytes:[0,0,0],granularity:'minute',current_bucket:2},by_province:[{province:'四川省',requests:1200,intercept:15}],by_country:[{country:'中国',requests:1200,intercept:0}],region_visitors:[],top_ips:[],clients:[],status_codes:[],funnel:{safe:1185,blocked_total:15,blocked_403:15,rate_limited_429:0,auth_failed_401:0,scan_suspected:5,yesterday_scan:10},recent_events:[{at:now,service:'demo-service',domain:'demo.example.com',client_ip:'192.0.2.10',geo:'中国',path:'/',status:200,kind:'normal'}],by_service:[{service:'demo-service',requests:1200,bytes:1000,unique_ips:520}]}
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url())
   if(url.origin!==base)return route.abort()
+  const geoAsset=url.pathname.match(/\/assets\/(world|china)-[^/]+\.json$/)
+  if(geoAsset){
+   mapRequests[geoAsset[1]]++
+   if(geoAsset[1]==='world'&&failWorldOnce){failWorldOnce=false;return route.fulfill({status:503,body:'temporary map failure'})}
+   return route.continue()
+  }
   if(!url.pathname.startsWith('/api/'))return route.continue()
   let data={}
   switch(url.pathname){
@@ -86,10 +94,14 @@ try {
  assert.notEqual(graphite.icon,initial.icon)
  assert.equal(graphite.status,initial.status)
  await page.screenshot({path:'ui-screenshots/dashboard-graphite.png',fullPage:true})
- // The map and each geography are lazy-loaded; switching scopes must render a real chart.
+ // No map is fetched in overview. Retry the first failed world request, then verify each scope.
+ assert.deepEqual(mapRequests,{world:0,china:0})
  await page.getByRole('button',{name:'访问分析',exact:true}).click()
  const map=page.locator('.access-map')
+ await map.getByRole('alert').getByText('地图加载失败',{exact:false}).waitFor()
+ await map.getByRole('button',{name:'重试',exact:true}).click()
  await map.locator('.access-map__stage canvas').first().waitFor()
+ assert.deepEqual(mapRequests,{world:2,china:0})
  for(const scope of ['国内','全球','国内','全球']){
   await map.getByRole('button',{name:scope,exact:true}).click()
   await map.getByRole('button',{name:scope,exact:true}).filter({hasText:scope}).waitFor()
@@ -97,6 +109,7 @@ try {
   await map.locator('.access-map__stage canvas').first().waitFor()
   assert.equal(await map.getByRole('alert').count(),0)
  }
+ assert.deepEqual(mapRequests,{world:2,china:1})
  await page.getByRole('button',{name:'概览',exact:true}).click()
  await page.getByTestId('dashboard-recent').waitFor()
  // The FPK application is rendered inside an iframe, unlike Docker.
