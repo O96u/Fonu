@@ -67,13 +67,13 @@ func (s *Service) Export(ctx context.Context) (string, error) {
 
 func(s *Service) exportLocked(ctx context.Context)(string,error){
  tmpDir := filepath.Join(s.dataDir, "backups")
-	if err := os.MkdirAll(tmpDir, 0o700); err != nil {return "",err}
- info,err:=os.Lstat(tmpDir);if err!=nil{return "",err};if !info.IsDir()||info.Mode()&os.ModeSymlink!=0{return "",fmt.Errorf("备份目录无效")}
- if err:=os.Chmod(tmpDir,0700);err!=nil{return "",err}
+	if err := os.MkdirAll(tmpDir, 0o700); err != nil {return "",creationStage("directory",err)}
+ info,err:=os.Lstat(tmpDir);if err!=nil{return "",creationStage("directory",err)};if !info.IsDir()||info.Mode()&os.ModeSymlink!=0{return "",creationStage("directory",fmt.Errorf("备份目录无效"))}
+ if err:=os.Chmod(tmpDir,0700);err!=nil{return "",creationStage("directory",err)}
 	name := fmt.Sprintf("fonu-backup-%s-*.tar.gz", time.Now().Format("20060102-150405"))
 	file, err := os.CreateTemp(tmpDir, name)
 	if err != nil {
-		return "", err
+		return "", creationStage("archive",err)
 	}
 	outPath := file.Name()
 	success := false
@@ -90,10 +90,11 @@ func(s *Service) exportLocked(ctx context.Context)(string,error){
 	for _, entry := range entries {
 		var err error
 		if entry == "fonu.db" {
-			key,e:=s.EncryptionKey();if e!=nil{return "",e}
+			key,e:=s.EncryptionKey();if e!=nil{return "",creationStage("key",e)}
 			err = addDatabaseSnapshot(ctx, tw, s.dataDir,key)
 		} else {
 			err = addToArchive(ctx, tw, s.dataDir, entry)
+			if err!=nil{err=creationStage(entry,err)}
 		}
 		if err != nil {
 			_ = tw.Close()
@@ -104,13 +105,13 @@ func(s *Service) exportLocked(ctx context.Context)(string,error){
 	}
 
 	if err := tw.Close(); err != nil {
-		return "", err
+		return "", creationStage("archive",err)
 	}
 	if err := gw.Close(); err != nil {
-		return "", err
+		return "", creationStage("archive",err)
 	}
-	if err:=file.Sync();err!=nil{return "",err}
- if err := file.Close(); err != nil { return "", err }
+	if err:=file.Sync();err!=nil{return "",creationStage("archive",err)}
+ if err := file.Close(); err != nil { return "", creationStage("archive",err) }
 	success = true
 	return outPath, nil
 }
@@ -318,28 +319,31 @@ func addDatabaseSnapshot(ctx context.Context, tw *tar.Writer, dataDir,key string
 		return err
 	}
 	src := filepath.Join(dataDir, "fonu.db")
-	if _, err := os.Stat(src); err != nil {return err}
-	tmp, err := os.MkdirTemp("", "fonu-export-*")
-	if err != nil { return err }
+	if _, err := os.Stat(src); err != nil {return creationStage("snapshot",err)}
+	// Keep the private SQLite snapshot on the application data volume. NAS
+	// system /tmp may be a small tmpfs even when the data disk has free space.
+	tmp, err := os.MkdirTemp(filepath.Join(dataDir,"backups"), ".snapshot-*")
+	if err != nil { return creationStage("snapshot",err) }
 	defer os.RemoveAll(tmp)
 	tmpPath := filepath.Join(tmp,"fonu.db")
 	if err := db.SnapshotContext(ctx,src, tmpPath); err != nil {
-		return err
+		return creationStage("snapshot",err)
 	}
  // Verify the actual SQLite snapshot against the running key before exporting.
- if err:=validateRestoreCredentials(ctx,tmp,dataDir,key);err!=nil{return fmt.Errorf("备份凭据校验失败，请检查当前服务的加密凭据：%w",err)}
+ if err:=validateRestoreCredentials(ctx,tmp,dataDir,key);err!=nil{return creationStage("credentials",err)}
  if key==""{
-  if raw,err:=os.ReadFile(filepath.Join(tmp,secret.KeyFileName));err==nil{key=strings.TrimSpace(string(raw))}else if !os.IsNotExist(err){return err}
+  if raw,err:=os.ReadFile(filepath.Join(tmp,secret.KeyFileName));err==nil{key=strings.TrimSpace(string(raw))}else if !os.IsNotExist(err){return creationStage("key",err)}
  }
  if key!=""{
-  if err:=tw.WriteHeader(&tar.Header{Name:secret.KeyFileName,Mode:0600,Size:int64(len(key)),Typeflag:tar.TypeReg});err!=nil{return err}
-  if _,err:=io.WriteString(tw,key);err!=nil{return err}
+  if err:=tw.WriteHeader(&tar.Header{Name:secret.KeyFileName,Mode:0600,Size:int64(len(key)),Typeflag:tar.TypeReg});err!=nil{return creationStage("archive",err)}
+  if _,err:=io.WriteString(tw,key);err!=nil{return creationStage("archive",err)}
  }
 	info, err := os.Stat(tmpPath)
 	if err != nil {
-		return err
+		return creationStage("snapshot",err)
 	}
-	return addNamedFile(ctx, tw, "fonu.db", tmpPath, info)
+	if err:=addNamedFile(ctx, tw, "fonu.db", tmpPath, info);err!=nil{return creationStage("archive",err)}
+	return nil
 }
 
 func addToArchive(ctx context.Context, tw *tar.Writer, baseDir, rel string) error {

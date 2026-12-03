@@ -18,3 +18,18 @@ func TestLocalBackupLifecycle(t *testing.T){
  if err:=s.DeleteLocal(row.Name);err!=nil{t.Fatal(err)}
  if _,err:=s.OpenLocal(row.Name);err==nil{t.Fatal("deleted backup remained")}
 }
+
+
+func TestExportSnapshotUsesDataVolumeAndCleansUp(t *testing.T){
+ ctx:=context.Background()
+ dir:=t.TempDir()
+ conn,err:=db.Open(filepath.Join(dir,"fonu.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ if _,err=conn.Exec("CREATE TABLE example(id INTEGER); INSERT INTO example VALUES(1)");err!=nil{t.Fatal(err)}
+ // Simulate an unavailable system temporary directory without affecting the data volume.
+ t.Setenv("TMPDIR",filepath.Join(dir,"missing-system-tmp"))
+ svc:=New(dir)
+ row,err:=svc.CreateLocal(ctx);if err!=nil{t.Fatal(err)}
+ if row.Size<=0{t.Fatal("empty backup")}
+ files,err:=os.ReadDir(filepath.Join(dir,"backups"));if err!=nil{t.Fatal(err)}
+ for _,file:=range files{if file.Name()!="local"{t.Fatalf("temporary backup artifact left: %s",file.Name())}}
+}

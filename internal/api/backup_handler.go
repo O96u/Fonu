@@ -6,6 +6,7 @@ import (
  "context"
  "time"
  "strings"
+ "log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,6 +16,16 @@ import (
 
 func backupBusy(w http.ResponseWriter,r *http.Request,err error)bool{
  if !errors.Is(err,backup.ErrBusy){return false};writeError(r,w,http.StatusConflict,"备份或恢复任务正在执行，请稍后重试");return true
+}
+
+func reportBackupCreationFailure(w http.ResponseWriter,r *http.Request,err error){
+ if backupBusy(w,r,err){return}
+ stage,reason,message:=backup.CreationFailure(err)
+ slog.WarnContext(r.Context(),"backup creation failed","module","BACKUP","stage",stage,"reason",reason,"message",message)
+ status:=http.StatusInternalServerError
+ if errors.Is(err,backup.ErrManualLimit){status=http.StatusConflict}
+ if errors.Is(err,context.DeadlineExceeded){status=http.StatusGatewayTimeout}
+ writeError(r,w,status,message)
 }
 
 type BackupHandler struct {
@@ -40,8 +51,7 @@ func (h *BackupHandler) Export(w http.ResponseWriter, r *http.Request) {
 	ctx,cancel:=context.WithTimeout(r.Context(),10*time.Minute);defer cancel()
  path, err := h.svc.Export(ctx)
 	if err != nil {
-  if backupBusy(w,r,err){return}
-		writeError(r, w, http.StatusInternalServerError, "创建备份失败")
+  reportBackupCreationFailure(w,r,err)
 		return
 	}
 	defer os.Remove(path)
@@ -111,7 +121,7 @@ func(h *BackupHandler)ListLocal(w http.ResponseWriter,r *http.Request){
 func(h *BackupHandler)CreateLocal(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")
  ctx,cancel:=context.WithTimeout(r.Context(),10*time.Minute);defer cancel()
- row,err:=h.svc.CreateLocal(ctx);if err!=nil{if backupBusy(w,r,err){return};writeError(r,w,400,"创建备份失败，请检查磁盘空间或备份数量");return};writeJSON(w,201,row)
+ row,err:=h.svc.CreateLocal(ctx);if err!=nil{reportBackupCreationFailure(w,r,err);return};writeJSON(w,201,row)
 }
 func(h *BackupHandler)DownloadLocal(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")

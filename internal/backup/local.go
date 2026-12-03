@@ -55,22 +55,22 @@ func(s *Service)localPath(name string)(string,error){
 }
 func(s *Service)CreateLocal(ctx context.Context)(LocalBackup,error){
  if !s.mu.TryLock(){return LocalBackup{},ErrBusy};defer s.mu.Unlock()
- rows,err:=s.listLocked();if err!=nil{return LocalBackup{},err}
+ rows,err:=s.listLocked();if err!=nil{return LocalBackup{},creationStage("directory",err)}
  n:=0;for _,row:=range rows{if row.Kind=="manual"{n++}}
- if n>=maxManualBackups{return LocalBackup{},fmt.Errorf("手动备份已达 30 份，请删除旧备份后再创建")}
+ if n>=maxManualBackups{return LocalBackup{},ErrManualLimit}
  return s.createLocked(ctx,"manual")
 }
 func(s *Service)createLocked(ctx context.Context,kind string)(LocalBackup,error){
- dir,err:=s.localDir();if err!=nil{return LocalBackup{},err}
+ dir,err:=s.localDir();if err!=nil{return LocalBackup{},creationStage("directory",err)}
  path,err:=s.exportLocked(ctx);if err!=nil{return LocalBackup{},err}
  defer os.Remove(path)
  if err:=ctx.Err();err!=nil{return LocalBackup{},err}
  name:=strings.Replace(filepath.Base(path),"fonu-backup-","fonu-"+kind+"-",1)
- if !localName.MatchString(name){return LocalBackup{},fmt.Errorf("备份名称无效")}
+ if !localName.MatchString(name){return LocalBackup{},creationStage("publish",fmt.Errorf("备份名称无效"))}
  dest:=filepath.Join(dir,name)
- if _,err:=os.Lstat(dest);!os.IsNotExist(err){return LocalBackup{},fmt.Errorf("备份名称冲突")}
- if err:=os.Rename(path,dest);err!=nil{return LocalBackup{},err}
- info,err:=os.Stat(dest);if err!=nil{return LocalBackup{},err}
+ if _,err:=os.Lstat(dest);err==nil{return LocalBackup{},creationStage("publish",fmt.Errorf("备份名称冲突"))}else if !os.IsNotExist(err){return LocalBackup{},creationStage("publish",err)}
+ if err:=os.Rename(path,dest);err!=nil{return LocalBackup{},creationStage("publish",err)}
+ info,err:=os.Stat(dest);if err!=nil{return LocalBackup{},creationStage("publish",err)}
  return LocalBackup{Name:name,Kind:kind,Size:info.Size(),CreatedAt:info.ModTime().UTC()},nil
 }
 // AutoBackup runs at most once every 24 hours across restarts. Only automatic

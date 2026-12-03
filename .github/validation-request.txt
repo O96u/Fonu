@@ -1,1 +1,1 @@
-v3 validation: use existing Fonu favicon as service fallback in loading and failed states; verify actual icon replaces fallback
+v3 validation: backup snapshots on data volume, stage-specific safe creation failure messages and persistent UI errors
