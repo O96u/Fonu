@@ -42,6 +42,7 @@ type DiagnosticMetrics struct{
  FrontendBindings []FrontendDiagnostic `json:"frontend_bindings,omitempty"`
  FrontendTotal int `json:"frontend_total,omitempty"`
  FrontendState string `json:"frontend_state,omitempty"`
+ RuleUpdatedAt string `json:"rule_updated_at,omitempty"`
  DNSMS *int64 `json:"dns_ms,omitempty"`
  TCPMS *int64 `json:"tcp_ms,omitempty"`
  TLSMS *int64 `json:"tls_ms,omitempty"`
@@ -146,7 +147,7 @@ func(s *ProxyService) RunProxyDiagnostic(ctx context.Context,id int64)(ProxyDiag
  policy:=proxy.RuleForAPI(r).Security.ProxySSLVerifyOff
  d:=probeProxyWithPolicy(ctx,r.Upstream,policy&&strings.HasPrefix(r.Upstream,"https://"))
  fronts:=<-frontResults
- d.Metrics.FrontendState=frontState;d.Metrics.FrontendTotal=len(endpoints);d.Metrics.FrontendBindings=fronts
+ d.Metrics.RuleUpdatedAt=r.UpdatedAt.UTC().Format(time.RFC3339Nano);d.Metrics.FrontendState=frontState;d.Metrics.FrontendTotal=len(endpoints);d.Metrics.FrontendBindings=fronts
  if len(fronts)>0{d.Metrics.Frontend=&fronts[0]}
  if ctx.Err()!=nil{return d,ctx.Err()}
  current,err:=s.Get(ctx,id);if err!=nil{return d,err}

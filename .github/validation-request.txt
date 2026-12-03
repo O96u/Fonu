@@ -1,1 +1,1 @@
-v3 final credential validation: historic key recovery, degraded auto retention, backup reports and unified credential health UI
+v3 validation: structured proxy diagnostics, bounded local bindings, microsecond timings and explicit TLS policy; browser regression

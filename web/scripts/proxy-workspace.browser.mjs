@@ -55,7 +55,7 @@ try{
   else if(url.pathname==='/api/settings/geo/database')data=++geoStatusReads===1?{}:{ipv4:{ready:true,size:1000000,source:'official',format:'open',district:false},ipv6:{ready:true,size:2000000,source:'official',format:'open',district:false},updating:false}
   else if(url.pathname==='/api/logs/history')data={rows:[],has_more:false}
   else if(url.pathname==='/api/native-gateway/status')data={production_engine:'go',live:{state:'running',revision:1,listeners:1,connections:0}}
-  else if(/^\/api\/proxies\/\d+\/diagnostics$/.test(url.pathname))data=method==='POST'?{id:1,upstream:'http://192.168.1.10:5666',checked_at:new Date().toISOString(),state:'reachable',duration_ms:10,http_status:200,detail:'上游已响应 HTTP'}:[]
+  else if(/^\/api\/proxies\/\d+\/diagnostics$/.test(url.pathname))data=method==='POST'?{id:1,upstream:'http://192.168.1.10:5666',checked_at:new Date().toISOString(),state:'reachable',duration_ms:10,http_status:200,detail:'上游已响应 HTTP',metrics:{duration_us:734,tcp_us:125,ttfb_us:620,frontend_state:'checked',frontend_total:2,frontend_bindings:[{host:'nas.example.com',port:8080,ipv4:['192.0.2.1'],ipv6:[],warnings:[],listeners:[{family:'IPv4',state:'ok',detail:'本机 TCP 连接成功',tcp_us:100}]},{host:'media.example.com',port:8080,ipv4:['192.0.2.1'],ipv6:['2001:db8::1'],warnings:['域名存在 AAAA 记录，但本规则未启用 IPv6 监听'],listeners:[{family:'IPv4',state:'ok',detail:'本机 TCP 连接成功',tcp_us:100}]}]}}:[]
   else if(url.pathname==='/api/discovery/scan')data=[{name:'测试服务',port:8080,host:'127.0.0.1',upstream:'http://127.0.0.1:8080',detected:true,platform:'test'}]
   else if(url.pathname==='/api/proxies/batch'&&method==='POST'){
    const payload=route.request().postDataJSON();batches.push(payload)
@@ -453,7 +453,13 @@ try{
  await diag.getByText('尚未检测当前目标地址').waitFor()
  assert.equal(await diag.locator('[role=switch]').getAttribute('aria-checked'),'false')
  await diag.getByRole('button',{name:'立即检测'}).click()
- await diag.locator('.diag-latest').getByText('HTTP 可达').waitFor()
+ await diag.locator('.diag-latest').getByText('HTTP 可达',{exact:true}).first().waitFor()
+ await diag.getByText('HTTP 200 · 0.734 ms',{exact:true}).waitFor()
+ await diag.getByText('2 / 2 个绑定',{exact:true}).waitFor()
+ await diag.getByText('域名存在 AAAA 记录，但本规则未启用 IPv6 监听',{exact:true}).waitFor()
+ assert.equal(await diag.locator('.diag-details').first().getAttribute('open'),null)
+ await diag.getByText('查看连接耗时与协议详情',{exact:true}).click()
+ await diag.getByText('0.125 ms',{exact:true}).waitFor()
  await page.screenshot({path:'ui-screenshots/diagnostics.png',fullPage:true})
  // More than ten services must remain in one scrollable workspace.
  const extra=Array.from({length:11},(_,i)=>({...rules[0],id:100+i,name:'额外服务 '+i,domain:'extra'+i+'.example.net',hosts:[{id:100+i,hostname:'extra'+i+'.example.net'}],security:{}}))
