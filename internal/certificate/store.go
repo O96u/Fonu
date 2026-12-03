@@ -79,7 +79,8 @@ func (s *Store) UpsertRenewed(ctx context.Context, domain string, wildcard bool,
 }
 func (s *Store) upsert(ctx context.Context, domain string,wildcard bool,domainsJSON,acmeCA,certPath,keyPath string,expiresAt time.Time,status,lastError string,state RenewalState,tolerant bool)(Record,error){
  raw,err:=json.Marshal(state);if err!=nil{return Record{},err}
- _, err = s.db.ExecContext(ctx, `
+ tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return Record{},err};defer tx.Rollback()
+ _, err = tx.ExecContext(ctx, `
 		INSERT INTO certificates(domain, domains, wildcard, acme_ca, cert_path, key_path, expires_at, last_renew_at, status, last_error, updated_at, renewal_json)
 		VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'), ?, ?, datetime('now'), ?)
 		ON CONFLICT(domain) DO UPDATE SET
@@ -98,7 +99,10 @@ func (s *Store) upsert(ctx context.Context, domain string,wildcard bool,domainsJ
 	if err != nil {
 		return Record{}, err
 	}
-	return s.getByDomain(ctx, domain,tolerant)
+	rec,err:=s.scanRecord(tx.QueryRowContext(ctx,certificateSelectByDomain,domain),tolerant)
+ if err!=nil{return Record{},err}
+ if err=tx.Commit();err!=nil{return Record{},err}
+ return rec,nil
 }
 
 func (s *Store) SetDNSConfig(ctx context.Context, domain string, id int64) error {
@@ -203,11 +207,7 @@ func (s *Store) GetForRenewal(ctx context.Context,domain string)(Record,error){
  return s.getByDomain(ctx,domain,true)
 }
 func (s *Store) getByDomain(ctx context.Context,domain string,tolerant bool)(Record,error){
- row := s.db.QueryRowContext(ctx, `
-		SELECT id, domain, COALESCE(name, ''), COALESCE(domains, ''), wildcard, COALESCE(acme_ca, ''), COALESCE(cert_path, ''), COALESCE(key_path, ''),
-		       expires_at, last_renew_at, status, COALESCE(last_error, ''), COALESCE(export_json, ''), auto_renew, dns_config_id, renewal_json
-		FROM certificates WHERE domain = ?
-	`, domain)
+ row := s.db.QueryRowContext(ctx, certificateSelectByDomain, domain)
 	rec, err := s.scanRecord(row,tolerant)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Record{}, fmt.Errorf("证书不存在")
@@ -286,3 +286,9 @@ func parseTime(v string) time.Time {
 	}
 	return t.UTC()
 }
+
+const certificateSelectByDomain = `
+		SELECT id, domain, COALESCE(name, ''), COALESCE(domains, ''), wildcard, COALESCE(acme_ca, ''), COALESCE(cert_path, ''), COALESCE(key_path, ''),
+		       expires_at, last_renew_at, status, COALESCE(last_error, ''), COALESCE(export_json, ''), auto_renew, dns_config_id, renewal_json
+		FROM certificates WHERE domain = ?
+	`

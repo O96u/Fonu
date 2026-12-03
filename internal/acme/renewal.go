@@ -100,7 +100,7 @@ func(s *Service)renewLocked(ctx context.Context,rec certstore.Record,ca string,o
    if errors.As(err,&limited){
     if limited.until.After(next){next=limited.until};st.RateLimitedUntil=&next
     detail="CA 限流，已推迟下一次签发"
-   }else if strings.Contains(strings.ToLower(err.Error()),"rate limit"){next=time.Now().UTC().Add(6*time.Hour);st.RateLimitedUntil=&next;detail="CA 限流，已推迟下一次签发"}
+   }else if isRateLimited(err){next=time.Now().UTC().Add(6*time.Hour);st.RateLimitedUntil=&next;detail="CA 限流，已推迟下一次签发"}
    st.NextAttemptAt=&next;st.IssueError=detail;st.IssueStage=stage
    if saveErr:=s.saveRenewal(ctx,rec.Domain,st,&detail);saveErr!=nil{return rec,errors.Join(err,saveErr)}
    rec.Renewal=st;rec.LastError=detail
@@ -127,7 +127,7 @@ func(s *Service)finishRenewal(ctx context.Context,rec certstore.Record,ops renew
  }
  if err:=run("网关热更新",&st.Gateway,&st.GatewayError,true,ops.gateway);err!=nil{return rec,err}
  if err:=run("本地证书部署",&st.Local,&st.LocalError,rec.Export.Enabled&&len(rec.Export.Targets)>0,func(ctx context.Context)error{return ops.deploy(ctx,rec.Domain,"local")});err!=nil{return rec,err}
- if err:=run("SSH 证书部署",&st.SSH,&st.SSHError,rec.Export.SSH.Enabled,func(ctx context.Context)error{return ops.deploy(ctx,rec.Domain,"ssh")});err!=nil{return rec,err}
+ if err:=run("SSH 证书部署",&st.SSH,&st.SSHError,rec.Export.SSH.Enabled,func(ctx context.Context)error{if rec.ExportCredentialError!=""{return fmt.Errorf("SSH 部署凭据无法解密")};return ops.deploy(ctx,rec.Domain,"ssh")});err!=nil{return rec,err}
  now:=time.Now().UTC()
  st.LastCheckedAt=&now
  detail:=""
@@ -150,7 +150,8 @@ func(s *Service)finishRenewal(ctx context.Context,rec certstore.Record,ops renew
 
 // Each record is re-read under the existing certificate mutation lock. The
 // scan is cheap; CA orders and deployment are serialized, with separate budgets.
-func(s *Service)TickErr(ctx context.Context)error{
+func(s *Service)TickErr(ctx context.Context)error{return s.tickWithActions(ctx,s.renewActions())}
+func(s *Service)tickWithActions(ctx context.Context,ops renewalActions)error{
  records,err:=s.store.List(ctx);if err!=nil{return err}
  threshold:=s.renewThreshold(ctx)
  failed:=0
@@ -172,7 +173,7 @@ func(s *Service)TickErr(ctx context.Context)error{
    recentlyIssued:=rec.Renewal.CompletedAt!=nil&&rec.ExpiresAt!=nil&&rec.ExpiresAt.After(now.Add(24*time.Hour))&&rec.Renewal.CompletedAt.Add(24*time.Hour).After(now)
    if rec.Renewal.Pending()||(due&&rec.AutoRenew&&rec.ACMECA!="imported"&&!recentlyIssued){
     runCtx,cancel:=context.WithTimeout(ctx,renewalOperationTimeout);defer cancel()
-    _,err:=s.renewLocked(runCtx,rec,rec.ACMECA,s.renewActions());return err
+    _,err:=s.renewLocked(runCtx,rec,rec.ACMECA,ops);return err
    }
    st:=rec.Renewal;st.LastCheckedAt=&now
    if !due||!rec.AutoRenew{st.NextAttemptAt=nil}
@@ -183,4 +184,12 @@ func(s *Service)TickErr(ctx context.Context)error{
  }
  if failed>0{return fmt.Errorf("%d certificate maintenance tasks incomplete",failed)}
  return ctx.Err()
+}
+
+func isRateLimited(err error)bool{
+ for ;err!=nil;err=errors.Unwrap(err){
+  message:=strings.ToLower(err.Error())
+  if strings.Contains(message,"rate limit")||strings.Contains(message,"ratelimited")||strings.Contains(message,"too many requests"){return true}
+ }
+ return false
 }
