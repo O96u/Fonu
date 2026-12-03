@@ -272,8 +272,8 @@ func(h *CertHandler) ProbeSSHHostKey(w http.ResponseWriter,r *http.Request){
 func(h *CertHandler) TestSSHHostDraft(w http.ResponseWriter,r *http.Request){
  var req certstore.SSHHost;r.Body=http.MaxBytesReader(w,r.Body,2<<20)
  if err:=json.NewDecoder(r.Body).Decode(&req);err!=nil||req.ID<0{writeError(r,w,400,"无效的 SSH 主机参数");return}
- if err:=h.export.TestSSHHostDraft(r.Context(),req);err!=nil{writeError(r,w,400,err.Error());return}
- writeJSON(w,200,map[string]bool{"ok":true})
+ algorithm,err:=h.export.TestSSHHostDraft(r.Context(),req);if err!=nil{writeError(r,w,400,err.Error());return}
+ writeJSON(w,200,map[string]any{"ok":true,"key_algorithm":algorithm})
 }
 func(h *CertHandler) SSHHosts(w http.ResponseWriter,r *http.Request){
  rows,err:=h.export.ListSSHHosts(r.Context());if err!=nil{writeError(r,w,500,"读取 SSH 主机失败");return};w.Header().Set("Cache-Control","no-store");writeJSON(w,200,rows)

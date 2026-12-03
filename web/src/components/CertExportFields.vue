@@ -147,6 +147,7 @@
                 <input ref="sshKeyPasteInput" type="file" class="file-input" @change="onSSHKeyPasteFile" data-testid="ssh-key-file"/>
                 <n-select v-if="keyCandidates.length>1" :value="keyChoice" :options="keyCandidates.map((k,i)=>({label:k.name+' · '+k.format,value:i}))" placeholder="检测到多个私钥，请选择" @update:value="chooseKey"/>
                 <n-alert v-if="keyError" type="error" :bordered="false">{{keyError}}</n-alert>
+                <n-button v-if="keyError||keyCandidates.length>1&&keyChoice===null" text size="small" @click="cancelKeyImport">取消此次文件导入</n-button>
                 <n-alert v-if="form.ssh.private_key&&keyFormat(form.ssh.private_key)&&keyFormat(form.ssh.private_key)!=='PPK'" type="success" :bordered="false">已识别 {{keyFormat(form.ssh.private_key)}} 私钥（实际有效性将在连接测试时验证）</n-alert>
                 <small v-else-if="form.ssh.has_private_key&&!form.ssh.private_key">已保存私钥，不更换无需重新上传。</small>
                 <details class="ssh-key-paste">
@@ -258,7 +259,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {keyFormat,readSSHKeyFile,type SSHKeyCandidate} from '../utils/sshKeyImport'
 import { AddOutline, CloudUploadOutline, TrashOutline } from '@vicons/ionicons5'
 import {
@@ -312,7 +313,8 @@ const props = withDefaults(
   },
 )
 
-const emit=defineEmits<{'manage-hosts':[]}>()
+const emit=defineEmits<{'manage-hosts':[];'key-import-state':[blocked:boolean]}>()
+watch(()=>keyLoading.value||!!keyError.value||keyCandidates.value.length>1&&keyChoice.value===null,v=>emit('key-import-state',v),{flush:'sync'})
 const hostOptions=computed(()=>props.hosts.map(h=>({label:h.name+' · '+h.ssh.username+'@'+h.ssh.host+(h.credential_error?'（凭据失效）':''),value:h.id})))
 function selectHost(id:number|null){
  const old=form.value.ssh
@@ -380,6 +382,7 @@ function chooseKey(index:number){
  form.value.ssh.private_key_path=''
  form.value.ssh.private_key_passphrase=''
 }
+function cancelKeyImport(){++keyRequest;keyLoading.value=false;keyError.value='';keyCandidates.value=[];keyChoice.value=null;keyName.value=''}
 function onManualKey(){++keyRequest;keyLoading.value=false;keyName.value='';keyCandidates.value=[];keyChoice.value=null;keyError.value='';form.value.ssh.private_key_path=''}
 async function importKey(file:File){
  if(props.hostBusy)return

@@ -95,6 +95,8 @@ func(s *Store) PrepareSSHHost(ctx context.Context,h SSHHost)(SSHExportConfig,err
   old,_,err:=s.readSSHHost(ctx,h.ID);if err!=nil{return SSHExportConfig{},err}
   if old.CredentialError{if cfg.Password==""&&cfg.PrivateKey==""&&cfg.PrivateKeyPath==""{return SSHExportConfig{},fmt.Errorf("请重新填写无法解密的凭据")}}else{cfg=mergeSSHSecrets(cfg,old.SSH)}
  }
+ if cfg.AuthType==SSHAuthPassword{cfg.PrivateKey="";cfg.PrivateKeyPath="";cfg.PrivateKeyPassphrase=""}else if cfg.AuthType==SSHAuthPrivateKey{cfg.Password=""}
+ if !cfg.ProxyEnabled{cfg.ProxyPassword=""}
  cfg.HasPassword=cfg.Password!="";cfg.HasPrivateKey=cfg.PrivateKey!="";cfg.HasPassphrase=cfg.PrivateKeyPassphrase!="";cfg.HasProxyPassword=cfg.ProxyPassword!=""
  cfg.RemoteDir="/";if err:=cfg.Validate();err!=nil{return SSHExportConfig{},err};cfg.RemoteDir=""
  fingerprint,fpErr:=base64.RawStdEncoding.DecodeString(strings.TrimPrefix(cfg.HostKeyFingerprint,"SHA256:"))

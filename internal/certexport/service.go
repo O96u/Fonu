@@ -154,9 +154,11 @@ func(s *Service) SaveSSHHost(ctx context.Context,h certstore.SSHHost)(int64,erro
  s.deploymentMu.Lock();defer s.deploymentMu.Unlock()
  return s.certs.SaveSSHHostVerified(ctx,h,func(cfg certstore.SSHExportConfig)error{return verifySSHLogin(ctx,cfg)})
 }
-func(s *Service) TestSSHHostDraft(ctx context.Context,h certstore.SSHHost)error{
- cfg,err:=s.certs.PrepareSSHHost(ctx,h);if err!=nil{return err}
- return verifySSHLogin(ctx,cfg)
+func(s *Service) TestSSHHostDraft(ctx context.Context,h certstore.SSHHost)(string,error){
+ cfg,err:=s.certs.PrepareSSHHost(ctx,h);if err!=nil{return "",err}
+ algorithm:=""
+ if cfg.AuthType==certstore.SSHAuthPrivateKey{signer,e:=loadSSHSigner(cfg);if e!=nil{return "",e};algorithm=signer.PublicKey().Type()}
+ if err=verifySSHLogin(ctx,cfg);err!=nil{return "",err};return algorithm,nil
 }
 func verifySSHLogin(ctx context.Context,cfg certstore.SSHExportConfig)error{
  ctx,cancel:=context.WithTimeout(ctx,30*time.Second);defer cancel()

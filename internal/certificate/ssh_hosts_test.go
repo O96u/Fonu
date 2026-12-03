@@ -1,6 +1,7 @@
 package certificate
 import(
  "context"
+ "fmt"
  "encoding/json"
  "path/filepath"
  "strings"
@@ -41,4 +42,19 @@ func TestImportRejectsStorageConflict(t *testing.T){
  s:=NewStore(conn)
  if _,err=s.Upsert(ctx,"example.test",true,`["example.test","*.example.test","other.test"]`,"letsencrypt","cert","key",time.Now().Add(time.Hour),"ok","");err!=nil{t.Fatal(err)}
  for _,tc:=range []struct{primary string;names []string}{{"example.test",[]string{"example.test"}},{"other.test",[]string{"other.test"}},{"wildcard.example.test",[]string{"wildcard.example.test"}}}{if err=s.CheckStorageConflict(ctx,tc.primary,tc.names,false);err==nil{t.Fatal("conflict accepted",tc)}}
+}
+
+func TestSSHHostVerifiedSaveDoesNotPersistRejectedLogin(t *testing.T){
+ ctx:=context.Background();conn,err:=db.Open(filepath.Join(t.TempDir(),"fonu.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
+ box,_:=secret.NewBox("verified-host-fixture");s:=NewStore(conn,box)
+ host:=SSHHost{Name:"fixture",SSH:SSHExportConfig{Host:"example.test",Port:22,Username:"admin",AuthType:SSHAuthPassword,Password:"fixture",HostKeyFingerprint:"SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}
+ reject:=func(SSHExportConfig)error{return fmt.Errorf("authentication failed")}
+ if _,err=s.SaveSSHHostVerified(ctx,host,reject);err==nil{t.Fatal("failed login accepted")}
+ rows,err:=s.ListSSHHosts(ctx);if err!=nil||len(rows)!=0{t.Fatalf("failed login persisted: %v %v",len(rows),err)}
+ id,err:=s.SaveSSHHost(ctx,host);if err!=nil{t.Fatal(err)};host.ID=id;host.Name="changed"
+ if _,err=s.SaveSSHHostVerified(ctx,host,reject);err==nil{t.Fatal("failed edit accepted")}
+ rows,err=s.ListSSHHosts(ctx);if err!=nil||len(rows)!=1||rows[0].Name!="fixture"{t.Fatal("failed edit overwrote existing host")}
+ if _,err=s.SaveSSHHostVerified(ctx,host,func(cfg SSHExportConfig)error{if cfg.Password!="fixture"{return fmt.Errorf("credential lost")};return nil});err!=nil{t.Fatal(err)}
+ rows,err=s.ListSSHHosts(ctx);if err!=nil||len(rows)!=1||rows[0].Name!="changed"||!rows[0].TestOK||rows[0].TestedAt==""||rows[0].SSH.Password!=""{t.Fatal("verified status or redaction incorrect")}
 }

@@ -1,4 +1,17 @@
 import assert from 'node:assert/strict'
+import { deflateRawSync } from 'node:zlib'
+function keyZip(entries){
+ const chunks=[],central=[];let offset=0
+ for(const [filename,value] of entries){
+  const name=Buffer.from(filename),data=Buffer.from(value),packed=deflateRawSync(data)
+  let crc=0xffffffff;for(const b of data){crc^=b;for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}crc=(crc^0xffffffff)>>>0
+  const head=Buffer.alloc(30);head.writeUInt32LE(0x04034b50);head.writeUInt16LE(20,4);head.writeUInt16LE(8,8);head.writeUInt32LE(crc,14);head.writeUInt32LE(packed.length,18);head.writeUInt32LE(data.length,22);head.writeUInt16LE(name.length,26)
+  const dir=Buffer.alloc(46);dir.writeUInt32LE(0x02014b50);dir.writeUInt16LE(20,4);dir.writeUInt16LE(20,6);dir.writeUInt16LE(8,10);dir.writeUInt32LE(crc,16);dir.writeUInt32LE(packed.length,20);dir.writeUInt32LE(data.length,24);dir.writeUInt16LE(name.length,28);dir.writeUInt32LE(offset,42)
+  chunks.push(head,name,packed);central.push(dir,name);offset+=head.length+name.length+packed.length
+ }
+ const directory=Buffer.concat(central),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(entries.length,8);end.writeUInt16LE(entries.length,10);end.writeUInt32LE(directory.length,12);end.writeUInt32LE(offset,16)
+ return Buffer.concat([...chunks,directory,end])
+}
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { mkdir } from 'node:fs/promises'
@@ -559,6 +572,13 @@ try{
  const keyText='-----BEGIN OPENSSH PRIVATE KEY-----\nfixture\n-----END OPENSSH PRIVATE KEY-----'
  await manager.getByTestId('ssh-key-file').setInputFiles({name:'id_ed25519',mimeType:'application/octet-stream',buffer:Buffer.from(keyText)})
  await manager.getByText('已识别 OpenSSH 私钥（实际有效性将在连接测试时验证）',{exact:true}).waitFor()
+ await manager.getByTestId('ssh-key-file').setInputFiles({name:'keys.zip',mimeType:'application/zip',buffer:keyZip([['id_ed25519',keyText],['id_ed25519.pub','ssh-ed25519 public'],['id_rsa',keyText]])})
+ await manager.getByText('检测到多个私钥，请选择',{exact:true}).click()
+ await page.getByText('id_rsa · OpenSSH',{exact:true}).click()
+ await manager.getByText('id_rsa',{exact:true}).waitFor()
+ await manager.getByTestId('ssh-key-file').setInputFiles({name:'public.pub',mimeType:'text/plain',buffer:Buffer.from('ssh-ed25519 public')})
+ await manager.getByText('未识别到私钥。公钥（.pub）、证书或其他文件不能用于 SSH 登录。',{exact:true}).waitFor()
+ await manager.getByRole('button',{name:'取消此次文件导入',exact:true}).click()
  await manager.getByText('密码',{exact:true}).click()
  await manager.getByTestId('ssh-host-password').locator('input').fill('fixture-password')
  await manager.getByRole('button',{name:'保存主机',exact:true}).click()

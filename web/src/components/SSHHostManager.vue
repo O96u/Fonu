@@ -12,13 +12,15 @@ const emit=defineEmits<{changed:[hosts:SSHHostRecord[]];certificate:[domain:stri
 const hosts=ref<SSHHostRecord[]>([]),query=ref(''),editing=ref(false),id=ref(0),name=ref(''),busy=ref(false),error=ref(''),testing=ref(0)
 const loading=ref(false)
 const probing=ref(false)
+const keyImportBlocked=ref(false)
+const verifiedAlgorithm=ref('')
 const confirming=ref(false)
 let request=0
 const form=reactive(emptyExportForm())
 const message=useMessage(),dialog=useDialog()
 const filtered=computed(()=>hosts.value.filter(h=>[h.name,h.ssh.host,h.ssh.username].join(' ').toLowerCase().includes(query.value.trim().toLowerCase())))
 const selected=computed(()=>hosts.value.find(h=>h.id===id.value))
-function clear(){editing.value=false;id.value=0;name.value='';Object.assign(form,emptyExportForm())}
+function clear(){keyImportBlocked.value=false;verifiedAlgorithm.value='';editing.value=false;id.value=0;name.value='';Object.assign(form,emptyExportForm())}
 async function refresh(){const token=++request;loading.value=true;error.value='';try{const rows=asList(await api.listSSHHosts());if(token!==request)return;hosts.value=rows;emit('changed',rows)}catch(e){if(token===request)error.value=e instanceof Error?e.message:'读取主机失败'}finally{if(token===request)loading.value=false}}
 watch(open,v=>{if(v){clear();query.value='';void refresh()}else clear()})
 function edit(h?:SSHHostRecord){
@@ -36,6 +38,7 @@ watch(()=>[form.ssh.host,form.ssh.port],(next,previous)=>{
 },{flush:'sync'})
 const editorSnapshot=ref('')
 function snapshot(){return JSON.stringify({name:name.value,ssh:exportPayload(form).ssh})}
+watch(()=>snapshot(),()=>{verifiedAlgorithm.value=''},{flush:'sync'})
 function back(){
  if(busy.value||probing.value||confirming.value)return
  if(snapshot()===editorSnapshot.value){clear();return}
@@ -44,7 +47,7 @@ function back(){
 async function persist(testOnly=false){
  busy.value=true
  try{
-  if(testOnly){await api.testSSHHostDraft(id.value,name.value,exportPayload(form).ssh!);message.success('主机身份及登录验证通过（未保存，未测试部署目录）');return}
+  if(testOnly){const result=await api.testSSHHostDraft(id.value,name.value,exportPayload(form).ssh!);verifiedAlgorithm.value=result.key_algorithm||'';message.success('主机身份及登录验证通过（未保存，未测试部署目录）');return}
   await api.saveSSHHost(id.value,name.value,exportPayload(form).ssh!);message.success('SSH 登录验证通过，主机已保存');clear();await refresh()
  }
  catch(e){message.error(e instanceof Error?e.message:'保存失败')}
@@ -54,6 +57,7 @@ async function save(testOnly=false){
  if(busy.value||probing.value||confirming.value)return
  if(!name.value.trim()||!form.ssh.host.trim()||!form.ssh.username.trim()){message.warning('请填写主机名称、地址及用户名');return}
  if(form.ssh.auth_type==='private_key'){
+  if(keyImportBlocked.value){message.warning('请完成私钥文件选择或取消此次导入');return}
   const content=form.ssh.private_key.trim()
   if(content&&(!keyFormat(content)||keyFormat(content)==='PPK')){message.warning('请选择有效的 OpenSSH 或 PEM 私钥；PPK 请先转换');return}
   if(!content&&!form.ssh.has_private_key&&!form.ssh.private_key_path){message.warning('请导入或粘贴 SSH 私钥');return}
@@ -111,7 +115,8 @@ function remove(h:SSHHostRecord){
    <n-form label-placement="top" :disabled="busy||probing||confirming">
    <n-form-item label="主机名称" required><n-input v-model:value="name" placeholder="例如：家庭服务器" data-testid="ssh-host-name"/></n-form-item>
    <n-alert v-if="selected?.credential_error" type="warning">历史凭据无法解密，保存时必须重新填写认证信息。</n-alert>
-   <CertExportFields :form="form" :host-busy="busy||probing||confirming" host-editor @update:form="Object.assign(form,$event)"/>
+   <CertExportFields :form="form" :host-busy="busy||probing||confirming" host-editor @key-import-state="keyImportBlocked=$event" @update:form="Object.assign(form,$event)"/>
+   <n-alert v-if="verifiedAlgorithm" type="success" :bordered="false">密钥算法：{{verifiedAlgorithm}} · 登录验证通过</n-alert>
    </n-form>
   </div>
   <template #footer v-if="editing"><div class="host-footer"><n-button :disabled="busy||probing||confirming" @click="back">取消</n-button><n-button :disabled="busy||probing||confirming" @click="save(true)">测试连接</n-button><n-button type="primary" :loading="busy||probing" :disabled="confirming" @click="save(false)">{{probing?'正在获取主机指纹…':'保存主机'}}</n-button></div></template>
