@@ -1,1 +1,1 @@
-v3 validation: backup snapshot on data disk and diagnostic messages; favicon display for grouped child rules, including disabled rules
+v3 validation: shared encrypted credential catalog, partial-failure backup with portable report, safe restore and startup diagnostics

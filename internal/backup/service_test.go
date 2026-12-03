@@ -444,3 +444,31 @@ func TestAutomaticRecoveryReportsMultipleIgnoredFields(t *testing.T){
  }
  for query,want:=range checks{var got string;if e=restored.QueryRow(query).Scan(&got);e!=nil||got!=want{t.Fatalf("restore check %s failed: %v",query,e)}}
 }
+
+
+func TestPartialCredentialFailureBackupPreservesCiphertextAndRestoreRepairs(t *testing.T){
+ ctx:=context.Background()
+ dir:=t.TempDir()
+ key:="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+ if err:=secret.SaveStoredKey(dir,key);err!=nil{t.Fatal(err)}
+ conn,err:=db.Open(filepath.Join(dir,"fonu.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ box,_:=secret.NewBox(key);good,_:=box.Encrypt("telegram-fixture")
+ if _,err=conn.Exec("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT); INSERT INTO settings VALUES('frp_auth_token','invalid-ciphertext'),('frp_enabled','true'),('notify_telegram_token',?)",good);err!=nil{t.Fatal(err)}
+ svc:=New(dir,"",key)
+ row,err:=svc.CreateLocal(ctx);if err!=nil{t.Fatal(err)}
+ if len(row.CredentialWarnings)!=1||row.CredentialWarnings[0]!="FRP 认证 Token"{t.Fatalf("wrong report: %+v",row)}
+ rows,err:=svc.ListLocal();if err!=nil||len(rows)!=1||len(rows[0].CredentialWarnings)!=1{t.Fatalf("lost report: %v %v",rows,err)}
+ archive:=filepath.Join(dir,"backups","local",row.Name)
+ target:=t.TempDir()
+ ignored,err:=New(target).RestoreWithReport(ctx,archive);if err!=nil{t.Fatal(err)}
+ if len(ignored)!=1||ignored[0]!="FRP 认证 Token"{t.Fatalf("ignored: %v",ignored)}
+ if err=ApplyPending(target);err!=nil{t.Fatal(err)}
+ restored,err:=db.Open(filepath.Join(target,"fonu.db"));if err!=nil{t.Fatal(err)};defer restored.Close()
+ var value string
+ if err=restored.QueryRow("SELECT value FROM settings WHERE key='frp_auth_token'").Scan(&value);err!=nil||value!=""{t.Fatal("invalid restored token was not cleared")}
+ if err=restored.QueryRow("SELECT value FROM settings WHERE key='frp_enabled'").Scan(&value);err!=nil||value!="false"{t.Fatal("FRP not disabled")}
+ if err=restored.QueryRow("SELECT value FROM settings WHERE key='notify_telegram_token'").Scan(&value);err!=nil||value!=good{t.Fatal("valid credential changed")}
+ if err=conn.QueryRow("SELECT value FROM settings WHERE key='frp_auth_token'").Scan(&value);err!=nil||value!="invalid-ciphertext"{t.Fatal("live credential changed")}
+ if err=svc.DeleteLocal(row.Name);err!=nil{t.Fatal(err)}
+ if _,err=os.Stat(archive+".report.json");!os.IsNotExist(err){t.Fatal("report not removed")}
+}

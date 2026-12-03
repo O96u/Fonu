@@ -4,6 +4,8 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
+ "encoding/json"
+ "log/slog"
  "errors"
 	"fmt"
 	"io"
@@ -60,20 +62,32 @@ func(s *Service) EncryptionKey()(string,error){
 }
 
 func (s *Service) Export(ctx context.Context) (string, error) {
-	if !s.mu.TryLock(){return "",ErrBusy}
+ path,_,err:=s.ExportWithReport(ctx)
+ return path,err
+}
+
+func(s *Service) ExportWithReport(ctx context.Context)(string,[]string,error){
+ if !s.mu.TryLock(){return "",nil,ErrBusy}
  defer s.mu.Unlock()
  return s.exportLocked(ctx)
 }
 
-func(s *Service) exportLocked(ctx context.Context)(string,error){
+func(s *Service) CredentialStatus(ctx context.Context)(secret.CredentialReport,error){
+ key,err:=s.EncryptionKey();if err!=nil{return secret.CredentialReport{},err}
+ box,err:=secret.NewBox(key);if err!=nil{return secret.CredentialReport{},err}
+ conn,err:=credentialDB(s.dataDir,false);if err!=nil{return secret.CredentialReport{},err};defer conn.Close()
+ return secret.Inspect(ctx,conn,box)
+}
+
+func(s *Service) exportLocked(ctx context.Context)(string,[]string,error){
  tmpDir := filepath.Join(s.dataDir, "backups")
-	if err := os.MkdirAll(tmpDir, 0o700); err != nil {return "",creationStage("directory",err)}
- info,err:=os.Lstat(tmpDir);if err!=nil{return "",creationStage("directory",err)};if !info.IsDir()||info.Mode()&os.ModeSymlink!=0{return "",creationStage("directory",fmt.Errorf("备份目录无效"))}
- if err:=os.Chmod(tmpDir,0700);err!=nil{return "",creationStage("directory",err)}
+	if err := os.MkdirAll(tmpDir, 0o700); err != nil {return "",nil,creationStage("directory",err)}
+ info,err:=os.Lstat(tmpDir);if err!=nil{return "",nil,creationStage("directory",err)};if !info.IsDir()||info.Mode()&os.ModeSymlink!=0{return "",nil,creationStage("directory",fmt.Errorf("备份目录无效"))}
+ if err:=os.Chmod(tmpDir,0700);err!=nil{return "",nil,creationStage("directory",err)}
 	name := fmt.Sprintf("fonu-backup-%s-*.tar.gz", time.Now().Format("20060102-150405"))
 	file, err := os.CreateTemp(tmpDir, name)
 	if err != nil {
-		return "", creationStage("archive",err)
+		return "",nil, creationStage("archive",err)
 	}
 	outPath := file.Name()
 	success := false
@@ -81,6 +95,7 @@ func(s *Service) exportLocked(ctx context.Context)(string,error){
 
 	gw := gzip.NewWriter(file)
 	tw := tar.NewWriter(gw)
+ warnings:=[]string{}
 
 	entries := []string{
 		"fonu.db",
@@ -90,8 +105,8 @@ func(s *Service) exportLocked(ctx context.Context)(string,error){
 	for _, entry := range entries {
 		var err error
 		if entry == "fonu.db" {
-			key,e:=s.EncryptionKey();if e!=nil{return "",creationStage("key",e)}
-			err = addDatabaseSnapshot(ctx, tw, s.dataDir,key)
+			key,e:=s.EncryptionKey();if e!=nil{return "",nil,creationStage("key",e)}
+			warnings,err = addDatabaseSnapshot(ctx, tw, s.dataDir,key)
 		} else {
 			err = addToArchive(ctx, tw, s.dataDir, entry)
 			if err!=nil{err=creationStage(entry,err)}
@@ -100,20 +115,27 @@ func(s *Service) exportLocked(ctx context.Context)(string,error){
 			_ = tw.Close()
 			_ = gw.Close()
 			_ = os.Remove(outPath)
-			return "", err
+			return "",nil, err
 		}
 	}
 
+ if len(warnings)>0{
+  manifest,err:=json.Marshal(backupManifest{Version:1,CredentialWarnings:warnings})
+  if err!=nil{return "",nil,creationStage("archive",err)}
+  if err=tw.WriteHeader(&tar.Header{Name:"backup-report.json",Mode:0600,Size:int64(len(manifest)),Typeflag:tar.TypeReg});err!=nil{return "",nil,creationStage("archive",err)}
+  if _,err=tw.Write(manifest);err!=nil{return "",nil,creationStage("archive",err)}
+ }
 	if err := tw.Close(); err != nil {
-		return "", creationStage("archive",err)
+		return "",nil, creationStage("archive",err)
 	}
 	if err := gw.Close(); err != nil {
-		return "", creationStage("archive",err)
+		return "",nil, creationStage("archive",err)
 	}
-	if err:=file.Sync();err!=nil{return "",creationStage("archive",err)}
- if err := file.Close(); err != nil { return "", creationStage("archive",err) }
+	if err:=file.Sync();err!=nil{return "",nil,creationStage("archive",err)}
+ if err := file.Close(); err != nil { return "",nil, creationStage("archive",err) }
 	success = true
-	return outPath, nil
+	if len(warnings)>0{slog.Warn("backup created with unreadable credentials","module","BACKUP","credential_warnings",warnings)}
+ return outPath,warnings,nil
 }
 
 // RestoreUpload reserves the operation lock before consuming any upload.
@@ -314,36 +336,44 @@ func ApplyPending(dataDir string, explicitKey ...string) error {
 	return swapRestoreFiles(dataDir, pending, os.Rename)
 }
 
-func addDatabaseSnapshot(ctx context.Context, tw *tar.Writer, dataDir,key string) error {
+func addDatabaseSnapshot(ctx context.Context, tw *tar.Writer, dataDir,key string) ([]string,error) {
 	if err := ctx.Err(); err != nil {
-		return err
+		return nil,err
 	}
 	src := filepath.Join(dataDir, "fonu.db")
-	if _, err := os.Stat(src); err != nil {return creationStage("snapshot",err)}
+	if _, err := os.Stat(src); err != nil {return nil,creationStage("snapshot",err)}
 	// Keep the private SQLite snapshot on the application data volume. NAS
 	// system /tmp may be a small tmpfs even when the data disk has free space.
 	tmp, err := os.MkdirTemp(filepath.Join(dataDir,"backups"), ".snapshot-*")
-	if err != nil { return creationStage("snapshot",err) }
+	if err != nil { return nil,creationStage("snapshot",err) }
 	defer os.RemoveAll(tmp)
 	tmpPath := filepath.Join(tmp,"fonu.db")
 	if err := db.SnapshotContext(ctx,src, tmpPath); err != nil {
-		return creationStage("snapshot",err)
+		return nil,creationStage("snapshot",err)
 	}
- // Verify the actual SQLite snapshot against the running key before exporting.
- if err:=validateRestoreCredentials(ctx,tmp,dataDir,key);err!=nil{return creationStage("credentials",err)}
- if key==""{
-  if raw,err:=os.ReadFile(filepath.Join(tmp,secret.KeyFileName));err==nil{key=strings.TrimSpace(string(raw))}else if !os.IsNotExist(err){return creationStage("key",err)}
- }
+ // Check the snapshot against the actual running key, never alter the live or
+ // archived ciphertext. A partial failure is a warning, not a failed backup.
+ // If every configured credential fails, keep rejecting a likely wrong key.
+ warnings:=[]string{}
+ conn,err:=credentialDB(tmp,false);if err!=nil{return nil,creationStage("credentials",err)}
+ var box *secret.Box
+ if key!=""{box,err=secret.NewBox(key);if err!=nil{conn.Close();return nil,creationStage("key",err)}}
+ report,err:=secret.Inspect(ctx,conn,box)
+ closeErr:=conn.Close()
+ if err!=nil{return nil,creationStage("credentials",err)}
+ if closeErr!=nil{return nil,creationStage("credentials",closeErr)}
+ if report.Invalid>0&&report.Valid==0{return nil,creationStage("credentials",fmt.Errorf("当前密钥无法解密任何已保存凭据"))}
+ warnings=report.InvalidLabels()
  if key!=""{
-  if err:=tw.WriteHeader(&tar.Header{Name:secret.KeyFileName,Mode:0600,Size:int64(len(key)),Typeflag:tar.TypeReg});err!=nil{return creationStage("archive",err)}
-  if _,err:=io.WriteString(tw,key);err!=nil{return creationStage("archive",err)}
+  if err:=tw.WriteHeader(&tar.Header{Name:secret.KeyFileName,Mode:0600,Size:int64(len(key)),Typeflag:tar.TypeReg});err!=nil{return nil,creationStage("archive",err)}
+  if _,err:=io.WriteString(tw,key);err!=nil{return nil,creationStage("archive",err)}
  }
 	info, err := os.Stat(tmpPath)
 	if err != nil {
-		return creationStage("snapshot",err)
+		return nil,creationStage("snapshot",err)
 	}
-	if err:=addNamedFile(ctx, tw, "fonu.db", tmpPath, info);err!=nil{return creationStage("archive",err)}
-	return nil
+	if err:=addNamedFile(ctx, tw, "fonu.db", tmpPath, info);err!=nil{return nil,creationStage("archive",err)}
+	return warnings,nil
 }
 
 func addToArchive(ctx context.Context, tw *tar.Writer, baseDir, rel string) error {

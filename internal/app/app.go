@@ -256,7 +256,14 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	trafficCollector.Start(ctx)
 	ingestSvc.Start(ctx)
  workers:=&sync.WaitGroup{}
- workers.Add(4)
+ workers.Add(5)
+ go func(){
+  defer workers.Done()
+  checkCtx,cancel:=context.WithTimeout(ctx,5*time.Second);defer cancel()
+  report,err:=secret.Inspect(checkCtx,conn,secretBox)
+  if err!=nil{logger.Warn("credential health check unavailable","module","SYSTEM");return}
+  if report.Invalid>0{logger.Warn("stored credentials need attention","module","SYSTEM","invalid",report.InvalidLabels())}
+ }()
  go func(){defer workers.Done();wafLogs.Run(ctx)}()
  go func(){defer workers.Done();notifySvc.RunWAFNotices(ctx)}()
 	go func() {

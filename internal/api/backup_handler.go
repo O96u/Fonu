@@ -7,6 +7,7 @@ import (
  "time"
  "strings"
  "log/slog"
+ "strconv"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -49,7 +50,7 @@ func(h *BackupHandler) Key(w http.ResponseWriter,r *http.Request){
 func (h *BackupHandler) Export(w http.ResponseWriter, r *http.Request) {
  w.Header().Set("Cache-Control","no-store")
 	ctx,cancel:=context.WithTimeout(r.Context(),10*time.Minute);defer cancel()
- path, err := h.svc.Export(ctx)
+ path, warnings, err := h.svc.ExportWithReport(ctx)
 	if err != nil {
   reportBackupCreationFailure(w,r,err)
 		return
@@ -63,7 +64,8 @@ func (h *BackupHandler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	w.Header().Set("Content-Type", "application/gzip")
+	w.Header().Set("X-Fonu-Credential-Warnings",strconv.Itoa(len(warnings)))
+ w.Header().Set("Content-Type", "application/gzip")
 	w.Header().Set("Content-Disposition", "attachment; filename="+filepath.Base(path))
 	_, _ = io.Copy(w, file)
 }
@@ -114,6 +116,13 @@ func(h *BackupHandler)restored(w http.ResponseWriter,ignored []string){
 	h.svc.NotifyRestored()
 }
 
+func(h *BackupHandler)CredentialStatus(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store, private")
+ ctx,cancel:=context.WithTimeout(r.Context(),5*time.Second);defer cancel()
+ report,err:=h.svc.CredentialStatus(ctx)
+ if err!=nil{writeError(r,w,500,"无法检查加密凭据，请稍后重试");return}
+ writeJSON(w,200,report)
+}
 func(h *BackupHandler)ListLocal(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")
  rows,err:=h.svc.ListLocal();if err!=nil{if backupBusy(w,r,err){return};writeError(r,w,500,"读取本地备份失败");return};writeJSON(w,200,rows)
