@@ -69,7 +69,8 @@
             <div class="cert-mobile-head"><strong>{{ row.name?.trim() || certDisplayName(row.domain) }}</strong><n-tag size="small" round :bordered="false" :type="certLifeTagType(certLifeStatus(row))">{{ certLifeLabel(certLifeStatus(row)) }}</n-tag></div>
             <div class="cert-mobile-domains">{{ (row.domains?.length ? row.domains : [row.domain]).join(' · ') }}</div>
             <div class="cert-mobile-grid"><div><small>颁发机构</small>{{ caLabel(row.acme_ca) }}</div><div><small>有效期</small>{{ row.expires_at ? formatDate(row.expires_at) : '-' }}</div><div><small>续签策略</small><span v-if="row.acme_ca === 'imported'">手动更换</span><n-switch v-else size="small" :value="row.auto_renew" :loading="renewPolicySaving === row.domain" :disabled="!!renewPolicySaving" @update:value="(v: boolean) => setAutoRenew(row, v)" /></div><div><small>部署状态</small>{{ deploymentLabel(row) }}</div></div>
-            <div v-if="row.last_error" class="cert-mobile-error">{{ row.last_error }}</div>
+            <div class="cert-mobile-renewal"><small>{{remainingTime(row)}}</small><n-button size="tiny" text :type="pendingRenewal(row)||row.renewal?.issue_error?'warning':'default'" @click="renewalDetailDomain=row.domain">{{renewalLabel(row)}}</n-button></div>
+            <div v-if="row.last_error||row.export_credential_error" class="cert-mobile-error">{{row.last_error||row.export_credential_error}}</div>
             <div class="cert-mobile-actions"><n-button size="small" quaternary @click="editCert(row)">编辑</n-button><n-button v-if="row.acme_ca !== 'imported'" size="small" quaternary @click="confirmRenew(row)">续签</n-button><n-button v-if="row.expires_at" size="small" quaternary @click="downloadCert(row, 'zip')">下载</n-button><n-button size="small" quaternary type="error" @click="confirmDelete(row)">删除</n-button></div>
           </article>
         </div>
@@ -490,6 +491,28 @@
     </template>
   </n-modal>
 
+  <n-modal :show="!!renewalDetailDomain" @update:show="v=>{if(!v)renewalDetailDomain=''}" preset="card" title="证书续签状态" :style="{width:'min(540px,92vw)'}">
+    <div v-if="renewalDetail" class="renewal-detail" data-testid="certificate-renewal-detail">
+      <div class="renewal-detail-row"><strong>{{renewalDetail.domain}}</strong><n-tag size="small" :type="pendingRenewal(renewalDetail)||renewalDetail.renewal?.issue_error?'warning':'default'">{{renewalLabel(renewalDetail)}}</n-tag></div>
+      <div class="renewal-detail-row"><span>有效期</span><strong>{{remainingTime(renewalDetail)}}</strong></div>
+      <div class="renewal-detail-row"><span>自动续签</span><strong>{{renewalDetail.acme_ca==='imported'?'手动更换':renewalDetail.auto_renew?'已启用':'已关闭'}}</strong></div>
+      <div class="renewal-detail-row"><span>续签阈值</span><strong>到期前 {{thresholdFor(renewalDetail)}} 天</strong></div>
+      <div class="renewal-detail-row"><span>上次检查</span><span>{{renewalTime(renewalDetail.renewal?.last_checked_at)}}</span></div>
+      <div class="renewal-detail-row"><span>下次检查 / 重试（预计）</span><span>{{renewalTime(renewalDetail.renewal?.next_check_at??renewalDetail.renewal?.next_attempt_at)}}</span></div>
+      <div class="renewal-detail-row"><span>最近签发</span><span>{{renewalTime(renewalDetail.renewal?.issued_at??renewalDetail.last_renew_at)}}</span></div>
+      <div class="renewal-detail-row"><span>DNS 凭据</span><span>{{renewalDetail.renewal?.issue_stage==='credentials'?'需要检查':renewalDetail.dns_config_id?'已关联（非在线验证）':'自动匹配（旧证书兼容）'}}</span></div>
+      <n-alert v-if="renewalDetail.renewal?.issue_error" type="warning" :bordered="false">{{renewalDetail.renewal.issue_error}}</n-alert>
+      <n-alert v-if="renewalDetail.export_credential_error" type="warning" :bordered="false">{{renewalDetail.export_credential_error}}</n-alert>
+      <div v-if="renewalDetail.renewal?.issued_at" class="renewal-stages">
+        <div v-for="stage in [{label:'证书签发',value:'ok',error:''},{label:'网关热更新',value:renewalDetail.renewal.gateway,error:renewalDetail.renewal.gateway_error},{label:'本地证书部署',value:renewalDetail.renewal.local,error:renewalDetail.renewal.local_error},{label:'SSH 证书部署',value:renewalDetail.renewal.ssh,error:renewalDetail.renewal.ssh_error}]" :key="stage.label">
+          <div class="renewal-detail-row"><span>{{stage.label}}</span><n-tag size="small" :type="stage.value==='ok'?'success':stage.value==='failed'||stage.value==='pending'?'warning':'default'">{{stageLabel(stage.value)}}</n-tag></div>
+          <small v-if="stage.error">{{stage.error}}</small>
+        </div>
+      </div>
+      <small>正常每小时检查，失败阶段独立退避重试；任务队列或 CA 限流可能延后。状态为配置发布结果，不代表外网实际握手已验证。</small>
+      <div class="renewal-detail-actions"><n-button size="small" @click="refreshRenewalDetail">刷新状态</n-button><n-button v-if="pendingRenewal(renewalDetail)" size="small" type="primary" :loading="renewingDomain===renewalDetail.domain" @click="confirmRenew(renewalDetail)">重试未完成阶段</n-button></div>
+    </div>
+  </n-modal>
   <n-modal
     v-model:show="showCertEdit"
     preset="card"
@@ -676,6 +699,25 @@ type ImportMode = 'paste' | 'path'
 const message = useMessage()
 const dialog = useDialog()
 const records = ref<CertificateRecord[]>([])
+const renewalThreshold=ref(30)
+const renewalDetailDomain=ref('')
+const renewalDetail=computed(()=>records.value.find(row=>row.domain===renewalDetailDomain.value))
+function pendingRenewal(row:CertificateRecord){const st=row.renewal;return !!st&&(!!st.issued_at&&!st.completed_at||[st.gateway,st.local,st.ssh].some(v=>v==='pending'||v==='failed'))}
+function thresholdFor(row:CertificateRecord){return row.renewal?.threshold_days||renewalThreshold.value}
+function remainingTime(row:CertificateRecord){if(!row.expires_at)return '—';const delta=Date.parse(row.expires_at)-Date.now();if(!Number.isFinite(delta))return '—';if(delta<=0)return '已过期';const hours=Math.floor(delta/3600000);if(hours===0)return '剩余不足 1 小时';if(hours<24)return '剩余 '+hours+' 小时';const days=Math.floor(hours/24);return '剩余 '+days+' 天'+(hours%24?' '+hours%24+' 小时':'')}
+function renewalLabel(row:CertificateRecord){
+ const st=row.renewal
+ if(pendingRenewal(row))return '待同步'
+ if(row.acme_ca==='imported')return '手动更换'
+ if(!row.auto_renew)return '已关闭'
+ if(st?.issue_error)return '等待重试'
+ if(row.expires_at&&Date.parse(row.expires_at)-Date.now()<=thresholdFor(row)*86400000)return '进入续签期'
+ return st?.completed_at?'上次续签成功':'等待检查'
+}
+function stageLabel(v?:string){return v==='ok'?'成功':v==='failed'?'失败，待重试':v==='pending'?'待处理':v==='skipped'?'未配置':'未记录'}
+function renewalTime(value?:string){return value?formatDate(value):'—'}
+async function refreshRenewalDetail(){try{records.value=asList(await api.listCertificates())}catch(error){message.error(error instanceof Error?error.message:'读取续签状态失败')}}
+
 const loading = ref(false)
 const downloadingDomain = ref('')
 const loadError = ref('')
@@ -963,11 +1005,11 @@ function ddnsTaskSummary(cfg: DDNSConfig) {
 type CertLifeStatus = 'ok' | 'expiring' | 'expired' | 'error'
 
 function certLifeStatus(row: CertificateRecord): CertLifeStatus {
-  if (row.status === 'error' && !row.expires_at) return 'error'
-  if (row.expires_at && row.days_left <= 0) return 'expired'
-  if (row.expires_at && row.days_left <= 30) return 'expiring'
-  if (row.status === 'error') return 'error'
-  if (!row.expires_at) return 'error'
+  if (!row.expires_at || !Number.isFinite(Date.parse(row.expires_at))) return 'error'
+  const remaining=Date.parse(row.expires_at)-Date.now()
+  if(remaining<=0)return 'expired'
+  if(row.status==='error'||row.export_credential_error||pendingRenewal(row)||row.auto_renew&&row.renewal?.issue_error)return 'error'
+  if(remaining<=thresholdFor(row)*86400000)return 'expiring'
   return 'ok'
 }
 
@@ -1021,6 +1063,7 @@ const certificateStats = computed(() => [
   { key: 'error', label: '异常', count: records.value.filter(r => certLifeStatus(r) === 'error').length, icon: AlertCircleOutline, tone: 'red' },
 ])
 function deploymentLabel(row: CertificateRecord) {
+  if(row.export_credential_error)return '部署凭据失效'
   const local = row.export?.enabled ? (row.export.last_error ? '本地失败' : row.export.last_sync_at ? '本地已同步' : '本地待同步') : ''
   const ssh = row.export?.ssh?.enabled ? (row.export.ssh.last_error ? 'SSH 失败' : row.export.ssh.last_sync_at ? 'SSH 已同步' : 'SSH 待同步') : ''
   return [local, ssh].filter(Boolean).join(' · ') || '未配置'
@@ -1210,7 +1253,7 @@ const columns: DataTableColumns<CertificateRecord> = [
     minWidth: 170,
     render: (row) => {
       if (!row.expires_at) return h('span', { class: 'text-muted' }, '-')
-      const daysText = row.days_left >= 0 ? `剩余 ${row.days_left} 天` : '已过期'
+      const daysText = remainingTime(row)
       return h('div', { class: 'expire-cell' }, [
         h('div', { class: 'expire-cell__date' }, formatDate(row.expires_at)),
         h('div', { class: 'expire-cell__days' }, daysText),
@@ -1221,7 +1264,10 @@ const columns: DataTableColumns<CertificateRecord> = [
     title: '续签策略',
     key: 'auto_renew',
     width: 112,
-    render: (row) => row.acme_ca === 'imported' ? '手动更换' : h(NSwitch, { size: 'small', value: row.auto_renew, loading: renewPolicySaving.value === row.domain, disabled: !!renewPolicySaving.value, 'onUpdate:value': (v: boolean) => setAutoRenew(row, v) }),
+    render: (row) => h('div',{class:'cert-renewal-cell'},[
+      row.acme_ca==='imported'?h('span','手动更换'):h(NSwitch,{size:'small',value:row.auto_renew,loading:renewPolicySaving.value===row.domain,disabled:!!renewPolicySaving.value,'onUpdate:value':(v:boolean)=>setAutoRenew(row,v)}),
+      h(NButton,{size:'tiny',text:true,type:pendingRenewal(row)||row.renewal?.issue_error?'warning':'default',onClick:()=>renewalDetailDomain.value=row.domain},()=>renewalLabel(row))
+    ]),
   },
   {
     title: '部署状态',
@@ -1292,9 +1338,9 @@ function confirmRenew(row: CertificateRecord) {
   }
   const domains = row.domains?.length ? row.domains.join('、') : row.domain
   dialog.warning({
-    title: '续签证书',
-    content: `确定续签 ${domains} 的证书？系统将自动选用可用的 DNS 凭证完成验证。`,
-    positiveText: '续签',
+    title: pendingRenewal(row)?'重试证书同步':'续签证书',
+    content: pendingRenewal(row)?'证书已经签发，本次只重试尚未完成的网关发布或部署，不重新申请证书。':`确定续签 ${domains} 的证书？系统将使用关联或匹配的 DNS 凭证完成验证。`,
+    positiveText: pendingRenewal(row)?'重试':'续签',
     negativeText: '取消',
     onPositiveClick: async () => {
       renewingDomain.value = row.domain
@@ -1304,6 +1350,7 @@ function confirmRenew(row: CertificateRecord) {
         message.success('证书续签成功')
       } catch (error) {
         message.error(error instanceof Error ? error.message : '续签失败')
+        await refreshRenewalDetail()
       } finally {
         renewingDomain.value = ''
       }
@@ -1500,6 +1547,7 @@ async function loadCAOptions() {
   ])
   caOptions.value = options
   ddnsConfigs.value = ddns
+  renewalThreshold.value=Number(settings.cert_renew_threshold_days)||30
   const storedEmail = (settings.acme_email ?? '').trim()
   savedAcmeEmail.value = isValidAcmeEmail(storedEmail) ? storedEmail : ''
   zerosslApiKey.value = settings.zerossl_api_key ?? ''
@@ -1761,6 +1809,8 @@ onUnmounted(stopApplyStream)
 </script>
 
 <style scoped>
+.cert-renewal-cell{display:grid;justify-items:start;gap:5px}.cert-mobile-renewal{display:flex;align-items:center;justify-content:space-between;gap:8px}.renewal-detail{display:grid;gap:10px}.renewal-detail-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}.renewal-detail-row>span:first-child,.renewal-detail small{color:var(--fonu-text-secondary)}.renewal-detail-row>span:last-child,.renewal-detail-row>strong{text-align:right;overflow-wrap:anywhere}.renewal-stages{display:grid;gap:8px;border-top:1px solid var(--fonu-border);padding-top:10px}.renewal-stages small{display:block;margin:4px 0}.renewal-detail-actions{display:flex;justify-content:flex-end;gap:8px}
+
 .apply-log-box {
   background: #0f172a;
   color: #e2e8f0;

@@ -421,7 +421,15 @@ export interface CertificateJobEvent {
   result?: CertificateJobDone
 }
 
+export interface CertificateRenewal {
+  issued_at?:string;last_checked_at?:string;next_attempt_at?:string;rate_limited_until?:string;completed_at?:string
+  failures?:number;issue_error?:string;issue_stage?:string
+  gateway?:string;gateway_error?:string;local?:string;local_error?:string;ssh?:string;ssh_error?:string
+  threshold_days?:number;next_check_at?:string
+}
 export interface CertificateRecord {
+  renewal?:CertificateRenewal
+  export_credential_error?:string
   dns_config_id?: number
   auto_renew: boolean
   id: number

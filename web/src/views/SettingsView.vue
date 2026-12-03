@@ -269,7 +269,7 @@
             <div class="settings-fields">
               <div class="settings-field">
                 <div class="settings-field__row">
-                  <span class="settings-field__label">证书续签检查（天） <FieldHelp title="证书续签检查（天）" description="证书距离到期不足此天数时进入自动续签检查；不表示每隔此天数重新签发。"/></span>
+                  <span class="settings-field__label">证书提前续签（天） <FieldHelp title="证书提前续签（天）" description="证书进入设定的到期时间窗口后才申请续签。正常每小时检查，失败阶段独立退避；不表示每隔此天数重新签发。"/></span>
                   <n-input-number v-model:value="certThreshold" :min="1" :max="90" class="settings-field__input" />
                 </div>
                 <p class="field-hint">当证书剩余有效期少于此天数时自动续签</p>
