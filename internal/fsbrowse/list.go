@@ -57,7 +57,6 @@ func listEntries(dir string,files bool)(ListResult,error){
 	}, nil
 }
 
-func readSubdirs(dir string) ([]DirEntry,error){return readEntries(dir,false)}
 func readEntries(dir string,files bool)([]DirEntry,error){
 	items, err := os.ReadDir(dir)
 	if err != nil {

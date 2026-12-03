@@ -29,41 +29,6 @@ func New(cfg config.Config, certs *certstore.Store, logger *slog.Logger) *Servic
 }
 
 
-func (s *Service) SyncRecord(ctx context.Context, domain string) error {
-	rec, err := s.certs.GetByDomain(ctx, domain)
-	if err != nil {
-		return err
-	}
-	return s.syncRecord(ctx, rec, false)
-}
-
-func (s *Service) SyncFromRecord(ctx context.Context, rec certstore.Record) {
-	if err := s.syncRecord(ctx, rec, false); err != nil {
-		s.logger.Warn("cert export sync failed", "domain", rec.Domain, "error", err.Error())
-	}
-}
-
-func (s *Service) RemoveFromRecord(ctx context.Context, rec certstore.Record) {
-	if err := s.syncRecord(ctx, rec, true); err != nil {
-		s.logger.Warn("cert export remove failed", "domain", rec.Domain, "error", err.Error())
-	}
-}
-
-func (s *Service) SaveExport(ctx context.Context, domain string, cfg certstore.ExportConfig) (certstore.Record, error) {
-	existing, err := s.certs.GetForRenewal(ctx, domain)
- if err!=nil{return certstore.Record{},err}
- if existing.ExportCredentialError!=""{return existing,fmt.Errorf("旧 SSH 凭据无法解密，请在证书编辑中确认替换")}
- cfg=certstore.MergeExportSecrets(cfg,existing.Export)
-	norm, err := s.certs.ValidateDeployment(ctx,cfg,s.cfg.CertsDir())
-	if err != nil {
-		return certstore.Record{}, err
-	}
-	if err := s.certs.SetExport(ctx, domain, norm); err != nil {
-		return certstore.Record{}, err
-	}
-	return s.certs.GetByDomain(ctx, domain)
-}
-
 func exportSyncEnabled(cfg certstore.ExportConfig) bool {
 	if cfg.SSH.Enabled {
 		return true
@@ -76,9 +41,6 @@ func (s *Service) SyncRenewalChannel(ctx context.Context,domain,channel string)e
  if channel!="local"&&channel!="ssh"{return fmt.Errorf("未知部署渠道")}
  rec,err:=s.certs.GetForRenewal(ctx,domain);if err!=nil{return err}
  return s.syncRecordChannel(ctx,rec,false,channel)
-}
-func (s *Service) syncRecord(ctx context.Context, rec certstore.Record, remove bool) error {
- return s.syncRecordChannel(ctx,rec,remove,"")
 }
 func (s *Service) syncRecordChannel(ctx context.Context,rec certstore.Record,remove bool,channel string)error{
  s.deploymentMu.Lock()

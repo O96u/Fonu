@@ -412,32 +412,6 @@ func (s *Service) issueRenewal(ctx context.Context,existing certstore.Record,ca 
  return rec,nil
 }
 
-func (s *Service) saveCertExport(ctx context.Context, domain string, export certstore.ExportConfig) {
-	if s.certExport == nil {
-		return
-	}
-	if !export.Enabled && len(export.Targets) == 0 && strings.TrimSpace(export.OnChangeShell) == "" && !export.SSH.Enabled {
-		return
-	}
-	if _, err := s.certExport.SaveExport(ctx, domain, export); err != nil {
-		s.logger.Warn("save cert export failed", "domain", domain, "error", err.Error())
-	}
-}
-
-func (s *Service) syncCertExport(ctx context.Context, rec certstore.Record) {
-	if s.certExport == nil {
-		return
-	}
-	s.certExport.SyncFromRecord(ctx, rec)
-}
-
-func (s *Service) removeCertExport(ctx context.Context, rec certstore.Record) {
-	if s.certExport == nil {
-		return
-	}
-	s.certExport.RemoveFromRecord(ctx, rec)
-}
-
 func (s *Service) Update(ctx context.Context, domain, name string, export certstore.ExportConfig, certPEM, keyPEM string,dnsIDs ...*int64) (certstore.Record, error) {
 	if !s.operationMu.TryLock() { return certstore.Record{}, fmt.Errorf("已有证书操作正在执行，请稍后重试") }
 	defer s.operationMu.Unlock()
