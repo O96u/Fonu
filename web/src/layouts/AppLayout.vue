@@ -116,7 +116,7 @@ import {
 } from "@vicons/ionicons5";
 import { api } from "../api/client";
 import type {NotificationNotice} from "../api/types";
-import { routeAuthStatus, routeAuthUsername, invalidateRouteAuth } from "../router";
+import { routeAuthUsername, invalidateRouteAuth } from "../router";
 import { GITHUB_REPO_URL } from "../constants/app";
 import { useTheme, themePresets, previewTheme } from "../composables/useTheme";
 import { useVersionUpdate } from "../composables/useVersionUpdate";
@@ -249,7 +249,6 @@ onMounted(() => {
   updateInterval=window.setInterval(checkVisibleVersion,15*60_000);
   document.addEventListener('visibilitychange',checkVisibleVersion);
   window.addEventListener('focus',checkVisibleVersion);
-  void routeAuthStatus().catch(()=>{});
   void refreshNotifications();notificationTimer=window.setInterval(()=>{if(!notificationLoading.value&&(!notificationOpen.value||!notificationBefore.value))void refreshNotifications(notificationOpen.value)},15000);
   window.addEventListener("resize", updateViewport, { passive: true });
 });

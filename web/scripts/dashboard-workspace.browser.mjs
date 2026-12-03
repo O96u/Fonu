@@ -16,6 +16,9 @@ try {
  const errors=[]
  const mapRequests={world:0,china:0}
  let failWorldOnce=true
+ let releaseIP
+ const firstIPGate=new Promise(resolve=>{releaseIP=resolve})
+ let initialIPPending=false
  page.on('pageerror',e=>errors.push(e.message))
  const now=new Date().toISOString()
  const analytics={updated_at:now,timezone:'Asia/Shanghai',range:'1h',retention_days:30,range_days:1,backfill_active:false,realtime:{},kpi:{total_requests:1200,unique_ips:520,risk_requests:15,yesterday_total:1000,yesterday_unique_ips:400,yesterday_risk:20,bytes_total:1000},series:{labels:['00:00','02:00','04:00'],requests:[30,120,60],unique_ips:[10,55,30],bytes:[0,0,0],granularity:'minute',current_bucket:2},by_province:[{province:'四川省',requests:1200,intercept:15}],by_country:[{country:'中国',requests:1200,intercept:0}],region_visitors:[],top_ips:[],clients:[],status_codes:[],funnel:{safe:1185,blocked_total:15,blocked_403:15,rate_limited_429:0,auth_failed_401:0,scan_suspected:5,yesterday_scan:10},recent_events:[{at:now,service:'demo-service',domain:'demo.example.com',client_ip:'192.0.2.10',geo:'中国',path:'/',status:200,kind:'normal'}],by_service:[{service:'demo-service',requests:1200,bytes:1000,unique_ips:520}]}
@@ -34,7 +37,8 @@ try {
    case '/api/auth/status':data={initialized:true,authenticated:true,username:'admin'};break
    case '/api/version':data={version:'2.0.0'};break
    case '/api/settings':data={theme:'light',timezone:'Asia/Shanghai'};break
-   case '/api/status':data={public_ipv4:'192.0.2.1',public_ipv6:'2001:db8::1',public_ip_source:'detect',ddns_status:'ok',ddns_count:0,certificate_status:'ok',certificate_count:1,certificate_days:15,proxy_count:1,gateway_status:'running',requests_hourly:[],request_today:1200,error_today:0,avg_response_ms:20,started_at:now,uptime_seconds:1000};break
+   case '/api/status':assert.equal(url.searchParams.get('local'),'1');data={public_ipv4:'',public_ipv6:'',public_ip_source:'none',ddns_status:'ok',ddns_count:0,certificate_status:'ok',certificate_count:1,certificate_days:15,proxy_count:1,gateway_status:'running',requests_hourly:[],request_today:1200,error_today:0,avg_response_ms:20,started_at:now,uptime_seconds:1000};break
+   case '/api/public-ip':initialIPPending=true;await firstIPGate;initialIPPending=false;data={public_ipv4:'192.0.2.1',public_ipv6:'2001:db8::1',checked_at:now};break
    case '/api/analytics/overview':data={...analytics,range:url.searchParams.get('range')||'1h',series:{...analytics.series,granularity:url.searchParams.get('range')==='24h'?'hour':url.searchParams.get('range')==='7d'?'rolling_day':'minute'}};break
    case '/api/analytics/detail':assert.equal(url.searchParams.get('at'),now);data={from:now,to:now,total:1,rows:[{at:now,client_ip:'192.0.2.10',geo:'中国',service:'demo-service',path:'/',status:403,kind:'blocked',requests:2}]};break
    case '/api/runtime':data={uptime_seconds:1000,rss_bytes:40000000,heap_bytes:4000000,goroutines:25,versions:{fonu:'2.0.0',go:'go1.27.4',nginx:'1.30.8',frpc:'0.72.0'},processes:{},nginx_errors:[]};break
@@ -48,6 +52,12 @@ try {
  await page.addInitScript(()=>{localStorage.setItem('fonu-theme','light')})
  await page.goto(base+'/dashboard')
  await page.getByRole('link',{name:'GitHub 项目',exact:true}).waitFor()
+ // Leave the external lookup unresolved; local status and navigation must work.
+ await page.locator('.stats-row .stat-card').filter({hasText:'证书'}).getByText('1 个',{exact:true}).waitFor()
+ assert.equal(initialIPPending,true)
+ await page.getByText('正在探测',{exact:false}).first().waitFor()
+ releaseIP()
+ await page.locator('.stats-row .stat-card').filter({hasText:'公网 IP'}).getByText('192.0.2.1',{exact:true}).waitFor()
  assert.equal(await page.locator('.sider-footer a[href*="github.com"]').count(),0)
  assert.equal(await page.locator('.sider-footer').getByText('运行中',{exact:true}).count(),0)
  assert.equal(await page.locator('.sider-footer__version-chip').count(),1)

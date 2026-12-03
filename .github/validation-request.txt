@@ -1,1 +1,1 @@
-v3 validation: official Node/pnpm setup action updates; compact GeoJSON data assets, geometry invariants, fetch retry and lazy-loading browser regression
+v3 validation: first-entry critical path, local dashboard status without external probe, independently loaded public IP, lazy WAF chart and route code prefetch

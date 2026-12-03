@@ -1,7 +1,7 @@
 import { createApp } from 'vue'
 import App from './App.vue'
 import './styles/log-console.css'
-import router from './router'
+import router, { preloadInitialRoute } from './router'
 
 performance.mark('fonu:entry')
 const app = createApp(App)
@@ -11,6 +11,7 @@ app.config.errorHandler = (err, _instance, info) => {
 }
 
 app.use(router)
+preloadInitialRoute()
 router.isReady().then(() => {
   performance.mark('fonu:route-ready')
   app.mount('#app')

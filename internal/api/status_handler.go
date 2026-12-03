@@ -85,7 +85,7 @@ func (h *StatusHandler) Get(w http.ResponseWriter, r *http.Request) {
  gatewayStatus:=live.State
 
 	ddnsStatus, ddnsLastUpdated, ddnsCount := h.ddnsSvc.Summary(r.Context())
-	ipv4, ipv6, ipSource := h.resolvePublicIPs(r.Context())
+	ipv4, ipv6, ipSource := h.statusPublicIPs(r.Context(), r.URL.Query().Get("local") == "1")
 
 	records, _ := h.acmeSvc.List(r.Context())
 	certStatus, certDays, certCount, certSummary := summarizeCertificates(records)
@@ -120,6 +120,12 @@ func (h *StatusHandler) Get(w http.ResponseWriter, r *http.Request) {
 		StartedAt:            h.startedAt,
 		UptimeSeconds:        int64(uptime),
 	})
+}
+
+// Local dashboard status must never wait for an external IP probe.
+func(h *StatusHandler) statusPublicIPs(ctx context.Context,localOnly bool)(string,string,string){
+ if localOnly{return "","","none"}
+ return h.resolvePublicIPs(ctx)
 }
 
 func(h *StatusHandler) resolvePublicIPs(ctx context.Context)(ipv4,ipv6,source string){

@@ -2,21 +2,26 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { ref, readonly } from 'vue'
 import { api } from '../api/client'
 
+const loadLayout = () => import('../layouts/AppLayout.vue')
+const loadDashboard = () => import('../views/DashboardView.vue')
+const loadLogin = () => import('../views/LoginView.vue')
+const loadSetup = () => import('../views/SetupView.vue')
+
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/setup', name: 'setup', component: () => import('../views/SetupView.vue'), meta: { public: true } },
-    { path: '/login', name: 'login', component: () => import('../views/LoginView.vue'), meta: { public: true } },
+    { path: '/setup', name: 'setup', component: loadSetup, meta: { public: true } },
+    { path: '/login', name: 'login', component: loadLogin, meta: { public: true } },
     {
       path: '/',
-      component: () => import('../layouts/AppLayout.vue'),
+      component: loadLayout,
       meta: { requiresAuth: true },
       children: [
         { path: '', redirect: '/dashboard' },
         {
           path: 'dashboard',
           name: 'dashboard',
-          component: () => import('../views/DashboardView.vue'),
+          component: loadDashboard,
           meta: { title: '仪表盘', description: '查看 Fonu 运行状态与关键指标' },
         },
         {
@@ -117,5 +122,18 @@ router.beforeEach(async (to) => {
   if (to.name === 'security' && to.query.tab === 'events' && ['service_id','ip','kind','keyword'].some(key => to.query[key] != null)) return {name:'logs',query:{...to.query,tab:'waf'},replace:true}
   return true
 })
+
+// Code-only prefetch while the initial auth guard is running. Never render or
+// fetch protected data before the guard confirms the session.
+export function preloadInitialRoute() {
+  const path = window.location.pathname
+  if (path === '/' || path === '/dashboard') {
+    void Promise.all([loadLayout(), loadDashboard()]).catch(() => {})
+  } else if (path === '/login') {
+    void loadLogin().catch(() => {})
+  } else if (path === '/setup') {
+    void loadSetup().catch(() => {})
+  }
+}
 
 export default router

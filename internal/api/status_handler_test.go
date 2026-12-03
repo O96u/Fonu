@@ -102,3 +102,14 @@ func TestPublicIPProbeSurvivesShortDashboardDeadline(t *testing.T){
  a,b,at:=h.detectPublicIPs(ctx2,false);if a!="8.8.8.8"||b!="2606:4700::1111"||at.IsZero()||calls.Load()!=1{t.Fatalf("probe result %q %q %v calls=%d",a,b,at,calls.Load())}
  _,_,_=h.detectPublicIPs(ctx2,true);if calls.Load()!=2{t.Fatal("forced refresh reused stale result")}
 }
+
+
+func TestLocalDashboardStatusDoesNotStartExternalProbe(t *testing.T){
+ h:=&StatusHandler{}
+ var calls atomic.Int32
+ h.publicIPDetect=func(context.Context)(string,string,error){calls.Add(1);return "8.8.8.8","",nil}
+ v4,v6,source:=h.statusPublicIPs(context.Background(),true)
+ if v4!=""||v6!=""||source!="none"||calls.Load()!=0{t.Fatalf("local status started probe: %q %q %q %d",v4,v6,source,calls.Load())}
+ v4,_,source=h.statusPublicIPs(context.Background(),false)
+ if v4!="8.8.8.8"||source!="detect"||calls.Load()!=1{t.Fatalf("legacy status changed: %q %q %d",v4,source,calls.Load())}
+}

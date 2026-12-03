@@ -8,7 +8,7 @@
       <div class="stats-row">
         <StatCard label="公网 IP" tone="blue">
           <template #icon><n-icon :component="GlobeOutline" /></template>
-          <template #extra><StatusBadge v-if="status?.public_ipv4 || status?.public_ipv6" value="ok" text="已获取" /></template>
+          <template #extra><StatusBadge v-if="displayedIPv4 || displayedIPv6" value="ok" text="已获取" /></template>
           <template #value>
             <span class="stat-primary mono">{{ publicIPv4Label }}</span>
           </template>
@@ -29,7 +29,7 @@
           <p v-if="primaryCert" class="stat-desc">
             {{ certDisplayName }} · 剩余 {{ primaryCert.days_left }} 天
           </p>
-          <p v-else class="stat-desc">还没有 HTTPS 证书</p>
+          <p v-else class="stat-desc">{{ status?.certificate_count ? '正在读取证书详情…' : status ? '还没有 HTTPS 证书' : '正在读取证书…' }}</p>
         </StatCard>
 
       </div>
@@ -81,7 +81,6 @@
 </div>
 </template>
 <script setup lang="ts">
-import WAFSummaryPanel from "../components/WAFSummaryPanel.vue"
 import { computed, defineAsyncComponent, h, onActivated, onDeactivated, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { NAlert, NDataTable, NIcon, NSpin, NTag, useMessage, type DataTableColumns } from 'naive-ui'
 import {
@@ -108,6 +107,7 @@ import EmptyState from '../components/EmptyState.vue'
 import ServiceFavicon from '../components/ServiceFavicon.vue'
 import RuntimePanel from '../components/RuntimePanel.vue'
 import type { ProxyRule } from '../api/types'
+const WAFSummaryPanel = defineAsyncComponent(() => import('../components/WAFSummaryPanel.vue'))
 const AnalyticsInsightSection = defineAsyncComponent(() => import('../components/AnalyticsInsightSection.vue'))
 const AnalyticsAnomalySection = defineAsyncComponent(() => import('../components/AnalyticsAnomalySection.vue'))
 const AwarenessTrendChart = defineAsyncComponent(() => import('../components/AwarenessTrendChart.vue'))
@@ -131,6 +131,12 @@ const quickEntries = [{route:'ddns',label: '动态域名',icon:GlobeOutline},{ro
 const message = useMessage()
 const logTimeZone = useAppTimezone()
 const status = shallowRef<DashboardStatus | null>(null)
+const publicIPs = shallowRef<{public_ipv4:string;public_ipv6:string} | null>(null)
+const publicIPLoading = ref(false)
+let publicIPController: AbortController | undefined
+let statusGeneration = 0
+const displayedIPv4 = computed(() => publicIPs.value?.public_ipv4 ?? status.value?.public_ipv4 ?? '')
+const displayedIPv6 = computed(() => publicIPs.value?.public_ipv6 ?? status.value?.public_ipv6 ?? '')
 const analyticsOverview = shallowRef<AnalyticsOverview | null>(null)
 const displayedRange = computed(() => analyticsOverview.value?.range ?? awarenessRange.value)
 const awarenessLoading = ref(false)
@@ -160,9 +166,11 @@ const certWildcard = computed(() => {
 })
 const certDisplayName = computed(() => certWildcard.value || primaryCert.value?.domain || '')
 
-const publicIPv4Label = computed(() => status.value?.public_ipv4 || status.value?.public_ipv6 || '-')
-const publicIPv6Label = computed(() => status.value?.public_ipv6 ? (status.value.public_ipv4?'IPv6 '+status.value.public_ipv6:'IPv4 未检测到') : status.value ? 'IPv6 未检测到' : 'IPv6 检测中')
+const publicIPv4Label = computed(() => displayedIPv4.value || displayedIPv6.value || '—')
+const publicIPv6Label = computed(() => displayedIPv6.value ? (displayedIPv4.value?'IPv6 '+displayedIPv6.value:'IPv4 未检测到') : publicIPLoading.value || !status.value ? 'IPv6 检测中' : 'IPv6 未检测到')
 const publicIPSourceLabel = computed(() => {
+  if (publicIPLoading.value && !displayedIPv4.value && !displayedIPv6.value) return '正在探测'
+  if (publicIPs.value) return displayedIPv4.value || displayedIPv6.value ? '出口探测' : '暂无来源'
   switch (status.value?.public_ip_source) {
     case 'ddns':
       return status.value?.public_ipv4 || status.value?.public_ipv6 ? 'DDNS' : 'DDNS 等待同步'
@@ -177,6 +185,7 @@ const publicIPSourceLabel = computed(() => {
 
 
 const domainCountLabel = computed(() => {
+  if (!status.value && !ddnsConfigs.value.length) return '—'
   const count = status.value?.ddns_count ?? ddnsConfigs.value.length
   if (count === 0) return '未配置'
   return `${count} 个`
@@ -194,10 +203,11 @@ const domainExamplesLabel = computed(() => {
       else examples.push(`${name}.${root}`)
     }
   }
-  return examples.length > 0 ? examples.join(', ') : '还没有域名'
+  return examples.length > 0 ? examples.join(', ') : status.value?.ddns_count ? '正在读取域名详情…' : status.value ? '还没有域名' : '正在读取域名…'
 })
 
 const certCountLabel = computed(() => {
+  if (!status.value && !certificates.value.length) return '—'
   const count = status.value?.certificate_count ?? certificates.value.length
   if (count === 0) return '未申请'
   return `${count} 个`
@@ -429,36 +439,53 @@ function onVisibilityChange() {
   else void refreshAwareness(!analyticsOverview.value || displayedRange.value !== awarenessRange.value)
 }
 
+async function refreshPublicIP() {
+  if (!dashboardActive || publicIPController) return
+  const controller = new AbortController()
+  publicIPController = controller
+  publicIPLoading.value = true
+  try {
+    const ips = await api.getPublicIP(false, controller.signal)
+    if (dashboardActive && !controller.signal.aborted) publicIPs.value = ips
+  } catch {
+    // IP source availability must not block local dashboard status.
+  } finally {
+    if (publicIPController === controller) {
+      publicIPController = undefined
+      publicIPLoading.value = false
+    }
+  }
+}
+
 async function load() {
+  const generation = ++statusGeneration
   const background = status.value != null
   if (!background) loading.value = true
+  // Independent network probe; no external lookup on the local status path.
+  void refreshPublicIP()
   try {
-    const next=await api.getStatus()
-    if(!dashboardActive)return
-    status.value=next
+    const next = await api.getStatus(true)
+    if (!dashboardActive || generation !== statusGeneration) return
+    status.value = next
     loadError.value = ''
-    if(!next.public_ipv4||!next.public_ipv6){void api.getPublicIP().then(ips=>{if(!dashboardActive||status.value!==next)return;const v4=next.public_ipv4||ips.public_ipv4,v6=next.public_ipv6||ips.public_ipv6;if(v4!==next.public_ipv4||v6!==next.public_ipv6)status.value={...next,public_ipv4:v4,public_ipv6:v6,public_ip_source:next.public_ip_source==='ddns'?'mixed':'detect'}}).catch(()=>{})}
   } catch (error) {
+    if (!dashboardActive || generation !== statusGeneration) return
     if (!background) {
       loadError.value = error instanceof Error ? error.message : '请检查 Fonu 服务是否正常运行'
       message.error('加载仪表盘失败')
     }
     return
   } finally {
-    loading.value = false
+    if (generation === statusGeneration) loading.value = false
   }
-  void loadDashboardExtras()
+  void loadDashboardExtras(generation)
 }
 
-async function loadDashboardExtras() {
-  try {
-    await Promise.allSettled([
-      api.listCertificates().then(rows => { certificates.value = asList(rows) }),
-      api.listDDNSLite().then(rows => { ddnsConfigs.value = asList(rows) }),
-    ])
-  } catch {
-    // 次要区块失败不阻断首页
-  }
+async function loadDashboardExtras(generation: number) {
+  await Promise.allSettled([
+    api.listCertificates().then(rows => { if (dashboardActive && generation === statusGeneration) certificates.value = asList(rows) }),
+    api.listDDNSLite().then(rows => { if (dashboardActive && generation === statusGeneration) ddnsConfigs.value = asList(rows) }),
+  ])
 }
 
 function resumeDashboard() {
@@ -472,6 +499,11 @@ onActivated(resumeDashboard)
 
 function pauseDashboard() {
   dashboardActive = false
+  statusGeneration++
+  publicIPController?.abort()
+  publicIPController = undefined
+  publicIPLoading.value = false
+  loading.value = false
   document.removeEventListener('visibilitychange', onVisibilityChange)
   cancelAwareness()
   awarenessLoading.value = false
