@@ -49,7 +49,11 @@ func retryDelayForCertificate(failures int)time.Duration{
 }
 func nextRenewalCheck(rec certstore.Record,now time.Time)time.Time{
  st:=rec.Renewal
- if st.NextAttemptAt!=nil&&(st.Pending()||rec.AutoRenew){return *st.NextAttemptAt}
+ if st.Pending(){
+  if st.NextAttemptAt!=nil{return *st.NextAttemptAt}
+  return now
+ }
+ if st.NextAttemptAt!=nil&&rec.AutoRenew{return *st.NextAttemptAt}
  if st.LastCheckedAt!=nil{return st.LastCheckedAt.Add(renewalCheckInterval)}
  return now
 }
@@ -97,7 +101,7 @@ func(s *Service)renewLocked(ctx context.Context,rec certstore.Record,ca string,o
     if limited.until.After(next){next=limited.until};st.RateLimitedUntil=&next
     detail="CA 限流，已推迟下一次签发"
    }else if strings.Contains(strings.ToLower(err.Error()),"rate limit"){next=time.Now().UTC().Add(6*time.Hour);st.RateLimitedUntil=&next;detail="CA 限流，已推迟下一次签发"}
-   st.NextAttemptAt=&next;st.IssueError=detail
+   st.NextAttemptAt=&next;st.IssueError=detail;st.IssueStage=stage
    if saveErr:=s.saveRenewal(ctx,rec.Domain,st,&detail);saveErr!=nil{return rec,errors.Join(err,saveErr)}
    rec.Renewal=st;rec.LastError=detail
    s.renewalNotice(ctx,rec.Domain,stage,detail)
@@ -127,16 +131,16 @@ func(s *Service)finishRenewal(ctx context.Context,rec certstore.Record,ops renew
  now:=time.Now().UTC()
  st.LastCheckedAt=&now
  detail:=""
- if st.Pending(){
+ if st.HasPendingStages(){
   st.Failures=min(100,st.Failures+1)
   next:=now.Add(retryDelayForCertificate(st.Failures));st.NextAttemptAt=&next
   detail="证书已签发，网关或部署尚未完成，将重试未完成阶段"
  }else{
-  st.Failures=0;st.NextAttemptAt=nil;st.RateLimitedUntil=nil;st.IssueError="";st.CompletedAt=&now
+  st.Failures=0;st.NextAttemptAt=nil;st.RateLimitedUntil=nil;st.IssueError="";st.IssueStage="";st.CompletedAt=&now
  }
  if err:=s.saveRenewal(ctx,rec.Domain,st,&detail);err!=nil{return rec,err}
  rec.Renewal=st;rec.LastError=detail
- if st.Pending(){return rec,fmt.Errorf("%s",detail)}
+ if st.HasPendingStages(){return rec,fmt.Errorf("%s",detail)}
  if s.notify!=nil&&ctx.Err()==nil{
   expires:="未知";if rec.ExpiresAt!=nil{expires=rec.ExpiresAt.Local().Format("2006-01-02")}
   s.notify.Alert(ctx,notify.EventCertRenewSuccess,"证书续签成功",fmt.Sprintf("%s 已完成签发、网关发布及已配置部署，到期 %s",rec.Domain,expires))
@@ -164,12 +168,15 @@ func(s *Service)TickErr(ctx context.Context)error{
     msg:=fmt.Sprintf("%s 即将到期：%s",rec.Domain,rec.ExpiresAt.Local().Format("2006-01-02 15:04"))
     s.notify.AlertOnce(ctx,notify.EventCertExpiry,"证书即将到期",msg,rec.Domain+":"+now.Format("2006-01-02"),48*time.Hour)
    }
-   if rec.Renewal.Pending()||(due&&rec.AutoRenew&&rec.ACMECA!="imported"){
+   // Avoid repeated successful orders for certificates shorter-lived than the threshold.
+   recentlyIssued:=rec.Renewal.CompletedAt!=nil&&rec.ExpiresAt!=nil&&rec.ExpiresAt.After(now.Add(24*time.Hour))&&rec.Renewal.CompletedAt.Add(24*time.Hour).After(now)
+   if rec.Renewal.Pending()||(due&&rec.AutoRenew&&rec.ACMECA!="imported"&&!recentlyIssued){
     runCtx,cancel:=context.WithTimeout(ctx,renewalOperationTimeout);defer cancel()
     _,err:=s.renewLocked(runCtx,rec,rec.ACMECA,s.renewActions());return err
    }
    st:=rec.Renewal;st.LastCheckedAt=&now
-   // Disabled renewal preserves diagnostics, but no longer retries issuance.
+   if !due||!rec.AutoRenew{st.NextAttemptAt=nil}
+   if rec.AutoRenew&&st.RateLimitedUntil!=nil&&st.RateLimitedUntil.After(now){st.NextAttemptAt=st.RateLimitedUntil}
    return s.saveRenewal(ctx,rec.Domain,st,nil)
   }()
   if err!=nil{failed++;s.logger.Warn("certificate maintenance incomplete","domain",candidate.Domain)}

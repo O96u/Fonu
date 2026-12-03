@@ -16,6 +16,7 @@ type RenewalState struct {
  CompletedAt *time.Time `json:"completed_at,omitempty"`
  Failures int `json:"failures,omitempty"`
  IssueError string `json:"issue_error,omitempty"`
+ IssueStage string `json:"issue_stage,omitempty"`
  Gateway string `json:"gateway,omitempty"`
  GatewayError string `json:"gateway_error,omitempty"`
  Local string `json:"local,omitempty"`
@@ -27,7 +28,8 @@ type RenewalState struct {
  NextCheckAt *time.Time `json:"next_check_at,omitempty"`
 }
 func StagePending(value string)bool{return value=="pending"||value=="failed"}
-func (r RenewalState) Pending()bool{return StagePending(r.Gateway)||StagePending(r.Local)||StagePending(r.SSH)}
+func (r RenewalState) HasPendingStages()bool{return StagePending(r.Gateway)||StagePending(r.Local)||StagePending(r.SSH)}
+func (r RenewalState) Pending()bool{return r.HasPendingStages()||(r.IssuedAt!=nil&&r.CompletedAt==nil)}
 func (s *Store) SaveRenewal(ctx context.Context,domain string,state RenewalState,lastError *string)error{
  state.ThresholdDays=0;state.NextCheckAt=nil
  raw,err:=json.Marshal(state);if err!=nil{return err}

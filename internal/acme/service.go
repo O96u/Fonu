@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+ "crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
@@ -74,7 +75,9 @@ func (s *Service) List(ctx context.Context) ([]certstore.Record, error) {
 }
 
 func (s *Service) Get(ctx context.Context, domain string) (certstore.Record, error) {
-	return s.store.GetByDomain(ctx, domain)
+ rec,err:=s.store.GetForRenewal(ctx,domain);if err!=nil{return rec,err}
+ decorateRenewal(&rec,s.renewThreshold(ctx),time.Now())
+ return rec,nil
 }
 
 type ApplyOptions struct {
@@ -583,7 +586,7 @@ func (s *Service) UpdateMeta(ctx context.Context, domain, name string, export ce
 func (s *Service) SetDNSConfig(ctx context.Context, domain string, id int64) (certstore.Record, error) {
 	if !s.operationMu.TryLock() { return certstore.Record{}, fmt.Errorf("已有证书操作正在执行，请稍后重试") }
 	defer s.operationMu.Unlock()
-	rec, err := s.store.GetByDomain(ctx, domain)
+	rec, err := s.store.GetForRenewal(ctx, domain)
 	if err != nil { return rec, err }
 	if rec.ACMECA == "imported" { return rec, fmt.Errorf("导入证书不需要 DNS 凭证") }
 	if id < 0 { return rec, fmt.Errorf("无效的 DNS 凭证") }
@@ -594,17 +597,25 @@ func (s *Service) SetDNSConfig(ctx context.Context, domain string, id int64) (ce
 		if e = validateDNSCredentials(provider, cred); e != nil { return rec, e }
 	}
 	if err = s.store.SetDNSConfig(ctx, domain, id); err != nil { return rec, err }
-	return s.store.GetByDomain(ctx, domain)
+ if !rec.Renewal.Pending(){
+  rec.Renewal.LastCheckedAt=nil;rec.Renewal.NextAttemptAt=rec.Renewal.RateLimitedUntil
+  if err=s.store.SaveRenewal(ctx,domain,rec.Renewal,nil);err!=nil{return rec,err}
+ }
+ return s.Get(ctx, domain)
 }
 
 func (s *Service) SetAutoRenew(ctx context.Context, domain string, enabled bool) (certstore.Record, error) {
 	if !s.operationMu.TryLock() { return certstore.Record{}, fmt.Errorf("已有证书操作正在执行，请稍后重试") }
 	defer s.operationMu.Unlock()
-	rec, err := s.store.GetByDomain(ctx, domain)
+	rec, err := s.store.GetForRenewal(ctx, domain)
 	if err != nil { return rec, err }
 	if rec.ACMECA == "imported" { return rec, fmt.Errorf("手动导入证书不支持自动续签") }
 	if err := s.store.SetAutoRenew(ctx, domain, enabled); err != nil { return rec, err }
-	return s.store.GetByDomain(ctx, domain)
+ if enabled&&!rec.Renewal.Pending(){
+  rec.Renewal.LastCheckedAt=nil;rec.Renewal.NextAttemptAt=rec.Renewal.RateLimitedUntil
+  if err=s.store.SaveRenewal(ctx,domain,rec.Renewal,nil);err!=nil{return rec,err}
+ }
+ return s.Get(ctx, domain)
 }
 
 
@@ -822,8 +833,10 @@ func (s *Service) obtain(ctx context.Context, job *Job, ca, email, provider stri
 		return certstore.Record{}, fmt.Errorf("证书申请失败：%w", err)
 	}
 
+ expiresAt,err:=validateIssuedCertificate(cert.Certificate,cert.PrivateKey,domains,time.Now())
+ if err!=nil{return certstore.Record{},err}
  if err:=ctx.Err();err!=nil{return certstore.Record{},err}
-	unlockPublication:=s.proxySvc.LockCertificateMutation()
+ unlockPublication:=s.proxySvc.LockCertificateMutation()
 	defer unlockPublication()
  if err:=ctx.Err();err!=nil{return certstore.Record{},err}
 	certPath, keyPath, finishFiles, err := stageCertFiles(s.cfg.CertsDir(), domains, cert.Certificate, cert.PrivateKey)
@@ -834,11 +847,7 @@ func (s *Service) obtain(ctx context.Context, job *Job, ca, email, provider stri
 	logStep(fmt.Sprintf("证书已保存: %s", certPath))
 	logStep(fmt.Sprintf("私钥已保存: %s", keyPath))
 
-	expiresAt, err := parseCertExpiry(cert.Certificate)
-	if err != nil {
-		return certstore.Record{}, err
-	}
-	logStep(fmt.Sprintf("到期时间: %s", expiresAt.Local().Format("2006-01-02 15:04:ss")))
+	logStep(fmt.Sprintf("到期时间: %s", expiresAt.Local().Format("2006-01-02 15:04:05")))
 	var rec certstore.Record
  if renewal{rec,err=s.store.UpsertRenewed(ctx,rootDomain,HasWildcardDomain(domains),EncodeCertDomains(domains),ca,certPath,keyPath,expiresAt)}else{rec,err=s.store.Upsert(ctx,rootDomain,HasWildcardDomain(domains),EncodeCertDomains(domains),ca,certPath,keyPath,expiresAt,"ok","")}
 	if err != nil {
@@ -914,4 +923,15 @@ func newUser(email string) (*acmeUser, error) {
 		return nil, err
 	}
 	return &acmeUser{email: email, key: privateKey}, nil
+}
+
+func validateIssuedCertificate(certPEM,keyPEM []byte,domains []string,now time.Time)(time.Time,error){
+ pair,err:=tls.X509KeyPair(certPEM,keyPEM);if err!=nil||len(pair.Certificate)==0{return time.Time{},fmt.Errorf("签发证书与私钥不匹配")}
+ leaf,err:=x509.ParseCertificate(pair.Certificate[0]);if err!=nil{return time.Time{},fmt.Errorf("签发证书解析失败")}
+ if now.Before(leaf.NotBefore)||!now.Before(leaf.NotAfter){return time.Time{},fmt.Errorf("签发证书不在有效期内")}
+ for _,domain:=range domains{
+  found:=false;for _,san:=range leaf.DNSNames{if strings.EqualFold(san,domain){found=true;break}}
+  if !found{return time.Time{},fmt.Errorf("签发证书缺少请求的域名")}
+ }
+ return parseCertExpiry(certPEM)
 }
