@@ -101,7 +101,8 @@ func validateExportTargetPath(target, certsDir string) error {
 		return fmt.Errorf("目标目录必须为绝对路径：%s", target)
 	}
 	target = filepath.Clean(target)
-	certsDir = filepath.Clean(certsDir)
+ if target==filepath.VolumeName(target)+string(filepath.Separator){return fmt.Errorf("不能使用文件系统根目录作为部署目标")}
+ certsDir = filepath.Clean(certsDir)
 	if target == certsDir {
 		return fmt.Errorf("目标目录不能与证书源目录相同")
 	}

@@ -458,6 +458,7 @@ export interface CertExportPathHints {
 }
 
 export interface FsDirEntry {
+  file?:boolean
   name: string
   path: string
 }

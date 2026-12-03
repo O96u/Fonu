@@ -484,14 +484,14 @@
 
       <template v-else>
         <n-form-item label="证书文件路径">
-          <n-input v-model:value="importForm.cert_path" placeholder=".data/certs/example.com/fullchain.pem" />
+          <DirectoryPathInput v-model:value="importForm.cert_path" file-mode placeholder="/vol1/certs/fullchain.pem"/>
         </n-form-item>
         <n-form-item
           label="私钥文件路径"
           feedback="填写 Fonu 服务可访问的路径，导入后会复制到证书目录"
           :show-feedback="true"
         >
-          <n-input v-model:value="importForm.key_path" placeholder=".data/certs/example.com/privatekey.pem" />
+          <DirectoryPathInput v-model:value="importForm.key_path" file-mode placeholder="/vol1/certs/privatekey.pem"/>
         </n-form-item>
       </template>
 
@@ -709,6 +709,7 @@ import baiducloudIcon from '../assets/brand/dns/baiducloud.svg'
 import dnsheIcon from '../assets/brand/dns/dnshe.png'
 import CertExportFields from '../components/CertExportFields.vue'
 import SSHHostManager from '../components/SSHHostManager.vue'
+import DirectoryPathInput from '../components/DirectoryPathInput.vue'
 import type {SSHHostRecord,CertImportPreview} from '../api/types'
 import {
   emptyExportForm,

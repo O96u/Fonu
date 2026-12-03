@@ -15,6 +15,7 @@ const maxEntries = 500
 type DirEntry struct {
 	Name string `json:"name"`
 	Path string `json:"path"`
+ File bool `json:"file,omitempty"`
 }
 
 // ListResult is the response for listing directories at Path.
@@ -25,7 +26,9 @@ type ListResult struct {
 }
 
 // ListDirectories returns immediate child directories of dir. Empty dir uses the platform root.
-func ListDirectories(dir string) (ListResult, error) {
+func ListDirectories(dir string) (ListResult, error) {return listEntries(dir,false)}
+func ListPEMFiles(dir string)(ListResult,error){return listEntries(dir,true)}
+func listEntries(dir string,files bool)(ListResult,error){
 	dir = strings.TrimSpace(dir)
 	if dir == "" {
 		dir = defaultRoot()
@@ -42,7 +45,7 @@ func ListDirectories(dir string) (ListResult, error) {
 		return ListResult{}, fmt.Errorf("不是目录：%s", dir)
 	}
 
-	entries, err := readSubdirs(dir)
+	entries, err := readEntries(dir,files)
 	if err != nil {
 		return ListResult{}, err
 	}
@@ -54,23 +57,29 @@ func ListDirectories(dir string) (ListResult, error) {
 	}, nil
 }
 
-func readSubdirs(dir string) ([]DirEntry, error) {
+func readSubdirs(dir string) ([]DirEntry,error){return readEntries(dir,false)}
+func readEntries(dir string,files bool)([]DirEntry,error){
 	items, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, fmt.Errorf("读取目录失败：%s", err.Error())
 	}
 	out := make([]DirEntry, 0, len(items))
 	for _, item := range items {
-		if !item.IsDir() {
-			continue
-		}
+		isFile:=false
+  if !item.IsDir(){
+   if !files{continue}
+   ext:=strings.ToLower(filepath.Ext(item.Name()))
+   if ext!=".pem"&&ext!=".crt"&&ext!=".cer"&&ext!=".key"{continue}
+   info,err:=os.Stat(filepath.Join(dir,item.Name()));if err!=nil||!info.Mode().IsRegular()||info.Size()>1<<20{continue}
+   isFile=true
+  }
 		name := item.Name()
 		if name == "" || name == "." || name == ".." {
 			continue
 		}
 		out = append(out, DirEntry{
 			Name: name,
-			Path: filepath.Join(dir, name),
+			Path: filepath.Join(dir, name),File:isFile,
 		})
 		if len(out) >= maxEntries {
 			break

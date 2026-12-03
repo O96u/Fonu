@@ -17,7 +17,7 @@
         @click="openPicker"
       >
         <template #suffix>
-          <n-button quaternary circle :size="size" title="浏览目录" @click.stop="openPicker">
+          <n-button quaternary circle :size="size" :title="fileMode?'浏览证书文件':'浏览目录'" @click.stop="openPicker">
             <template #icon>
               <n-icon :component="FolderOpenOutline" />
             </template>
@@ -27,7 +27,7 @@
     </template>
 
     <div class="dir-picker">
-      <button type="button" class="dir-picker__current" @click="selectPath(browsePath)">
+      <button type="button" class="dir-picker__current" @click="fileMode?undefined:selectPath(browsePath)">
         <n-icon :component="FolderOutline" class="dir-picker__current-icon" />
         <span class="dir-picker__current-text">{{ browsePath || '/' }}</span>
       </button>
@@ -40,9 +40,9 @@
           :key="entry.path"
           type="button"
           class="dir-picker__item"
-          @click="enter(entry.path)"
+          @click="entry.file?selectPath(entry.path):enter(entry.path)"
         >
-          <n-icon :component="FolderOutline" class="dir-picker__item-icon" />
+          <n-icon :component="entry.file?DocumentOutline:FolderOutline" class="dir-picker__item-icon" />
           <span>{{ entry.name }}</span>
         </button>
         <div v-if="entries.length === 0" class="dir-picker__empty">没有子文件夹</div>
@@ -50,7 +50,7 @@
 
       <div class="dir-picker__footer">
         <n-button size="tiny" quaternary :disabled="!parentPath" @click="enter(parentPath)">上一级</n-button>
-        <n-button size="tiny" type="primary" @click="selectPath(browsePath)">选择此目录</n-button>
+        <n-button v-if="!fileMode" size="tiny" type="primary" @click="selectPath(browsePath)">选择此目录</n-button>
       </div>
     </div>
   </n-popover>
@@ -58,13 +58,14 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { FolderOpenOutline, FolderOutline } from '@vicons/ionicons5'
+import { FolderOpenOutline, FolderOutline, DocumentOutline } from '@vicons/ionicons5'
 import { NButton, NIcon, NInput, NPopover, NSpin, useMessage } from 'naive-ui'
 import { api } from '../api/client'
 import type { FsDirEntry } from '../api/types'
 
 const props = withDefaults(
   defineProps<{
+    fileMode?:boolean
     value: string
     placeholder?: string
     initialPath?: string
@@ -99,7 +100,7 @@ function seedPath() {
 async function load(path?: string) {
   loading.value = true
   try {
-    const res = await api.listFsDirectories(path)
+    const res=props.fileMode?await api.listPEMFiles(path):await api.listFsDirectories(path)
     browsePath.value = res.path
     parentPath.value = res.parent
     entries.value = res.entries
@@ -113,7 +114,9 @@ async function load(path?: string) {
 
 async function openPicker() {
   open.value = true
-  await load(seedPath())
+  let start=seedPath()
+ if(props.fileMode&&start){const i=start.lastIndexOf('/');if(i>=0)start=start.slice(0,i)||'/'}
+ await load(start)
 }
 
 async function enter(path: string) {

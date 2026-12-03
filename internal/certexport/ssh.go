@@ -5,6 +5,7 @@ import (
 	"time"
 	"fmt"
  "io"
+ "github.com/google/uuid"
 	"os"
 	"path"
 	"path/filepath"
@@ -171,14 +172,27 @@ func shellQuote(s string) string {
 }
 
 // testSSH verifies host identity, authentication and read access without writing files.
-func testSSH(ctx context.Context, cfg certstore.SSHExportConfig) error {
+func testSSH(ctx context.Context, cfg certstore.SSHExportConfig, writeTest ...bool) error {
 	ctx,cancel := context.WithTimeout(ctx,30*time.Second); defer cancel()
 	client,err := sshClientConn(ctx, cfg); if err != nil { return err }; defer client.Close()
 	stop := context.AfterFunc(ctx,func(){ _ = client.Close() }); defer stop()
 	sftpClient,err := sftp.NewClient(client); if err != nil { return err }; defer sftpClient.Close()
-	info,err := sftpClient.Stat(cfg.RemoteDir); if err != nil { return fmt.Errorf("无法访问远程目录：%w",err) }
-	if !info.IsDir() { return fmt.Errorf("远程路径不是目录") }
-	return nil
+	if err:=checkRemotePath(sftpClient,cfg.RemoteDir);err!=nil{return err}
+ info,err:=sftpClient.Lstat(cfg.RemoteDir)
+ if os.IsNotExist(err){return fmt.Errorf("SSH 身份及认证通过，但目标目录尚不存在；实际部署时会尝试创建")}
+ if err!=nil{return fmt.Errorf("SSH 身份及认证通过，但无法访问远程目录：%w",err)}
+ if !info.IsDir(){return fmt.Errorf("远程路径不是目录")}
+ if _,err=sftpClient.ReadDir(cfg.RemoteDir);err!=nil{return fmt.Errorf("SSH 认证通过，但无法读取远程目录：%w",err)}
+ if len(writeTest)==0||!writeTest[0]{return nil}
+ dir:=path.Join(cfg.RemoteDir,".fonu-permission-"+uuid.NewString())
+ if err=sftpClient.Mkdir(dir);err!=nil{return fmt.Errorf("远程目录创建权限测试失败：%w",err)}
+ a,b:=path.Join(dir,"probe"),path.Join(dir,"renamed")
+ defer func(){_ = sftpClient.Remove(a);_ = sftpClient.Remove(b);_ = sftpClient.RemoveDirectory(dir)}()
+ file,err:=sftpClient.OpenFile(a,os.O_CREATE|os.O_EXCL|os.O_WRONLY);if err!=nil{return fmt.Errorf("远程文件创建失败：%w",err)}
+ _,err=file.Write([]byte("fonu permission test"));closeErr:=file.Close();if err!=nil{return err};if closeErr!=nil{return closeErr}
+ if err=sftpClient.Rename(a,b);err!=nil{return fmt.Errorf("远程重命名权限测试失败：%w",err)}
+ if err=sftpClient.Remove(b);err!=nil{return fmt.Errorf("远程删除权限测试失败：%w",err)}
+ return sftpClient.RemoveDirectory(dir)
 }
 
 func checkRemotePath(client *sftp.Client,p string)error{

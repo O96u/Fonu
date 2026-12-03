@@ -142,9 +142,9 @@ func (h *CertHandler) SetDNSConfig(w http.ResponseWriter,r *http.Request) {
 	writeJSON(w,http.StatusOK,redactCertRecord(rec))
 }
 func (h *CertHandler) TestSSH(w http.ResponseWriter,r *http.Request) {
-	var req struct { Domain string `json:"domain"`; SSH certstore.SSHExportConfig `json:"ssh"` }
+	var req struct { Domain string `json:"domain"`; SSH certstore.SSHExportConfig `json:"ssh"`; WriteTest bool `json:"write_test"` }
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil { writeError(r,w,http.StatusBadRequest,"请求格式无效"); return }
-	if err := h.export.TestSSH(r.Context(),req.Domain,req.SSH); err != nil { writeError(r,w,http.StatusBadRequest,err.Error()); return }
+	if err := h.export.TestSSH(r.Context(),req.Domain,req.SSH,req.WriteTest); err != nil { writeError(r,w,http.StatusBadRequest,err.Error()); return }
 	writeJSON(w,http.StatusOK,map[string]bool{"ok":true})
 }
 func (h *CertHandler) DeploymentHistory(w http.ResponseWriter,r *http.Request) {
@@ -280,4 +280,10 @@ func(h *CertHandler) TestSSHHost(w http.ResponseWriter,r *http.Request){
 
 func(h *CertHandler) DeploymentTargets(w http.ResponseWriter,r *http.Request){
  rows,err:=h.export.DeploymentTargets(r.Context(),r.PathValue("domain"));if err!=nil{writeError(r,w,500,"读取部署目标状态失败");return};writeJSON(w,200,rows)
+}
+
+func(h *CertHandler) TestLocalDirectory(w http.ResponseWriter,r *http.Request){
+ var req struct{Path string `json:"path"`}
+ if err:=json.NewDecoder(r.Body).Decode(&req);err!=nil{writeError(r,w,400,"请求格式无效");return}
+ if err:=h.export.TestLocalDirectory(req.Path);err!=nil{writeError(r,w,400,err.Error());return};writeJSON(w,200,map[string]bool{"ok":true})
 }

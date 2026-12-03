@@ -2,6 +2,7 @@ package certificate
 
 import (
 	"fmt"
+ "path"
 	"strings"
 )
 
@@ -91,9 +92,9 @@ func (s SSHExportConfig) Normalize() SSHExportConfig {
 }
 
 func (s SSHExportConfig) Validate() error {
-	if !s.Enabled {
-		return nil
-	}
+ if !s.Enabled{return nil}
+ for _,part:=range strings.Split(s.RemoteDir,"/"){if part==".."{return fmt.Errorf("远程目录不能包含上级路径")}}
+ if s.RemoteDir!=""&&path.Clean(s.RemoteDir)=="/"&&s.HostID>0{return fmt.Errorf("不能使用远程根目录作为部署目标")}
 	if s.HostID>0{
   if !strings.HasPrefix(s.RemoteDir,"/"){return fmt.Errorf("SSH 远程目录须为绝对路径")}
   return nil

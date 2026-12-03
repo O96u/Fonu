@@ -181,13 +181,13 @@ func (s *Service) recordDeployment(ctx context.Context, domain, channel string, 
 	if e := s.certs.AddDeploymentEvent(ctx, domain, channel, op, err == nil); e != nil { s.logger.Warn("save deployment history failed", "error", e.Error()) }
 }
 func (s *Service) DeploymentHistory(ctx context.Context, domain string) ([]certstore.DeploymentEvent,error) { return s.certs.DeploymentHistory(ctx,domain) }
-func (s *Service) TestSSH(ctx context.Context, domain string, cfg certstore.SSHExportConfig) error {
+func (s *Service) TestSSH(ctx context.Context, domain string, cfg certstore.SSHExportConfig,writeTest ...bool) error {
 	if domain != "" { old, err := s.certs.GetByDomain(ctx,domain); if err != nil { return err }; cfg = certstore.MergeExportSecrets(certstore.ExportConfig{SSH:cfg},old.Export).SSH }
 	var err error;cfg,err=s.certs.ResolveSSH(ctx,cfg);if err!=nil{return err}
  cfg.Enabled = true
  cfg = cfg.Normalize()
 	if err := cfg.Validate(); err != nil { return err }
-	return testSSH(ctx,cfg)
+	return testSSH(ctx,cfg,writeTest...)
 }
 
 func(s *Service) ListSSHHosts(ctx context.Context)([]certstore.SSHHost,error){return s.certs.ListSSHHosts(ctx)}

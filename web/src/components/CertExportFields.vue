@@ -32,6 +32,7 @@
                   size="small"
                   @update:value="form.targets[index] = $event"
                 />
+                <n-button size="tiny" :loading="testingLocal===index" :disabled="!form.targets[index]" @click="testLocal(index)">测试</n-button>
                 <n-button
                   quaternary
                   circle
@@ -240,7 +241,9 @@
           </n-form-item>
 
           <p class="cert-export-panel__tip">最终路径：远程目录 / 证书域名目录 / fullchain.pem、privatekey.pem</p>
-          <n-button size="small" :loading="testingSSH" :disabled="!form.ssh.host_id" @click="testSSH">测试 SSH 部署目录</n-button>
+          <n-button size="small" :loading="testingSSH" :disabled="!form.ssh.host_id" @click="testSSH(false)">测试目录访问</n-button>
+          <n-button size="small" :disabled="!form.ssh.host_id||testingSSH" @click="testSSH(true)">测试读写权限</n-button>
+          <p class="cert-export-panel__tip">权限测试只创建并删除临时探测文件，不写入证书或执行重载命令。</p>
           <div
             v-if="showSyncStatus && (form.ssh.last_sync_at || form.ssh.last_error)"
             class="cert-export-panel__status"
@@ -336,9 +339,16 @@ const sshKeyPlaceholder = computed(() => {
   return '-----BEGIN OPENSSH PRIVATE KEY-----'
 })
 
-async function testSSH() {
+const testingLocal=ref(-1)
+async function testLocal(index:number){
+ testingLocal.value=index
+ try{await api.testCertificateLocalDirectory(form.value.targets[index]);message.success('目录创建、读写、重命名及删除测试通过')}
+ catch(e){message.error(e instanceof Error?e.message:'权限测试失败')}
+ finally{testingLocal.value=-1}
+}
+async function testSSH(writeTest=false) {
   testingSSH.value = true
-  try { await api.testCertificateSSH(props.certificateDomain ?? '', exportPayload(form.value).ssh!); message.success('SSH 身份、认证及目录访问验证通过（未测试写权限）') }
+  try { await api.testCertificateSSH(props.certificateDomain ?? '', exportPayload(form.value).ssh!,writeTest); message.success(writeTest?'SSH 目录创建、写入、重命名及删除验证通过':'SSH 身份、认证及目录访问验证通过（未测试写权限）') }
   catch(error) { message.error(error instanceof Error ? error.message : 'SSH 连接测试失败') }
   finally { testingSSH.value = false }
 }
