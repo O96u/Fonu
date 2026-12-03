@@ -51,6 +51,9 @@ try{
   else if(/^\/api\/certificate-ssh-hosts\/\d+$/.test(url.pathname)){const id=Number(url.pathname.split('/').pop());if(method==='PUT'){const h=route.request().postDataJSON();sshHosts=sshHosts.map(old=>old.id===id?{...old,name:h.name,ssh:{...h.ssh,password:'',has_password:true}}:old);data={id}}else if(method==='DELETE'){sshHosts=sshHosts.filter(h=>h.id!==id);data={ok:true}}}
   else if(/^\/api\/certificate-ssh-hosts\/\d+\/test$/.test(url.pathname)){const id=Number(url.pathname.split('/')[3]);sshHosts=sshHosts.map(h=>h.id===id?{...h,tested_at:new Date().toISOString(),test_ok:true}:h);data={ok:true}}
   else if(url.pathname==='/api/certificates/import/preview')data={Primary:'preview.example.test',Domains:['preview.example.test'],Wildcard:false,ExpiresAt:new Date(Date.now()+86400000*30).toISOString(),issuer:'测试 CA',not_before:new Date().toISOString()}
+  else if(url.pathname==='/api/certificates/pending.example.test/deployment-history')data=[{id:1,domain:'pending.example.test',channel:'ssh',operation:'sync',ok:false,created_at:new Date().toISOString(),detail:'测试远程目录权限失败'}]
+  else if(url.pathname==='/api/certificates/valid.example.test/deployment-history')data=[{id:2,domain:'valid.example.test',channel:'local',operation:'sync',ok:true,created_at:new Date().toISOString(),detail:''}]
+  else if(url.pathname==='/api/certificates/valid.example.test/deployment-targets')return route.fulfill({status:500,json:{error:'测试部署目标读取失败'}})
   else if(url.pathname==='/api/certificates')data=renewalFixture?[
     {id:1,domain:'pending.example.test',name:'待同步证书',domains:['pending.example.test'],wildcard:false,auto_renew:true,acme_ca:'letsencrypt',status:'ok',days_left:80,expires_at:new Date(Date.now()+86400000*80).toISOString(),renewal:{threshold_days:7,issued_at:new Date().toISOString(),gateway:'ok',local:'ok',ssh:'failed',ssh_error:'SSH 证书部署失败',next_attempt_at:new Date(Date.now()+900000).toISOString()}},
     {id:2,domain:'valid.example.test',name:'即将到期证书',domains:['valid.example.test'],wildcard:false,auto_renew:true,acme_ca:'letsencrypt',status:'ok',days_left:0,expires_at:new Date(Date.now()+3600000*10).toISOString(),renewal:{threshold_days:7}}
@@ -525,7 +528,8 @@ try{
  const certDetail=page.locator('.n-card').filter({has:page.getByText('证书详情',{exact:true})}).last()
  await certDetail.getByText('基本信息',{exact:true}).waitFor()
  await certDetail.getByText('部署历史（最近 5 条）',{exact:true}).waitFor()
- const nameInput=certDetail.locator('input').first()
+ await certDetail.getByText('测试远程目录权限失败',{exact:true}).waitFor()
+ const nameInput=certDetail.getByTestId('certificate-detail-name').locator('input')
  await nameInput.fill('未保存的新名称')
  assert.equal(await certDetail.getByRole('button',{name:'立即部署',exact:true}).isDisabled(),true)
  await nameInput.fill('待同步证书')
@@ -566,6 +570,21 @@ try{
  await page.screenshot({path:'ui-screenshots/ssh-host-manager.png',fullPage:true})
  await page.keyboard.press('Escape')
  await manager.waitFor({state:'hidden'})
+ await page.getByTestId('ssh-host-manager').click()
+ await manager.getByText('历史主机',{exact:true}).waitFor()
+ await manager.getByText('查看关联证书',{exact:true}).click()
+ await manager.getByRole('button',{name:'pending.example.test',exact:true}).click()
+ await certDetail.getByText('测试远程目录权限失败',{exact:true}).waitFor()
+ await page.setViewportSize({width:390,height:844})
+ await page.screenshot({path:'ui-screenshots/certificate-detail-mobile.png',fullPage:true})
+ await certDetail.getByRole('button',{name:'关闭',exact:true}).click()
+ await certDetail.waitFor({state:'hidden'})
+ await page.setViewportSize({width:1440,height:980})
+ await nearExpiry.getByRole('button',{name:'进入续签期',exact:true}).click()
+ await certDetail.getByText('测试部署目标读取失败',{exact:false}).waitFor()
+ assert.equal(await certDetail.getByText('测试远程目录权限失败',{exact:true}).count(),0)
+ await certDetail.getByRole('button',{name:'关闭',exact:true}).click()
+ await certDetail.waitFor({state:'hidden'})
  await page.getByRole('button',{name:'导入证书',exact:true}).first().click()
  const importer=page.locator('.n-card').filter({has:page.getByText('导入证书',{exact:true})}).last()
  await importer.locator('.import-file-drop').first().waitFor()

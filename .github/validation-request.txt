@@ -1,3 +1,5 @@
 v3 validation: certificate deployment and SSH host management, encrypted migration and backup restore, import preview and pair recovery, target checkpoints
 
 certificate-detail-rc-regression
+
+certificate-detail-mobile-regression

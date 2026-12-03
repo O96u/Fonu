@@ -412,7 +412,7 @@
   <n-modal
     v-model:show="showImport"
     preset="card"
-    :style="{ width: 'min(760px, 96vw)', maxHeight: 'calc(100dvh - 32px)', display: 'flex', flexDirection: 'column' }"
+    :style="{ width: 'min(640px, 92vw)', maxHeight: 'calc(100dvh - 32px)', display: 'flex', flexDirection: 'column' }"
     :segmented="{ content: true, footer: 'soft' }"
     :content-style="{ paddingTop: '8px', minHeight: '0', overflowY: 'auto' }"
   >
@@ -517,10 +517,10 @@
     preset="card"
     title="证书详情"
     :content-style="{ minHeight: '0', overflowY: 'auto' }"
-    :style="{ width: 'min(640px, 92vw)', maxHeight: 'calc(100dvh - 32px)', display: 'flex', flexDirection: 'column' }"
+    :style="{ width: 'min(760px, 96vw)', maxHeight: 'calc(100dvh - 32px)', display: 'flex', flexDirection: 'column' }"
     :segmented="{ content: true, footer: 'soft' }"
   >
-    <n-form label-placement="top">
+    <n-form label-placement="top" :disabled="editSaving || editExportSyncing">
       <section v-if="renewalDetail" class="cert-detail-section">
         <h3>基本信息</h3>
         <div class="renewal-detail-row"><span>关联域名</span><strong>{{ (renewalDetail.domains?.length ? renewalDetail.domains : [renewalDetail.domain]).join("、") }}</strong></div>
@@ -529,13 +529,10 @@
         <div class="renewal-detail-row"><span>剩余有效期</span><strong>{{ remainingTime(renewalDetail) }}</strong></div>
       </section>
       <n-form-item label="证书名称" :show-feedback="false">
-        <n-input v-model:value="editCertName" placeholder="本地识别用" />
+        <n-input v-model:value="editCertName" placeholder="本地识别用" data-testid="certificate-detail-name" />
       </n-form-item>
 
       <template v-if="editCertImported">
-        <n-form-item label="关联域名" :show-feedback="false">
-          <n-input :value="editCertDomainsText" readonly />
-        </n-form-item>
         <n-form-item label="证书 (PEM)" :show-feedback="false">
           <div class="pem-field">
             <n-input
@@ -589,13 +586,12 @@
     <section v-if="renewalDetail" class="renewal-detail cert-detail-section" data-testid="certificate-renewal-detail">
       <h3>自动续签状态</h3>
       <div class="renewal-detail-row"><strong>{{renewalDetail.domain}}</strong><n-tag size="small" :type="pendingRenewal(renewalDetail)||renewalDetail.renewal?.issue_error?'warning':'default'">{{renewalLabel(renewalDetail)}}</n-tag></div>
-      <div class="renewal-detail-row"><span>有效期</span><strong>{{remainingTime(renewalDetail)}}</strong></div>
-      <div class="renewal-detail-row"><span>自动续签</span><strong>{{renewalDetail.acme_ca==='imported'?'手动更换':renewalDetail.auto_renew?'已启用':'已关闭'}}</strong></div>
-      <div class="renewal-detail-row"><span>续签阈值</span><strong>到期前 {{thresholdFor(renewalDetail)}} 天</strong></div>
+      <div class="renewal-detail-row"><span>自动续签</span><strong v-if="renewalDetail.acme_ca==='imported'">手动更换</strong><n-switch v-else size="small" :value="renewalDetail.auto_renew" :loading="renewPolicySaving===renewalDetail.domain" :disabled="editDirty || !!renewPolicySaving || editSaving || editExportSyncing" @update:value="(v:boolean)=>{if(renewalDetail)setAutoRenew(renewalDetail,v)}"/></div>
+      <div v-if="renewalDetail.acme_ca!=='imported'" class="renewal-detail-row"><span>续签阈值</span><strong>到期前 {{thresholdFor(renewalDetail)}} 天</strong></div>
       <div class="renewal-detail-row"><span>上次检查</span><span>{{renewalTime(renewalDetail.renewal?.last_checked_at)}}</span></div>
       <div class="renewal-detail-row"><span>下次检查 / 重试（预计）</span><span>{{renewalTime(renewalDetail.renewal?.next_attempt_at??renewalDetail.renewal?.next_check_at)}}</span></div>
       <div class="renewal-detail-row"><span>最近签发</span><span>{{renewalTime(renewalDetail.renewal?.issued_at??renewalDetail.last_renew_at)}}</span></div>
-      <div class="renewal-detail-row"><span>DNS 凭据</span><span>{{renewalDetail.renewal?.issue_stage==='credentials'?'需要检查':renewalDetail.dns_config_id?'已关联（非在线验证）':'自动匹配（旧证书兼容）'}}</span></div>
+      <div v-if="renewalDetail.acme_ca!=='imported'" class="renewal-detail-row"><span>DNS 凭据</span><span>{{renewalDetail.renewal?.issue_stage==='credentials'?'需要检查':renewalDetail.dns_config_id?'已关联（非在线验证）':'自动匹配（旧证书兼容）'}}</span></div>
       <n-alert v-if="renewalDetail.renewal?.issue_error" type="warning" :bordered="false">{{renewalDetail.renewal.issue_error}}</n-alert>
       <n-alert v-if="renewalDetail.export_credential_error" type="warning" :bordered="false">{{renewalDetail.export_credential_error}}</n-alert>
       <div v-if="renewalDetail.renewal?.issued_at" class="renewal-stages">
@@ -605,7 +601,7 @@
         </div>
       </div>
       <small>正常每小时检查，失败阶段独立退避重试；任务队列或 CA 限流可能延后。状态为配置发布结果，不代表外网实际握手已验证。</small>
-      <div class="renewal-detail-actions"><n-button size="small" @click="refreshRenewalDetail">刷新状态</n-button><n-button v-if="pendingRenewal(renewalDetail)" size="small" type="primary" :loading="renewingDomain===renewalDetail.domain" :disabled="editDirty || editSaving || editExportSyncing" @click="confirmRenew(renewalDetail)">重试未完成阶段</n-button></div>
+      <div class="renewal-detail-actions"><n-button size="small" :disabled="editSaving || editExportSyncing" @click="refreshRenewalDetail">刷新状态</n-button><n-button v-if="pendingRenewal(renewalDetail)" size="small" type="primary" :loading="renewingDomain===renewalDetail.domain" :disabled="editDirty || editSaving || editExportSyncing" @click="confirmRenew(renewalDetail)">重试未完成阶段</n-button></div>
     </section>
       <div v-if="!editCertImported" class="cert-dns-binding">
         <div class="cert-dns-binding__head"><span>DNS 验证凭证</span><n-button size="tiny" quaternary @click="editDNSChanging = !editDNSChanging; editDNSConfig = editDNSOriginal">{{ editDNSChanging ? '取消更换' : '更换' }}</n-button></div>
@@ -779,7 +775,6 @@ const editCertSourceHint = ref('')
 const editCertImported = ref(false)
 const applyAutoRenew = ref(true)
 const renewPolicySaving = ref('')
-const editCertDomainsText = ref('')
 const editImportCert = ref('')
 const editImportKey = ref('')
 const editCertFileInput = ref<HTMLInputElement | null>(null)
@@ -798,7 +793,7 @@ const editExportForm = reactive<CertExportFormModel>(emptyExportForm())
 const editBaseline=ref('')
 function editSnapshot(){return JSON.stringify({name:editCertName.value.trim(),dns:editDNSConfig.value,export:exportPayload(editExportForm),cert:editImportCert.value,key:editImportKey.value,repair:replaceUnreadableSSH.value})}
 const editDirty=computed(()=>editSnapshot()!==editBaseline.value)
-function openAssociatedCertificate(domain:string){const row=records.value.find(r=>r.domain===domain);if(!row){message.warning('未找到关联证书，请刷新列表');return}if(showCertEdit.value&&editDirty.value){message.warning('请先保存或关闭当前证书详情');return}showSSHHosts.value=false;editCert(row)}
+function openAssociatedCertificate(domain:string){const row=records.value.find(r=>r.domain===domain);if(!row){message.warning('未找到关联证书，请刷新列表');return}if(showCertEdit.value&&(editDirty.value||editSaving.value||editExportSyncing.value)){message.warning('请先保存或关闭当前证书详情');return}showSSHHosts.value=false;editCert(row)}
 const certExportHints = ref<CertExportPathHints | null>(null)
 
 const showSSHHosts=ref(false)
@@ -1402,10 +1397,13 @@ function confirmRenew(row: CertificateRecord) {
       try {
         const record = await api.renewCertificate(row.domain, row.acme_ca || 'letsencrypt')
         records.value = [record, ...records.value.filter((r) => r.id !== record.id)]
-        message.success(pendingRenewal(row)?'证书部署完成':'证书续签成功')
+        if(pendingRenewal(record))message.warning('仍有待完成的部署阶段，请查看状态')
+        else message.success(pendingRenewal(row)?'证书部署完成':'证书续签成功')
+        if(showCertEdit.value&&editCertDomain.value===row.domain)void refreshDeploymentHistory(row.domain)
       } catch (error) {
         message.error(error instanceof Error ? error.message : '续签失败')
         await refreshRenewalDetail()
+        if(showCertEdit.value&&editCertDomain.value===row.domain)void refreshDeploymentHistory(row.domain)
       } finally {
         renewingDomain.value = ''
       }
@@ -1424,7 +1422,6 @@ function editCert(row: CertificateRecord) {
   void refreshDeploymentHistory(row.domain)
   editCertName.value = row.name?.trim() || certDisplayName(row.domain)
   editCertImported.value = row.acme_ca === 'imported'
-  editCertDomainsText.value = row.domains?.length ? row.domains.join('\n') : row.domain
   editImportCert.value = ''
   editImportKey.value = ''
   editCertSourceHint.value = certSourceDir(certExportHints.value?.certs_dir ?? '', row)
