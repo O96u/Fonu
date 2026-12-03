@@ -10,7 +10,7 @@ func copyPEMPair(srcDir, dstDir string) error {
 		return err
 	}
 	return publishPEMPair(srcDir,dstDir,filepath.Join,pairOps{
-		stat:os.Lstat,rename:os.Rename,remove:os.Remove,
+		stat:os.Lstat,rename:os.Rename,remove:os.Remove,list:listLocalNames,read:os.ReadFile,
 		write:writeLocalStage,
 	})
 }
@@ -33,3 +33,5 @@ func writeLocalStage(path string,data []byte)error{
 	if err!=nil{_ = os.Remove(path)}
 	return err
 }
+
+func listLocalNames(dir string)([]string,error){entries,err:=os.ReadDir(dir);if err!=nil{return nil,err};names:=make([]string,0,len(entries));for _,e:=range entries{names=append(names,e.Name())};return names,nil}

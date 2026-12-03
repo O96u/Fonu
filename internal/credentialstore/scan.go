@@ -96,7 +96,7 @@ func Scan(ctx context.Context,conn Querier)([]Entry,error){
    if enc!=""{items=append(items,Entry{"SSH 主机 #"+id,enc,func(ctx context.Context,tx *sql.Tx,value string)error{
     if value==""{
      if _,err:=tx.ExecContext(ctx,"UPDATE cert_ssh_hosts SET config_json=json_remove(config_json,'$.ssh_secrets_encrypted','$.ssh.has_password','$.ssh.has_private_key','$.ssh.has_passphrase','$.ssh.has_proxy_password'),tested_at='',test_ok=0 WHERE id=?",id);err!=nil{return err}
-     _,err:=tx.ExecContext(ctx,"UPDATE certificates SET export_json=json_set(export_json,'$.ssh.enabled',json('false')) WHERE CAST(json_extract(export_json,'$.ssh.host_id') AS INTEGER)=CAST(? AS INTEGER)",id);return err
+     _,err:=tx.ExecContext(ctx,"UPDATE certificates SET export_json=json_set(export_json,'$.ssh.enabled',json('false')) WHERE CAST(json_extract(CASE WHEN json_valid(export_json) THEN export_json ELSE '{}' END,'$.ssh.host_id') AS INTEGER)=CAST(? AS INTEGER)",id);return err
     }
     _,err:=tx.ExecContext(ctx,"UPDATE cert_ssh_hosts SET config_json=json_set(config_json,'$.ssh_secrets_encrypted',?) WHERE id=?",value,id);return err
    }})}

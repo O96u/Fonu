@@ -62,7 +62,7 @@ func(s *Store) ListSSHHosts(ctx context.Context)([]SSHHost,error){
  out:=[]SSHHost{}
  for _,id:=range ids{
   h,_,err:=s.readSSHHost(ctx,id);if err!=nil{return nil,err}
-  refs,err:=s.db.QueryContext(ctx,"SELECT domain FROM certificates WHERE CAST(json_extract(export_json,'$.ssh.host_id') AS INTEGER)=? ORDER BY domain",id);if err!=nil{return nil,err}
+  refs,err:=s.db.QueryContext(ctx,"SELECT domain FROM certificates WHERE CAST(json_extract(CASE WHEN json_valid(export_json) THEN export_json ELSE '{}' END,'$.ssh.host_id') AS INTEGER)=? ORDER BY domain",id);if err!=nil{return nil,err}
   h.References=[]string{};for refs.Next(){var d string;if err=refs.Scan(&d);err!=nil{refs.Close();return nil,err};h.References=append(h.References,d)}
   err=refs.Err();refs.Close();if err!=nil{return nil,err}
   h.SSH=ExportConfig{SSH:h.SSH}.RedactSecrets().SSH;out=append(out,h)
@@ -100,15 +100,15 @@ func(s *Store) SaveSSHHost(ctx context.Context,h SSHHost)(int64,error){
  if h.ID>0{
   tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return 0,err};defer tx.Rollback()
   if _,err=tx.ExecContext(ctx,"UPDATE cert_ssh_hosts SET name=?,config_json=?,tested_at='',test_ok=0 WHERE id=?",h.Name,raw,h.ID);err!=nil{return 0,err}
-  if _,err=tx.ExecContext(ctx,"UPDATE certificates SET export_json=json_set(export_json,'$.ssh.last_sync_at','','$.ssh.last_error','主机配置已修改，请重新验证并部署') WHERE CAST(json_extract(export_json,'$.ssh.host_id') AS INTEGER)=?",h.ID);err!=nil{return 0,err}
-  if _,err=tx.ExecContext(ctx,"DELETE FROM cert_deployment_targets WHERE channel IN ('ssh','ssh-hook') AND domain IN (SELECT domain FROM certificates WHERE CAST(json_extract(export_json,'$.ssh.host_id') AS INTEGER)=?)",h.ID);err!=nil{return 0,err}
+  if _,err=tx.ExecContext(ctx,"UPDATE certificates SET export_json=json_set(export_json,'$.ssh.last_sync_at','','$.ssh.last_error','主机配置已修改，请重新验证并部署') WHERE CAST(json_extract(CASE WHEN json_valid(export_json) THEN export_json ELSE '{}' END,'$.ssh.host_id') AS INTEGER)=?",h.ID);err!=nil{return 0,err}
+  if _,err=tx.ExecContext(ctx,"DELETE FROM cert_deployment_targets WHERE channel IN ('ssh','ssh-hook') AND domain IN (SELECT domain FROM certificates WHERE CAST(json_extract(CASE WHEN json_valid(export_json) THEN export_json ELSE '{}' END,'$.ssh.host_id') AS INTEGER)=?)",h.ID);err!=nil{return 0,err}
   return h.ID,tx.Commit()
  }
  res,err:=s.db.ExecContext(ctx,"INSERT INTO cert_ssh_hosts(name,config_json) VALUES(?,?)",h.Name,raw);if err!=nil{return 0,err};return res.LastInsertId()
 }
 func(s *Store) DeleteSSHHost(ctx context.Context,id int64)error{
  var count int
- if err:=s.db.QueryRowContext(ctx,"SELECT count(*) FROM certificates WHERE CAST(json_extract(export_json,'$.ssh.host_id') AS INTEGER)=?",id).Scan(&count);err!=nil{return err}
+ if err:=s.db.QueryRowContext(ctx,"SELECT count(*) FROM certificates WHERE CAST(json_extract(CASE WHEN json_valid(export_json) THEN export_json ELSE '{}' END,'$.ssh.host_id') AS INTEGER)=?",id).Scan(&count);err!=nil{return err}
  if count>0{return fmt.Errorf("SSH 主机仍被证书引用，请先解除关联")}
  res,err:=s.db.ExecContext(ctx,"DELETE FROM cert_ssh_hosts WHERE id=?",id);if err!=nil{return err};n,err:=res.RowsAffected();if err!=nil{return err};if n==0{return fmt.Errorf("SSH 主机不存在")};return nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 	"fmt"
+ "io"
 	"os"
 	"path"
 	"path/filepath"
@@ -84,6 +85,8 @@ func uploadPEMPairSFTP(client *sftp.Client, localDir, remoteDir string) error {
 	if err:=checkRemotePath(client,remoteDir);err!=nil{return err}
  return publishPEMPair(localDir,remoteDir,path.Join,pairOps{
 		stat:client.Lstat,rename:client.Rename,remove:client.Remove,
+  list:func(dir string)([]string,error){entries,err:=client.ReadDir(dir);if err!=nil{return nil,err};names:=make([]string,0,len(entries));for _,e:=range entries{names=append(names,e.Name())};return names,nil},
+  read:func(name string)([]byte,error){f,err:=client.Open(name);if err!=nil{return nil,err};defer f.Close();return io.ReadAll(io.LimitReader(f,4097))},
 		write:func(name string,data []byte)error{
 			f,err:=client.OpenFile(name,os.O_WRONLY|os.O_CREATE|os.O_EXCL)
 			if err!=nil{return err}
@@ -119,7 +122,7 @@ func loadSSHSigner(cfg certstore.SSHExportConfig) (ssh.Signer, error) {
 	if cfg.PrivateKey != "" {
 		pemBytes = []byte(cfg.PrivateKey)
 	} else if cfg.PrivateKeyPath != "" {
-		data, err := os.ReadFile(cfg.PrivateKeyPath)
+		data, err := certstore.ReadPEMFile(cfg.PrivateKeyPath)
 		if err != nil {
 			return nil, fmt.Errorf("读取私钥文件：%w", err)
 		}
