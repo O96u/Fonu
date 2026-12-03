@@ -1,4 +1,4 @@
-// Local-only key import. No archive or unselected key is sent to the server.
+// Bounded, in-memory archive reader shared by certificate and SSH import.
 const maxArchive = 4 * 1024 * 1024
 const maxKey = 1024 * 1024
 const maxTotal = 8 * 1024 * 1024

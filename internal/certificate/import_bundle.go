@@ -31,6 +31,7 @@ type ImportBundleResult struct {
 func MatchImportBundle(files []ImportBundleFile,password string)(ImportBundleResult,error){
  out:=ImportBundleResult{Pairs:[]ImportBundlePair{},Warnings:[]string{}}
  if len(files)==0||len(files)>100{return out,fmt.Errorf("请选择 1–100 个文件")}
+ if len(password)>1024{return out,fmt.Errorf("容器密码过长")}
  var certs []*x509.Certificate
  var keys []crypto.PrivateKey
  seenCert:=map[[32]byte]bool{}
@@ -43,7 +44,7 @@ func MatchImportBundle(files []ImportBundleFile,password string)(ImportBundleRes
   ext:=strings.ToLower(filepath.Ext(file.Name))
   if ext==".pfx"||ext==".p12"{
    key,cert,chain,err:=pkcs12.DecodeChain(file.Data,password)
-   if err!=nil{return out,fmt.Errorf("PFX/P12 解密失败：请检查容器密码及格式")}
+   if err!=nil||cert==nil||key==nil{return out,fmt.Errorf("PFX/P12 解密失败：请检查容器密码及格式")}
    addCert(cert);for _,ca:=range chain{addCert(ca)};keys=append(keys,key)
   }else{
    rest:=file.Data;recognized:=false
@@ -94,5 +95,6 @@ func MatchImportBundle(files []ImportBundleFile,password string)(ImportBundleRes
   }
  }
  if len(out.Pairs)==0{out.Warnings=append(out.Warnings,"尚未找到匹配的证书与私钥，请补充文件")}
+ for _,cert:=range certs{if cert.IsCA{continue};matched:=false;for _,key:=range keys{if publicKeysMatch(cert.PublicKey,key){matched=true;break}};if !matched{out.Warnings=append(out.Warnings,"证书缺少匹配私钥："+cert.Subject.CommonName)}}
  return out,nil
 }

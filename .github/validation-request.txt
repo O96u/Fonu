@@ -13,3 +13,5 @@ ssh-key-archive-and-auth-regression
 remote-deployment-labels-password-validation
 
 certificate-bundle-import-p0-p2
+
+certificate-bundle-format-and-partial-retry-tests

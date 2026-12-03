@@ -426,7 +426,7 @@
 
     <n-form label-placement="top" class="cert-form" :disabled="importing">
       <n-form-item label="导入方式" :show-feedback="false">
-        <n-radio-group v-model:value="importMode" class="ca-buttons">
+        <n-radio-group v-model:value="importMode" class="ca-buttons" :disabled="importing||bundleReading">
           <n-radio-button value="file">文件导入</n-radio-button>
           <n-radio-button value="paste">粘贴 PEM</n-radio-button>
           <n-radio-button value="path">本机路径</n-radio-button>
@@ -442,12 +442,13 @@
         </label>
         <div v-for="(file,i) in bundleFiles" :key="i" class="bundle-file-row"><span>{{file.name}}</span><n-button size="tiny" quaternary :disabled="importing||bundleReading" @click="removeBundleFile(i)">移除</n-button></div>
         <n-form-item v-if="bundleFiles.some(f=>/\.(pfx|p12)$/i.test(f.name))" label="PFX / P12 容器密码（无密码可留空）" :show-feedback="false"><n-input v-model:value="bundlePassword" type="password" show-password-on="click" :disabled="importing"/></n-form-item>
-        <n-alert v-if="bundleReadError" type="error">{{bundleReadError}}</n-alert>
+        <n-alert v-if="bundleReadError" type="error">{{bundleReadError}} <n-button text size="small" @click="bundleReadError=''">忽略此次上传</n-button></n-alert>
         <small v-if="bundleWarnings.length" class="bundle-warnings">{{bundleWarnings.join('；')}}</small>
+        <div v-if="bundlePairs.filter(p=>!p.error).length>1" class="bundle-file-row"><strong>选择要导入的证书</strong><n-button text size="small" :disabled="importing" @click="selectedPairs=bundlePairs.map((p,i)=>p.error||bundleImported.includes(i)?-1:i).filter(i=>i>=0)">全选可导入</n-button></div>
         <div v-for="(pair,i) in bundlePairs" :key="i" class="bundle-pair">
-          <n-checkbox :checked="selectedPairs.includes(i)" :disabled="!!pair.error||importing" @update:checked="checked=>selectBundlePair(i,checked)"><strong>{{pair.info.Domains.join('、')}}</strong></n-checkbox>
-          <small>{{pair.info.issuer||'未知颁发机构'}} · 到期 {{formatDate(pair.info.ExpiresAt)}}</small>
-          <n-tag size="small" :type="pair.error?'error':Date.parse(pair.info.ExpiresAt)<=Date.now()?'warning':'success'">{{pair.error|| (Date.parse(pair.info.ExpiresAt)<=Date.now()?'已过期 · 私钥匹配':'私钥匹配')}}</n-tag>
+          <n-checkbox :checked="selectedPairs.includes(i)" :disabled="!!pair.error||bundleImported.includes(i)||importing" @update:checked="checked=>selectBundlePair(i,checked)"><strong>{{pair.info.Domains.join('、')}}</strong></n-checkbox>
+          <small>{{pair.info.issuer||'未知颁发机构'}} · {{pair.info.Wildcard?'通配符证书 · ':''}}生效 {{formatDate(pair.info.not_before)}} · 到期 {{formatDate(pair.info.ExpiresAt)}}</small>
+          <n-tag size="small" :type="bundleImported.includes(i)?'success':pair.error||bundleFailures[i]?'error':Date.parse(pair.info.ExpiresAt)<=Date.now()||Date.parse(pair.info.not_before)>Date.now()?'warning':'success'">{{bundleImported.includes(i)?'已导入':pair.error||bundleFailures[i]||(Date.parse(pair.info.ExpiresAt)<=Date.now()?'已过期 · 私钥匹配':Date.parse(pair.info.not_before)>Date.now()?'尚未生效 · 私钥匹配':'私钥匹配')}}</n-tag>
         </div>
       </template>
       <template v-else-if="importMode === 'paste'">
@@ -503,10 +504,11 @@
       </template>
 
       <div class="import-preview">
+        <n-alert v-if="importResult" type="warning">{{importResult}}</n-alert>
         <small v-if="previewBusy">正在自动校验证书…</small>
         <n-alert v-if="previewError" type="error">{{previewError}} <n-button text size="small" :disabled="importing" @click="previewImport">重试</n-button></n-alert>
         <n-alert v-if="importMode!=='file'&&importPreview" :type="Date.parse(importPreview.ExpiresAt)<=Date.now()?'warning':'success'">
-          <strong>{{importPreview.Domains.join('、')}}</strong><div>私钥匹配 · {{importPreview.issuer||'未知颁发机构'}}</div><div>有效期至 {{formatDate(importPreview.ExpiresAt)}}</div>
+          <strong>{{importPreview.Domains.join('、')}}</strong><div>私钥匹配 · {{importPreview.issuer||'未知颁发机构'}}</div><div>生效 {{formatDate(importPreview.not_before)}} · 到期 {{formatDate(importPreview.ExpiresAt)}}</div><div v-if="Date.parse(importPreview.not_before)>Date.now()">证书尚未生效</div>
         </n-alert>
       </div>
       <details class="import-deployment"><summary>部署设置（可选）</summary><CertExportFields v-model:form="importExportForm" v-bind="certExportFieldProps"/></details>
@@ -951,6 +953,7 @@ const importMode = ref<ImportMode>('file')
 const bundleFiles=ref<{name:string;data:string;size:number}[]>([])
 const bundlePairs=ref<Awaited<ReturnType<typeof api.previewCertificateBundle>>['pairs']>([])
 const selectedPairs=ref<number[]>([]),bundleWarnings=ref<string[]>([])
+const bundleImported=ref<number[]>([]),bundleFailures=ref<Record<number,string>>({}),importResult=ref('')
 const bundlePassword=ref(''),bundleReadError=ref(''),bundleReading=ref(false)
 let bundleRevision=0
 let previewTimer:ReturnType<typeof setTimeout>|undefined
@@ -1844,11 +1847,11 @@ function openImport() {
 }
 
 const importReady=computed(()=>importMode.value==='file'?bundleFiles.value.length>0:importMode.value==='path'?!!(importForm.value.cert_path.trim()&&importForm.value.key_path.trim()):!!(importForm.value.certificate.trim()&&importForm.value.private_key.trim()))
-const canImport=computed(()=>!importing.value&&!previewBusy.value&&!bundleReading.value&&!previewError.value&&!bundleReadError.value&&(importMode.value==='file'?selectedPairs.value.length>0:!!importPreview.value))
+const canImport=computed(()=>!importing.value&&!previewBusy.value&&!bundleReading.value&&!previewError.value&&(importMode.value==='file'?!bundleReadError.value&&selectedPairs.value.length>0:!!importPreview.value))
 function importSource(){return importMode.value==='path'?{cert_path:importForm.value.cert_path,key_path:importForm.value.key_path}:{certificate:importForm.value.certificate,private_key:importForm.value.private_key}}
-function resetBundle(){++bundleRevision;bundleFiles.value=[];bundlePairs.value=[];selectedPairs.value=[];bundleWarnings.value=[];bundlePassword.value='';bundleReadError.value='';bundleReading.value=false}
+function resetBundle(){++bundleRevision;bundleFiles.value=[];bundlePairs.value=[];selectedPairs.value=[];bundleWarnings.value=[];bundleImported.value=[];bundleFailures.value={};importResult.value='';bundlePassword.value='';bundleReadError.value='';bundleReading.value=false}
 function schedulePreview(){
- ++previewRevision;importPreview.value=null;bundlePairs.value=[];selectedPairs.value=[];bundleWarnings.value=[];previewError.value='';previewBusy.value=false
+ ++previewRevision;importPreview.value=null;bundlePairs.value=[];selectedPairs.value=[];bundleWarnings.value=[];bundleImported.value=[];bundleFailures.value={};importResult.value='';previewError.value='';previewBusy.value=false
  if(previewTimer)clearTimeout(previewTimer)
  if(showImport.value&&importReady.value&&!bundleReading.value&&!importing.value){previewTimer=setTimeout(()=>void previewImport(),300)}
 }
@@ -1856,7 +1859,8 @@ watch([importMode,importForm,bundleFiles,bundlePassword],schedulePreview,{deep:t
 watch(showImport,v=>{if(!v){importSession++;previewRevision++;if(previewTimer)clearTimeout(previewTimer);importForm.value={certificate:'',private_key:'',cert_path:'',key_path:''};resetBundle();Object.assign(importExportForm,emptyExportForm())}})
 async function previewImport(){
  if(!importReady.value||bundleReading.value||importing.value)return
- const revision=++previewRevision;previewBusy.value=true;previewError.value='';importPreview.value=null;bundlePairs.value=[];selectedPairs.value=[]
+ if(previewTimer)clearTimeout(previewTimer)
+ const revision=++previewRevision;previewBusy.value=true;previewError.value='';importPreview.value=null;bundlePairs.value=[];selectedPairs.value=[];bundleImported.value=[];bundleFailures.value={};importResult.value=''
  try{
   if(importMode.value==='file'){
    const data=await api.previewCertificateBundle(bundleFiles.value.map(({name,data})=>({name,data})),bundlePassword.value)
@@ -1867,7 +1871,7 @@ async function previewImport(){
  }catch(e){if(revision===previewRevision)previewError.value=e instanceof Error?e.message:'校验失败'}
  finally{if(revision===previewRevision)previewBusy.value=false}
 }
-function selectBundlePair(i:number,checked:boolean){selectedPairs.value=checked?[...selectedPairs.value,i]:selectedPairs.value.filter(x=>x!==i)}
+function selectBundlePair(i:number,checked:boolean){if(bundlePairs.value[i]?.error||bundleImported.value.includes(i))return;selectedPairs.value=checked?[...new Set([...selectedPairs.value,i])]:selectedPairs.value.filter(x=>x!==i)}
 function removeBundleFile(i:number){bundleReadError.value='';bundleFiles.value=bundleFiles.value.filter((_,index)=>index!==i)}
 function toBase64(bytes:Uint8Array){let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary)}
 async function addBundleFiles(files:File[]){
@@ -1901,7 +1905,7 @@ async function onCertFile(event:Event){const input=event.target as HTMLInputElem
 async function onKeyFile(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];input.value='';await acceptImportFile('private_key',file)}
 async function submitImport(){
  if(!canImport.value)return
- importing.value=true
+ importing.value=true;importResult.value='';bundleFailures.value={}
  const mode=importMode.value,exportSettings=exportPayload(importExportForm)
  const jobs=mode==='file'?selectedPairs.value.map(i=>({index:i,source:{certificate:bundlePairs.value[i].certificate,private_key:bundlePairs.value[i].private_key},label:bundlePairs.value[i].info.Primary})): [{index:-1,source:importSource(),label:importPreview.value?.Primary||'证书'}]
  let success=0,pending=0;const failed:string[]=[]
@@ -1911,10 +1915,10 @@ async function submitImport(){
     const record=await api.importCertificate({...job.source,export:exportSettings})
     records.value=[record,...records.value.filter(r=>r.id!==record.id)]
     success++;if(pendingRenewal(record))pending++
-    if(job.index>=0){bundlePairs.value[job.index].error='已导入';selectedPairs.value=selectedPairs.value.filter(i=>i!==job.index)}
-   }catch(e){const detail=e instanceof Error?e.message:'导入失败';failed.push(job.label+'：'+detail)}
+    if(job.index>=0){bundleImported.value.push(job.index);selectedPairs.value=selectedPairs.value.filter(i=>i!==job.index)}
+   }catch(e){const detail=e instanceof Error?e.message:'导入失败';failed.push(job.label+'：'+detail);if(job.index>=0)bundleFailures.value[job.index]=detail}
   }
-  if(failed.length){previewError.value=failed.join('；');message.warning('导入成功 '+success+' 张，失败 '+failed.length+' 张')}
+  if(failed.length){importResult.value='本次成功 '+success+' 张，失败 '+failed.length+' 张。'+failed.join('；');message.warning('导入成功 '+success+' 张，失败 '+failed.length+' 张')}
   else{showImport.value=false;message.success('已导入 '+success+' 张证书')}
   if(pending)message.warning(pending+' 张证书的网关或部署尚未完成，将自动重试')
  }finally{importing.value=false}

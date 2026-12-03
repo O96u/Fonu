@@ -66,7 +66,8 @@ try{
   else if(url.pathname==='/api/certificate-ssh-hosts'&&method==='POST'){const h=route.request().postDataJSON();const id=hostSequence++;sshHosts.push({id,name:h.name,ssh:{...h.ssh,password:'',has_password:true},references:[],credential_error:false,tested_at:'',test_ok:false});data={id}}
   else if(/^\/api\/certificate-ssh-hosts\/\d+$/.test(url.pathname)){const id=Number(url.pathname.split('/').pop());if(method==='PUT'){const h=route.request().postDataJSON();sshHosts=sshHosts.map(old=>old.id===id?{...old,name:h.name,ssh:{...h.ssh,password:'',has_password:true}}:old);data={id}}else if(method==='DELETE'){sshHosts=sshHosts.filter(h=>h.id!==id);data={ok:true}}}
   else if(/^\/api\/certificate-ssh-hosts\/\d+\/test$/.test(url.pathname)){const id=Number(url.pathname.split('/')[3]);sshHosts=sshHosts.map(h=>h.id===id?{...h,tested_at:new Date().toISOString(),test_ok:true}:h);data={ok:true}}
-  else if(url.pathname==='/api/certificates/import/bundle-preview'){const p=route.request().postDataJSON();data={pairs:p.files.length>=2?[{info:{Primary:'preview.example.test',Domains:['preview.example.test'],Wildcard:false,ExpiresAt:new Date(Date.now()+86400000*30).toISOString(),issuer:'测试 CA',not_before:new Date().toISOString()},certificate:'fixture-cert',private_key:'fixture-key'}]:[],warnings:[]}}
+  else if(url.pathname==='/api/certificates/import/bundle-preview'){const p=route.request().postDataJSON();const pair=domain=>({info:{Primary:domain,Domains:[domain],Wildcard:false,ExpiresAt:new Date(Date.now()+86400000*30).toISOString(),issuer:'测试 CA',not_before:new Date().toISOString()},certificate:'fixture-cert-'+domain,private_key:'fixture-key'});data={pairs:p.files.length>=2?[pair('preview.example.test'),...(p.files.length>=3?[pair('second.example.test')]:[])]:[],warnings:[]}}
+  else if(url.pathname==='/api/certificates/import'&&method==='POST'){const p=route.request().postDataJSON();if(p.certificate.includes('second.example.test'))return route.fulfill({status:400,json:{error:'模拟第二张导入失败'}});data={id:99,domain:'preview.example.test',domains:['preview.example.test'],status:'ok',acme_ca:'imported',expires_at:new Date(Date.now()+86400000*30).toISOString()}}
   else if(url.pathname==='/api/certificates/import/preview')data={Primary:'preview.example.test',Domains:['preview.example.test'],Wildcard:false,ExpiresAt:new Date(Date.now()+86400000*30).toISOString(),issuer:'测试 CA',not_before:new Date().toISOString()}
   else if(url.pathname==='/api/certificates/pending.example.test/deployment-history')data=[{id:1,domain:'pending.example.test',channel:'ssh',operation:'sync',ok:false,created_at:new Date().toISOString(),detail:'测试远程目录权限失败'}]
   else if(url.pathname==='/api/certificates/valid.example.test/deployment-history')data=[{id:2,domain:'valid.example.test',channel:'local',operation:'sync',ok:true,created_at:new Date().toISOString(),detail:''}]
@@ -633,6 +634,14 @@ try{
  await page.screenshot({path:'ui-screenshots/certificate-import-preview.png',fullPage:true})
  await importer.getByText('本机路径',{exact:true}).click()
  assert.equal(await importer.getByRole('button',{name:'导入证书',exact:true}).isDisabled(),true)
+ await importer.getByText('文件导入',{exact:true}).click()
+ await importer.getByTestId('certificate-bundle-file').setInputFiles({name:'second.pem',mimeType:'text/plain',buffer:Buffer.from('other-fixture')})
+ await importer.getByText('second.example.test',{exact:true}).waitFor()
+ await importer.getByRole('button',{name:'全选可导入',exact:true}).click()
+ await importer.getByRole('button',{name:'导入 2 张证书',exact:true}).click()
+ await importer.getByText('模拟第二张导入失败',{exact:true}).waitFor()
+ await importer.getByText('已导入',{exact:true}).waitFor()
+ assert.equal(await importer.getByRole('button',{name:'导入证书',exact:true}).isEnabled(),true)
  await importer.getByRole('button',{name:'取消',exact:true}).click()
  assert.deepEqual(errors,[])
  console.log('Proxy workspace: independent toggles, domain search, group creation, list/cards, narrow width and screenshot capture passed')
