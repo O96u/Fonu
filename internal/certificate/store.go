@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
  "math"
+ "reflect"
 	"strings"
 	"time"
 
@@ -182,10 +183,20 @@ func (s *Store) UpdateMeta(ctx context.Context, domain, name string, cfg ExportC
 	}
 	var renewal any
  if len(states)>0{state:=states[0];state.ThresholdDays=0;state.NextCheckAt=nil;b,e:=json.Marshal(state);if e!=nil{return e};renewal=string(b)}
- _, err = s.db.ExecContext(ctx, `
+ tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
+ var oldRaw string
+ if err=tx.QueryRowContext(ctx,"SELECT export_json FROM certificates WHERE domain=?",domain).Scan(&oldRaw);err!=nil{return err}
+ old,decodeErr:=s.decodeExportConfig(oldRaw)
+ localChanged:=old.Enabled!=cfg.Enabled||!reflect.DeepEqual(old.Targets,cfg.Targets)||old.OnChangeShell!=cfg.OnChangeShell
+ priorSSH,nextSSH:=old.SSH,cfg.SSH
+ priorSSH.LastError="";nextSSH.LastError="";priorSSH.LastSyncAt="";nextSSH.LastSyncAt=""
+ sshChanged:=decodeErr!=nil||!reflect.DeepEqual(priorSSH,nextSSH)
+ if localChanged{if _,err=tx.ExecContext(ctx,"DELETE FROM cert_deployment_targets WHERE domain=? AND channel IN ('local','local-hook')",domain);err!=nil{return err}}
+ if sshChanged{if _,err=tx.ExecContext(ctx,"DELETE FROM cert_deployment_targets WHERE domain=? AND channel IN ('ssh','ssh-hook')",domain);err!=nil{return err}}
+ _,err=tx.ExecContext(ctx,`
   UPDATE certificates SET name=?, export_json=?, renewal_json=COALESCE(?,renewal_json), updated_at=datetime('now') WHERE domain=?
  `,strings.TrimSpace(name),raw,renewal,domain)
-	return err
+ if err!=nil{return err};return tx.Commit()
 }
 
 func (s *Store) Delete(ctx context.Context, domain string) error {

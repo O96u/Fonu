@@ -11,6 +11,7 @@ export type CertSSHExportFormModel = {
   password: string
   has_password?: boolean
   private_key: string
+  private_key_path?:string
   has_private_key?: boolean
   private_key_passphrase: string
   has_passphrase?: boolean
@@ -81,6 +82,7 @@ export function loadExportFormFromSettings(settings?: CertExportSettings): CertE
       password: '',
       has_password: ssh?.has_password,
       private_key: '',
+      private_key_path:ssh?.private_key_path,
       has_private_key: ssh?.has_private_key,
       private_key_passphrase: '',
       has_passphrase: ssh?.has_passphrase,
@@ -114,6 +116,7 @@ export function exportPayload(form: CertExportFormModel): CertExportSettings {
       auth_type: form.ssh.auth_type,
       password: form.ssh.password,
       private_key: form.ssh.private_key.trim(),
+      private_key_path:form.ssh.private_key_path,
       private_key_passphrase: form.ssh.private_key_passphrase,
       remote_dir: form.ssh.remote_dir.trim(),
       on_upload_shell: form.ssh.on_upload_shell.trim(),

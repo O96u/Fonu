@@ -18,7 +18,7 @@
           <div class="cert-export-panel__block">
             <div class="cert-export-panel__label">目标目录</div>
             <p class="cert-export-panel__tip">
-              {{ exportTip }}
+              {{ exportTip }} 最终文件位于目标目录 / 域名目录 / fullchain.pem、privatekey.pem。
             </p>
             <p v-if="suggestedExportTargets.length" class="cert-export-panel__tip cert-export-panel__tip--muted">
               {{ deployKind === 'fnos' ? '已授权目录' : '建议路径' }}：{{ suggestedExportTargets.join('、') }}
@@ -167,6 +167,7 @@
                 />
               </div>
             </n-form-item>
+            <n-form-item v-if="form.ssh.private_key_path" label="历史私钥文件路径" :show-feedback="false"><n-input v-model:value="form.ssh.private_key_path" size="small"/></n-form-item>
             <n-form-item label="私钥口令" :show-feedback="false">
               <n-input
                 v-model:value="form.ssh.private_key_passphrase"

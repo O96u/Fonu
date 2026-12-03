@@ -78,6 +78,8 @@ func(s *Store) ResolveSSH(ctx context.Context,cfg SSHExportConfig)(SSHExportConf
  return conn,nil
 }
 func(s *Store) ValidateDeployment(ctx context.Context,cfg ExportConfig,certsDir string)(ExportConfig,error){
+ if cfg.SSH.HostID<=0&&cfg.SSH.Enabled{return cfg,fmt.Errorf("请先在 SSH 主机管理中保存并选择主机")}
+ if cfg.SSH.HostID<=0{cfg.SSH=deploymentReference(cfg.SSH,0)}
  if cfg.SSH.HostID>0{
   // Validate the reference even if temporarily disabled.
   if _,_,err:=s.readSSHHost(ctx,cfg.SSH.HostID);err!=nil{return cfg,err}

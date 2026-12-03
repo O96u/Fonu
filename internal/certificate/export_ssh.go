@@ -155,7 +155,8 @@ func mergeSSHSecrets(newSSH, oldSSH SSHExportConfig) SSHExportConfig {
  sameIdentity:=strings.EqualFold(strings.TrimSpace(newSSH.Host),strings.TrimSpace(oldSSH.Host))&&newSSH.Normalize().Port==oldSSH.Normalize().Port&&newSSH.Username==oldSSH.Username&&newSSH.HostKeyFingerprint==oldSSH.HostKeyFingerprint&&newSSH.Normalize().AuthType==oldSSH.Normalize().AuthType
  if !sameIdentity{oldSSH.Password="";oldSSH.PrivateKey="";oldSSH.PrivateKeyPassphrase="";newSSH.HasPassword=false;newSSH.HasPrivateKey=false;newSSH.HasPassphrase=false}
  if !sameIdentity||newSSH.ProxyHost!=oldSSH.ProxyHost||newSSH.Normalize().ProxyPort!=oldSSH.Normalize().ProxyPort||newSSH.ProxyUsername!=oldSSH.ProxyUsername||newSSH.ProxyType!=oldSSH.ProxyType{oldSSH.ProxyPassword="";newSSH.HasProxyPassword=false}
- if newSSH.PrivateKey!=""{oldSSH.PrivateKeyPassphrase=""}
+ if sameIdentity&&newSSH.PrivateKey==""&&newSSH.PrivateKeyPath==""{newSSH.PrivateKeyPath=oldSSH.PrivateKeyPath}
+ if newSSH.PrivateKey!=""{oldSSH.PrivateKeyPassphrase="";newSSH.PrivateKeyPath=""}
 
 	if newSSH.Password == "" && oldSSH.Password != "" {
 		newSSH.Password = oldSSH.Password

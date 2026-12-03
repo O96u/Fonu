@@ -1,1 +1,1 @@
-v3 validation: certificate renewal lifecycle, independent stage retries, restart recovery, CA Retry-After, precise expiry and certificate UI regression
+v3 validation: certificate deployment and SSH host management, encrypted migration and backup restore, import preview and pair recovery, target checkpoints

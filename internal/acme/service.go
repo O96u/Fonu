@@ -935,3 +935,12 @@ func(s *Service) Deploy(ctx context.Context,domain string)(certstore.Record,erro
  if err=s.store.SaveRenewal(ctx,domain,st,nil);err!=nil{return rec,err}
  rec.Renewal=st;return s.finishRenewal(ctx,rec,s.renewActions())
 }
+
+func(s *Service) SaveSSHHost(ctx context.Context,h certstore.SSHHost)(int64,error){
+ if !s.operationMu.TryLock(){return 0,fmt.Errorf("已有证书操作正在执行，请稍后重试")};defer s.operationMu.Unlock()
+ return s.certExport.SaveSSHHost(ctx,h)
+}
+func(s *Service) DeleteSSHHost(ctx context.Context,id int64)error{
+ if !s.operationMu.TryLock(){return fmt.Errorf("已有证书操作正在执行，请稍后重试")};defer s.operationMu.Unlock()
+ return s.certExport.DeleteSSHHost(ctx,id)
+}

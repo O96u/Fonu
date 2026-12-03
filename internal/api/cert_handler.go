@@ -267,11 +267,11 @@ func(h *CertHandler) SaveSSHHost(w http.ResponseWriter,r *http.Request){
  if err:=json.NewDecoder(r.Body).Decode(&req);err!=nil{writeError(r,w,400,"请求格式无效");return}
  req.ID=0
  if r.Method=="PUT"{id,err:=strconv.ParseInt(r.PathValue("id"),10,64);if err!=nil||id<=0{writeError(r,w,400,"主机 ID 无效");return};req.ID=id}
- id,err:=h.export.SaveSSHHost(r.Context(),req);if err!=nil{writeError(r,w,400,err.Error());return};writeJSON(w,200,map[string]int64{"id":id})
+ id,err:=h.svc.SaveSSHHost(r.Context(),req);if err!=nil{writeError(r,w,400,err.Error());return};writeJSON(w,200,map[string]int64{"id":id})
 }
 func(h *CertHandler) DeleteSSHHost(w http.ResponseWriter,r *http.Request){
  id,err:=strconv.ParseInt(r.PathValue("id"),10,64);if err!=nil||id<=0{writeError(r,w,400,"主机 ID 无效");return}
- if err=h.export.DeleteSSHHost(r.Context(),id);err!=nil{writeError(r,w,400,err.Error());return};writeJSON(w,200,map[string]bool{"ok":true})
+ if err=h.svc.DeleteSSHHost(r.Context(),id);err!=nil{writeError(r,w,400,err.Error());return};writeJSON(w,200,map[string]bool{"ok":true})
 }
 func(h *CertHandler) TestSSHHost(w http.ResponseWriter,r *http.Request){
  id,err:=strconv.ParseInt(r.PathValue("id"),10,64);if err!=nil||id<=0{writeError(r,w,400,"主机 ID 无效");return}
