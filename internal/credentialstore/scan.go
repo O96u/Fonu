@@ -89,6 +89,20 @@ func Scan(ctx context.Context,conn Querier)([]Entry,error){
    }};return nil
   });err!=nil{return nil,err}
  }
+ if ok,err:=hasColumn("cert_ssh_hosts","config_json");err!=nil{return nil,err}else if ok{
+  if err:=read("SELECT CAST(id AS TEXT),config_json FROM cert_ssh_hosts ORDER BY id",func(id,raw string)error{
+   var config map[string]json.RawMessage;if err:=json.Unmarshal([]byte(raw),&config);err!=nil{return err}
+   var enc string;if v,ok:=config["ssh_secrets_encrypted"];ok{if err:=json.Unmarshal(v,&enc);err!=nil{return err}}
+   if enc!=""{items=append(items,Entry{"SSH 主机 #"+id,enc,func(ctx context.Context,tx *sql.Tx,value string)error{
+    if value==""{
+     if _,err:=tx.ExecContext(ctx,"UPDATE cert_ssh_hosts SET config_json=json_remove(config_json,'$.ssh_secrets_encrypted','$.ssh.has_password','$.ssh.has_private_key','$.ssh.has_passphrase','$.ssh.has_proxy_password'),tested_at='',test_ok=0 WHERE id=?",id);err!=nil{return err}
+     _,err:=tx.ExecContext(ctx,"UPDATE certificates SET export_json=json_set(export_json,'$.ssh.enabled',json('false')) WHERE CAST(json_extract(export_json,'$.ssh.host_id') AS INTEGER)=CAST(? AS INTEGER)",id);return err
+    }
+    _,err:=tx.ExecContext(ctx,"UPDATE cert_ssh_hosts SET config_json=json_set(config_json,'$.ssh_secrets_encrypted',?) WHERE id=?",value,id);return err
+   }})}
+   return nil
+  });err!=nil{return nil,err}
+ }
  return items,nil
 }
 

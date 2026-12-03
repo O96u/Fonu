@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+ "strconv"
 
 	certstore "github.com/fonu/fonu/internal/certificate"
 	"github.com/fonu/fonu/internal/acme"
@@ -260,4 +261,23 @@ func(h *CertHandler) PreviewImport(w http.ResponseWriter,r *http.Request){
  info,err:=h.svc.PreviewImport(r.Context(),req.Certificate,req.PrivateKey,req.CertPath,req.KeyPath)
  if err!=nil{writeError(r,w,400,err.Error());return}
  w.Header().Set("Cache-Control","no-store");writeJSON(w,200,info)
+}
+
+func(h *CertHandler) SSHHosts(w http.ResponseWriter,r *http.Request){
+ rows,err:=h.export.ListSSHHosts(r.Context());if err!=nil{writeError(r,w,500,"读取 SSH 主机失败");return};w.Header().Set("Cache-Control","no-store");writeJSON(w,200,rows)
+}
+func(h *CertHandler) SaveSSHHost(w http.ResponseWriter,r *http.Request){
+ var req certstore.SSHHost;r.Body=http.MaxBytesReader(w,r.Body,2<<20)
+ if err:=json.NewDecoder(r.Body).Decode(&req);err!=nil{writeError(r,w,400,"请求格式无效");return}
+ req.ID=0
+ if r.Method=="PUT"{id,err:=strconv.ParseInt(r.PathValue("id"),10,64);if err!=nil||id<=0{writeError(r,w,400,"主机 ID 无效");return};req.ID=id}
+ id,err:=h.export.SaveSSHHost(r.Context(),req);if err!=nil{writeError(r,w,400,err.Error());return};writeJSON(w,200,map[string]int64{"id":id})
+}
+func(h *CertHandler) DeleteSSHHost(w http.ResponseWriter,r *http.Request){
+ id,err:=strconv.ParseInt(r.PathValue("id"),10,64);if err!=nil||id<=0{writeError(r,w,400,"主机 ID 无效");return}
+ if err=h.export.DeleteSSHHost(r.Context(),id);err!=nil{writeError(r,w,400,err.Error());return};writeJSON(w,200,map[string]bool{"ok":true})
+}
+func(h *CertHandler) TestSSHHost(w http.ResponseWriter,r *http.Request){
+ id,err:=strconv.ParseInt(r.PathValue("id"),10,64);if err!=nil||id<=0{writeError(r,w,400,"主机 ID 无效");return}
+ if err=h.export.TestSSHHost(r.Context(),id);err!=nil{writeError(r,w,400,err.Error());return};writeJSON(w,200,map[string]bool{"ok":true})
 }

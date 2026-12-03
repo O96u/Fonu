@@ -35,7 +35,7 @@ func moduleFor(label string)string{
  case strings.HasPrefix(label,"DDNS "):return "ddns"
  case strings.HasPrefix(label,"DNSHE "):return "dnshe"
  case strings.HasPrefix(label,"FRP "):return "frp"
- case strings.HasPrefix(label,"证书部署 "):return "certificate"
+ case strings.HasPrefix(label,"证书部署 ")||strings.HasPrefix(label,"SSH 主机 "):return "certificate"
  default:return "notify"
  }
 }

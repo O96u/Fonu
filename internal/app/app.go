@@ -115,6 +115,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		return nil, fmt.Errorf("migrate certificate deployment credentials: %w", err)
 	}
 
+ if err:=certStore.MigrateSSHHosts(context.Background());err!=nil{conn.Close();return nil,fmt.Errorf("migrate SSH hosts: %w",err)}
 	// Historical storage is accessed only by upgrade recovery.
 
 	proxySvc := service.NewProxyService(cfg, conn, proxyStore, certStore, settingsStore)

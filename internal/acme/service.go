@@ -327,7 +327,7 @@ func (s *Service) Import(ctx context.Context, certPEM, keyPEM, certFile, keyFile
 		return certstore.Record{}, err
 	}
 
- norm,err:=export.Normalize(s.cfg.CertsDir());if err!=nil{return certstore.Record{},err}
+ norm,err:=s.store.ValidateDeployment(ctx,export,s.cfg.CertsDir());if err!=nil{return certstore.Record{},err}
  if err=s.store.CheckStorageConflict(ctx,info.Primary,info.Domains,false);err!=nil{return certstore.Record{},err}
  if err:=ctx.Err();err!=nil{return certstore.Record{},err}
 	unlockPublication:=s.proxySvc.LockCertificateMutation()
@@ -382,7 +382,7 @@ func (s *Service) Renew(ctx context.Context,domain,ca string)(certstore.Record,e
  domain=strings.ToLower(strings.TrimSpace(strings.TrimPrefix(domain,"*.")))
  if domain==""{return certstore.Record{},fmt.Errorf("请选择要续签的证书域名")}
  rec,err:=s.store.GetForRenewal(ctx,domain);if err!=nil{return rec,err}
- if rec.ACMECA=="imported"{return rec,fmt.Errorf("手动导入的证书无法自动续签，请重新导入")}
+ if rec.ACMECA=="imported"&&!rec.Renewal.Pending(){return rec,fmt.Errorf("手动导入的证书无法自动续签，请重新导入")}
  runCtx,cancel:=context.WithTimeout(ctx,30*time.Minute);defer cancel()
  out,err:=s.renewLocked(runCtx,rec,ca,s.renewActions())
  decorateRenewal(&out,s.renewThreshold(ctx),time.Now())
@@ -558,7 +558,7 @@ func (s *Service) UpdateMeta(ctx context.Context, domain, name string, export ce
 		export.SSH.LastError = existing.Export.SSH.LastError
 	}
 	export = certstore.MergeExportSecrets(export, existing.Export)
-	norm, err := export.Normalize(s.cfg.CertsDir())
+	norm, err := s.store.ValidateDeployment(ctx,export,s.cfg.CertsDir())
 	if err != nil {
 		return certstore.Record{}, err
 	}

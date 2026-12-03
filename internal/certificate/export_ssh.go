@@ -13,6 +13,7 @@ const (
 )
 
 type SSHExportConfig struct {
+ HostID int64 `json:"host_id,omitempty"`
 	Enabled              bool   `json:"enabled"`
 	Host                 string `json:"host"`
 	HostKeyFingerprint string `json:"host_key_fingerprint,omitempty"`
@@ -61,6 +62,7 @@ func (s SSHExportConfig) Normalize() SSHExportConfig {
 		}
 	}
 	return SSHExportConfig{
+  HostID:s.HostID,
 		Enabled:              s.Enabled,
 		Host:                 strings.TrimSpace(s.Host),
 		HostKeyFingerprint: strings.TrimSpace(s.HostKeyFingerprint),
@@ -92,7 +94,11 @@ func (s SSHExportConfig) Validate() error {
 	if !s.Enabled {
 		return nil
 	}
-	if s.Host == "" {
+	if s.HostID>0{
+  if !strings.HasPrefix(s.RemoteDir,"/"){return fmt.Errorf("SSH 远程目录须为绝对路径")}
+  return nil
+ }
+ if s.Host == "" {
 		return fmt.Errorf("SSH 主机不能为空")
 	}
 	if s.Username == "" {
@@ -144,6 +150,7 @@ func MergeExportSecrets(newCfg, oldCfg ExportConfig) ExportConfig {
 }
 
 func mergeSSHSecrets(newSSH, oldSSH SSHExportConfig) SSHExportConfig {
+ if newSSH.HostID>0{return SSHExportConfig{HostID:newSSH.HostID,Enabled:newSSH.Enabled,RemoteDir:newSSH.RemoteDir,OnUploadShell:newSSH.OnUploadShell,LastSyncAt:newSSH.LastSyncAt,LastError:newSSH.LastError}}
  sameIdentity:=strings.EqualFold(strings.TrimSpace(newSSH.Host),strings.TrimSpace(oldSSH.Host))&&newSSH.Normalize().Port==oldSSH.Normalize().Port&&newSSH.Username==oldSSH.Username&&newSSH.HostKeyFingerprint==oldSSH.HostKeyFingerprint&&newSSH.Normalize().AuthType==oldSSH.Normalize().AuthType
  if !sameIdentity{oldSSH.Password="";oldSSH.PrivateKey="";oldSSH.PrivateKeyPassphrase="";newSSH.HasPassword=false;newSSH.HasPrivateKey=false;newSSH.HasPassphrase=false}
  if !sameIdentity||newSSH.ProxyHost!=oldSSH.ProxyHost||newSSH.Normalize().ProxyPort!=oldSSH.Normalize().ProxyPort||newSSH.ProxyUsername!=oldSSH.ProxyUsername||newSSH.ProxyType!=oldSSH.ProxyType{oldSSH.ProxyPassword="";newSSH.HasProxyPassword=false}

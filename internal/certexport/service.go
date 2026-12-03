@@ -69,7 +69,7 @@ func (s *Service) SaveExport(ctx context.Context, domain string, cfg certstore.E
  if err!=nil{return certstore.Record{},err}
  if existing.ExportCredentialError!=""{return existing,fmt.Errorf("旧 SSH 凭据无法解密，请在证书编辑中确认替换")}
  cfg=certstore.MergeExportSecrets(cfg,existing.Export)
-	norm, err := cfg.Normalize(s.cfg.CertsDir())
+	norm, err := s.certs.ValidateDeployment(ctx,cfg,s.cfg.CertsDir())
 	if err != nil {
 		return certstore.Record{}, err
 	}
@@ -126,7 +126,7 @@ func (s *Service) syncRecordChannel(ctx context.Context,rec certstore.Record,rem
 
 	if (channel==""||channel=="ssh")&&cfg.SSH.Enabled {
   var err error
-  if rec.ExportCredentialError!=""{err=fmt.Errorf("SSH 部署凭据无法解密")}else{err=syncSSHUpload(ctx,cfg.SSH,s.cfg.CertsDir(),names,display,remove)}
+  if rec.ExportCredentialError!=""{err=fmt.Errorf("SSH 部署凭据无法解密")}else{var resolved certstore.SSHExportConfig;resolved,err=s.certs.ResolveSSH(ctx,cfg.SSH);if err==nil{err=syncSSHUpload(ctx,resolved,s.cfg.CertsDir(),names,display,remove)}}
 		s.recordSSHSyncResult(ctx, rec.Domain, err)
 		s.recordDeployment(ctx, rec.Domain, "ssh", remove, err)
 		if err != nil && firstErr == nil {
@@ -193,8 +193,20 @@ func (s *Service) recordDeployment(ctx context.Context, domain, channel string, 
 func (s *Service) DeploymentHistory(ctx context.Context, domain string) ([]certstore.DeploymentEvent,error) { return s.certs.DeploymentHistory(ctx,domain) }
 func (s *Service) TestSSH(ctx context.Context, domain string, cfg certstore.SSHExportConfig) error {
 	if domain != "" { old, err := s.certs.GetByDomain(ctx,domain); if err != nil { return err }; cfg = certstore.MergeExportSecrets(certstore.ExportConfig{SSH:cfg},old.Export).SSH }
-	cfg.Enabled = true
-	cfg = cfg.Normalize()
+	var err error;cfg,err=s.certs.ResolveSSH(ctx,cfg);if err!=nil{return err}
+ cfg.Enabled = true
+ cfg = cfg.Normalize()
 	if err := cfg.Validate(); err != nil { return err }
 	return testSSH(ctx,cfg)
+}
+
+func(s *Service) ListSSHHosts(ctx context.Context)([]certstore.SSHHost,error){return s.certs.ListSSHHosts(ctx)}
+func(s *Service) SaveSSHHost(ctx context.Context,h certstore.SSHHost)(int64,error){s.deploymentMu.Lock();defer s.deploymentMu.Unlock();return s.certs.SaveSSHHost(ctx,h)}
+func(s *Service) DeleteSSHHost(ctx context.Context,id int64)error{s.deploymentMu.Lock();defer s.deploymentMu.Unlock();return s.certs.DeleteSSHHost(ctx,id)}
+func(s *Service) TestSSHHost(ctx context.Context,id int64)error{
+ cfg,raw,err:=s.certs.SSHHostForTest(ctx,id);if err!=nil{return err}
+ ctx,cancel:=context.WithTimeout(ctx,30*time.Second);defer cancel()
+ client,err:=sshClientConn(ctx,cfg);if err==nil{client.Close()}
+ saveCtx,cancelSave:=context.WithTimeout(context.WithoutCancel(ctx),5*time.Second);defer cancelSave()
+ if saveErr:=s.certs.SaveSSHHostTest(saveCtx,id,raw,err==nil);saveErr!=nil{return saveErr};return err
 }
