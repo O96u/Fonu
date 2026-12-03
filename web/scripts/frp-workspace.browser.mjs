@@ -22,7 +22,7 @@ try {
   page.on('pageerror', err => errors.push(err.message))
   let cfg = {
     enabled: true, server_addr: 'frp.example.com', server_port: 7000,
-    auth_token: '********', has_auth_token: true, tls_enabled: true,
+    auth_token: '********', has_auth_token: true, auth_token_state: 'valid', tls_enabled: true,
     custom_domains: ['nas.example.com'],
     tcp_proxies: [
       { id: 'ssh1', name: 'ssh', protocol: 'tcp', local_ip: '192.168.1.10', local_port: 22, remote_port: 60022, enabled: true },
@@ -56,7 +56,13 @@ try {
     return route.fulfill({ json: data })
   })
   await page.addInitScript(() => { localStorage.setItem('fonu-theme','light'); localStorage.setItem('fonu-nav-collapsed','true') })
+  // Invalid saved credentials must be visible even when the service is disabled.
+  const goodCfg={...cfg}
+  cfg={...cfg,enabled:false,auth_token:'',has_auth_token:false,auth_token_state:'invalid'}
   await page.goto(base + '/frp')
+  await page.getByText('FRP 认证 Token 无法解密。',{exact:false}).waitFor()
+  cfg=goodCfg
+  await page.reload()
   await page.getByTestId('frp-dashboard').waitFor({ state: 'visible' })
   await page.locator('.dash-web .dash-service-row').filter({ hasText: 'nas.example.com' }).waitFor()
   await page.locator('.dash-log-preview').filter({ hasText: 'login success' }).waitFor()

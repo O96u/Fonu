@@ -710,6 +710,7 @@ export interface FRPConfig {
   server_port: number
   auth_token: string
   has_auth_token: boolean
+  auth_token_state?: 'valid' | 'invalid' | 'missing'
   tls_enabled: boolean
   custom_domains: string[]
   tcp_proxies: FRPTCPProxy[]
@@ -721,6 +722,7 @@ export interface FRPResponse {
   server_port: number
   auth_token: string
   has_auth_token: boolean
+  auth_token_state?: 'valid' | 'invalid' | 'missing'
   tls_enabled: boolean
   custom_domains: string[]
   tcp_proxies: FRPTCPProxy[]

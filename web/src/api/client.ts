@@ -103,7 +103,11 @@ async function requestWithSignal<T>(path: string, init?: RequestInit, signal?: A
   if (response.status === 204) {
     return undefined as T
   }
-  return (await response.json()) as T
+  const result=(await response.json()) as T
+  if (init?.method && /^(POST|PUT|PATCH|DELETE)$/i.test(init.method) && /^\/api\/(?:frp(?:\/|$)|ddns(?:\/|$)|dnshe(?:\/|$)|certificates(?:\/|$)|settings(?:$|\/notify))/.test(path)) {
+    window.dispatchEvent(new Event('fonu:credentials-changed'))
+  }
+  return result
 }
 
 export interface DDNSNetworkConfig {
@@ -122,7 +126,10 @@ export interface NativeCompatibility {waf_off?:number;waf_detect?:number;waf_blo
 export interface NativeLiveStatus {state:string;listeners:number;revision:number;connections?:number;retired_connections?:number;waf_engines?:number;metrics?:{requests:number;active:number;completed:number;forbidden:number;rate_limited:number;bad_gateway:number;unavailable:number;gateway_timeout:number;upstream_5xx:number;waf_requests:number;waf_blocked:number;waf_partial:number;waf_overload:number;waf_micros:number;whitelist_requests?:number;waf_whitelist_detect?:number;waf_whitelist_skip?:number}}
 export interface NativeGatewayStatus {live?:NativeLiveStatus;live_partial?:number;live_partial_blocked?:number;access_completed?:number;access_failed?:number;production_engine:string;state:'disabled'|'running'|'error';address?:string;mode:'off'|'detect'|'block';coraza_version:string;crs_version:string;error?:string;requests:number;matches:number;blocks:number;partial:number;dropped_events:number;body_limit:number}
 export interface NativeGatewayTest {normal_status:number;detect_status:number;block_status:number;rule_ids:number[];detect_rule_ids:number[];passed:boolean}
+export type CredentialModule='frp'|'ddns'|'dnshe'|'notify'|'certificate'
+export interface CredentialStatusReport {items:{module:CredentialModule;label:string;state:'valid'|'invalid'|'missing'}[];valid:number;invalid:number}
 export const api = {
+  getCredentialStatus: (signal?:AbortSignal) => request<CredentialStatusReport>('/api/credentials/status',{signal}),
   getWAFSummary:(serviceId?:number)=>request<WAFSummary>('/api/waf/summary'+(serviceId?`?service_id=${serviceId}`:'')),
   getWAFProfiles:()=>request<WAFProfileState>('/api/waf/profiles'),
   async downloadWAFRule(name:string) {
@@ -507,8 +514,8 @@ export const api = {
     return request<FsDirListResponse>(`/api/fs/directories${suffix}`)
   },
 
-  listLocalBackups: (signal?:AbortSignal) => request<{name:string;kind:'manual'|'auto';size:number;created_at:string}[]>('/api/backup/local',{signal}),
-  createLocalBackup: () => request<{name:string}>('/api/backup/local',{method:'POST'},BACKUP_REQUEST_TIMEOUT_MS),
+  listLocalBackups: (signal?:AbortSignal) => request<{name:string;kind:'manual'|'auto';size:number;created_at:string;credential_warnings?:string[]}[]>('/api/backup/local',{signal}),
+  createLocalBackup: () => request<{name:string;credential_warnings?:string[]}>('/api/backup/local',{method:'POST'},BACKUP_REQUEST_TIMEOUT_MS),
   deleteLocalBackup: (name:string) => request<{message:string}>('/api/backup/local/'+encodeURIComponent(name),{method:'DELETE'}),
   restoreLocalBackup: (name:string) => request<{message:string;ignored?:string[]}>('/api/backup/local/'+encodeURIComponent(name)+'/restore',{method:'POST'},BACKUP_REQUEST_TIMEOUT_MS),
   getBackupKey: () => request<{key:string}>('/api/backup/key',{method:'POST'}),
@@ -516,13 +523,17 @@ export const api = {
     const filename = `fonu-backup-${new Date().toISOString().slice(0, 10)}.tar.gz`
     const url = `/api/backup/export?t=${Date.now()}`
     if (!window.isSecureContext) {
+      // Native download avoids buffering large archives on non-secure NAS origins.
+      // The preflight is advisory; the exact snapshot report is embedded in the archive.
+      const report=await api.getCredentialStatus()
+      if(report.invalid>0&&report.valid===0)throw new Error('当前密钥无法解密任何已保存凭据，请先检查凭据配置')
       const link = document.createElement('a')
       link.href = url
       link.download = filename
       document.body.appendChild(link)
       link.click()
       link.remove()
-      return
+      return report.invalid
     }
     const response = await fetch(url, { credentials: 'include' })
     if (!response.ok) {
@@ -554,6 +565,7 @@ export const api = {
     link.click()
     link.remove()
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+    return Number(response.headers.get('X-Fonu-Credential-Warnings')||0)
   },
 
   restoreBackup(file: File, onProgress?: (percent: number) => void, originalKey = '') {

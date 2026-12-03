@@ -1,1 +1,1 @@
-v3 validation: shared encrypted credential catalog, partial-failure backup with portable report, safe restore and startup diagnostics
+v3 validation: shared credential catalog, warning-preserving backups, mixed-key restore, FRP invalid token protection, credential health panels and startup notice

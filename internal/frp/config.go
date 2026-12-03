@@ -23,6 +23,7 @@ type Config struct {
 	ServerPort    int        `json:"server_port"`
 	AuthToken     string     `json:"auth_token"`
 	HasAuthToken  bool       `json:"has_auth_token"`
+ AuthTokenState secret.CredentialState `json:"auth_token_state"`
 	TLSEnabled    bool       `json:"tls_enabled"`
 	CustomDomains []string   `json:"custom_domains"`
 	TCPProxies    []TCPProxy `json:"tcp_proxies"`
@@ -63,8 +64,10 @@ func (s *Store) Load(ctx context.Context) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	encToken, _ := s.settings.Get(ctx, settings.KeyFRPAuthToken)
-	hasToken := strings.TrimSpace(encToken) != ""
+	encToken, err := s.settings.Get(ctx, settings.KeyFRPAuthToken)
+ if err!=nil{return Config{},err}
+ state:=secret.State(s.secretBox,encToken)
+ hasToken := state==secret.CredentialValid
 	token := ""
 	if hasToken {
 		token = maskedToken
@@ -75,6 +78,7 @@ func (s *Store) Load(ctx context.Context) (Config, error) {
 		ServerPort:    serverPort,
 		AuthToken:     token,
 		HasAuthToken:  hasToken,
+ AuthTokenState: state,
 		TLSEnabled:    tlsEnabled,
 		CustomDomains: domains,
 		TCPProxies:    tcpProxies,
@@ -86,18 +90,23 @@ func (s *Store) LoadRuntime(ctx context.Context) (Config, string, error) {
 	if err != nil {
 		return Config{}, "", err
 	}
-	if !cfg.HasAuthToken {
+	if cfg.AuthTokenState==secret.CredentialInvalid{return cfg,"",fmt.Errorf("FRP 认证 Token 无法解密，请重新填写并保存")}
+ if !cfg.HasAuthToken {
 		return cfg, "", nil
 	}
 	enc, _ := s.settings.Get(ctx, settings.KeyFRPAuthToken)
 	plain, err := s.secretBox.Decrypt(enc)
 	if err != nil {
-		return cfg, "", secret.DecryptHint(err)
+		return cfg, "", fmt.Errorf("FRP 认证 Token 无法解密，请重新填写并保存")
 	}
 	return cfg, plain, nil
 }
 
 func (s *Store) Save(ctx context.Context, in SaveInput, keepToken bool) error {
+ if in.Enabled&&(strings.TrimSpace(in.AuthToken)==""||strings.TrimSpace(in.AuthToken)==maskedToken){
+  enc,err:=s.settings.Get(ctx,settings.KeyFRPAuthToken);if err!=nil{return err}
+  if secret.State(s.secretBox,enc)==secret.CredentialInvalid{return fmt.Errorf("FRP 认证 Token 无法解密，请重新填写并保存")}
+ }
 	if err := validateSaveInput(in, keepToken); err != nil {
 		return err
 	}

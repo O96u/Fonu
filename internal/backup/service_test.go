@@ -453,7 +453,8 @@ func TestPartialCredentialFailureBackupPreservesCiphertextAndRestoreRepairs(t *t
  if err:=secret.SaveStoredKey(dir,key);err!=nil{t.Fatal(err)}
  conn,err:=db.Open(filepath.Join(dir,"fonu.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
  box,_:=secret.NewBox(key);good,_:=box.Encrypt("telegram-fixture")
- if _,err=conn.Exec("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT); INSERT INTO settings VALUES('frp_auth_token','invalid-ciphertext'),('frp_enabled','true'),('notify_telegram_token',?)",good);err!=nil{t.Fatal(err)}
+ if _,err=conn.Exec("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT)");err!=nil{t.Fatal(err)}
+ if _,err=conn.Exec("INSERT INTO settings VALUES('frp_auth_token','invalid-ciphertext'),('frp_enabled','true'),('notify_telegram_token',?)",good);err!=nil{t.Fatal(err)}
  svc:=New(dir,"",key)
  row,err:=svc.CreateLocal(ctx);if err!=nil{t.Fatal(err)}
  if len(row.CredentialWarnings)!=1||row.CredentialWarnings[0]!="FRP 认证 Token"{t.Fatalf("wrong report: %+v",row)}

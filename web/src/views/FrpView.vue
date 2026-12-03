@@ -15,6 +15,7 @@
 
   <n-spin v-else :show="loading">
     <div class="frp-page">
+      <n-alert v-if="frpForm.auth_token_state==='invalid'" type="warning" :bordered="false">FRP 认证 Token 无法解密。请在连接设置中重新填写并保存；不要重置系统密钥。 <n-button size="tiny" @click="routeTab='connection'">连接设置</n-button></n-alert>
       <FonuCard flush class="workspace-overview dashboard-hero" data-testid="frp-overview">
         <div class="hero-grid">
           <section class="hero-service" :class="statusHeroClass">
@@ -147,10 +148,12 @@
                   <div class="settings-field">
                     <div class="settings-field__label frp-secret-label">
                       <span>认证 Token <span class="required">*</span></span>
-                      <n-tag v-if="frpForm.has_auth_token" size="small" type="success" :bordered="false">{{ CONFIGURED_SECRET_TAG }}</n-tag>
+                      <n-tag v-if="frpForm.auth_token_state==='invalid'" size="small" type="warning" :bordered="false">凭据失效</n-tag>
+                      <n-tag v-else-if="frpForm.has_auth_token" size="small" type="success" :bordered="false">{{ CONFIGURED_SECRET_TAG }}</n-tag>
+                      <n-tag v-else size="small" :bordered="false">未配置</n-tag>
                     </div>
-                    <n-input v-model:value="frpForm.auth_token" type="password" show-password-on="click" :disabled="busy" :placeholder="frpForm.has_auth_token ? CONFIGURED_SECRET_PLACEHOLDER : '与 frps 配置一致'" />
-                    <p class="field-hint field-hint--inline">留空保留已保存的 Token。</p>
+                    <n-input v-model:value="frpForm.auth_token" type="password" show-password-on="click" :disabled="busy" :placeholder="frpForm.auth_token_state==='invalid' ? '请重新填写 Token' : frpForm.has_auth_token ? CONFIGURED_SECRET_PLACEHOLDER : '与 frps 配置一致'" />
+                    <p class="field-hint field-hint--inline">{{frpForm.auth_token_state==='invalid'?'已保存的 Token 无法解密，启用前请重新填写。':'留空保留已保存的 Token。'}}</p>
                   </div>
                   <div class="form-switch-row">
                     <div class="form-switch-row__text">
@@ -620,6 +623,7 @@ const frpForm = reactive({
   server_port: 7000,
   auth_token: "",
   has_auth_token: false,
+  auth_token_state: "missing" as NonNullable<FRPConfig["auth_token_state"]>,
   tls_enabled: false,
 });
 const frpDomainsText = ref("");
@@ -928,11 +932,12 @@ function tokenForSave() {
 }
 
 function applyData(data: Awaited<ReturnType<typeof api.getFRP>>) {
-  savedConfig.value = { enabled: data.enabled, server_addr: data.server_addr, server_port: data.server_port, auth_token: "", has_auth_token: data.has_auth_token, tls_enabled: data.tls_enabled, custom_domains: data.custom_domains ?? [], tcp_proxies: data.tcp_proxies ?? [] };
+  savedConfig.value = { enabled: data.enabled, server_addr: data.server_addr, server_port: data.server_port, auth_token: "", has_auth_token: data.has_auth_token, auth_token_state:data.auth_token_state, tls_enabled: data.tls_enabled, custom_domains: data.custom_domains ?? [], tcp_proxies: data.tcp_proxies ?? [] };
   frpForm.enabled = data.enabled;
   frpForm.server_addr = data.server_addr ?? "";
   frpForm.server_port = data.server_port > 0 ? data.server_port : 7000;
   frpForm.has_auth_token = data.has_auth_token;
+  frpForm.auth_token_state = data.auth_token_state ?? (data.has_auth_token?'valid':'missing');
   frpForm.auth_token = "";
   frpForm.tls_enabled = data.tls_enabled;
   frpDomainsText.value = (data.custom_domains ?? []).join("\n");
@@ -1162,6 +1167,7 @@ async function save(opts?: {
       frpForm.server_port = result.config.server_port;
       frpForm.tls_enabled = result.config.tls_enabled;
       frpForm.has_auth_token = result.config.has_auth_token;
+      frpForm.auth_token_state=result.config.auth_token_state ?? (result.config.has_auth_token?'valid':'missing');
       frpForm.auth_token = "";
     }
     frpDomainsText.value = (result.config.custom_domains ?? []).join("\n");

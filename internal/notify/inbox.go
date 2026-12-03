@@ -88,3 +88,17 @@ func(s *Service)ObservePublicIPs(ctx context.Context,v4,v6 string)error{
  if err=tx.Commit();err!=nil{return err}
  return nil
 }
+
+
+// Credential warnings are local only, independent of third-party notification
+// configuration. Deduplicate identical findings over 24 hours.
+func(s *Service)CredentialWarning(ctx context.Context,labels []string)error{
+ if s==nil||s.historyDB==nil||len(labels)==0{return nil}
+ n:=noticeFor("credential_health","加密凭据需要重新配置","以下已保存凭据无法解密："+strings.Join(labels,"、")+"。请在对应功能页面重新填写。备份中会保留原始密文。")
+ n.Route="settings"
+ tx,err:=s.historyDB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
+ var count int
+ if err=tx.QueryRowContext(ctx,"SELECT count(*) FROM notification_inbox WHERE event=? AND detail=? AND at>=?",n.Event,n.Detail,time.Now().UTC().Add(-24*time.Hour).Format(time.RFC3339Nano)).Scan(&count);err!=nil{return err}
+ if count==0{if err=insertNotice(ctx,tx,n);err!=nil{return err}}
+ return tx.Commit()
+}

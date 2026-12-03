@@ -279,7 +279,7 @@ func (m *Manager) Diagnostics(ctx context.Context) ([]DiagnosticCheck, error) {
 	conn, dialErr := (&net.Dialer{}).DialContext(dialCtx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	cancel()
 	if dialErr != nil { add("控制端口", "error", "TCP 连接失败") } else { _ = conn.Close(); add("控制端口", "success", "TCP 可连接（不代表认证成功）") }
-	if st.Connected { add("FRP 登录", "success", "本次会话日志已确认登录") } else if !cfg.HasAuthToken { add("FRP 登录", "error", "未配置 Token") } else { add("FRP 登录", "unknown", st.Message) }
+	if st.Connected { add("FRP 登录", "success", "本次会话日志已确认登录") } else if cfg.AuthTokenState=="invalid" { add("FRP 登录","error","认证 Token 无法解密，请重新填写") } else if !cfg.HasAuthToken { add("FRP 登录", "error", "未配置 Token") } else { add("FRP 登录", "unknown", st.Message) }
 	for _, gate := range []struct{name,state string}{{"HTTP 网关", st.HTTPGatewayState},{"HTTPS 网关", st.HTTPSGatewayState}} {
 		if len(cfg.CustomDomains) == 0 { add(gate.name, "unknown", "未配置域名"); continue }
 		switch gate.state { case "registered": add(gate.name,"success","日志确认注册"); case "failed": add(gate.name,"error","注册失败"); default: add(gate.name,"unknown","尚未确认注册") }

@@ -46,6 +46,7 @@ try {
    accountName=body.new_username||accountName;data={username:accountName,relogin:!!body.new_password}
   }
   else if(url.pathname==='/api/version')data={version:'2.0.0-beta.42'}
+   else if(url.pathname==='/api/credentials/status')data={items:[{module:'frp',label:'FRP 认证 Token',state:'invalid'},{module:'notify',label:'Telegram Token',state:'valid'}],valid:1,invalid:1}
   else if(url.pathname==='/api/settings'){
    if(route.request().method()==='PUT'){
     const body=route.request().postDataJSON();writes.push(body)
@@ -562,6 +563,8 @@ try {
  assert.equal(await providerPanel.locator('input[type=file]').count(),0)
  await page.waitForFunction(()=>{const b=document.querySelector('[data-testid=settings-tab-backup]');return b&&!b.disabled})
  await page.getByTestId('settings-tab-backup').click()
+  await page.getByTestId('credential-status').getByText('1 项失效',{exact:true}).waitFor()
+  await page.getByTestId('credential-status').getByText('FRP 认证 Token',{exact:true}).waitFor()
  assert.equal(await page.getByTestId('settings-save-bar').count(),0)
  await page.getByTestId('settings-tab-notify').click()
  await page.getByText('原生网关发布失败',{exact:true}).first().waitFor()

@@ -262,7 +262,11 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
   checkCtx,cancel:=context.WithTimeout(ctx,5*time.Second);defer cancel()
   report,err:=secret.Inspect(checkCtx,conn,secretBox)
   if err!=nil{logger.Warn("credential health check unavailable","module","SYSTEM");return}
-  if report.Invalid>0{logger.Warn("stored credentials need attention","module","SYSTEM","invalid",report.InvalidLabels())}
+  if report.Invalid>0{
+   labels:=report.InvalidLabels()
+   logger.Warn("stored credentials need attention","module","SYSTEM","invalid",labels)
+   if err:=notifySvc.CredentialWarning(checkCtx,labels);err!=nil{logger.Warn("credential health notice unavailable","module","SYSTEM")}
+  }
  }()
  go func(){defer workers.Done();wafLogs.Run(ctx)}()
  go func(){defer workers.Done();notifySvc.RunWAFNotices(ctx)}()
