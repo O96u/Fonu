@@ -132,6 +132,7 @@ func NewRouter(deps Deps) http.Handler {
  protect("GET /api/certificate-ssh-hosts",r.certHandler.SSHHosts)
  protect("POST /api/certificate-ssh-hosts",r.certHandler.SaveSSHHost)
  protect("POST /api/certificate-ssh-hosts/probe-key",r.certHandler.ProbeSSHHostKey)
+ protect("POST /api/certificate-ssh-hosts/test-draft",r.certHandler.TestSSHHostDraft)
  protect("PUT /api/certificate-ssh-hosts/{id}",r.certHandler.SaveSSHHost)
  protect("DELETE /api/certificate-ssh-hosts/{id}",r.certHandler.DeleteSSHHost)
  protect("POST /api/certificate-ssh-hosts/{id}/test",r.certHandler.TestSSHHost)

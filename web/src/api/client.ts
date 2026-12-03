@@ -336,6 +336,7 @@ export const api = {
 
   listCertificates: () => request<CertificateRecord[]>('/api/certificates'),
   probeSSHHostKey:(ssh:Pick<NonNullable<CertExportSettings['ssh']>,'host'|'port'|'proxy_enabled'|'proxy_type'|'proxy_host'|'proxy_port'|'proxy_username'|'proxy_password'>)=>request<{fingerprint:string}>('/api/certificate-ssh-hosts/probe-key',{method:'POST',body:JSON.stringify(ssh)}),
+  testSSHHostDraft:(id:number,name:string,ssh:NonNullable<CertExportSettings['ssh']>)=>request<{ok:boolean}>('/api/certificate-ssh-hosts/test-draft',{method:'POST',body:JSON.stringify({id,name,ssh})}),
   listSSHHosts:()=>request<import('./types').SSHHostRecord[]>('/api/certificate-ssh-hosts'),
   saveSSHHost:(id:number,name:string,ssh:NonNullable<CertExportSettings['ssh']>)=>request<{id:number}>(id?'/api/certificate-ssh-hosts/'+id:'/api/certificate-ssh-hosts',{method:id?'PUT':'POST',body:JSON.stringify({name,ssh})}),
   deleteSSHHost:(id:number)=>request<{ok:boolean}>('/api/certificate-ssh-hosts/'+id,{method:'DELETE'}),

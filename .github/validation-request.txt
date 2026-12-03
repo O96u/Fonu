@@ -5,3 +5,5 @@ certificate-detail-rc-regression
 certificate-detail-mobile-regression
 
 ssh-host-first-use-confirmation
+
+ssh-private-key-import-and-verified-save

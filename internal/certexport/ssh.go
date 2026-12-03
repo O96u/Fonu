@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 	"fmt"
+ "errors"
+ "crypto/x509"
  "io"
  "github.com/google/uuid"
 	"os"
@@ -131,14 +133,19 @@ func loadSSHSigner(cfg certstore.SSHExportConfig) (ssh.Signer, error) {
 	} else {
 		return nil, fmt.Errorf("SSH 私钥未配置")
 	}
-	if cfg.PrivateKeyPassphrase != "" {
-		return ssh.ParsePrivateKeyWithPassphrase(pemBytes, []byte(cfg.PrivateKeyPassphrase))
-	}
-	signer, err := ssh.ParsePrivateKey(pemBytes)
-	if err != nil {
-		return nil, fmt.Errorf("解析 SSH 私钥：%w", err)
-	}
-	return signer, nil
+ if len(pemBytes)>1<<20{return nil,fmt.Errorf("SSH 私钥不能超过 1 MiB")}
+ if strings.HasPrefix(strings.TrimSpace(string(pemBytes)),"PuTTY-User-Key-File-"){return nil,fmt.Errorf("PuTTY PPK 请先使用 PuTTYgen 导出 OpenSSH 私钥")}
+ signer,err:=ssh.ParsePrivateKey(pemBytes)
+ if err==nil{return signer,nil}
+ var missing *ssh.PassphraseMissingError
+ if errors.As(err,&missing){
+  if cfg.PrivateKeyPassphrase==""{return nil,fmt.Errorf("此私钥已加密，请填写私钥口令")}
+  signer,err=ssh.ParsePrivateKeyWithPassphrase(pemBytes,[]byte(cfg.PrivateKeyPassphrase))
+  if err==nil{return signer,nil}
+  if errors.Is(err,x509.IncorrectPasswordError)||strings.Contains(strings.ToLower(err.Error()),"passphrase")||strings.Contains(strings.ToLower(err.Error()),"password"){return nil,fmt.Errorf("私钥口令不正确")}
+  return nil,fmt.Errorf("无法解密私钥，请检查口令与加密格式")
+ }
+ return nil,fmt.Errorf("SSH 私钥格式无效或不受支持，请导入 OpenSSH 或 PEM 私钥")
 }
 
 func runSSHCommand(client *ssh.Client, script string, meta sshCertMeta) error {

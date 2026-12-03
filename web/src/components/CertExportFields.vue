@@ -121,7 +121,7 @@
           <n-form-item label="认证方式" :show-feedback="false">
             <n-radio-group v-model:value="form.ssh.auth_type" size="small" class="ssh-auth-buttons">
               <n-radio-button value="password">密码</n-radio-button>
-              <n-radio-button value="private_key">私钥</n-radio-button>
+              <n-radio-button value="private_key">密钥</n-radio-button>
             </n-radio-group>
           </n-form-item>
 
@@ -137,33 +137,27 @@
           </n-form-item>
 
           <template v-else>
-            <n-form-item label="私钥内容" :show-feedback="false">
-              <div class="pem-field">
-                <n-input
-                  v-model:value="form.ssh.private_key"
-                  type="textarea"
-                  :autosize="{ minRows: 3, maxRows: 5 }"
-                  :placeholder="sshKeyPlaceholder"
-                  size="small"
-                  class="pem-input"
-                />
-                <n-button text type="primary" size="small" class="pem-field__file" @click="sshKeyPasteInput?.click()">
-                  <template #icon>
-                    <n-icon :component="CloudUploadOutline" :size="16" />
-                  </template>
-                  从文件读取
-                </n-button>
-                <input
-                  ref="sshKeyPasteInput"
-                  type="file"
-                  accept=".pem,.key,.txt"
-                  class="file-input"
-                  @change="onSSHKeyPasteFile"
-                />
+            <n-form-item label="SSH 私钥" :show-feedback="false">
+              <div class="ssh-key-import">
+                <button type="button" class="ssh-key-drop" :disabled="keyLoading||hostBusy" @click="sshKeyPasteInput?.click()" @dragover.prevent @drop.prevent="onSSHKeyDrop" data-testid="ssh-key-drop">
+                  <n-icon :component="CloudUploadOutline" :size="24"/>
+                  <strong>{{keyLoading?'正在识别…':keyName||'点击上传或拖拽私钥文件'}}</strong>
+                  <small>{{keyName?'点击更换文件':'支持 PEM、KEY、OpenSSH、无扩展名及 ZIP'}}</small>
+                </button>
+                <input ref="sshKeyPasteInput" type="file" class="file-input" @change="onSSHKeyPasteFile" data-testid="ssh-key-file"/>
+                <n-select v-if="keyCandidates.length>1" :value="keyChoice" :options="keyCandidates.map((k,i)=>({label:k.name+' · '+k.format,value:i}))" placeholder="检测到多个私钥，请选择" @update:value="chooseKey"/>
+                <n-alert v-if="keyError" type="error" :bordered="false">{{keyError}}</n-alert>
+                <n-alert v-if="form.ssh.private_key&&keyFormat(form.ssh.private_key)&&keyFormat(form.ssh.private_key)!=='PPK'" type="success" :bordered="false">已识别 {{keyFormat(form.ssh.private_key)}} 私钥（实际有效性将在连接测试时验证）</n-alert>
+                <small v-else-if="form.ssh.has_private_key&&!form.ssh.private_key">已保存私钥，不更换无需重新上传。</small>
+                <details class="ssh-key-paste">
+                  <summary>手动粘贴私钥</summary>
+                  <n-input v-model:value="form.ssh.private_key" type="textarea" :autosize="{minRows:3,maxRows:5}" :placeholder="sshKeyPlaceholder" data-testid="ssh-key-paste" @update:value="onManualKey"/>
+                </details>
+                <small>ZIP 在本地解包，仅提交所选私钥。PuTTY PPK 请先用 PuTTYgen 导出 OpenSSH 私钥。</small>
               </div>
             </n-form-item>
             <n-form-item v-if="form.ssh.private_key_path" label="历史私钥文件路径" :show-feedback="false"><n-input v-model:value="form.ssh.private_key_path" size="small"/></n-form-item>
-            <n-form-item label="私钥口令" :show-feedback="false">
+            <n-form-item label="私钥口令（可选）" :show-feedback="false">
               <n-input
                 v-model:value="form.ssh.private_key_passphrase"
                 type="password"
@@ -265,6 +259,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import {keyFormat,readSSHKeyFile,type SSHKeyCandidate} from '../utils/sshKeyImport'
 import { AddOutline, CloudUploadOutline, TrashOutline } from '@vicons/ionicons5'
 import {
   NButton,
@@ -277,6 +272,7 @@ import {
   NRadioGroup,
   NSwitch,
   NSelect,
+  NAlert,
   useMessage,
 } from 'naive-ui'
 import DirectoryPathInput from './DirectoryPathInput.vue'
@@ -287,12 +283,16 @@ import { api } from '../api/client'
 
 const form = defineModel<CertExportFormModel>('form', { required: true })
 const sshKeyPasteInput = ref<HTMLInputElement | null>(null)
+const keyLoading=ref(false),keyError=ref(''),keyName=ref('')
+const keyCandidates=ref<SSHKeyCandidate[]>([]),keyChoice=ref<number|null>(null)
+let keyRequest=0
 const message = useMessage()
 const testingSSH = ref(false)
 
 const props = withDefaults(
   defineProps<{
     hostEditor?:boolean
+    hostBusy?:boolean
     hosts?:SSHHostRecord[]
     certificateDomain?: string
     sourceDir?: string
@@ -372,16 +372,35 @@ function formatSyncTime(value: string) {
   return formatDate(value) || value
 }
 
-async function onSSHKeyPasteFile(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  if (!file) return
-  form.value.ssh.private_key = await file.text()
-  ;(event.target as HTMLInputElement).value = ''
+function chooseKey(index:number){
+ const key=keyCandidates.value[index];if(!key)return
+ keyChoice.value=index;keyError.value='';keyName.value=key.name
+ if(key.format==='PPK'){keyError.value='PuTTY PPK 暂不支持直接登录，请使用 PuTTYgen 导出 OpenSSH 私钥';return}
+ form.value.ssh.private_key=key.content
+ form.value.ssh.private_key_path=''
+ form.value.ssh.private_key_passphrase=''
 }
+function onManualKey(){++keyRequest;keyLoading.value=false;keyName.value='';keyCandidates.value=[];keyChoice.value=null;keyError.value='';form.value.ssh.private_key_path=''}
+async function importKey(file:File){
+ if(props.hostBusy)return
+ const request=++keyRequest;keyLoading.value=true;keyError.value=''
+ try{
+  const keys=await readSSHKeyFile(file);if(request!==keyRequest)return
+  keyCandidates.value=keys;keyChoice.value=null;keyName.value=''
+  if(keys.length===1)chooseKey(0)
+ }catch(error){if(request===keyRequest)keyError.value=error instanceof Error?error.message:'读取私钥失败'}
+ finally{if(request===keyRequest)keyLoading.value=false}
+}
+async function onSSHKeyPasteFile(event:Event){
+ const input=event.target as HTMLInputElement,file=input.files?.[0];input.value=''
+ if(file)await importKey(file)
+}
+async function onSSHKeyDrop(event:DragEvent){const file=event.dataTransfer?.files[0];if(file)await importKey(file)}
 
 </script>
 
 <style scoped>
+.ssh-key-import{display:grid;width:100%;gap:10px}.ssh-key-import small{color:var(--fonu-text-muted);overflow-wrap:anywhere}.ssh-key-drop{display:grid;place-items:center;gap:6px;padding:18px;border:1px dashed var(--fonu-border);border-radius:10px;background:transparent;color:var(--fonu-text);font:inherit;cursor:pointer;width:100%;overflow-wrap:anywhere}.ssh-key-drop:disabled{opacity:.6;cursor:default}.ssh-key-paste summary{cursor:pointer;color:var(--fonu-text-muted);margin-bottom:8px}.ssh-key-paste :deep(.n-input){margin-top:8px}
 .ssh-host-identity{border-top:1px solid var(--fonu-border);padding-top:10px}.ssh-host-identity summary{cursor:pointer;font-size:12px;color:var(--fonu-text-muted);margin-bottom:8px}
 .cert-export-wrap {
   display: flex;

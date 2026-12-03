@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+ "errors"
 	"net"
 	"net/http"
 	"strconv"
@@ -40,21 +41,24 @@ func sshClientConn(ctx context.Context, cfg certstore.SSHExportConfig) (*ssh.Cli
 	connectCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	conn, err := dialTCP(connectCtx, cfg, target)
-	if err != nil {
-		return nil, err
-	}
+ if err!=nil{return nil,sshConnectionError(err)}
 	deadline, _ := connectCtx.Deadline()
 	if err := conn.SetDeadline(deadline); err != nil { conn.Close(); return nil, err }
 	stop := context.AfterFunc(connectCtx, func() { _ = conn.Close() })
 	defer stop()
 	cc, chans, reqs, err := ssh.NewClientConn(conn, target, clientConfig)
-	if err != nil {
-		conn.Close()
-		return nil, err
-	}
+ if err!=nil{conn.Close();return nil,sshConnectionError(err)}
 	if !stop() && connectCtx.Err() != nil { conn.Close(); return nil, connectCtx.Err() }
 	if err := conn.SetDeadline(time.Time{}); err != nil { conn.Close(); return nil, err }
 	return ssh.NewClient(cc, chans, reqs), nil
+}
+
+func sshConnectionError(err error)error{
+ var network net.Error
+ if errors.Is(err,context.DeadlineExceeded)||errors.As(err,&network)&&network.Timeout(){return fmt.Errorf("SSH 连接超时，请检查地址、端口、防火墙或代理")}
+ if strings.Contains(err.Error(),"SSH 主机指纹不匹配")||strings.Contains(err.Error(),"尚未配置可信"){return err}
+ if strings.Contains(err.Error(),"unable to authenticate")||strings.Contains(err.Error(),"no supported methods remain"){return fmt.Errorf("SSH 认证失败，请检查用户名、密码或服务器是否已授权该公钥")}
+ return fmt.Errorf("SSH 连接失败：%w",err)
 }
 
 // ProbeSSHHostKey stops at the server key callback, before SSH user authentication.

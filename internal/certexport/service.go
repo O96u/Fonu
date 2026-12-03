@@ -150,7 +150,18 @@ func (s *Service) TestSSH(ctx context.Context, domain string, cfg certstore.SSHE
 }
 
 func(s *Service) ListSSHHosts(ctx context.Context)([]certstore.SSHHost,error){return s.certs.ListSSHHosts(ctx)}
-func(s *Service) SaveSSHHost(ctx context.Context,h certstore.SSHHost)(int64,error){s.deploymentMu.Lock();defer s.deploymentMu.Unlock();return s.certs.SaveSSHHost(ctx,h)}
+func(s *Service) SaveSSHHost(ctx context.Context,h certstore.SSHHost)(int64,error){
+ s.deploymentMu.Lock();defer s.deploymentMu.Unlock()
+ return s.certs.SaveSSHHostVerified(ctx,h,func(cfg certstore.SSHExportConfig)error{return verifySSHLogin(ctx,cfg)})
+}
+func(s *Service) TestSSHHostDraft(ctx context.Context,h certstore.SSHHost)error{
+ cfg,err:=s.certs.PrepareSSHHost(ctx,h);if err!=nil{return err}
+ return verifySSHLogin(ctx,cfg)
+}
+func verifySSHLogin(ctx context.Context,cfg certstore.SSHExportConfig)error{
+ ctx,cancel:=context.WithTimeout(ctx,30*time.Second);defer cancel()
+ client,err:=sshClientConn(ctx,cfg);if err!=nil{return err};return client.Close()
+}
 func(s *Service) DeleteSSHHost(ctx context.Context,id int64)error{s.deploymentMu.Lock();defer s.deploymentMu.Unlock();return s.certs.DeleteSSHHost(ctx,id)}
 func(s *Service) TestSSHHost(ctx context.Context,id int64)error{
  cfg,raw,err:=s.certs.SSHHostForTest(ctx,id);if err!=nil{return err}

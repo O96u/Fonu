@@ -6,6 +6,7 @@ import {api,asList} from '../api/client'
 import type {SSHHostRecord} from '../api/types'
 import {emptyExportForm,loadExportFormFromSettings,exportPayload} from '../utils/certExportForm'
 import CertExportFields from './CertExportFields.vue'
+import {keyFormat} from '../utils/sshKeyImport'
 const open=defineModel<boolean>('show',{required:true})
 const emit=defineEmits<{changed:[hosts:SSHHostRecord[]];certificate:[domain:string]}>()
 const hosts=ref<SSHHostRecord[]>([]),query=ref(''),editing=ref(false),id=ref(0),name=ref(''),busy=ref(false),error=ref(''),testing=ref(0)
@@ -40,16 +41,24 @@ function back(){
  if(snapshot()===editorSnapshot.value){clear();return}
  dialog.warning({title:'放弃未保存修改？',content:'当前 SSH 主机配置尚未保存。',positiveText:'放弃修改',negativeText:'继续编辑',onPositiveClick:clear})
 }
-async function persist(){
+async function persist(testOnly=false){
  busy.value=true
- try{await api.saveSSHHost(id.value,name.value,exportPayload(form).ssh!);message.success('SSH 主机已保存');clear();await refresh()}
+ try{
+  if(testOnly){await api.testSSHHostDraft(id.value,name.value,exportPayload(form).ssh!);message.success('主机身份及登录验证通过（未保存，未测试部署目录）');return}
+  await api.saveSSHHost(id.value,name.value,exportPayload(form).ssh!);message.success('SSH 登录验证通过，主机已保存');clear();await refresh()
+ }
  catch(e){message.error(e instanceof Error?e.message:'保存失败')}
  finally{busy.value=false}
 }
-async function save(){
+async function save(testOnly=false){
  if(busy.value||probing.value||confirming.value)return
  if(!name.value.trim()||!form.ssh.host.trim()||!form.ssh.username.trim()){message.warning('请填写主机名称、地址及用户名');return}
- if(form.ssh.host_key_fingerprint.trim()){await persist();return}
+ if(form.ssh.auth_type==='private_key'){
+  const content=form.ssh.private_key.trim()
+  if(content&&(!keyFormat(content)||keyFormat(content)==='PPK')){message.warning('请选择有效的 OpenSSH 或 PEM 私钥；PPK 请先转换');return}
+  if(!content&&!form.ssh.has_private_key&&!form.ssh.private_key_path){message.warning('请导入或粘贴 SSH 私钥');return}
+ }else if(!form.ssh.password&&!form.ssh.has_password){message.warning('请填写 SSH 密码');return}
+ if(form.ssh.host_key_fingerprint.trim()){await persist(testOnly);return}
  const connection=connectionSnapshot()
  if(connection.proxy_enabled&&form.ssh.has_proxy_password&&!connection.proxy_password){message.warning('请重新填写代理密码，以便获取主机指纹');return}
  const before=snapshot()
@@ -62,11 +71,11 @@ async function save(){
    h('div',connection.host+':'+connection.port+' 返回以下主机指纹：'),
    h('code',{style:'overflow-wrap:anywhere;user-select:all'},fingerprint),
    h('div','首次连接尚无法确认服务器身份。请确认这是你的服务器，建议通过云服务器控制台核对指纹；如不确定，请取消。确认后将固定该指纹，后续变化会阻止连接。')
-  ]),positiveText:'确认信任并保存',negativeText:'取消',maskClosable:false,onPositiveClick:async()=>{
+  ]),positiveText:testOnly?'确认信任并测试':'确认信任并保存',negativeText:'取消',maskClosable:false,onPositiveClick:async()=>{
    confirming.value=false
    if(!editing.value||snapshot()!==before){message.warning('配置已改变，请重新获取');return}
    form.ssh.host_key_fingerprint=fingerprint
-   await persist()
+   await persist(testOnly)
   },onNegativeClick:()=>{confirming.value=false},onClose:()=>{confirming.value=false}})
  }catch(e){message.error(e instanceof Error?e.message:'获取主机指纹失败')}
  finally{probing.value=false}
@@ -102,12 +111,12 @@ function remove(h:SSHHostRecord){
    <n-form label-placement="top" :disabled="busy||probing||confirming">
    <n-form-item label="主机名称" required><n-input v-model:value="name" placeholder="例如：家庭服务器" data-testid="ssh-host-name"/></n-form-item>
    <n-alert v-if="selected?.credential_error" type="warning">历史凭据无法解密，保存时必须重新填写认证信息。</n-alert>
-   <CertExportFields :form="form" host-editor @update:form="Object.assign(form,$event)"/>
+   <CertExportFields :form="form" :host-busy="busy||probing||confirming" host-editor @update:form="Object.assign(form,$event)"/>
    </n-form>
   </div>
-  <template #footer v-if="editing"><div class="host-footer"><n-button :disabled="busy||probing||confirming" @click="back">取消</n-button><n-button type="primary" :loading="busy||probing" :disabled="confirming" @click="save">{{probing?'正在获取主机指纹…':'保存主机'}}</n-button></div></template>
+  <template #footer v-if="editing"><div class="host-footer"><n-button :disabled="busy||probing||confirming" @click="back">取消</n-button><n-button :disabled="busy||probing||confirming" @click="save(true)">测试连接</n-button><n-button type="primary" :loading="busy||probing" :disabled="confirming" @click="save(false)">{{probing?'正在获取主机指纹…':'保存主机'}}</n-button></div></template>
  </n-modal>
 </template>
 <style scoped>
-.host-list{display:grid;gap:12px}.host-list small,.host-row small{display:block;color:var(--fonu-text-muted);overflow-wrap:anywhere}.host-toolbar,.host-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.host-toolbar :deep(.n-input){flex:1;min-width:0}.host-row{border:1px solid var(--fonu-border);border-radius:10px;padding:12px;display:grid;gap:7px}.host-row summary{cursor:pointer;font-size:12px}.host-empty{text-align:center;padding:24px;color:var(--fonu-text-muted)}.host-editor{display:grid;gap:12px}.host-editor-heading{display:flex;gap:10px;align-items:center;padding:0 0 12px;border-bottom:1px solid var(--fonu-border)}.host-editor-heading strong{display:block;font-size:16px}.host-editor-heading small{display:block;color:var(--fonu-text-muted);margin-top:3px}.host-footer{display:flex;justify-content:flex-end;gap:8px}.host-references{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}@media(max-width:480px){.host-toolbar{flex-wrap:wrap}.host-toolbar :deep(.n-input){min-width:100%}}
+.host-list{display:grid;gap:12px}.host-list small,.host-row small{display:block;color:var(--fonu-text-muted);overflow-wrap:anywhere}.host-toolbar,.host-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.host-toolbar :deep(.n-input){flex:1;min-width:0}.host-row{border:1px solid var(--fonu-border);border-radius:10px;padding:12px;display:grid;gap:7px}.host-row summary{cursor:pointer;font-size:12px}.host-empty{text-align:center;padding:24px;color:var(--fonu-text-muted)}.host-editor{display:grid;gap:12px}.host-editor-heading{display:flex;gap:10px;align-items:center;padding:0 0 12px;border-bottom:1px solid var(--fonu-border)}.host-editor-heading strong{display:block;font-size:16px}.host-editor-heading small{display:block;color:var(--fonu-text-muted);margin-top:3px}.host-footer{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}.host-references{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}@media(max-width:480px){.host-toolbar{flex-wrap:wrap}.host-toolbar :deep(.n-input){min-width:100%}}
 </style>

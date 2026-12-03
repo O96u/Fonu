@@ -88,27 +88,37 @@ func(s *Store) ValidateDeployment(ctx context.Context,cfg ExportConfig,certsDir 
  }
  return cfg.Normalize(certsDir)
 }
-func(s *Store) SaveSSHHost(ctx context.Context,h SSHHost)(int64,error){
- h.Name=strings.TrimSpace(h.Name);if h.Name==""||len(h.Name)>200{return 0,fmt.Errorf("请输入有效主机名称")}
+func(s *Store) PrepareSSHHost(ctx context.Context,h SSHHost)(SSHExportConfig,error){
+ h.Name=strings.TrimSpace(h.Name);if h.Name==""||len(h.Name)>200{return SSHExportConfig{},fmt.Errorf("请输入有效主机名称")}
  cfg:=hostConnection(h.SSH).Normalize()
  if h.ID>0{
-  old,_,err:=s.readSSHHost(ctx,h.ID);if err!=nil{return 0,err}
-  if old.CredentialError{if cfg.Password==""&&cfg.PrivateKey==""&&cfg.PrivateKeyPath==""{return 0,fmt.Errorf("请重新填写无法解密的凭据")}}else{cfg=mergeSSHSecrets(cfg,old.SSH)}
+  old,_,err:=s.readSSHHost(ctx,h.ID);if err!=nil{return SSHExportConfig{},err}
+  if old.CredentialError{if cfg.Password==""&&cfg.PrivateKey==""&&cfg.PrivateKeyPath==""{return SSHExportConfig{},fmt.Errorf("请重新填写无法解密的凭据")}}else{cfg=mergeSSHSecrets(cfg,old.SSH)}
  }
  cfg.HasPassword=cfg.Password!="";cfg.HasPrivateKey=cfg.PrivateKey!="";cfg.HasPassphrase=cfg.PrivateKeyPassphrase!="";cfg.HasProxyPassword=cfg.ProxyPassword!=""
- cfg.RemoteDir="/";if err:=cfg.Validate();err!=nil{return 0,err};cfg.RemoteDir=""
+ cfg.RemoteDir="/";if err:=cfg.Validate();err!=nil{return SSHExportConfig{},err};cfg.RemoteDir=""
  fingerprint,fpErr:=base64.RawStdEncoding.DecodeString(strings.TrimPrefix(cfg.HostKeyFingerprint,"SHA256:"))
- if !strings.HasPrefix(cfg.HostKeyFingerprint,"SHA256:")||fpErr!=nil||len(fingerprint)!=32{return 0,fmt.Errorf("请填写已核实的 SHA256 主机指纹")}
- if cfg.Port>65535||cfg.ProxyPort>65535{return 0,fmt.Errorf("端口超出范围")}
+ if !strings.HasPrefix(cfg.HostKeyFingerprint,"SHA256:")||fpErr!=nil||len(fingerprint)!=32{return SSHExportConfig{},fmt.Errorf("请填写已核实的 SHA256 主机指纹")}
+ if cfg.Port>65535||cfg.ProxyPort>65535{return SSHExportConfig{},fmt.Errorf("端口超出范围")}
+ return cfg,nil
+}
+func(s *Store) SaveSSHHost(ctx context.Context,h SSHHost)(int64,error){
+ return s.SaveSSHHostVerified(ctx,h,nil)
+}
+func(s *Store) SaveSSHHostVerified(ctx context.Context,h SSHHost,verify func(SSHExportConfig)error)(int64,error){
+ cfg,err:=s.PrepareSSHHost(ctx,h);if err!=nil{return 0,err}
+ testedAt:="";testedOK:=false
+ if verify!=nil{if err=verify(cfg);err!=nil{return 0,err};testedAt=time.Now().UTC().Format(time.RFC3339);testedOK=true}
+ h.Name=strings.TrimSpace(h.Name)
  raw,err:=s.encodeExportConfig(ExportConfig{SSH:cfg});if err!=nil{return 0,err}
  if h.ID>0{
   tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return 0,err};defer tx.Rollback()
-  if _,err=tx.ExecContext(ctx,"UPDATE cert_ssh_hosts SET name=?,config_json=?,tested_at='',test_ok=0 WHERE id=?",h.Name,raw,h.ID);err!=nil{return 0,err}
+  if _,err=tx.ExecContext(ctx,"UPDATE cert_ssh_hosts SET name=?,config_json=?,tested_at=?,test_ok=? WHERE id=?",h.Name,raw,testedAt,boolInt(testedOK),h.ID);err!=nil{return 0,err}
   if _,err=tx.ExecContext(ctx,"UPDATE certificates SET export_json=json_set(export_json,'$.ssh.last_sync_at','','$.ssh.last_error','主机配置已修改，请重新验证并部署') WHERE CAST(json_extract(CASE WHEN json_valid(export_json) THEN export_json ELSE '{}' END,'$.ssh.host_id') AS INTEGER)=?",h.ID);err!=nil{return 0,err}
   if _,err=tx.ExecContext(ctx,"DELETE FROM cert_deployment_targets WHERE channel IN ('ssh','ssh-hook') AND domain IN (SELECT domain FROM certificates WHERE CAST(json_extract(CASE WHEN json_valid(export_json) THEN export_json ELSE '{}' END,'$.ssh.host_id') AS INTEGER)=?)",h.ID);err!=nil{return 0,err}
   return h.ID,tx.Commit()
  }
- res,err:=s.db.ExecContext(ctx,"INSERT INTO cert_ssh_hosts(name,config_json) VALUES(?,?)",h.Name,raw);if err!=nil{return 0,err};return res.LastInsertId()
+ res,err:=s.db.ExecContext(ctx,"INSERT INTO cert_ssh_hosts(name,config_json,tested_at,test_ok) VALUES(?,?,?,?)",h.Name,raw,testedAt,boolInt(testedOK));if err!=nil{return 0,err};return res.LastInsertId()
 }
 func(s *Store) DeleteSSHHost(ctx context.Context,id int64)error{
  var count int

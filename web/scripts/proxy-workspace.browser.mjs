@@ -46,6 +46,7 @@ try{
   else if(url.pathname==='/api/proxies'&&method==='GET')data=rules
   else if(url.pathname==='/api/proxy-entries/reorder'&&method==='PUT'){const {ids}=route.request().postDataJSON();entryOrders.push(ids);const order=ids.map((id,i)=>({...entries.find(e=>e.id===id),sort_order:i+1}));entries.splice(0,entries.length,...order);data={}}
   else if(url.pathname==='/api/proxy-entries')data=entries
+  else if(url.pathname==='/api/certificate-ssh-hosts/test-draft'&&method==='POST'){const p=route.request().postDataJSON();assert.ok(p.ssh.host_key_fingerprint);data={ok:true}}
   else if(url.pathname==='/api/certificate-ssh-hosts/probe-key'&&method==='POST'){const p=route.request().postDataJSON();assert.equal(p.host,'192.0.2.2');assert.equal('password' in p,false);assert.equal('private_key' in p,false);data={fingerprint:'SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'}}
   else if(url.pathname==='/api/certificate-ssh-hosts'&&method==='GET')data=sshHosts
   else if(url.pathname==='/api/certificate-ssh-hosts'&&method==='POST'){const h=route.request().postDataJSON();const id=hostSequence++;sshHosts.push({id,name:h.name,ssh:{...h.ssh,password:'',has_password:true},references:[],credential_error:false,tested_at:'',test_ok:false});data={id}}
@@ -554,6 +555,11 @@ try{
  await manager.getByTestId('ssh-host-name').locator('input').fill('新主机')
  await manager.getByTestId('ssh-host-address').locator('input').fill('192.0.2.2')
  await manager.getByTestId('ssh-host-username').locator('input').fill('admin')
+ await manager.getByText('密钥',{exact:true}).click()
+ const keyText='-----BEGIN OPENSSH PRIVATE KEY-----\nfixture\n-----END OPENSSH PRIVATE KEY-----'
+ await manager.getByTestId('ssh-key-file').setInputFiles({name:'id_ed25519',mimeType:'application/octet-stream',buffer:Buffer.from(keyText)})
+ await manager.getByText('已识别 OpenSSH 私钥（实际有效性将在连接测试时验证）',{exact:true}).waitFor()
+ await manager.getByText('密码',{exact:true}).click()
  await manager.getByTestId('ssh-host-password').locator('input').fill('fixture-password')
  await manager.getByRole('button',{name:'保存主机',exact:true}).click()
  await page.getByText('首次信任 SSH 主机',{exact:true}).waitFor()
