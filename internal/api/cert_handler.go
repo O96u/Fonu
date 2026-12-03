@@ -191,11 +191,7 @@ func (h *CertHandler) SyncExport(w http.ResponseWriter, r *http.Request) {
 		writeError(r, w, http.StatusBadRequest, "域名不能为空")
 		return
 	}
-	if err := h.export.SyncRecord(r.Context(), domain); err != nil {
-		writeError(r, w, http.StatusBadRequest, err.Error())
-		return
-	}
-	rec, err := h.svc.Get(r.Context(), domain)
+	rec, err := h.svc.Deploy(r.Context(), domain)
 	if err != nil {
 		writeError(r, w, http.StatusNotFound, err.Error())
 		return

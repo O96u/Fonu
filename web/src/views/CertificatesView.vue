@@ -1371,7 +1371,7 @@ async function downloadCert(row: CertificateRecord, part: 'zip' | 'cert' | 'key'
 }
 
 function confirmRenew(row: CertificateRecord) {
-  if (row.acme_ca === 'imported') {
+  if (row.acme_ca === 'imported'&&!pendingRenewal(row)) {
     message.warning('导入的证书无法续签，可在编辑中更换证书与私钥')
     return
   }
@@ -1386,7 +1386,7 @@ function confirmRenew(row: CertificateRecord) {
       try {
         const record = await api.renewCertificate(row.domain, row.acme_ca || 'letsencrypt')
         records.value = [record, ...records.value.filter((r) => r.id !== record.id)]
-        message.success('证书续签成功')
+        message.success(pendingRenewal(row)?'证书部署完成':'证书续签成功')
       } catch (error) {
         message.error(error instanceof Error ? error.message : '续签失败')
         await refreshRenewalDetail()

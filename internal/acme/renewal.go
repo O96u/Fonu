@@ -141,7 +141,7 @@ func(s *Service)finishRenewal(ctx context.Context,rec certstore.Record,ops renew
  if err:=s.saveRenewal(ctx,rec.Domain,st,&detail);err!=nil{return rec,err}
  rec.Renewal=st;rec.LastError=detail
  if st.HasPendingStages(){return rec,fmt.Errorf("%s",detail)}
- if s.notify!=nil&&ctx.Err()==nil&&rec.ACMECA!="imported"{
+ if s.notify!=nil&&ctx.Err()==nil&&rec.ACMECA!="imported"&&st.Origin!="apply"{
   expires:="未知";if rec.ExpiresAt!=nil{expires=rec.ExpiresAt.Local().Format("2006-01-02")}
   s.notify.Alert(ctx,notify.EventCertRenewSuccess,"证书续签成功",fmt.Sprintf("%s 已完成签发、网关发布及已配置部署，到期 %s",rec.Domain,expires))
  }

@@ -29,20 +29,9 @@ func New(cfg config.Config, certs *certstore.Store, logger *slog.Logger) *Servic
 }
 
 
-func (s *Service) SyncAllEnabled(ctx context.Context) {
-	records, err := s.certs.List(ctx)
-	if err != nil {
-		return
-	}
-	for _, rec := range records {
-		if rec.Renewal.Pending() || !exportSyncEnabled(rec.Export) {
-			continue
-		}
-		if err := s.SyncRecord(ctx, rec.Domain); err != nil {
-			s.logger.Warn("cert export startup sync failed", "domain", rec.Domain, "error", err.Error())
-		}
-	}
-}
+// Startup is handled by the persisted renewal/delivery scheduler. Legacy
+// records without a pending generation require an explicit deployment or renewal.
+func (s *Service) SyncAllEnabled(ctx context.Context) {}
 
 func (s *Service) SyncRecord(ctx context.Context, domain string) error {
 	rec, err := s.certs.GetByDomain(ctx, domain)

@@ -9,6 +9,7 @@ import (
 
 // RenewalState contains only status, fixed error messages and timestamps.
 type RenewalState struct {
+ Origin string `json:"origin,omitempty"`
  IssuedAt *time.Time `json:"issued_at,omitempty"`
  LastCheckedAt *time.Time `json:"last_checked_at,omitempty"`
  NextAttemptAt *time.Time `json:"next_attempt_at,omitempty"`

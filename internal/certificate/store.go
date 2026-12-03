@@ -300,7 +300,7 @@ const certificateSelectByDomain = `
 
 func(s *Store) ImportNew(ctx context.Context,info ImportInfo,certPath,keyPath string,export ExportConfig)(Record,error){
  now:=time.Now().UTC()
- state:=RenewalState{IssuedAt:&now,LastCheckedAt:&now,Gateway:"pending",Local:"pending",SSH:"pending"}
+ state:=RenewalState{Origin:"import",IssuedAt:&now,LastCheckedAt:&now,Gateway:"pending",Local:"pending",SSH:"pending"}
  status:="ok";if !info.ExpiresAt.After(now){status="expired"}
  raw,err:=json.Marshal(info.Domains);if err!=nil{return Record{},err}
  return s.upsert(ctx,info.Primary,info.Wildcard,string(raw),"imported",certPath,keyPath,info.ExpiresAt,status,"",state,true,export)
@@ -314,4 +314,14 @@ func(s *Store) CheckStorageConflict(ctx context.Context,primary string,domains [
   for _,name:=range RecordStorageNames(row){if names[name]{return fmt.Errorf("证书存储目录与已有证书冲突：%s",row.Domain)}}
  }
  return nil
+}
+
+func(s *Store) UpsertIssued(ctx context.Context,domain string,wildcard bool,domainsJSON,ca,certPath,keyPath string,expires time.Time,export ExportConfig)(Record,error){
+ now:=time.Now().UTC()
+ return s.upsert(ctx,domain,wildcard,domainsJSON,ca,certPath,keyPath,expires,"ok","",RenewalState{Origin:"apply",IssuedAt:&now,LastCheckedAt:&now,Gateway:"pending",Local:"pending",SSH:"pending"},true,export)
+}
+func(s *Store) CheckApplyConflict(ctx context.Context,primary string,domains []string)error{
+ rows,err:=s.List(ctx);if err!=nil{return err}
+ for _,row:=range rows{if row.Domain==primary&&row.CertPath!=""{return fmt.Errorf("已有证书，请使用续签或编辑")}}
+ return s.CheckStorageConflict(ctx,primary,domains,true)
 }

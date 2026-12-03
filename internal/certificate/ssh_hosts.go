@@ -97,7 +97,12 @@ func(s *Store) SaveSSHHost(ctx context.Context,h SSHHost)(int64,error){
  if !strings.HasPrefix(cfg.HostKeyFingerprint,"SHA256:"){return 0,fmt.Errorf("请填写已核实的 SHA256 主机指纹")}
  if cfg.Port>65535||cfg.ProxyPort>65535{return 0,fmt.Errorf("端口超出范围")}
  raw,err:=s.encodeExportConfig(ExportConfig{SSH:cfg});if err!=nil{return 0,err}
- if h.ID>0{_,err=s.db.ExecContext(ctx,"UPDATE cert_ssh_hosts SET name=?,config_json=?,tested_at='',test_ok=0 WHERE id=?",h.Name,raw,h.ID);return h.ID,err}
+ if h.ID>0{
+  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return 0,err};defer tx.Rollback()
+  if _,err=tx.ExecContext(ctx,"UPDATE cert_ssh_hosts SET name=?,config_json=?,tested_at='',test_ok=0 WHERE id=?",h.Name,raw,h.ID);err!=nil{return 0,err}
+  if _,err=tx.ExecContext(ctx,"UPDATE certificates SET export_json=json_set(export_json,'$.ssh.last_sync_at','','$.ssh.last_error','主机配置已修改，请重新验证并部署') WHERE CAST(json_extract(export_json,'$.ssh.host_id') AS INTEGER)=?",h.ID);err!=nil{return 0,err}
+  return h.ID,tx.Commit()
+ }
  res,err:=s.db.ExecContext(ctx,"INSERT INTO cert_ssh_hosts(name,config_json) VALUES(?,?)",h.Name,raw);if err!=nil{return 0,err};return res.LastInsertId()
 }
 func(s *Store) DeleteSSHHost(ctx context.Context,id int64)error{

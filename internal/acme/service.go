@@ -120,6 +120,8 @@ func (s *Service) StartApply(ctx context.Context, domains []string, ca, email st
 	if err != nil {
 		return "", err
 	}
+ if err=s.store.CheckApplyConflict(ctx,primary,domains);err!=nil{return "",err}
+ opts.Export,err=s.store.ValidateDeployment(ctx,opts.Export,s.cfg.CertsDir());if err!=nil{return "",err}
 	if opts.DDNSConfigID <= 0 && !opts.InlineDNS.HasValues() {
 		if cfg, _, _, err := s.ddnsSvc.CredentialsForCertDomains(ctx, domains); err == nil { opts.DDNSConfigID = cfg.ID }
 	}
@@ -276,7 +278,7 @@ func (s *Service) runApplyJob(ctx context.Context, job *Job, dnsZone string, dom
 	job.Info(fmt.Sprintf("覆盖域名: %s", formatApplyDomains(domains)))
 	job.Info(fmt.Sprintf("DNS 凭证: %s (%s)", dnsZone, provider))
 
-	rec, err := s.obtain(ctx, job, ca, email, provider, cred, primary, domains,false)
+	rec, err := s.obtain(ctx, job, ca, email, provider, cred, primary, domains,false,export)
 	if err != nil {
   if ctx.Err()!=nil{job.Finish(JobDonePayload{OK:false,Error:ctx.Err().Error(),Domain:primary});return}
 		s.markCertError(ctx, primary, domains, ca, err)
@@ -294,19 +296,14 @@ func (s *Service) runApplyJob(ctx context.Context, job *Job, dnsZone string, dom
 		}
 	}
 	if dnsConfigID > 0 { if err := s.store.SetDNSConfig(ctx, primary, dnsConfigID); err != nil { job.Warn("保存 DNS 凭证关联失败：" + err.Error()) } }
-	s.saveCertExport(ctx, primary, export)
-	if err := s.settings.Set(ctx, settings.KeyACMECA, ca); err != nil {
+ 	if err := s.settings.Set(ctx, settings.KeyACMECA, ca); err != nil {
 		job.Warn("保存 ACME 颁发机构设置失败: " + err.Error())
 	}
-	if updated, err := s.store.GetByDomain(ctx, primary); err == nil { rec = updated }
-	s.syncCertExport(ctx, rec)
-	if err := s.proxySvc.ReloadAll(ctx); err != nil {
-		job.Warn("原生网关发布失败: " + err.Error())
-	} else {
-		job.Info("原生网关配置已发布")
-	}
-	job.Info("证书申请完成")
-	job.Finish(jobDoneFromRecord(rec, nil))
+	if updated,err:=s.store.GetForRenewal(ctx,primary);err==nil{rec=updated}
+ rec,err=s.finishRenewal(ctx,rec,s.renewActions())
+ if err!=nil{job.Warn("证书已签发，网关或部署尚未完成，将自动重试");job.Finish(jobDoneFromRecord(rec,err));return}
+ job.Info("证书申请及部署完成")
+ job.Finish(jobDoneFromRecord(rec,nil))
 }
 
 
@@ -478,6 +475,7 @@ func (s *Service) Update(ctx context.Context, domain, name string, export certst
 	}
 
 	if err=s.store.CheckStorageConflict(ctx,existing.Domain,info.Domains,true);err!=nil{return certstore.Record{},err}
+ norm,err:=s.store.ValidateDeployment(ctx,certstore.MergeExportSecrets(export,existing.Export),s.cfg.CertsDir());if err!=nil{return certstore.Record{},err}
  oldNames := certstore.RecordStorageNames(existing)
 	unlockPublication:=s.proxySvc.LockCertificateMutation()
 	defer unlockPublication()
@@ -487,20 +485,9 @@ func (s *Service) Update(ctx context.Context, domain, name string, export certst
 	}
 	defer finishFiles(false)
 
-	status := "ok"
-	if time.Now().After(info.ExpiresAt) {
-		status = "expired"
-	}
-	domainsJSON := EncodeCertDomains(info.Domains)
-	if _, err := s.store.Upsert(ctx, existing.Domain, info.Wildcard, domainsJSON, "imported", certPath, keyPath, info.ExpiresAt, status, ""); err != nil {
-		return certstore.Record{}, err
-	}
-
-	if err := finishFiles(true); err != nil { return certstore.Record{}, err }
-	rec, err := s.store.GetByDomain(ctx, existing.Domain)
-	if err != nil {
-		return certstore.Record{}, err
-	}
+ rec,err:=s.store.ImportNew(ctx,info,certPath,keyPath,norm);if err!=nil{return certstore.Record{},err}
+ if err:=finishFiles(true);err!=nil{return rec,err}
+ if err:=s.store.SetName(ctx,existing.Domain,name);err!=nil{return rec,err}
 	newNames := certstore.RecordStorageNames(rec)
 	certsDir := s.cfg.CertsDir()
 	for _, old := range oldNames {
@@ -512,13 +499,8 @@ func (s *Service) Update(ctx context.Context, domain, name string, export certst
 	}
 
 	unlockPublication()
-	rec, err = s.UpdateMeta(ctx, existing.Domain, name, export)
-	if err != nil {
-		return certstore.Record{}, err
-	}
-	if err := s.proxySvc.ReloadAll(ctx); err != nil {
-		s.logger.Warn("gateway publication after cert update failed", "error", err.Error())
-	}
+	rec,err=s.finishRenewal(ctx,rec,s.renewActions());if err!=nil{s.logger.Warn("updated certificate delivery incomplete","domain",existing.Domain)}
+ decorateRenewal(&rec,s.renewThreshold(ctx),time.Now())
 	s.logger.Info("imported certificate updated", "domain", existing.Domain)
 	return rec, nil
 }
@@ -563,6 +545,12 @@ func (s *Service) UpdateMeta(ctx context.Context, domain, name string, export ce
 		return certstore.Record{}, err
 	}
 	st:=existing.Renewal
+ localChanged:=existing.Export.Enabled!=norm.Enabled||!reflect.DeepEqual(existing.Export.Targets,norm.Targets)||existing.Export.OnChangeShell!=norm.OnChangeShell
+ priorSSH,nextSSH:=existing.Export.SSH,norm.SSH
+ priorSSH.LastError="";nextSSH.LastError="";priorSSH.LastSyncAt="";nextSSH.LastSyncAt=""
+ sshChanged:=existing.ExportCredentialError!=""||!reflect.DeepEqual(priorSSH,nextSSH)
+ if localChanged{norm.LastSyncAt="";norm.LastError=""}
+ if sshChanged{norm.SSH.LastSyncAt="";norm.SSH.LastError=""}
  if st.Pending(){
   if existing.Export.Enabled!=norm.Enabled||!reflect.DeepEqual(existing.Export.Targets,norm.Targets)||existing.Export.OnChangeShell!=norm.OnChangeShell{st.Local="pending";st.LocalError=""}
   oldSSH,newSSH:=existing.Export.SSH,norm.SSH
@@ -574,8 +562,7 @@ func (s *Service) UpdateMeta(ctx context.Context, domain, name string, export ce
  }
  if err:=s.store.UpdateMeta(ctx,domain,name,norm);err!=nil{return existing,err}
  rec,err:=s.store.GetByDomain(ctx,domain);if err!=nil{return rec,err}
- if rec.Export.Enabled||rec.Export.SSH.Enabled{s.syncCertExport(ctx,rec)}
- return s.Get(ctx,domain)
+ return rec,nil
 }
 
 func (s *Service) SetDNSConfig(ctx context.Context, domain string, id int64) (certstore.Record, error) {
@@ -744,7 +731,7 @@ func (s *Service) registerACMEAccount(ctx context.Context, client *lego.Client, 
 	}
 }
 
-func (s *Service) obtain(ctx context.Context, job *Job, ca, email, provider string, cred ddns.Credentials, rootDomain string, domains []string, renewal bool) (_ certstore.Record, obtainErr error) {
+func (s *Service) obtain(ctx context.Context, job *Job, ca, email, provider string, cred ddns.Credentials, rootDomain string, domains []string, renewal bool,exports ...certstore.ExportConfig) (_ certstore.Record, obtainErr error) {
  var rateLimitUntil time.Time
  var rateMu sync.Mutex
  defer func(){
@@ -844,7 +831,7 @@ func (s *Service) obtain(ctx context.Context, job *Job, ca, email, provider stri
 
 	logStep(fmt.Sprintf("到期时间: %s", expiresAt.Local().Format("2006-01-02 15:04:05")))
 	var rec certstore.Record
- if renewal{rec,err=s.store.UpsertRenewed(ctx,rootDomain,HasWildcardDomain(domains),EncodeCertDomains(domains),ca,certPath,keyPath,expiresAt)}else{rec,err=s.store.Upsert(ctx,rootDomain,HasWildcardDomain(domains),EncodeCertDomains(domains),ca,certPath,keyPath,expiresAt,"ok","")}
+ if renewal{rec,err=s.store.UpsertRenewed(ctx,rootDomain,HasWildcardDomain(domains),EncodeCertDomains(domains),ca,certPath,keyPath,expiresAt)}else if len(exports)>0{rec,err=s.store.UpsertIssued(ctx,rootDomain,HasWildcardDomain(domains),EncodeCertDomains(domains),ca,certPath,keyPath,expiresAt,exports[0])}else{rec,err=s.store.Upsert(ctx,rootDomain,HasWildcardDomain(domains),EncodeCertDomains(domains),ca,certPath,keyPath,expiresAt,"ok","")}
 	if err != nil {
 		return certstore.Record{}, err
 	}
@@ -936,4 +923,13 @@ func(s *Service) PreviewImport(ctx context.Context,certPEM,keyPEM,certFile,keyFi
  k,err:=certstore.ResolvePEMSource(keyPEM,keyFile);if err!=nil{return certstore.ImportInfo{},err}
  info,err:=certstore.InspectImport(c,k);if err!=nil{return info,err}
  return info,s.store.CheckStorageConflict(ctx,info.Primary,info.Domains,false)
+}
+
+func(s *Service) Deploy(ctx context.Context,domain string)(certstore.Record,error){
+ if !s.operationMu.TryLock(){return certstore.Record{},fmt.Errorf("已有证书操作正在执行，请稍后重试")};defer s.operationMu.Unlock()
+ rec,err:=s.store.GetForRenewal(ctx,domain);if err!=nil{return rec,err}
+ if rec.Renewal.Pending(){return s.finishRenewal(ctx,rec,s.renewActions())}
+ if s.certExport==nil{return rec,fmt.Errorf("证书部署服务未初始化")}
+ if err=s.certExport.SyncRecord(ctx,domain);err!=nil{return rec,err}
+ return s.Get(ctx,domain)
 }
