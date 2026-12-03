@@ -454,7 +454,7 @@ try{
  assert.equal(await diag.locator('[role=switch]').getAttribute('aria-checked'),'false')
  await diag.getByRole('button',{name:'立即检测'}).click()
  await diag.locator('.diag-latest').getByText('HTTP 可达',{exact:true}).first().waitFor()
- await diag.getByText('HTTP 200 · 0.734 ms',{exact:true}).waitFor()
+ await diag.locator('.diag-latest').getByText('HTTP 200 · 0.734 ms',{exact:true}).waitFor()
  await diag.getByText('2 / 2 个绑定',{exact:true}).waitFor()
  await diag.getByText('域名存在 AAAA 记录，但本规则未启用 IPv6 监听',{exact:true}).waitFor()
  assert.equal(await diag.locator('.diag-details').first().getAttribute('open'),null)

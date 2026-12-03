@@ -102,23 +102,8 @@ jobs:
     needs: setup
     if: needs.setup.outputs.skip != 'true'
     uses: ./.github/workflows/validation.yml
-  security:
-    needs: setup
-    if: needs.setup.outputs.skip != 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-      - name: Prepare embedded frontend path for source analysis
-        run: |
-          mkdir -p cmd/fonu/web/dist
-          printf 'security scan placeholder\n' > cmd/fonu/web/dist/index.html
-      - name: Audit Go dependency vulnerabilities
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
   fpk:
-    needs: [setup, test, security]
+    needs: [setup, test]
     strategy:
       fail-fast: false
       matrix:
@@ -269,7 +254,7 @@ jobs:
           retention-days: 3
 
   docker:
-    needs: [setup, test, security, fpk]
+    needs: [setup, test, fpk]
     if: needs.setup.outputs.prerelease == 'false' && needs.setup.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -366,8 +351,8 @@ jobs:
     concurrency:
       group: publish-v3
       cancel-in-progress: false
-    needs: [setup, test, security, fpk, docker-manifest]
-    if: ${{ always() && needs.setup.result == 'success' && needs.setup.outputs.publish == 'true' && needs.test.result == 'success' && needs.security.result == 'success' && needs.fpk.result == 'success' && (needs.setup.outputs.prerelease == 'true' || needs.docker-manifest.result == 'success') }}
+    needs: [setup, test, fpk, docker-manifest]
+    if: ${{ always() && needs.setup.result == 'success' && needs.setup.outputs.publish == 'true' && needs.test.result == 'success' && needs.fpk.result == 'success' && (needs.setup.outputs.prerelease == 'true' || needs.docker-manifest.result == 'success') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

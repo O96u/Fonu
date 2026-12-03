@@ -11,6 +11,9 @@
 | [IP 数据与地域访问控制](ip-geolocation.md) | 默认数据源、自定义服务协议、区县及运营商策略 |
 | [IP 白名单与 WAF](waf-whitelist.md) | 白名单处理方式、访问资格、日志、批量配置与 NAT 安全提示 |
 | [访问日志与统计](access-logging.md) | SQLite 采集、实时日志、历史文件、保留周期与排查 |
+| [beta.29 发布说明](releases/v3.0.0-beta.29.md) | 首屏性能、Favicon、备份恢复、凭据健康与运行诊断 |
+| [加密凭据与备份恢复](credential-health.md) | 凭据状态、历史密钥恢复与异常备份保护 |
+| [反代运行诊断](proxy-diagnostics.md) | 上游、本机入口、TLS 策略及检测范围 |
 | [beta.28 发布说明](releases/v3.0.0-beta.28.md) | 安全加固、性能优化、资源清理与全量验收 |
 | [beta.15 发布说明](releases/v3.0.0-beta.15.md) | IP 数据简化、访问控制布局及日志复制修复 |
 | [beta.14 发布说明](releases/v3.0.0-beta.14.md) | 统一 IP 白名单与 WAF、批量操作及日志统计 |

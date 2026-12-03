@@ -10,3 +10,10 @@
 - 历史迁移编号保持不变；v3 专属迁移从 3000 起，beta.10 使用 3004/3005。升级前完整备份，禁止直接使用迁移后的数据库降级。
 - 共享修复按需 cherry-pick，不跨分支合并专属引擎代码。
 - 文档按分支维护：v3 现行指南见 [文档索引](README.md)；历史 Release 保留原始版本语义；过时的阶段开发文档从现行目录移除，通过 Git 历史查阅。仅修改文档不触发 Release 或 Validation 工作流。
+
+### v3 CI 精简（beta.29 起）
+
+- 日常开发提交不触发全量构建；需要阶段性验收时更新 validation-request.txt 或手动运行 Validation。相同分支的独立 Validation 可取消被新验证替代的旧任务；Release 不被取消。
+- Release 调用 Validation 一次，直接使用其中的依赖漏洞扫描结果。保留 Go、Race、Chromium、FPK 生命周期、性能 soak、安全扫描和双架构签名发布门禁。fnpack 在实际打包时仍严格验证官方 SHA256 与 CLI，不再单独运行仅供调查的探测任务。
+- Package acceptance 为手动验收入口，支持选择测试版本，保留双架构未签名 FPK 和 Docker 本地启动检查，不发布任何资产。
+- 历史 Release 文档修复任务已退役；新版本说明随发布提交，旧测试版仅在新版本成功发布后由原有策略清理。v2 工作流不变。
