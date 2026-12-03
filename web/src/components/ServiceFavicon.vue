@@ -3,8 +3,6 @@ const failedIcons = new Map<string, number>()
 </script>
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { NIcon } from 'naive-ui'
-import { GitNetworkOutline } from '@vicons/ionicons5'
 const props = defineProps<{ ruleId?: number; revision?: string }>()
 // A new request URL avoids reuse of the former disabled-service 404.
 const src = computed(() => '/api/proxies/'+props.ruleId+'/favicon?source=auto&policy=all'+(props.revision?'&v='+encodeURIComponent(props.revision):''))
@@ -32,14 +30,13 @@ function onLoad(event: Event){
 </script>
 <template>
   <span class="service-favicon" :data-icon-state="loaded?'ready':failed||!ruleId?'fallback':'loading'" aria-hidden="true">
-    <n-icon v-if="!loaded" class="service-favicon__fallback" :component="GitNetworkOutline"/>
-    <img v-if="ruleId && !failed" :key="src" :src="src" :class="{'service-favicon__image--ready':loaded}" alt="" loading="lazy" decoding="async" @error="onError" @load="onLoad"/>
+    <img v-if="!loaded" class="service-favicon__fallback" src="/favicon.png" alt="" decoding="async"/>
+    <img v-if="ruleId && !failed" :key="src" :src="src" class="service-favicon__image" :class="{'service-favicon__image--ready':loaded}" alt="" loading="lazy" decoding="async" @error="onError" @load="onLoad"/>
   </span>
 </template>
 <style scoped>
 .service-favicon{display:grid;place-items:center;flex-shrink:0;width:25px;height:25px;border-radius:7px;background:var(--fonu-brand-soft);color:var(--fonu-brand-text);overflow:hidden}
-.service-favicon__fallback,.service-favicon img{grid-area:1/1}
-.service-favicon__fallback{font-size:17px}
-.service-favicon img{width:20px;height:20px;object-fit:contain;opacity:0}
-.service-favicon img.service-favicon__image--ready{opacity:1}
+.service-favicon img{grid-area:1/1;width:20px;height:20px;object-fit:contain}
+.service-favicon__image{opacity:0}
+.service-favicon__image.service-favicon__image--ready{opacity:1}
 </style>
