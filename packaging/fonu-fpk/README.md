@@ -2,7 +2,7 @@
 
 Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内网穿透。通过可视化配置，将 NAS、影音服务、容器及其他内网应用映射至自有域名，实现便捷的 HTTP/HTTPS 访问。内置 Go 原生网关及 Coraza + OWASP CRS，不修改飞牛系统配置。 集成 DDNS、证书自动续签与部署、访问和安全分析、日志、通知及本地备份。无公网 IP 时可配合自备 frps 服务端进行内网穿透。
 
-> **版本提醒：v3 是基于 Go 原生反向代理重新构建的版本，目前仍处于 Beta 测试阶段，非正式版，不建议普通用户更新。**
+> **版本提醒：v3 是基于 Go 原生反向代理重新构建的版本，目前处于 RC 候选版本阶段，非正式版，不建议普通用户更新。**
 > 日常使用请继续安装或保留 [v2 正式版](https://github.com/O96u/Fonu/releases/latest)。如需体验 v3，请先完整备份，在独立测试环境使用，避免直接替换生产服务。
 
 原生 FPK 内置 `fonu`（Go 原生网关 + Vue 管理端）和 `frpc`。安装后目录遵循飞牛约定：
@@ -19,11 +19,11 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 
 ## 构建
 
-[`scripts/build-fpk.sh`](scripts/build-fpk.sh) 在 Ubuntu 24.04 / 24.04-arm 上构建 Go 网关，再打出两个包：`fonu_<version>_<arch>_unsigned.fpk`（应用用户）和 `fonu_<version>_<arch>_root_unsigned.fpk`（root）。公开 Beta 同时提供普通签名包与 Root 未签名包；普通未签名仅供调试。只要其中一个时设置 `FPK_VARIANT=package` 或 `FPK_VARIANT=root`。
+[`scripts/build-fpk.sh`](scripts/build-fpk.sh) 在 Ubuntu 24.04 / 24.04-arm 上构建 Go 网关，再打出两个包：`fonu_<version>_<arch>_unsigned.fpk`（应用用户）和 `fonu_<version>_<arch>_root_unsigned.fpk`（root）。公开 Beta/RC 同时提供普通签名包与 Root 未签名包；普通未签名仅供调试。只要其中一个时设置 `FPK_VARIANT=package` 或 `FPK_VARIANT=root`。
 
 | 方式 | 说明 |
 |------|------|
-| **测试版发布** | 发布双架构普通签名包及 Root 未签名包；正式版与 RC 暂不发布 |
+| **测试版发布** | 发布双架构普通签名包及 Root 未签名包；允许 Beta/RC，正式版仍暂不发布 |
 | **手动试包** | Actions → **Release** → **Run workflow**，选择 `v3`，填写 `tag`（如 `v3.0.0-beta.2`）；不勾选 `publish` 时只构建测试包，产物在 Actions Artifacts 中 |
 | **本地 Linux** | 准备 Go、Node.js、pnpm、fnpack 1.3.3、curl、rsync、Python 3 等构建依赖后执行 `packaging/fonu-fpk/scripts/build-fpk.sh amd64 3.0.0-beta.2` |
 
@@ -119,6 +119,6 @@ Docker 数据位于容器挂载的 `/data`。原生 FPK 默认使用 **`/var/app
 
 升级回调保留历史配置兼容，正常启停仅管理 Fonu 和 FRP。旧反代进程必须先停止；未完成的旧版文件发布须在 v2 恢复。已有数据、证书和历史备份保留，新导出不再包含退役配置目录。详见 [v3 升级说明](../../docs/v3-upgrade.md)。
 
-新版 fnpack 仅接受数字 Manifest 版本；例如应用 `3.0.0-beta.21` 对应 FPK `3.0.0-21`，文件名和应用界面保留 Beta 版本。
+新版 fnpack 仅接受数字 Manifest 版本；Beta 1–999 保留原映射（如 `3.0.0-beta.31` 对应 `3.0.0-31`），RC 1–999 使用 1000 + 序号（如 `3.0.0-rc.1` 对应 `3.0.0-1001`）。文件名和应用界面保留完整版本。实际 fnOS 覆盖升级及未来正式版排序仍需真机验证。
 
 > 升级前请完整备份数据，勿直接降级 v2 使用已迁移数据库。共享文件不主动清理。

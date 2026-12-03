@@ -15,7 +15,7 @@ on:
         options: [signed, unsigned]
         default: signed
       publish:
-        description: 'Publish signed ordinary + unsigned Root Beta to GitHub Release'
+        description: 'Publish signed ordinary + unsigned Root Beta/RC to GitHub Release'
         type: boolean
         default: false
 permissions:
@@ -64,9 +64,9 @@ jobs:
             exit 1
           fi
           if [[ "$publish" == true ]]; then
-            [[ "${INPUT_SIGNING:-signed}" == signed ]] || { echo "::error::Public Beta requires signed ordinary FPKs; Root is always unsigned"; exit 1; }
-            [[ "$tag" =~ -beta[.][1-9][0-9]*$ ]] || { echo "::error::Only numbered Beta releases are enabled; RC and stable remain gated pending real-device validation"; exit 1; }
+            [[ "${INPUT_SIGNING:-signed}" == signed ]] || { echo "::error::Public prerelease requires signed ordinary FPKs; Root is always unsigned"; exit 1; }
             [[ "$prerelease" == true ]] || { echo "::error::Stable v3 release remains gated pending real-device validation"; exit 1; }
+            [[ "$tag" =~ -(beta|rc)[.][1-9][0-9]{0,2}$ ]] || { echo "::error::Public Beta/RC serial must be 1–999"; exit 1; }
             [[ -s "docs/releases/$tag.md" ]] || { echo "::error::Missing detailed release notes docs/releases/$tag.md"; exit 1; }
           fi
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
@@ -413,7 +413,9 @@ jobs:
           if [[ "$tag" == v3.* && "$PRERELEASE" == true ]]; then
             notes="$(mktemp)"
             if ! grep -Fq '**版本提醒：v3 是基于 Go 原生反向代理重新构建的版本' "docs/releases/$tag.md"; then
-              printf '%s\n' '> **版本提醒：v3 是基于 Go 原生反向代理重新构建的版本，目前仍处于 Beta 测试阶段，非正式版，不建议普通用户更新。**' '> 日常使用请继续安装或保留 [v2 正式版](https://github.com/O96u/Fonu/releases/latest)。如需体验 v3，请先完整备份，在独立测试环境使用，避免直接替换生产服务。' > "$notes"
+              phase="Beta 测试阶段"
+              if [[ "$tag" == *-rc.* ]]; then phase="RC 候选版本阶段"; fi
+              printf '%s\n' "> **版本提醒：v3 是基于 Go 原生反向代理重新构建的版本，目前仍处于 ${phase}，非正式版，不建议普通用户更新。**" '> 日常使用请继续安装或保留 [v2 正式版](https://github.com/O96u/Fonu/releases/latest)。如需体验 v3，请先完整备份，在独立测试环境使用，避免直接替换生产服务。' > "$notes"
               printf '\n\n' >> "$notes"
             fi
             printf '%s\n\n' '> **安装包区别：** 普通 AMD64/ARM64 FPK 使用开发者签名，作为飞牛商店送审候选；`_root_unsigned.fpk` 为未签名 Root 版，仅供 GitHub 手动安装，不提交飞牛商店。两种包只选其一，Root 权限风险更高，系统可能拒绝未签名包。' >> "$notes"
