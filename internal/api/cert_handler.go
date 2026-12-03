@@ -260,6 +260,15 @@ func(h *CertHandler) PreviewImport(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store");writeJSON(w,200,info)
 }
 
+func(h *CertHandler) ProbeSSHHostKey(w http.ResponseWriter,r *http.Request){
+ var cfg certstore.SSHExportConfig
+ r.Body=http.MaxBytesReader(w,r.Body,16<<10)
+ if err:=json.NewDecoder(r.Body).Decode(&cfg);err!=nil{writeError(r,w,400,"无效的 SSH 连接参数");return}
+ fingerprint,err:=certexport.ProbeSSHHostKey(r.Context(),cfg)
+ if err!=nil{writeError(r,w,400,err.Error());return}
+ w.Header().Set("Cache-Control","no-store")
+ writeJSON(w,200,map[string]string{"fingerprint":fingerprint})
+}
 func(h *CertHandler) SSHHosts(w http.ResponseWriter,r *http.Request){
  rows,err:=h.export.ListSSHHosts(r.Context());if err!=nil{writeError(r,w,500,"读取 SSH 主机失败");return};w.Header().Set("Cache-Control","no-store");writeJSON(w,200,rows)
 }

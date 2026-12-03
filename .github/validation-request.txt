@@ -3,3 +3,5 @@ v3 validation: certificate deployment and SSH host management, encrypted migrati
 certificate-detail-rc-regression
 
 certificate-detail-mobile-regression
+
+ssh-host-first-use-confirmation

@@ -46,6 +46,7 @@ try{
   else if(url.pathname==='/api/proxies'&&method==='GET')data=rules
   else if(url.pathname==='/api/proxy-entries/reorder'&&method==='PUT'){const {ids}=route.request().postDataJSON();entryOrders.push(ids);const order=ids.map((id,i)=>({...entries.find(e=>e.id===id),sort_order:i+1}));entries.splice(0,entries.length,...order);data={}}
   else if(url.pathname==='/api/proxy-entries')data=entries
+  else if(url.pathname==='/api/certificate-ssh-hosts/probe-key'&&method==='POST'){const p=route.request().postDataJSON();assert.equal(p.host,'192.0.2.2');assert.equal('password' in p,false);assert.equal('private_key' in p,false);data={fingerprint:'SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'}}
   else if(url.pathname==='/api/certificate-ssh-hosts'&&method==='GET')data=sshHosts
   else if(url.pathname==='/api/certificate-ssh-hosts'&&method==='POST'){const h=route.request().postDataJSON();const id=hostSequence++;sshHosts.push({id,name:h.name,ssh:{...h.ssh,password:'',has_password:true},references:[],credential_error:false,tested_at:'',test_ok:false});data={id}}
   else if(/^\/api\/certificate-ssh-hosts\/\d+$/.test(url.pathname)){const id=Number(url.pathname.split('/').pop());if(method==='PUT'){const h=route.request().postDataJSON();sshHosts=sshHosts.map(old=>old.id===id?{...old,name:h.name,ssh:{...h.ssh,password:'',has_password:true}}:old);data={id}}else if(method==='DELETE'){sshHosts=sshHosts.filter(h=>h.id!==id);data={ok:true}}}
@@ -553,9 +554,11 @@ try{
  await manager.getByTestId('ssh-host-name').locator('input').fill('新主机')
  await manager.getByTestId('ssh-host-address').locator('input').fill('192.0.2.2')
  await manager.getByTestId('ssh-host-username').locator('input').fill('admin')
- await manager.getByTestId('ssh-host-fingerprint').locator('input').fill('SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
  await manager.getByTestId('ssh-host-password').locator('input').fill('fixture-password')
  await manager.getByRole('button',{name:'保存主机',exact:true}).click()
+ await page.getByText('首次信任 SSH 主机',{exact:true}).waitFor()
+ assert.equal(sshHosts.length,1)
+ await page.getByRole('button',{name:'确认信任并保存',exact:true}).click()
  const added=manager.locator('.host-row').filter({hasText:'新主机'})
  await added.waitFor()
  await added.getByRole('button',{name:'测试连接',exact:true}).click()

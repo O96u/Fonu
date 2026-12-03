@@ -82,7 +82,7 @@
       <div class="cert-export-panel__head">
         <div class="cert-export-panel__intro">
           <div class="cert-export-panel__title">{{hostEditor?'连接配置':'SSH 远程部署'}}</div>
-          <div class="cert-export-panel__sub">通过 SFTP 复制到远程目录（可选）</div>
+          <div class="cert-export-panel__sub">{{hostEditor?'配置 SSH 登录与网络连接':'通过 SFTP 复制到远程目录（可选）'}}</div>
         </div>
         <n-switch v-if="!hostEditor" v-model:value="form.ssh.enabled" size="small" />
       </div>
@@ -97,11 +97,6 @@
             <p v-if="!form.ssh.host_id&&form.ssh.host" class="cert-export-panel__tip">历史连接配置仍保留；建议选择已迁移的主机。</p>
           </template>
           <template v-if="hostEditor">
-          <div class="cert-export-panel__field">
-            <div class="cert-export-panel__label">SSH 主机指纹（SHA256）</div>
-            <n-input v-model:value="form.ssh.host_key_fingerprint" placeholder="SHA256:..." size="small" data-testid="ssh-host-fingerprint"/>
-            <p class="cert-export-panel__tip">请从可信服务器端核实主机公钥指纹后填写；未填写或不匹配时禁止上传私钥。旧配置升级后也需要补充。</p>
-          </div>
           <div class="cert-export-panel__grid">
             <div class="cert-export-panel__field">
               <div class="cert-export-panel__label">主机</div>
@@ -226,6 +221,14 @@
             </div>
           </n-collapse-transition>
 
+          <details class="ssh-host-identity">
+            <summary>主机身份验证 · {{form.ssh.host_key_fingerprint?'已配置指纹':'首次保存时自动获取'}}</summary>
+            <div class="cert-export-panel__field">
+              <div class="cert-export-panel__label">SSH 主机指纹（SHA256）</div>
+              <n-input v-model:value="form.ssh.host_key_fingerprint" placeholder="留空自动获取，或手动填写已核实的指纹" size="small" data-testid="ssh-host-fingerprint" />
+              <p class="cert-export-panel__tip">默认自动获取并确认信任；高级用户可手动填写。指纹不匹配时将阻止连接与证书上传。如服务器重装，核实身份后清空指纹并重新保存。</p>
+            </div>
+          </details>
           </template>
           <template v-if="!hostEditor">
           <n-form-item label="远程目录" :show-feedback="false">
@@ -379,6 +382,7 @@ async function onSSHKeyPasteFile(event: Event) {
 </script>
 
 <style scoped>
+.ssh-host-identity{border-top:1px solid var(--fonu-border);padding-top:10px}.ssh-host-identity summary{cursor:pointer;font-size:12px;color:var(--fonu-text-muted);margin-bottom:8px}
 .cert-export-wrap {
   display: flex;
   flex-direction: column;

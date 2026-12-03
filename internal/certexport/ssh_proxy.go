@@ -57,6 +57,28 @@ func sshClientConn(ctx context.Context, cfg certstore.SSHExportConfig) (*ssh.Cli
 	return ssh.NewClient(cc, chans, reqs), nil
 }
 
+// ProbeSSHHostKey stops at the server key callback, before SSH user authentication.
+ // The returned key is untrusted until the administrator explicitly accepts it.
+func ProbeSSHHostKey(ctx context.Context,cfg certstore.SSHExportConfig)(string,error){
+ cfg=cfg.Normalize()
+ if cfg.Host==""||strings.ContainsAny(cfg.Host,"\r\n\x00")||cfg.Port>65535{return "",fmt.Errorf("请填写有效的 SSH 主机及端口")}
+ if cfg.ProxyEnabled&&(cfg.ProxyHost==""||cfg.ProxyPort>65535||(cfg.ProxyType!=certstore.SSHProxySOCKS5&&cfg.ProxyType!=certstore.SSHProxyHTTP)){return "",fmt.Errorf("请填写有效的代理配置")}
+ ctx,cancel:=context.WithTimeout(ctx,20*time.Second);defer cancel()
+ target:=net.JoinHostPort(strings.Trim(cfg.Host,"[]"),strconv.Itoa(cfg.Port))
+ conn,err:=dialTCP(ctx,cfg,target);if err!=nil{return "",err};defer conn.Close()
+ deadline,_:=ctx.Deadline();if err=conn.SetDeadline(deadline);err!=nil{return "",err}
+ stop:=context.AfterFunc(ctx,func(){_ = conn.Close()});defer stop()
+ var fingerprint string
+ cc,_,_,err:=ssh.NewClientConn(conn,target,&ssh.ClientConfig{User:"fonu-host-key-probe",HostKeyCallback:func(_ string,_ net.Addr,key ssh.PublicKey)error{
+  fingerprint=ssh.FingerprintSHA256(key)
+  return fmt.Errorf("host key probe completed before authentication")
+ }})
+ if cc!=nil{_ = cc.Close()}
+ if fingerprint!=""{return fingerprint,nil}
+ if err==nil{return "",fmt.Errorf("未获取到 SSH 主机指纹")}
+ return "",fmt.Errorf("获取 SSH 主机指纹失败：%w",err)
+}
+
 func dialTCP(ctx context.Context, cfg certstore.SSHExportConfig, targetAddr string) (net.Conn, error) {
 	if !cfg.ProxyEnabled {
 		return (&net.Dialer{Timeout: 15*time.Second}).DialContext(ctx, "tcp", targetAddr)
