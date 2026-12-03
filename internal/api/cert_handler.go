@@ -251,6 +251,17 @@ func (h *CertHandler) Renew(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, redactCertRecord(record))
 }
 
+func(h *CertHandler) PreviewImportBundle(w http.ResponseWriter,r *http.Request){
+ var req struct{Files []certstore.ImportBundleFile `json:"files"`;Password string `json:"password"`}
+ r.Body=http.MaxBytesReader(w,r.Body,12<<20)
+ if err:=json.NewDecoder(r.Body).Decode(&req);err!=nil{writeError(r,w,400,"文件格式无效或大小超限");return}
+ out,err:=certstore.MatchImportBundle(req.Files,req.Password);if err!=nil{writeError(r,w,400,err.Error());return}
+ for i:=range out.Pairs{
+  pair:=&out.Pairs[i]
+  if _,err=h.svc.PreviewImport(r.Context(),pair.Certificate,pair.PrivateKey,"","");err!=nil{pair.Error=err.Error()}
+ }
+ w.Header().Set("Cache-Control","no-store");writeJSON(w,200,out)
+}
 func(h *CertHandler) PreviewImport(w http.ResponseWriter,r *http.Request){
  var req struct{Certificate string `json:"certificate"`;PrivateKey string `json:"private_key"`;CertPath string `json:"cert_path"`;KeyPath string `json:"key_path"`}
  r.Body=http.MaxBytesReader(w,r.Body,4<<20)

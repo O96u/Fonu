@@ -341,6 +341,7 @@ export const api = {
   saveSSHHost:(id:number,name:string,ssh:NonNullable<CertExportSettings['ssh']>)=>request<{id:number}>(id?'/api/certificate-ssh-hosts/'+id:'/api/certificate-ssh-hosts',{method:id?'PUT':'POST',body:JSON.stringify({name,ssh})}),
   deleteSSHHost:(id:number)=>request<{ok:boolean}>('/api/certificate-ssh-hosts/'+id,{method:'DELETE'}),
   testSSHHost:(id:number)=>request<{ok:boolean}>('/api/certificate-ssh-hosts/'+id+'/test',{method:'POST'}),
+  previewCertificateBundle:(files:{name:string;data:string}[],password:string)=>request<{pairs:{info:import('./types').CertImportPreview;certificate:string;private_key:string;error?:string}[];warnings:string[]}>('/api/certificates/import/bundle-preview',{method:'POST',body:JSON.stringify({files,password})}),
   previewCertificateImport:(payload:{certificate?:string;private_key?:string;cert_path?:string;key_path?:string})=>request<import('./types').CertImportPreview>('/api/certificates/import/preview',{method:'POST',body:JSON.stringify(payload)}),
   getCertificateExportPaths: () => request<CertExportPathHints>('/api/certificates/export-paths'),
   listCertificateCAOptions: () => request<CertificateCAOption[]>('/api/certificates/ca-options'),

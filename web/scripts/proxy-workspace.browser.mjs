@@ -66,6 +66,7 @@ try{
   else if(url.pathname==='/api/certificate-ssh-hosts'&&method==='POST'){const h=route.request().postDataJSON();const id=hostSequence++;sshHosts.push({id,name:h.name,ssh:{...h.ssh,password:'',has_password:true},references:[],credential_error:false,tested_at:'',test_ok:false});data={id}}
   else if(/^\/api\/certificate-ssh-hosts\/\d+$/.test(url.pathname)){const id=Number(url.pathname.split('/').pop());if(method==='PUT'){const h=route.request().postDataJSON();sshHosts=sshHosts.map(old=>old.id===id?{...old,name:h.name,ssh:{...h.ssh,password:'',has_password:true}}:old);data={id}}else if(method==='DELETE'){sshHosts=sshHosts.filter(h=>h.id!==id);data={ok:true}}}
   else if(/^\/api\/certificate-ssh-hosts\/\d+\/test$/.test(url.pathname)){const id=Number(url.pathname.split('/')[3]);sshHosts=sshHosts.map(h=>h.id===id?{...h,tested_at:new Date().toISOString(),test_ok:true}:h);data={ok:true}}
+  else if(url.pathname==='/api/certificates/import/bundle-preview'){const p=route.request().postDataJSON();data={pairs:p.files.length>=2?[{info:{Primary:'preview.example.test',Domains:['preview.example.test'],Wildcard:false,ExpiresAt:new Date(Date.now()+86400000*30).toISOString(),issuer:'测试 CA',not_before:new Date().toISOString()},certificate:'fixture-cert',private_key:'fixture-key'}]:[],warnings:[]}}
   else if(url.pathname==='/api/certificates/import/preview')data={Primary:'preview.example.test',Domains:['preview.example.test'],Wildcard:false,ExpiresAt:new Date(Date.now()+86400000*30).toISOString(),issuer:'测试 CA',not_before:new Date().toISOString()}
   else if(url.pathname==='/api/certificates/pending.example.test/deployment-history')data=[{id:1,domain:'pending.example.test',channel:'ssh',operation:'sync',ok:false,created_at:new Date().toISOString(),detail:'测试远程目录权限失败'}]
   else if(url.pathname==='/api/certificates/valid.example.test/deployment-history')data=[{id:2,domain:'valid.example.test',channel:'local',operation:'sync',ok:true,created_at:new Date().toISOString(),detail:''}]
@@ -627,13 +628,11 @@ try{
  await page.getByRole('button',{name:'导入证书',exact:true}).first().click()
  const importer=page.locator('.n-card').filter({has:page.getByText('导入证书',{exact:true})}).last()
  await importer.locator('.import-file-drop').first().waitFor()
- await importer.locator('input[type=file]').nth(0).setInputFiles({name:'fullchain.pem',mimeType:'text/plain',buffer:Buffer.from('fixture-cert')})
- await importer.locator('input[type=file]').nth(1).setInputFiles({name:'privatekey.pem',mimeType:'text/plain',buffer:Buffer.from('fixture-key')})
- await importer.getByRole('button',{name:'校验证书',exact:true}).click()
+ await importer.getByTestId('certificate-bundle-file').setInputFiles({name:'certificates.zip',mimeType:'application/zip',buffer:keyZip([['fullchain.pem','fixture-cert'],['privatekey.pem','fixture-key']])})
  await importer.getByText('preview.example.test',{exact:true}).waitFor()
  await page.screenshot({path:'ui-screenshots/certificate-import-preview.png',fullPage:true})
- await importer.getByText('服务器路径',{exact:true}).click()
- assert.equal(await importer.getByRole('button',{name:'导入',exact:true}).isDisabled(),true)
+ await importer.getByText('本机路径',{exact:true}).click()
+ assert.equal(await importer.getByRole('button',{name:'导入证书',exact:true}).isDisabled(),true)
  await importer.getByRole('button',{name:'取消',exact:true}).click()
  assert.deepEqual(errors,[])
  console.log('Proxy workspace: independent toggles, domain search, group creation, list/cards, narrow width and screenshot capture passed')
