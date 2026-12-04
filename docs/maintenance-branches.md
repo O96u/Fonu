@@ -8,7 +8,9 @@
 - Beta/RC 只发布 FPK，不标记 Latest，不推送 Docker。成功发布后仅清理同维护线同渠道的旧预发布。
 - 正式版额外构建并检查双架构 Docker 镜像，成功后发布 GitHub 正式 Release（Latest）。仅在发布成功后清理同一核心版本的 Beta/RC，保留其他版本、正式版与历史更新文档。
 - FPK 应用包名 `fonu`，显示名称 Fonu反代。Beta 使用 1–999 数字后缀，RC 使用 1001–1999；正式版不带数字后缀（如 `3.0.0`）。实际 fnOS 覆盖升级顺序尚未完全确认。
-- Package acceptance 为手动验收入口，支持双架构未签名 FPK 和 Docker 本地启动检查，不发布资产。
+- Package acceptance 为手动验收入口，明确填写目标版本，支持双架构未签名 FPK 和 Docker 本地启动检查，不发布资产。
 - 历史迁移编号保持不变，v3 专属迁移从 3000 起。升级前完整备份，禁止直接将迁移后的数据库降级使用。
 - 共享修复按需 cherry-pick，不跨分支合并专属引擎代码。历史 Release 文档保留原始版本语义；仅修改文档不触发构建。
 - v2 工作流不再覆盖 Docker `latest` 或 GitHub Latest；主线正式版统一使用 Latest。
+
+- 主线 Release 统一串行；正式版不得低于已发布的最高 v3 正式版本，已有 tag 必须与待发布提交一致。

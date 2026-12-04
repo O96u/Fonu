@@ -8,7 +8,7 @@ on:
         required: false
         default: ''
   pull_request:
-    branches: [v2, v3]
+    branches: [v3]
   workflow_dispatch:
   push:
     branches: [v3]

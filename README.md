@@ -4,16 +4,18 @@
 <p align="center">面向飞牛 fnOS 的 Go 原生反向代理工具</p>
 
 <p align="center">
-  <a href="https://github.com/O96u/Fonu/releases"><img src="https://img.shields.io/github/v/release/O96u/Fonu?style=flat-square&label=Release" alt="Release" /></a>
+  <a href="https://github.com/O96u/Fonu/releases/latest"><img src="https://img.shields.io/github/v/release/O96u/Fonu?style=flat-square&label=Release" alt="Release" /></a>
   <a href="https://hub.docker.com/r/muxui/fonu"><img src="https://img.shields.io/badge/Docker%20Hub-muxui%2Ffonu-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Hub" /></a>
   <img src="https://img.shields.io/badge/平台-fnOS-10b981?style=flat-square" alt="fnOS" />
   <img src="https://img.shields.io/badge/架构-amd64%20%7C%20arm64-64748b?style=flat-square" alt="amd64 arm64" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="GPL-3.0" /></a>
 </p>
 
-Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用，支持 FRP 内网穿透。通过可视化配置，将 NAS、影音服务、容器及其他内网应用映射至自有域名，实现便捷的 HTTP/HTTPS 访问。内置 Go 原生网关与 Coraza + OWASP CRS，无需额外反代进程。 同时集成 DDNS、HTTPS 证书管理、访问与安全分析、消息通知及备份恢复。
+Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用，支持 FRP 内网穿透。通过可视化配置，将 NAS、影音服务、容器及其他内网应用映射至自有域名，实现便捷的 HTTP/HTTPS 访问。内置 Go 原生网关与 Coraza + OWASP CRS，无需额外反代进程，同时集成 DDNS、HTTPS 证书管理、访问与安全分析、消息通知及备份恢复。
 
-> **v3.0.0 正式版**采用 Go 原生反向代理与独立 WAF 引擎。[下载正式版](https://github.com/O96u/Fonu/releases/tag/v3.0.0) · [升级与数据兼容](https://github.com/O96u/Fonu/blob/v3/docs/v3-upgrade.md)。v2 继续独立维护；跨版本升级前务必完整备份，不直接降级使用迁移后的数据库。
+**[下载最新正式版](https://github.com/O96u/Fonu/releases/latest) · [Docker 部署](docs/docker-deployment.md) · [使用文档](docs/README.md) · [升级指南](docs/v3-upgrade.md) · [问题反馈](https://github.com/O96u/Fonu/issues)**
+
+> v3 为当前正式版主线，v2 继续在 [维护分支](https://github.com/O96u/Fonu/tree/v2) 独立维护。跨大版本升级前务必完整备份，并阅读升级指南。
 
 ## 功能特性
 
@@ -71,22 +73,20 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用�
 
 ### 飞牛 fnOS（推荐）
 
-从 [v3.0.0 正式版 Release](https://github.com/O96u/Fonu/releases/tag/v3.0.0) 下载 FPK，按 NAS 架构在飞牛应用中心手动安装。应用商店上架状态以飞牛实际审核结果为准。
+从 [最新正式版 Release](https://github.com/O96u/Fonu/releases/latest) 下载对应架构的 FPK，在飞牛应用中心手动安装。应用商店上架状态以实际审核结果为准。
 
 | 文件 | 适用场景 |
 | --- | --- |
-| `fonu_<version>_amd64.fpk` / `fonu_<version>_arm64.fpk` | 普通权限包，推荐日常使用 |
-| `fonu_<version>_amd64_root_unsigned.fpk` / `fonu_<version>_arm64_root_unsigned.fpk` | 确需 root 权限的场景；风险更高，仅 GitHub 提供 |
+| `fonu_<version>_amd64.fpk` / `fonu_<version>_arm64.fpk` | 普通签名版，推荐日常使用 |
+| `fonu_<version>_amd64_root_unsigned.fpk` / `fonu_<version>_arm64_root_unsigned.fpk` | Root 未签名版，仅在确需特权时使用；系统可能限制安装 |
 
-两种权限包使用同一应用名，只需安装其中一个。默认数据目录为 `/var/apps/fonu/var/`。证书部署至其他目录时，请先授予应用访问权限。
+两种权限包使用同一包名 `fonu`、显示名称 `Fonu反代`，二选一安装。默认数据目录为 `/var/apps/fonu/var/`，证书部署至其他目录时请先授予访问权限。Root 版仅通过 GitHub 分发。请使用 Release 附带的 `SHA256SUMS.txt` 校验安装包。
 
 详细安装、权限与迁移说明见 [FPK 部署文档](packaging/fonu-fpk/README.md)。
 
-v3 提供普通签名版和 Root 未签名版，支持 AMD64 / ARM64。普通用户推荐安装普通版；Root 版仅通过 GitHub 分发，系统可能限制安装。两种版本只需选择一个。
-
 ### Docker 部署
 
-> Fonu 正式版 Docker 镜像统一使用 `muxui/fonu:latest`，也可固定为 `muxui/fonu:3.0.0`，支持 AMD64 / ARM64。v2 维护用户请固定 `muxui/fonu:v2.0` 或具体 v2 版本；从 v2 升级前请先阅读升级指南并完整备份。
+> 正式版 Docker 镜像统一使用 `muxui/fonu:latest`，自动匹配 AMD64 / ARM64；也可固定具体正式版本号。若需继续使用 v2，请在拉取镜像前改为 `muxui/fonu:v2.0` 或具体 v2 版本。跨大版本升级前请先备份并阅读升级指南。
 
 #### Docker Compose（推荐）
 
@@ -193,4 +193,4 @@ go test ./...
 
 > 从 v2 迁移：Docker/独立部署须先停止旧反代，按 [升级说明](docs/v3-upgrade.md) 处理旧配置，并在 v2 正常完成未提交的配置发布、转换手写配置后备份升级。新备份仅包含原生运行数据；历史目录不自动删除，详见 [升级说明](docs/v3-upgrade.md)。
 
-> v3 使用原应用包名 `fonu`、显示名称 `Fonu反代`。正式版 FPK manifest 为 `3.0.0`；Beta/RC 覆盖升级排序尚未在所有 fnOS 环境确认，请先备份并保留原安装包。
+> FPK 正式版 Manifest 与应用版本号一致，不带额外修订后缀。Beta/RC 覆盖升级排序尚未在所有 fnOS 环境确认，请先备份并保留原安装包。

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Version tag (e.g. v3.0.0-beta.1, v3.0.0-rc.1, v3.0.0)'
+        description: 'Version tag (e.g. v3.0.1, v3.1.0-beta.1, v3.1.0-rc.1)'
         required: true
         type: string
       signing:
@@ -21,7 +21,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: release-v3
   cancel-in-progress: false
 jobs:
   setup:
@@ -63,12 +63,12 @@ jobs:
             echo "::error::Unsupported release tag: $tag (use vX.Y.Z, vX.Y.Z-beta.N or vX.Y.Z-rc.N)"
             exit 1
           fi
+          bash packaging/fonu-fpk/scripts/fpk-version.sh "${tag#v}" >/dev/null
           if [[ "$publish" == true ]]; then
             [[ "${INPUT_SIGNING:-signed}" == signed ]] || { echo "::error::Public release requires signed ordinary FPKs; Root is always unsigned"; exit 1; }
             if [[ "$prerelease" == true ]]; then
               [[ "$tag" =~ -(beta|rc)[.][1-9][0-9]{0,2}$ ]] || { echo "::error::Public Beta/RC serial must be 1–999"; exit 1; }
             fi
-            bash packaging/fonu-fpk/scripts/fpk-version.sh "${tag#v}" >/dev/null
             [[ -s "docs/releases/$tag.md" ]] || { echo "::error::Missing detailed release notes docs/releases/$tag.md"; exit 1; }
           fi
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
@@ -86,18 +86,24 @@ jobs:
           set -euo pipefail
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-              echo 'Release already published; skipping duplicate tag-triggered build'
+              echo 'Release already published; skipping duplicate release request'
               echo 'skip=true' >> "$GITHUB_OUTPUT"
               exit 0
             fi
             echo 'Release already exists'; exit 1
           fi
-          if existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>/dev/null); then
-            if [[ "$existing" != "$GITHUB_SHA" ]]; then
-              # Annotated tags are resolved by git in the publish job.
-              if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-                echo 'Existing tag does not match the selected commit'; exit 1
-              fi
+          # Resolve both lightweight and annotated tags before any image is pushed.
+          git fetch --no-tags origin '+refs/tags/*:refs/tags/*'
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            [[ "$(git rev-list -n 1 "refs/tags/$TAG")" == "$GITHUB_SHA" ]] || { echo 'Existing tag does not match the selected commit'; exit 1; }
+          fi
+          # Only a newer mainline stable release may advance the shared latest tags.
+          if [[ "$TAG" =~ ^v3\.[0-9]+\.[0-9]+$ ]]; then
+            published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')
+            newest=$(printf '%s\n' "$published" | awk '/^v3\.[0-9]+\.[0-9]+$/' | sort -V | tail -n 1)
+            if [[ -n "$newest" && "$(printf '%s\n%s\n' "$newest" "$TAG" | sort -V | tail -n 1)" != "$TAG" ]]; then
+              echo "::error::Refusing to move latest backwards from $newest to $TAG"
+              exit 1
             fi
           fi
   test:
@@ -362,7 +368,7 @@ jobs:
           IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/fonu
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          if [ -z "${IMAGE}" ]; then
+          if [[ -z "$IMAGE" || "$IMAGE" == /fonu ]]; then
             echo "DOCKERHUB_USERNAME secret is not set" >&2
             exit 1
           fi

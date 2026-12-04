@@ -1,11 +1,10 @@
-name: Manual package acceptance (no publication)
+name: Package acceptance
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Acceptance build version (no publication)'
+        description: 'Target app version without v (e.g. 3.0.1); no publication'
         required: true
-        default: '3.0.0'
         type: string
 permissions:
   contents: read
@@ -34,7 +33,11 @@ jobs:
         with:
           node-version: '22'
       - name: Validate acceptance version
-        run: '[[ "$VERSION" =~ ^3\.[0-9]+\.[0-9]+(-beta\.[0-9]+|-rc\.[0-9]+)?$ ]]'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" == 3.* ]]
+          bash packaging/fonu-fpk/scripts/fpk-version.sh "$VERSION" >/dev/null
       - name: Verify official fnpack binary
         shell: bash
         run: |
@@ -75,7 +78,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Validate acceptance version
-        run: '[[ "$VERSION" =~ ^3\.[0-9]+\.[0-9]+(-beta\.[0-9]+|-rc\.[0-9]+)?$ ]]'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" == 3.* ]]
+          bash packaging/fonu-fpk/scripts/fpk-version.sh "$VERSION" >/dev/null
       - uses: docker/setup-qemu-action@v4
         if: matrix.arch == 'arm64'
       - uses: docker/setup-buildx-action@v4

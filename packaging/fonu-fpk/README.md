@@ -2,7 +2,7 @@
 
 Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内网穿透。通过可视化配置，将 NAS、影音服务、容器及其他内网应用映射至自有域名，实现便捷的 HTTP/HTTPS 访问。内置 Go 原生网关及 Coraza + OWASP CRS，不修改飞牛系统配置。 集成 DDNS、证书自动续签与部署、访问和安全分析、日志、通知及本地备份。无公网 IP 时可配合自备 frps 服务端进行内网穿透。
 
-> **v3.0.0 正式版**采用 Go 原生反向代理与独立 WAF 引擎。[下载正式版](https://github.com/O96u/Fonu/releases/tag/v3.0.0) · [升级与数据兼容](https://github.com/O96u/Fonu/blob/v3/docs/v3-upgrade.md)。v2 继续独立维护；跨版本升级前务必完整备份，不直接降级使用迁移后的数据库。
+> [下载最新正式版](https://github.com/O96u/Fonu/releases/latest) · [升级与数据兼容](../../docs/v3-upgrade.md)。跨大版本升级前完整备份，不直接降级使用已迁移数据库。
 
 原生 FPK 内置 `fonu`（Go 原生网关 + Vue 管理端）和 `frpc`。安装后目录遵循飞牛约定：
 
@@ -23,8 +23,8 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 | 方式 | 说明 |
 |------|------|
 | **版本发布** | 正式版及 Beta/RC 均发布双架构普通签名包及 Root 未签名包，正式版须通过完整验证 |
-| **手动试包** | Actions → **Release** → **Run workflow**，选择 `v3`，填写 `tag`（如 `v3.0.0-beta.2`）；不勾选 `publish` 时只构建测试包，产物在 Actions Artifacts 中 |
-| **本地 Linux** | 准备 Go、Node.js、pnpm、fnpack 1.3.3、curl、rsync、Python 3 等构建依赖后执行 `packaging/fonu-fpk/scripts/build-fpk.sh amd64 3.0.0-beta.2` |
+| **手动试包** | Actions → **Release** → **Run workflow**，选择 `v3`，填写目标 `tag`（如 `v3.0.1`）；不勾选 `publish` 时只构建测试包，产物在 Actions Artifacts 中 |
+| **本地 Linux** | 准备 Go、Node.js、pnpm、fnpack 1.3.3、curl、rsync、Python 3 等构建依赖后执行 `packaging/fonu-fpk/scripts/build-fpk.sh amd64 3.0.0` |
 
 公开发行包从 Release **Assets** 下载；手动试包从对应 Actions **Artifacts** 下载并解压，实际安装文件为 `.fpk`。
 
