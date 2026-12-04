@@ -5,6 +5,7 @@ const LABELS: Record<string, string> = {
   running: '运行中',
   expiring: '即将过期',
   warning: '部分异常',
+  pending: '待同步',
   error: '异常',
   disabled: '停用',
   none: '未配置',
@@ -24,6 +25,7 @@ export function statusKind(value?: string): StatusKind {
       return 'success'
     case 'expiring':
     case 'warning':
+    case 'pending':
       return 'warning'
     case 'error':
       return 'error'

@@ -244,6 +244,7 @@ export const api = {
   listDDNSForACME: () => request<DDNSConfig[]>('/api/ddns?for_acme=1'),
   createDDNS: (payload: DDNSSavePayload) =>
     request<DDNSConfig>('/api/ddns', { method: 'POST', body: JSON.stringify(payload) }),
+  setDDNSFlags: (ids:number[],flags:Partial<Pick<DDNSConfig,'enabled'|'ipv4_enabled'|'ipv6_enabled'>>) => request<DDNSConfig[]>('/api/ddns/flags',{method:'PATCH',body:JSON.stringify({ids,...flags})}),
   updateDDNS: (id: number, payload: DDNSSavePayload) =>
     request<DDNSConfig>(`/api/ddns/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteDDNS: (id: number) => request<void>(`/api/ddns/${id}`, { method: 'DELETE' }),

@@ -117,8 +117,8 @@
               <StatusBadge v-if="entry.cfg" :value="taskStatusKind(entry.cfg)" :text="taskStatusText(entry.cfg)" />
               <StatusBadge v-else-if="entry.account" :value="dnsheAccountStatusKind(entry.account)" :text="dnsheAccountStatusText(entry.account)" />
               <span v-else class="task-item__draft-tag">待添加记录</span>
-              <n-switch v-if="entry.cfg" :value="entry.cfg.enabled" size="small" :loading="togglingId === entry.cfg.id" @update:value="(v: boolean) => entry.cfg && toggleEnabled(entry.cfg, v)" />
-              <n-switch v-else-if="entry.account" :value="dnsheAccountEnabled(entry.account)" size="small" :loading="togglingDnsheId === entry.account.id" @update:value="(v: boolean) => entry.account && toggleDnsheAccountEnabled(entry.account, v)" />
+              <n-switch v-if="entry.cfg" :value="entry.cfg.enabled" :disabled="togglingId!==null||togglingDnsheId!==null" size="small" :loading="togglingId === entry.cfg.id" @update:value="(v: boolean) => entry.cfg && toggleEnabled(entry.cfg, v)" />
+              <n-switch v-else-if="entry.account" :value="dnsheAccountEnabled(entry.account)" :disabled="togglingId!==null||togglingDnsheId!==null" size="small" :loading="togglingDnsheId === entry.account.id" @update:value="(v: boolean) => entry.account && toggleDnsheAccountEnabled(entry.account, v)" />
               <n-button v-else size="tiny" quaternary @click="clearDraft">取消</n-button>
               <n-button v-if="entry.cfg" size="small" quaternary title="编辑配置" aria-label="编辑配置" @click="startEditTask(entry.cfg)"><template #icon><n-icon :component="CreateOutline" /></template></n-button>
               <n-button v-if="entry.account" size="small" quaternary title="编辑配置" aria-label="编辑配置" @click="startEditDnsheAccount(entry.account)"><template #icon><n-icon :component="CreateOutline" /></template></n-button>
@@ -907,15 +907,7 @@ async function toggleDnsheAccountEnabled(acc: DNSHEAccount, enabled: boolean) {
     message.warning('暂无关联的解析任务，请先注册域名或添加解析记录')
     return
   }
-  togglingDnsheId.value = acc.id
-  try {
-    for (const cfg of linked) {
-      if (cfg.enabled === enabled) continue
-      await patchTaskFlags(cfg, { enabled })
-    }
-  } finally {
-    togglingDnsheId.value = null
-  }
+  await patchTasksFlags(linked,{enabled},acc.id)
 }
 
 function selectDraft() {
@@ -1374,30 +1366,28 @@ async function patchPanelTaskFlags(
       : panelTask.value
         ? [panelTask.value]
         : []
-  for (const row of rows) {
-    await patchTaskFlags(row, flags)
+  await patchTasksFlags(rows,flags,isDnsheAccountSelected.value?selectedDnsheAccount.value?.id:undefined)
+}
+
+type TaskFlags = Partial<Pick<DDNSConfig,'ipv4_enabled'|'ipv6_enabled'|'enabled'>>
+async function patchTasksFlags(rows:DDNSConfig[],flags:TaskFlags,accountId?:string){
+  if(!rows.length||togglingId.value!==null||togglingDnsheId.value!==null)return
+  togglingId.value=rows[0].id
+  if(accountId)togglingDnsheId.value=accountId
+  try{
+    const updated=await api.setDDNSFlags(rows.map(row=>row.id),flags)
+    const byID=new Map(updated.map(row=>[row.id,row]))
+    configs.value=configs.value.map(row=>byID.get(row.id)??row)
+  }catch(error){
+    message.error(error instanceof Error?error.message:'更新失败，原配置保持不变')
+  }finally{
+    togglingId.value=null
+    togglingDnsheId.value=null
   }
 }
 
-async function patchTaskFlags(
-  row: DDNSConfig,
-  flags: Partial<Pick<DDNSConfig, 'ipv4_enabled' | 'ipv6_enabled' | 'enabled'>>,
-) {
-  togglingId.value = row.id
-  try {
-    const updated = await api.updateDDNS(row.id, {
-      provider: row.provider,
-      domains: domainsOf(row),
-      enabled: flags.enabled ?? row.enabled,
-      ipv4_enabled: flags.ipv4_enabled ?? row.ipv4_enabled,
-      ipv6_enabled: flags.ipv6_enabled ?? row.ipv6_enabled,
-    })
-    configs.value = configs.value.map((c) => (c.id === updated.id ? updated : c))
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '更新失败')
-  } finally {
-    togglingId.value = null
-  }
+async function patchTaskFlags(row:DDNSConfig,flags:TaskFlags){
+  await patchTasksFlags([row],flags)
 }
 
 async function toggleEnabled(row: DDNSConfig, enabled: boolean) {

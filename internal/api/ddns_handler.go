@@ -103,6 +103,14 @@ func (h *DDNSHandler) Update(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, cfg)
 }
 
+func(h *DDNSHandler) SetFlags(w http.ResponseWriter,r *http.Request){
+ var req struct{IDs []int64 `json:"ids"`;ddns.TaskFlags}
+ if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,64*1024)).Decode(&req);err!=nil{writeError(r,w,http.StatusBadRequest,"无效开关参数");return}
+ rows,err:=h.svc.SetFlags(r.Context(),req.IDs,req.TaskFlags)
+ if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}
+ writeJSON(w,http.StatusOK,rows)
+}
+
 func (h *DDNSHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {

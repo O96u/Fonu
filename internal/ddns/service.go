@@ -279,6 +279,15 @@ func (s *Service) Update(ctx context.Context, id int64, in SaveInput) (Config, e
 	return s.store.Update(ctx, id, in, tokenEnc, updateToken)
 }
 
+// SetFlags shares the mutation lock with the scheduler and manual updates.
+// A switch must not overwrite credentials, names or DNS configuration.
+func(s *Service) SetFlags(ctx context.Context,ids []int64,flags TaskFlags)([]Config,error){
+ if !s.updateMu.TryLock(){return nil,ErrUpdateBusy}
+ defer s.updateMu.Unlock()
+ if err:=ctx.Err();err!=nil{return nil,err}
+ return s.store.SetFlags(ctx,ids,flags)
+}
+
 func (s *Service) Delete(ctx context.Context, id int64) error {
 	if !s.updateMu.TryLock(){return ErrUpdateBusy}
 	defer s.updateMu.Unlock()

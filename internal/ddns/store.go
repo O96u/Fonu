@@ -185,6 +185,36 @@ func (s *Store) Update(ctx context.Context, id int64, in SaveInput, tokenEnc str
 	return s.GetByID(ctx, id)
 }
 
+type TaskFlags struct{
+ Enabled *bool `json:"enabled"`
+ IPv4Enabled *bool `json:"ipv4_enabled"`
+ IPv6Enabled *bool `json:"ipv6_enabled"`
+}
+
+// SetFlags commits all affected tasks together or none of them.
+func(s *Store) SetFlags(ctx context.Context,ids []int64,flags TaskFlags)([]Config,error){
+ if len(ids)==0||len(ids)>1000||flags.Enabled==nil&&flags.IPv4Enabled==nil&&flags.IPv6Enabled==nil{return nil,fmt.Errorf("无效的 DDNS 开关参数")}
+ tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return nil,err};defer tx.Rollback()
+ seen:=map[int64]bool{}
+ out:=make([]Config,0,len(ids))
+ for _,id:=range ids{
+  if id<=0||seen[id]{return nil,fmt.Errorf("无效或重复的 DDNS 配置 ID")}
+  seen[id]=true
+  var acmeOnly,enabled,v4,v6 int
+  if err=tx.QueryRowContext(ctx,"SELECT acme_only,enabled,ipv4_enabled,ipv6_enabled FROM ddns_configs WHERE id=?",id).Scan(&acmeOnly,&enabled,&v4,&v6);err!=nil{return nil,err}
+  if acmeOnly!=0{return nil,fmt.Errorf("仅证书凭证不支持 DDNS 开关")}
+  if flags.Enabled!=nil{enabled=boolInt(*flags.Enabled)}
+  if flags.IPv4Enabled!=nil{v4=boolInt(*flags.IPv4Enabled)}
+  if flags.IPv6Enabled!=nil{v6=boolInt(*flags.IPv6Enabled)}
+  if _,err=tx.ExecContext(ctx,"UPDATE ddns_configs SET enabled=?,ipv4_enabled=?,ipv6_enabled=?,updated_at=datetime('now') WHERE id=?",enabled,v4,v6,id);err!=nil{return nil,err}
+  cfg,err:=scanConfig(tx.QueryRowContext(ctx,`SELECT id,provider,root_domain,record_name,COALESCE(record_names,'[]'),ipv4_enabled,ipv6_enabled,enabled,COALESCE(acme_only,0),CASE WHEN api_token_enc IS NOT NULL AND api_token_enc!='' THEN 1 ELSE 0 END,COALESCE(last_ipv4,''),COALESCE(last_ipv6,''),last_status,COALESCE(last_error,''),COALESCE(domain_records,'[]'),last_updated_at,COALESCE(remark,'') FROM ddns_configs WHERE id=?`,id));if err!=nil{return nil,err}
+  sanitizeConfig(&cfg)
+  out=append(out,cfg)
+ }
+ if err=tx.Commit();err!=nil{return nil,err}
+ return out,nil
+}
+
 func (s *Store) Delete(ctx context.Context, id int64) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM ddns_configs WHERE id = ?`, id)
 	if err != nil {

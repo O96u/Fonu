@@ -393,12 +393,15 @@ func (s *Service) RevealCredentials(ctx context.Context, id string) (ddns.Creden
 // ---- 按域名的自动续期开关 ----
 
 func (s *Service) domainAutoRenewMap(ctx context.Context) map[string]bool {
-	raw, _ := s.settings.Get(ctx, settings.KeyDNSHEDomainAutoRenew)
-	m := map[string]bool{}
-	if raw != "" {
-		_ = json.Unmarshal([]byte(raw), &m)
-	}
-	return m
+ m,_:=s.readDomainAutoRenewMap(ctx)
+ return m
+}
+func(s *Service) readDomainAutoRenewMap(ctx context.Context)(map[string]bool,error){
+ raw,err:=s.settings.Get(ctx,settings.KeyDNSHEDomainAutoRenew);if err!=nil{return nil,err}
+ m:=map[string]bool{}
+ if strings.TrimSpace(raw)!=""{if err=json.Unmarshal([]byte(raw),&m);err!=nil{return nil,err}}
+ if m==nil{m=map[string]bool{}}
+ return m,nil
 }
 
 // SetDomainAutoRenew 设置单个域名的自动续期开关。
@@ -436,7 +439,7 @@ func (s *Service) ListDomains(ctx context.Context, accountID string) ([]Domain, 
 		return nil, err
 	}
 	subs = orderSubdomains(subs, s.domainOrder(ctx)[accountID])
-	return decorateDomains(subs, s.domainAutoRenewMap(ctx)), nil
+	m,err:=s.readDomainAutoRenewMap(ctx);if err!=nil{return nil,err};return decorateDomains(subs,m), nil
 }
 
 // ---- 域名排序 ----
@@ -682,7 +685,7 @@ func (s *Service) tickAccount(ctx context.Context, rec *accountRecord, now time.
 			nextCheck = t
 		}
 	}
-	autoMap := s.domainAutoRenewMap(ctx)
+ autoMap,err:=s.readDomainAutoRenewMap(ctx);if err!=nil{rec.LastRunInfo="读取域名续期设置失败";rec.NextCheckAt=now.Add(15*time.Minute).UTC().Format(time.RFC3339);return err}
 	for _, sub := range subs {
   if err:=ctx.Err();err!=nil{failed++;tryTomorrow();break}
 		if sub.NeverExpires {

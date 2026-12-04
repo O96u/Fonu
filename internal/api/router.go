@@ -106,6 +106,7 @@ func NewRouter(deps Deps) http.Handler {
 	protect("GET /api/ddns", r.ddnsHandler.List)
 	protect("POST /api/ddns", r.ddnsHandler.Create)
 	protect("PUT /api/ddns/{id}", r.ddnsHandler.Update)
+ protect("PATCH /api/ddns/flags", r.ddnsHandler.SetFlags)
 	protect("DELETE /api/ddns/{id}", r.ddnsHandler.Delete)
 	protect("POST /api/ddns/test", r.ddnsHandler.Test)
 	protect("POST /api/ddns/update", r.ddnsHandler.UpdateAll)
