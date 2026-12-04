@@ -32,9 +32,10 @@ func TestHistorySummaryAndFilteredPages(t *testing.T){
  if _,ok:=summary.Sources["nginx"];ok{t.Fatal("retired log source returned")}
  for source,want:=range map[string]int{"system":1,"access":5,"frp":1}{got:=summary.Sources[source];if got.Count!=want||got.Error!=""{t.Fatalf("%s: %+v",source,got)}}
  call:=func(query string) historyPage {t.Helper();w:=httptest.NewRecorder();h.History(w,httptest.NewRequest(http.MethodGet,"/api/logs/history?"+query,nil));var page historyPage;if w.Code!=200||json.Unmarshal(w.Body.Bytes(),&page)!=nil{t.Fatalf("history: %d %s",w.Code,w.Body.String())};return page}
- filter:="source=access&ip=192.0.2.1&status=403&limit=1"
+ filter:="source=access&ip=192.0.2.1&status=403&limit=1&count=1"
  first:=call(filter);second:=call(filter+"&offset=1");third:=call(filter+"&offset=2")
- for i,v:=range []struct{page historyPage;path string;more bool}{{first,"/new",true},{second,"/old",true},{third,"/archive",false}}{if len(v.page.Rows)!=1||v.page.Rows[0].(map[string]any)["path"]!=v.path||v.page.HasMore!=v.more{t.Fatalf("page %d: %+v",i,v.page)}}
+ for i,v:=range []struct{page historyPage;path string;more bool}{{first,"/new",true},{second,"/old",true},{third,"/archive",false}}{if v.page.Total==nil||*v.page.Total!=3||len(v.page.Rows)!=1||v.page.Rows[0].(map[string]any)["path"]!=v.path||v.page.HasMore!=v.more{t.Fatalf("page %d: %+v",i,v.page)}}
+ empty:=call(filter+"&offset=3");if empty.Total==nil||*empty.Total!=3||len(empty.Rows)!=0||empty.HasMore{t.Fatalf("empty page: %+v",empty)}
  bounded:=call("source=access&from=2026-11-26T00:00:00Z&to=2026-11-26T09:30:00Z&status=403")
  if len(bounded.Rows)!=1||bounded.Rows[0].(map[string]any)["path"]!="/new"{t.Fatalf("date filter: %+v",bounded)}
  exported:=call("source=access&kind=intercept&export=1&limit=10000")

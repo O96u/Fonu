@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted,onUnmounted,ref } from 'vue'
+import { onMounted,onUnmounted,ref,watch } from 'vue'
 import { NModal,NButton,NSpin } from 'naive-ui'
 import { api } from '../api/client'
 import type { AnalyticsMetric,AnalyticsMetricDetail,AwarenessRange } from '../api/types'
@@ -10,11 +10,12 @@ const props=defineProps<{range:AwarenessRange;metric:AnalyticsMetric;at:string;t
 const emit=defineEmits<{close:[]}>()
 const labels={requests:'请求',ips:'独立 IP',blocked:'拦截',scan:'疑似扫描'}
 const ranges:Partial<Record<AwarenessRange,string>>={'1h':'最近 1 小时','24h':'最近 24 小时','7d':'最近 7 天'}
-const data=ref<AnalyticsMetricDetail|null>(null),loading=ref(false),error=ref(''),offset=ref(0)
+const data=ref<AnalyticsMetricDetail|null>(null),loading=ref(false),error=ref(''),offset=ref(0),pageSize=ref(20)
+watch(pageSize,()=>{offset.value=0;void load(0)})
 let controller:AbortController|undefined
 async function load(next=offset.value){
  controller?.abort();const c=new AbortController();controller=c;loading.value=true;error.value=''
- try{const result=await api.getAnalyticsDetail(props.range,props.metric,props.at,next,c.signal);if(!c.signal.aborted){data.value=result;offset.value=next}}
+ try{const result=await api.getAnalyticsDetail(props.range,props.metric,props.at,next,c.signal,pageSize.value);if(!c.signal.aborted){data.value=result;offset.value=next}}
  catch(e){if(!c.signal.aborted)error.value=e instanceof Error?e.message:'读取失败'}
  finally{if(controller===c)loading.value=false}
 }
@@ -36,7 +37,7 @@ const fmt=(at:string)=>formatLogTime(at,{timeZone:props.timezone})
     <p v-else-if="!loading&&!error" class="detail-time">当前范围暂无记录。</p>
    </div>
   </n-spin>
-  <FonuPagination :page="Math.floor(offset/50)+1" :page-size="50" :total="data?.total??0" :max-page="20001" :disabled="loading" @update:page="p=>load((p-1)*50)"/>
+  <FonuPagination :page="Math.floor(offset/pageSize)+1" v-model:page-size="pageSize" :total="data?.total??0" :disabled="loading" @update:page="p=>load((p-1)*pageSize)"/>
  </n-modal>
 </template>
 <style scoped>

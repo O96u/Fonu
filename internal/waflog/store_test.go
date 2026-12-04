@@ -22,6 +22,9 @@ func TestStoreFiltersAndRetention(t *testing.T){
  if err=s.flush(ctx,events);err!=nil{t.Fatal(err)}
  rows,more,err:=s.Query(ctx,Filter{Keyword:"942100",IP:"192.0.2.10",Limit:1})
  if err!=nil||!more||len(rows)!=1||len(rows[0].RuleIDs)!=1{t.Fatalf("rows=%+v more=%v error=%v",rows,more,err)}
+ if n,err:=s.CountFiltered(ctx,Filter{Keyword:"942100",IP:"192.0.2.10",Limit:1,Offset:1});err!=nil||n!=2{t.Fatalf("filtered total %d %v",n,err)}
+ if n,err:=s.CountFiltered(ctx,Filter{Action:"block",ServiceID:1});err!=nil||n!=1{t.Fatalf("block total %d %v",n,err)}
+ if n,err:=s.CountFiltered(ctx,Filter{ServiceID:2});err!=nil||n!=0{t.Fatalf("empty total %d %v",n,err)}
  rows,more,err=s.Query(ctx,Filter{Action:"block",Limit:20})
  if err!=nil||more||len(rows)!=1||rows[0].Action!="block"{t.Fatalf("%+v %v %v",rows,more,err)}
  if err=s.prune(ctx);err!=nil{t.Fatal(err)}

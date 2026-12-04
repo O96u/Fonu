@@ -27,10 +27,10 @@ func TestDirectAccessHistoryIncludesOldAndNew(t *testing.T){
  if err=svc.WriteAccessBatch([]logstore.AccessEntry{logstore.NormalizeNativeAccess(logstore.AccessEntry{Time:time.Now().UTC().Format(time.RFC3339),Domain:"example.com",ServerPort:443,Method:"GET",Path:"/new",ClientIP:"192.0.2.1",Status:403})});err!=nil{t.Fatal(err)}
  h:=NewLogsHandler(cfg,nil,nil);h.ingest=svc
  for i,want:=range []string{"/new","/old"}{
-  query:="/api/logs/history?source=access&limit=1&status=403"
+  query:="/api/logs/history?source=access&limit=1&status=403&count=1"
   if i==1{query+="&offset=1"}
   w:=httptest.NewRecorder();h.History(w,httptest.NewRequest(http.MethodGet,query,nil))
   var page historyPage
-  if w.Code!=200||json.Unmarshal(w.Body.Bytes(),&page)!=nil||len(page.Rows)!=1||page.Rows[0].(map[string]any)["path"]!=want{t.Fatalf("%d %s",w.Code,w.Body.String())}
+  if w.Code!=200||json.Unmarshal(w.Body.Bytes(),&page)!=nil||page.Total==nil||*page.Total!=2||len(page.Rows)!=1||page.Rows[0].(map[string]any)["path"]!=want{t.Fatalf("%d %s",w.Code,w.Body.String())}
  }
 }

@@ -20,7 +20,7 @@ import (
 var historySources=[]string{"system","access","frp"}
 type logCount struct {Count int `json:"count"`; Error string `json:"error,omitempty"`}
 type historySummary struct {Sources map[string]logCount `json:"sources"`; UpdatedAt time.Time `json:"updated_at"`}
-type historyPage struct {Rows []any `json:"rows"`; HasMore bool `json:"has_more"`; Offset int `json:"offset"`; Limit int `json:"limit"`}
+type historyPage struct {Rows []any `json:"rows"`; HasMore bool `json:"has_more"`; Offset int `json:"offset"`; Limit int `json:"limit"`; Total *int `json:"total,omitempty"`}
 type historyRecord struct {value any; at time.Time; level,search,service,ip,kind string;status int}
 var historyLineTime=regexp.MustCompile(`^(\d{4}[-/]\d{2}[-/]\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+\[([^\]]+)\]`)
 func (h *LogsHandler) historyPath(source string)string{
@@ -104,6 +104,7 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
  q:=r.URL.Query();source:=q.Get("source");path:=h.historyPath(source)
  if path==""&&source!="waf"{writeError(r,w,http.StatusBadRequest,"未知日志类型");return}
  offset,limit:=queryInt(r,"offset",0),queryInt(r,"limit",20)
+ countTotal:=q.Get("count")== "1" && q.Get("export")!="1"
  maxLimit:=100
  if q.Get("export")=="1"{maxLimit=10000}
  if offset<0||limit<1||limit>maxLimit{writeError(r,w,http.StatusBadRequest,"分页参数无效");return}
@@ -124,9 +125,11 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
   ruleID:=0
   if raw:=q.Get("rule_id");raw!=""{var e error;ruleID,e=strconv.Atoi(raw);if e!=nil||ruleID<1{writeError(r,w,http.StatusBadRequest,"无效规则 ID");return}}
   review:=q.Get("review");if review!=""&&review!="unreviewed"&&review!="false_positive"&&review!="confirmed_attack"{writeError(r,w,http.StatusBadRequest,"无效审核状态");return}
-  rows,more,err:=h.waf.Query(ctx,waflog.Filter{Review:review,RuleID:ruleID,ServiceID:serviceID,From:from,To:to,Snapshot:snapshot,Keyword:kw,Service:svc,IP:ip,Action:kind,Offset:offset,Limit:limit})
+  filter:=waflog.Filter{Review:review,RuleID:ruleID,ServiceID:serviceID,From:from,To:to,Snapshot:snapshot,Keyword:kw,Service:svc,IP:ip,Action:kind,Offset:offset,Limit:limit}
+  rows,more,err:=h.waf.Query(ctx,filter)
   if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取 WAF 日志失败");return}
   result:=historyPage{Rows:make([]any,0,len(rows)),HasMore:more,Offset:offset,Limit:limit}
+  if countTotal{total,err:=h.waf.CountFiltered(ctx,filter);if err!=nil{writeError(r,w,http.StatusInternalServerError,"统计 WAF 日志失败，请重试");return};result.Total=&total}
   cache:=map[string]string{}
   for _,row:=range rows{if h.geo!=nil&&q.Get("export")!="1"{row.Geo=h.geo.LookupCached(row.ClientIP,cache)};result.Rows=append(result.Rows,row)}
   writeJSON(w,http.StatusOK,result);return
@@ -150,8 +153,9 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
   if ip!=""&&!strings.EqualFold(ip,row.ip){return true}
   if status!=0&&row.status!=status{return true}
   if kind!=""&&!awareness.MatchKindFilter(awareness.EventKind(row.kind),kind){return true}
-  if matched<offset{matched++;return true}
-  if len(result.Rows)>=limit{result.HasMore=true;return false}
+  matched++
+  if matched<=offset{return true}
+  if len(result.Rows)>=limit{result.HasMore=true;return countTotal}
   resultBytes+=len(line)
   if resultBytes>16*1024*1024{oversized=true;return false}
   result.Rows=append(result.Rows,row.value);return true
@@ -162,6 +166,7 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
  }else{err=logstore.VisitHistory(ctx,path,visit)}
  if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取历史日志失败或超时，请缩小范围后重试");return}
  if oversized{writeError(r,w,http.StatusRequestEntityTooLarge,"日志结果过大，请缩小时间范围或减少每页条数");return}
+ if countTotal{result.Total=&matched}
  if source=="access"&&h.geo!=nil&&q.Get("export")!="1"{
   cache:=map[string]string{}
   for i,item:=range result.Rows{if row,ok:=item.(awareness.EnrichedAccessLog);ok{row.Geo=h.geo.LookupCached(row.ClientIP,cache);result.Rows[i]=row}}

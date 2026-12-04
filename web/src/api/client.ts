@@ -195,7 +195,7 @@ export const api = {
     const q = range && range !== 'today' ? `?range=${encodeURIComponent(range)}` : ''
     return request<AwarenessLiveSnapshot>(`/api/awareness/live${q}`)
   },
-  getAnalyticsDetail: (range: AwarenessRange, metric:AnalyticsMetric, at:string, offset:number, signal?:AbortSignal) => request<AnalyticsMetricDetail>('/api/analytics/detail?'+new URLSearchParams({range,metric,at,offset:String(offset)}),{signal}),
+  getAnalyticsDetail: (range: AwarenessRange, metric:AnalyticsMetric, at:string, offset:number, signal?:AbortSignal, limit=50) => request<AnalyticsMetricDetail>('/api/analytics/detail?'+new URLSearchParams({range,metric,at,offset:String(offset),limit:String(limit)}),{signal}),
   getAnalyticsOverview: (range: AwarenessRange = 'today', signal?: AbortSignal, compact=false) => {
     const params=new URLSearchParams()
     if(range!=='today')params.set('range',range)
@@ -485,7 +485,7 @@ export const api = {
   getLogHistory: (params: Record<string,string|number|undefined>, signal?: AbortSignal) => {
     const q=new URLSearchParams()
     for(const [key,value] of Object.entries(params)) if(value!==undefined && value!=='') q.set(key,String(value))
-    return request<{rows:unknown[];has_more:boolean;offset:number;limit:number}>('/api/logs/history?'+q,{signal})
+    return request<{rows:unknown[];has_more:boolean;offset:number;limit:number;total?:number}>('/api/logs/history?'+q,{signal})
   },
   getAccessLogs: (params?: {
     limit?: number

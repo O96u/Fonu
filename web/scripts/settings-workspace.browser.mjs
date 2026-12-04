@@ -77,7 +77,7 @@ try {
   else if(url.pathname==='/api/proxies')data=[{id:7,name:'Test service',domain:'example.test',listen_port:18080,enabled:true,security:{waf_mode:'inherit'}}]
   else if(url.pathname==='/api/waf/services/mode'){const body=route.request().postDataJSON();if(body.ip_whitelist){assert.deepEqual(body,{ids:[7],ip_whitelist:['192.0.2.1'],ip_whitelist_waf:'detect'})}else{assert.deepEqual(body,{ids:[7],mode:'inherit'})};data=[{id:7,name:'Test service',domain:'example.test',listen_port:18080,enabled:true,security:{waf_mode:'inherit',ip_whitelist:body.ip_whitelist,ip_whitelist_waf:body.ip_whitelist_waf}}]}
   else if(url.pathname==='/api/logs/summary')data={sources:{waf:{count:0}},updated_at:''}
-  else if(url.pathname==='/api/logs/history')data={rows:[],has_more:false}
+  else if(url.pathname==='/api/logs/history')data={rows:[],has_more:false,total:0}
   else if(url.pathname==='/api/settings/china-cidr')data={entry_count_v4:0,entry_count_v6:0}
   else if(url.pathname==='/api/settings/geo/database')data=geoData
   else if(url.pathname==='/api/settings/geo/xdb/status')data=xdbData
@@ -626,18 +626,21 @@ try {
  await page.getByTestId('notify-section-history').click()
  assert.equal(await page.getByTestId('settings-save-bar').count(),0)
  await page.getByText('已保留 12 条记录',{exact:true}).waitFor()
- assert.equal(await page.locator('.history-row').count(),10)
+ assert.equal(await page.locator('.history-row').count(),12)
+ await page.getByTestId('notify-history-pagination').locator('.fonu-page-size').click()
+ await page.locator('.n-base-select-option').filter({hasText:'10 条/页'}).click()
+ await page.waitForFunction(()=>document.querySelectorAll('.history-row').length===10)
  await page.getByRole('group',{name:'筛选通知状态'}).getByRole('button',{name:'发送失败',exact:true}).click()
  await page.waitForFunction(()=>document.querySelectorAll('.history-row').length===1)
- assert.equal(await page.getByTestId('notify-history-pagination').locator('.n-pagination-item').filter({hasText:/^2$/}).count(),0)
+ assert.equal(await page.getByTestId('notify-history-pagination').locator('.fonu-page-number').filter({hasText:/^2$/}).count(),0)
  assert.match(await page.locator('.history-row').innerText(),/企业微信应用/)
  assert.match(await page.locator('.history-row').innerText(),/发送失败/)
  await page.getByRole('group',{name:'筛选通知状态'}).getByRole('button',{name:'全部状态',exact:true}).click()
  await page.waitForFunction(()=>document.querySelectorAll('.history-row').length===10)
  await page.getByTestId('notify-history-pagination').waitFor()
- await page.getByTestId('notify-history-pagination').locator('.n-pagination-item').filter({hasText:/^2$/}).click()
+ await page.getByTestId('notify-history-pagination').locator('.fonu-page-number').filter({hasText:/^2$/}).click()
  await page.waitForFunction(()=>document.querySelectorAll('.history-row').length===2)
- await page.getByTestId('notify-history-pagination').locator('.n-pagination-item').filter({hasText:/^1$/}).click()
+ await page.getByTestId('notify-history-pagination').locator('.fonu-page-number').filter({hasText:/^1$/}).click()
  await page.waitForFunction(()=>document.querySelectorAll('.history-row').length===10)
  await page.screenshot({path:'ui-screenshots/settings-notify-history.png',fullPage:true})
  await page.getByTestId('notify-section-push').click()

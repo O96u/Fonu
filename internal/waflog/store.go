@@ -180,9 +180,8 @@ func(s *Store) Count(ctx context.Context)(int,error){
  err:=s.db.QueryRowContext(ctx,"SELECT COUNT(*) FROM waf_events WHERE at_ms>=?",s.cutoff(ctx)).Scan(&count)
  return count,err
 }
-func(s *Store) Query(ctx context.Context,f Filter)([]Event,bool,error){
- if f.Offset<0||f.Limit<1||f.Limit>10000{return nil,false,fmt.Errorf("invalid pagination")}
- if f.Action!=""&&f.Action!="detect"&&f.Action!="block"&&f.Action!="whitelist"{return nil,false,fmt.Errorf("invalid action")}
+func(s *Store) filterWhere(ctx context.Context,f Filter)(string,[]any,error){
+ if f.Action!=""&&f.Action!="detect"&&f.Action!="block"&&f.Action!="whitelist"{return "",nil,fmt.Errorf("invalid action")}
  clauses:=[]string{"at_ms>=?"};args:=[]any{s.cutoff(ctx)}
  add:=func(clause string,value any){clauses=append(clauses,clause);args=append(args,value)}
  if !f.From.IsZero(){add("at_ms>=?",f.From.UnixMilli())}
@@ -190,13 +189,25 @@ func(s *Store) Query(ctx context.Context,f Filter)([]Event,bool,error){
  if !f.Snapshot.IsZero(){add("at_ms<=?",f.Snapshot.UnixMilli())}
  if f.IP!=""{add("client_ip=?",f.IP)}
  if f.Action=="whitelist"{clauses=append(clauses,"whitelisted=1")}else if f.Action!=""{add("action=?",f.Action);clauses=append(clauses,"whitelisted=0")}
- if f.Review=="unreviewed"{add("review=?","")}else if f.Review!=""{if f.Review!="false_positive"&&f.Review!="confirmed_attack"{return nil,false,fmt.Errorf("invalid review")};add("review=?",f.Review)}
+ if f.Review=="unreviewed"{add("review=?","")}else if f.Review!=""{if f.Review!="false_positive"&&f.Review!="confirmed_attack"{return "",nil,fmt.Errorf("invalid review")};add("review=?",f.Review)}
  if f.ServiceID>0{add("service_id=?",f.ServiceID)}
  if f.RuleID>0{add("EXISTS (SELECT 1 FROM json_each(rule_ids) WHERE value=?)",f.RuleID)}
  if f.Service!=""{add("instr(lower(service || ' ' || domain),lower(?))>0",f.Service)}
  if f.Keyword!=""{add("instr(lower(service || ' ' || domain || ' ' || client_ip || ' ' || rule_ids || ' ' || category || ' ' || method || ' ' || path),lower(?))>0",f.Keyword)}
+ return strings.Join(clauses," AND "),args,nil
+}
+func(s *Store) CountFiltered(ctx context.Context,f Filter)(int,error){
+ where,args,err:=s.filterWhere(ctx,f);if err!=nil{return 0,err}
+ var total int
+ err=s.db.QueryRowContext(ctx,"SELECT COUNT(*) FROM waf_events WHERE "+where,args...).Scan(&total)
+ return total,err
+}
+func(s *Store) Query(ctx context.Context,f Filter)([]Event,bool,error){
+ if f.Offset<0||f.Limit<1||f.Limit>10000{return nil,false,fmt.Errorf("invalid pagination")}
+ if f.Action!=""&&f.Action!="detect"&&f.Action!="block"&&f.Action!="whitelist"{return nil,false,fmt.Errorf("invalid action")}
+ where,args,err:=s.filterWhere(ctx,f);if err!=nil{return nil,false,err}
  args=append(args,f.Limit+1,f.Offset)
- rows,err:=s.db.QueryContext(ctx,"SELECT id,at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,CASE WHEN whitelisted=1 THEN 'whitelist' ELSE action END,score,paranoia,duration_ms,partial,inbound_threshold,threshold_reached,would_block,effective_mode,path,request_id,matches,detection_paranoia,detection_score,level_scores,review,crs_version,coraza_version,profile_id,profile_name,policy_revision,reason,interrupt_rule_id,response_state,outbound_score,outbound_threshold FROM waf_events WHERE "+strings.Join(clauses," AND ")+" ORDER BY at_ms DESC,id DESC LIMIT ? OFFSET ?",args...)
+ rows,err:=s.db.QueryContext(ctx,"SELECT id,at_ms,service_id,service,domain,port,client_ip,method,rule_ids,category,CASE WHEN whitelisted=1 THEN 'whitelist' ELSE action END,score,paranoia,duration_ms,partial,inbound_threshold,threshold_reached,would_block,effective_mode,path,request_id,matches,detection_paranoia,detection_score,level_scores,review,crs_version,coraza_version,profile_id,profile_name,policy_revision,reason,interrupt_rule_id,response_state,outbound_score,outbound_threshold FROM waf_events WHERE "+where+" ORDER BY at_ms DESC,id DESC LIMIT ? OFFSET ?",args...)
  if err!=nil{return nil,false,err};defer rows.Close()
  out:=make([]Event,0,f.Limit)
  for rows.Next(){

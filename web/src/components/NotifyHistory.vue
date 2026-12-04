@@ -8,7 +8,7 @@ import {getNotifyChannel} from '../constants/notifyChannels'
 import {api} from '../api/client'
 const rows=ref<Awaited<ReturnType<typeof api.getNotifyHistory>>>([])
 const busy=ref(false),error=ref('')
-const filter=ref('all'),page=ref(1),pageSize=ref(10)
+const filter=ref('all'),page=ref(1),pageSize=ref(20)
 const filterOptions=[{label:'全部状态',value:'all'},{label:'通道已接收',value:'sent'},{label:'发送失败',value:'failed'},{label:'未发送',value:'skipped'}]
 const filtered=computed(()=>rows.value.filter(r=>filter.value==='all'||r.state===filter.value))
 const pageCount=computed(()=>Math.max(1,Math.ceil(filtered.value.length/pageSize.value)))

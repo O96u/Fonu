@@ -18,7 +18,7 @@ try {
  page.on('pageerror',err=>errors.push(err.message))
  const blocked={global:false,rule:false};const changes=[];let wafCleared=false;let reviewState="";const correlation="0123456789abcdef0123456789abcdef"
  const rows=[{time:'2026-11-26T14:09:31+08:00',domain:'203.0.113.10',method:'GET',path:'/login',status:403,response_time:0.002,client_ip:'192.0.2.1',upstream:'-',geo:'海外'},{time:'2026-11-26T14:09:32+08:00',domain:'media.example.com',server_port:443,method:'GET',path:'/',status:200,response_time:0.01,client_ip:'192.0.2.2',upstream:'127.0.0.1:80'}]
- rows.push(...Array.from({length:24},(_,i)=>({...rows[1],path:'/history/'+i})))
+ rows.push(...Array.from({length:184},(_,i)=>({...rows[1],path:'/history/'+i})))
  await page.route('**/*',async route=>{
  const url=new URL(route.request().url())
  if(url.origin!==base)return route.abort()
@@ -46,7 +46,7 @@ try {
   if(source==='access'&&url.searchParams.get('request_id'))matching=url.searchParams.get('request_id')===correlation?[rows[1]]:[]
   if(source==='waf'&&url.searchParams.get('kind'))matching=matching.filter(r=>r.action===url.searchParams.get('kind'))
   if(url.searchParams.get('keyword'))matching=matching.filter(r=>JSON.stringify(r).includes(url.searchParams.get('keyword')))
-  data={rows:matching.slice(offset,offset+limit),has_more:matching.length>offset+limit,offset,limit}
+  data={rows:matching.slice(offset,offset+limit),has_more:matching.length>offset+limit,offset,limit,total:matching.length}
  }
  return route.fulfill({json:data})
  })
@@ -58,13 +58,22 @@ try {
  assert.equal(await page.getByText('日志设置',{exact:true}).count(),0)
  assert.equal(await page.locator('.log-workspace [role=tab]').count(),0)
  assert.equal(await row.locator('.http-status-badge').innerText(),'403')
+ await page.locator('.fonu-pagination').getByText('共 186 条',{exact:true}).waitFor()
  await page.screenshot({path:'ui-screenshots/log-workspace-desktop.png',fullPage:true})
- await page.getByRole('button',{name:'下一页',exact:true}).click()
- await page.getByText('第 2 页',{exact:true}).waitFor()
+ assert.deepEqual(await page.locator('.fonu-page-number').allTextContents(),['1','2','3','4','5','6','10'])
+ await page.locator('.fonu-page-ellipsis').waitFor()
+ await page.locator('.fonu-page-jump input').fill('2')
+ await page.locator('.fonu-pagination').getByRole('button',{name:'确定',exact:true}).click()
+ await page.locator('.fonu-page-number[aria-current=page]').filter({hasText:/^2$/}).waitFor()
+ assert.equal(await page.getByRole('button',{name:'第 2 页',exact:true}).getAttribute('aria-current'),'page')
  await page.getByRole('button',{name:'上一页',exact:true}).waitFor()
  assert.equal(await page.locator('.fonu-pagination').count(),1)
  await page.locator('.log-table tbody tr').filter({hasText:'/history/23'}).waitFor()
- await page.getByRole('button',{name:'上一页',exact:true}).click()
+ await page.getByRole('button',{name:'第 10 页',exact:true}).click()
+ await page.locator('.fonu-page-number[aria-current=page]').filter({hasText:/^10$/}).waitFor()
+ await page.locator('.log-table tbody tr').filter({hasText:'/history/183'}).waitFor()
+ assert.equal(await page.getByRole('button',{name:'下一页',exact:true}).isDisabled(),true)
+ await page.getByRole('button',{name:'第 1 页',exact:true}).click()
  await row.waitFor()
  await row.click()
  await page.locator('.detail-actions').getByRole('button',{name:'加入黑名单',exact:true}).click()

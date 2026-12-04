@@ -28,7 +28,7 @@ type MetricDetail struct{
 // Detail uses the timestamp of the displayed overview, not the browser clock.
 // Read count and page in one transaction so pagination reflects the same query.
 func(s *Service)Detail(ctx context.Context,key,metric string,at time.Time,offset,limit int)(MetricDetail,error){
- if at.IsZero()||at.After(time.Now().Add(time.Minute))||offset<0||offset>1000000||limit<1||limit>100{return MetricDetail{},fmt.Errorf("无效统计范围或分页")}
+ if at.IsZero()||at.After(time.Now().Add(time.Minute))||offset<0||limit<1||limit>100{return MetricDetail{},fmt.Errorf("无效统计范围或分页")}
  loc,_:=s.location(ctx)
  p,_,ok:=rollingPeriod(key,at,loc,s.retentionDays(ctx));if !ok{return MetricDetail{},fmt.Errorf("无效统计范围")}
  out:=MetricDetail{From:p.Start.UTC().Format(time.RFC3339),To:p.End.UTC().Format(time.RFC3339),Rows:[]MetricDetailRow{}}

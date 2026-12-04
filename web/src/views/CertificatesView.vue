@@ -965,7 +965,7 @@ const searchQuery = ref('')
 const statusFilter = ref('all')
 const issuerFilter = ref('all')
 const page = ref(1)
-const pageSize = ref(10)
+const pageSize = ref(20)
 
 const statusFilterOptions = [
   { label: '全部状态', value: 'all' },
