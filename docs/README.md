@@ -1,35 +1,41 @@
-# Fonu 文档
+# Fonu 使用文档
 
-本目录保留现行 v3 正式版使用说明、双版本维护规范和版本发布记录。v3 为 Go 原生反向代理稳定线，v2 继续独立维护。安装包与发布状态以 [GitHub Releases](https://github.com/O96u/Fonu/releases) 为准。
+本目录面向当前 v3 正式版，安装包以 [GitHub 最新正式版](https://github.com/O96u/Fonu/releases/latest) 为准。v2 独立维护，旧版文档请查看对应分支或 Git 历史。
 
-## 使用与升级
+## 安装、升级与维护
 
 | 文档 | 内容 |
 | --- | --- |
-| [Docker 部署](docker-deployment.md) | 统一 Docker Run / Compose 部署说明（正式版 latest 标签） |
-| [v3.0.0 正式版发布说明](releases/v3.0.0.md) | 核心功能、版本策略及升级注意事项 |
-| [v3 升级与数据兼容](v3-upgrade.md) | v2 / 早期 v3 升级、备份、迁移与回滚 |
-| [IP 数据与地域访问控制](ip-geolocation.md) | 默认数据源、自定义服务协议、区县及运营商策略 |
-| [IP 白名单与 WAF](waf-whitelist.md) | 白名单处理方式、访问资格、日志、批量配置与 NAT 安全提示 |
-| [访问日志与统计](access-logging.md) | SQLite 采集、实时日志、历史文件、保留周期与排查 |
-| [beta.29 发布说明](releases/v3.0.0-beta.29.md) | 首屏性能、Favicon、备份恢复、凭据健康与运行诊断 |
-| [加密凭据与备份恢复](credential-health.md) | 凭据状态、历史密钥恢复与异常备份保护 |
-| [证书导入与部署](certificate-deployment.md) | SSH 主机、导入预校验、部署状态与恢复 |
+| [飞牛 FPK 部署](../packaging/fonu-fpk/README.md) | 安装、权限、数据目录、卸载 |
+| [Docker 部署](docker-deployment.md) | Compose / Docker Run、更新与备份 |
+| [升级与数据兼容](v3-upgrade.md) | 跨版本迁移、备份与回滚 |
+| [加密凭据与备份恢复](credential-health.md) | 凭据状态、历史密钥恢复 |
+
+## 功能与排查
+
+| 文档 | 内容 |
+| --- | --- |
+| [证书导入与部署](certificate-deployment.md) | 导入预校验、本地及 SSH 部署 |
 | [证书自动续签](certificate-renewal.md) | 分阶段续签、持久化重试及 CA 限流 |
-| [反代运行诊断](proxy-diagnostics.md) | 上游、本机入口、TLS 策略及检测范围 |
-| [beta.28 发布说明](releases/v3.0.0-beta.28.md) | 安全加固、性能优化、资源清理与全量验收 |
-| [beta.15 发布说明](releases/v3.0.0-beta.15.md) | IP 数据简化、访问控制布局及日志复制修复 |
-| [beta.14 发布说明](releases/v3.0.0-beta.14.md) | 统一 IP 白名单与 WAF、批量操作及日志统计 |
-| [beta.13 发布说明](releases/v3.0.0-beta.13.md) | CIDR/XDB 双模式、端口视图及监听权限提示 |
-| [beta.12 发布说明](releases/v3.0.0-beta.12.md) | 前端入口诊断、监听统计修复及测试范围 |
-| [beta.11 发布说明](releases/v3.0.0-beta.11.md) | 统计修复、界面优化及测试范围 |
-| [UI 界面规范](ui-guidelines.md) | 设置布局、详情帮助及交互规范 |
-| [双版本维护](maintenance-branches.md) | 分支、CI、Beta/RC 发布及版本隔离 |
+| [反代运行诊断](proxy-diagnostics.md) | 上游、本机入口与 TLS |
+| [反代流量统计](proxy-traffic.md) | 字节采集及统计口径 |
+| [服务图标](service-icons.md) | 自动识别与缓存 |
+| [IP 数据与地域访问控制](ip-geolocation.md) | 数据源协议、区县及运营商策略 |
+| [IP 白名单与 WAF](waf-whitelist.md) | 白名单语义及访问控制 |
+| [WAF 诊断](waf-diagnostics.md) | CRS、防护策略与事件排查 |
+| [访问日志与统计](access-logging.md) | 实时日志、保留周期与分析 |
 
-## 版本发布记录
+## 开发与发布
 
-[历史 Release 说明](releases/) 保留各版本当时的变更。早期开发计划与阶段记录已从现行目录移除，可通过 Git 历史查阅；v2 使用说明以 v2 分支为准。
+| 文档 | 内容 |
+| --- | --- |
+| [CI 与发布流程](ci-workflow.md) | 验证、构建与真实设备验收 |
+| [双版本维护](maintenance-branches.md) | 分支与发布策略 |
+| [UI 界面规范](ui-guidelines.md) | 界面与交互规范 |
+| [正式版发布说明](releases/) | 各正式版本变更 |
+| [CHANGELOG](../CHANGELOG.md) | 主线更新与历史记录 |
+| [第三方授权](third-party/) | 资源授权及声明 |
 
-## 界面截图
+## 界面展示
 
-[v3 界面截图](screenshots/v3/) 展示当前主要功能；[v2 历史截图](screenshots/v2/) 不代表当前界面。更新图片时应使用真实运行截图，并移除公网 IP、域名、账户及凭证等敏感信息。
+[当前 v3 界面截图](screenshots/v3/)；完整展示见 [项目首页](../README.md)。更新图片时应移除公网 IP、域名、账户及凭证等敏感信息。

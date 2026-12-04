@@ -11,34 +11,49 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="GPL-3.0" /></a>
 </p>
 
-Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用，支持 FRP 内网穿透。通过可视化配置，将 NAS、影音服务、容器及其他内网应用映射至自有域名，实现便捷的 HTTP/HTTPS 访问。内置 Go 原生网关与 Coraza + OWASP CRS，无需额外反代进程，同时集成 DDNS、HTTPS 证书管理、访问与安全分析、消息通知及备份恢复。
+<p align="center">
+  Fonu 是一款面向飞牛 fnOS 的轻量级反向代理管理工具。<br>
+  集成 DDNS、HTTPS 证书管理、WAF 安全防护及 FRP 内网穿透，<br>
+  轻松实现内网服务的域名访问与统一管理。
+</p>
 
-**[下载最新正式版](https://github.com/O96u/Fonu/releases/latest) · [Docker 部署](docs/docker-deployment.md) · [使用文档](docs/README.md) · [升级指南](docs/v3-upgrade.md) · [问题反馈](https://github.com/O96u/Fonu/issues)**
+<p align="center">
+  <strong>
+    <a href="https://github.com/O96u/Fonu/releases/latest">下载正式版</a> ·
+    <a href="docs/docker-deployment.md">Docker 部署</a> ·
+    <a href="docs/README.md">使用文档</a> ·
+    <a href="docs/v3-upgrade.md">升级指南</a> ·
+    <a href="https://github.com/O96u/Fonu/issues">问题反馈</a>
+  </strong>
+</p>
 
-> v3 为当前正式版主线，v2 继续在 [维护分支](https://github.com/O96u/Fonu/tree/v2) 独立维护。跨大版本升级前务必完整备份，并阅读升级指南。
+<p align="center">v3 为当前正式版主线，v2 继续在 <a href="https://github.com/O96u/Fonu/tree/v2">维护分支</a> 独立维护。</p>
 
-## 功能特性
+<h2 align="center">功能特性</h2>
 
+<div align="center">
 <table>
   <thead>
-    <tr><th width="120">模块</th><th>功能</th></tr>
+    <tr><th width="120" align="center">模块</th><th align="left">功能</th></tr>
   </thead>
   <tbody>
-    <tr><td width="120">仪&#8288;表&#8288;盘</td><td>IPv4/IPv6、访问与安全分析、服务状态、CPU 和内存监控</td></tr>
-    <tr><td width="120">DDNS</td><td>多域名、多记录、自动同步 IPv4/IPv6；支持阿里云、Cloudflare、DNSPod、腾讯云、火山引擎、华为云、百度云、DNSHE</td></tr>
-    <tr><td width="120">证&#8288;书&#8288;管&#8288;理</td><td>ACME 申请、导入、自动续签、本地与 SSH/SFTP 部署</td></tr>
-    <tr><td width="120">反&#8288;向&#8288;代&#8288;理</td><td>HTTP/HTTPS、多域名、多端口、服务分组、发现服务、访问控制、流量统计</td></tr>
-    <tr><td width="120">WAF 防护</td><td>独立工作区：Coraza + OWASP CRS、命名规则组与服务绑定、防护等级、请求体策略、临时封禁、IP / 地域访问控制及安全事件（地域限制独立于 WAF 模式）</td></tr>
-    <tr><td width="120">内&#8288;网&#8288;穿&#8288;透</td><td>FRP Web 网关、TCP/UDP 隧道、连接诊断</td></tr>
-    <tr><td width="120">日&#8288;志&#8288;中&#8288;心</td><td>系统、访问、WAF、FRP 日志，实时查看、筛选和导出</td></tr>
-    <tr><td width="120">系&#8288;统&#8288;设&#8288;置</td><td>主题、账户安全、日志统计、备份恢复；邮件、Webhook、Telegram、企业微信、飞书通知</td></tr>
+    <tr><td width="120" align="center">仪表盘</td><td>IPv4/IPv6、访问与安全分析、服务状态、CPU 和内存监控</td></tr>
+    <tr><td width="120" align="center">DDNS</td><td>多域名、多记录、自动同步 IPv4/IPv6；支持阿里云、Cloudflare、DNSPod、腾讯云、火山引擎、华为云、百度云、DNSHE</td></tr>
+    <tr><td width="120" align="center">证书管理</td><td>ACME 申请、导入、自动续签、本地与 SSH/SFTP 部署</td></tr>
+    <tr><td width="120" align="center">反向代理</td><td>HTTP/HTTPS、多域名、多端口、服务分组、发现服务、访问控制、流量统计</td></tr>
+    <tr><td width="120" align="center">WAF 防护</td><td>独立工作区：Coraza + OWASP CRS、命名规则组与服务绑定、防护等级、请求体策略、临时封禁、IP / 地域访问控制及安全事件（地域限制独立于 WAF 模式）</td></tr>
+    <tr><td width="120" align="center">内网穿透</td><td>FRP Web 网关、TCP/UDP 隧道、连接诊断</td></tr>
+    <tr><td width="120" align="center">日志中心</td><td>系统、访问、WAF、FRP 日志，实时查看、筛选和导出</td></tr>
+    <tr><td width="120" align="center">系统设置</td><td>主题、账户安全、日志统计、备份恢复；邮件、Webhook、Telegram、企业微信、飞书通知</td></tr>
   </tbody>
 </table>
+</div>
 
-## 界面展示
+<h2 align="center">界面展示</h2>
 
-以下为 v3 原生网关版本界面展示，具体交互以安装版本为准。
+<p align="center">v3 正式版界面，点击图片查看大图。</p>
 
+<div align="center">
 <table>
   <tr>
     <td width="50%" align="center"><b>仪表盘</b><br><a href="docs/screenshots/v3/01-dashboard.png"><img src="docs/screenshots/v3/01-dashboard.png" alt="仪表盘" width="100%" /></a></td>
@@ -57,6 +72,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用�
     <td width="50%" align="center"><b>系统设置</b><br><a href="docs/screenshots/v3/08-settings.png"><img src="docs/screenshots/v3/08-settings.png" alt="系统设置" width="100%" /></a></td>
   </tr>
 </table>
+</div>
 
 ## 技术栈
 
