@@ -60,6 +60,7 @@
           class="cert-table"
           :columns="columns"
           :data="filteredRecords"
+          :pagination="false"
           :bordered="false"
           size="small"
           :scroll-x="1040"

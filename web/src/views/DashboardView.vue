@@ -135,6 +135,8 @@ const publicIPs = shallowRef<{public_ipv4:string;public_ipv6:string} | null>(nul
 const publicIPLoading = ref(false)
 let publicIPController: AbortController | undefined
 let statusGeneration = 0
+let statusInFlight = false
+let statusTimer: ReturnType<typeof setInterval> | undefined
 const displayedIPv4 = computed(() => publicIPs.value?.public_ipv4 ?? status.value?.public_ipv4 ?? '')
 const displayedIPv6 = computed(() => publicIPs.value?.public_ipv6 ?? status.value?.public_ipv6 ?? '')
 const analyticsOverview = shallowRef<AnalyticsOverview | null>(null)
@@ -447,7 +449,7 @@ function stopAwarenessPoll() {
 function onVisibilityChange() {
   if (!dashboardActive) return
   if (document.hidden) cancelAwareness()
-  else void refreshAwareness(!analyticsOverview.value || displayedRange.value !== awarenessRange.value)
+  else { void load(); void refreshAwareness(!analyticsOverview.value || displayedRange.value !== awarenessRange.value) }
 }
 
 async function refreshPublicIP() {
@@ -469,6 +471,8 @@ async function refreshPublicIP() {
 }
 
 async function load() {
+  if (!dashboardActive || document.hidden || statusInFlight) return
+  statusInFlight = true
   const generation = ++statusGeneration
   const background = status.value != null
   if (!background) loading.value = true
@@ -481,13 +485,11 @@ async function load() {
     loadError.value = ''
   } catch (error) {
     if (!dashboardActive || generation !== statusGeneration) return
-    if (!background) {
-      loadError.value = error instanceof Error ? error.message : '请检查 Fonu 服务是否正常运行'
-      message.error('加载仪表盘失败')
-    }
+    loadError.value = (background ? '状态刷新失败，保留上次数据：' : '') + (error instanceof Error ? error.message : '请检查 Fonu 服务是否正常运行')
+    if (!background) message.error('加载仪表盘失败')
     return
   } finally {
-    if (generation === statusGeneration) loading.value = false
+    if (generation === statusGeneration) { loading.value = false; statusInFlight = false }
   }
   void loadDashboardExtras(generation)
 }
@@ -500,7 +502,9 @@ async function loadDashboardExtras(generation: number) {
 }
 
 function resumeDashboard() {
+  if (dashboardActive) return
   dashboardActive = true
+  statusTimer = setInterval(() => { void load() }, 30000)
   document.addEventListener('visibilitychange', onVisibilityChange)
   void load()
   void refreshAwareness(true)
@@ -510,6 +514,9 @@ onActivated(resumeDashboard)
 
 function pauseDashboard() {
   dashboardActive = false
+  if (statusTimer) clearInterval(statusTimer)
+  statusTimer = undefined
+  statusInFlight = false
   statusGeneration++
   publicIPController?.abort()
   publicIPController = undefined

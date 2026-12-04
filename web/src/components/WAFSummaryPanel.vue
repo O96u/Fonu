@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,onMounted,ref} from 'vue'
+import {computed,onMounted,onUnmounted,onActivated,onDeactivated,ref} from 'vue'
 import {NAlert,NButton,NIcon,NSpin} from 'naive-ui'
 import {ShieldCheckmarkOutline,EyeOutline,ShieldOutline,LockClosedOutline,GitNetworkOutline} from '@vicons/ionicons5'
 import {api,asList,type WAFSummary} from '../api/client'
@@ -48,7 +48,23 @@ async function refresh(){
  }finally{loading.value=false}
 }
 function periodTime(value?:string){try{return formatLogTime(value,{timeZone:timeZone.value})}catch{return formatLogTime(value,{timeZone:'UTC'})+' UTC'}}
-onMounted(()=>void refresh())
+let timer:ReturnType<typeof setInterval>|undefined
+function refreshVisible(){if(!document.hidden)void refresh()}
+function activate(){
+ if(timer)return
+ refreshVisible()
+ timer=setInterval(refreshVisible,30000)
+ document.addEventListener('visibilitychange',refreshVisible)
+}
+function deactivate(){
+ if(timer)clearInterval(timer)
+ timer=undefined
+ document.removeEventListener('visibilitychange',refreshVisible)
+}
+onMounted(activate)
+onActivated(activate)
+onDeactivated(deactivate)
+onUnmounted(deactivate)
 </script>
 <template>
  <div class="waf-summary" data-testid="waf-overview">

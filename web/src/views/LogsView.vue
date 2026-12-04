@@ -264,16 +264,20 @@ function resetFilters(){
  else if(tab.value==='access'||tab.value==='waf')void router.replace({name:'logs',query:{tab:tab.value}})
 }
 function changeHistoryPage(page:number){const target=(page-1)*pageSize.value;if(loading.value||historyTotal.value===undefined||!Number.isSafeInteger(page)||page<1||page>Math.max(1,Math.ceil(historyTotal.value/pageSize.value)))return;void loadHistory(target,true)}
+let linkedAccessRange=false
 function applyRoute(){
  tab.value=resolveTab(route.query.tab)
  if(tab.value==='system')filters.system.keyword=typeof route.query.keyword==='string'?route.query.keyword:''
  if(tab.value==='access'){
+  const from=typeof route.query.from==='string'?Date.parse(route.query.from):NaN,to=typeof route.query.to==='string'?Date.parse(route.query.to):NaN
+  const hasRange=Number.isFinite(from)&&Number.isFinite(to)&&from<=to
+  if(hasRange||linkedAccessRange)Object.assign(filters.access,makeFilter())
+  linkedAccessRange=hasRange
   filters.access.requestId=typeof route.query.request_id==='string'?route.query.request_id:''
   filters.access.ip=typeof route.query.ip==='string'?route.query.ip:''
   filters.access.kind=typeof route.query.kind==='string'?route.query.kind:null
   filters.access.keyword=typeof route.query.keyword==='string'?route.query.keyword:''
-  const from=typeof route.query.from==='string'?Date.parse(route.query.from):NaN,to=typeof route.query.to==='string'?Date.parse(route.query.to):NaN
-  if(Number.isFinite(from)&&Number.isFinite(to)&&from<=to){filters.access.range='custom';filters.access.custom=[from,to]}
+  if(hasRange){filters.access.range='custom';filters.access.custom=[from,to]}
  }else if(tab.value==='waf'){
   filters.waf.ruleId=typeof route.query.rule_id==='string'?route.query.rule_id:''
   filters.waf.review=typeof route.query.review==='string'?route.query.review:null
