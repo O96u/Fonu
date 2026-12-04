@@ -80,19 +80,24 @@
             <p class="field-hint">用户名和新密码留空则保持原值；修改密码后需重新登录。</p>
           </FonuCard>
         </div>
-        <div v-else-if="settingsTab==='notify'" class="settings-grid settings-grid--single"><FonuCard title="通知" subtitle="告警通道与事件（仅可启用一种方式）">
+        <div v-else-if="settingsTab==='notify'" class="settings-grid settings-grid--single notify-workspace">
+          <nav class="notify-subnav" aria-label="通知管理分类"><button v-for="item in notifySections" :key="item.key" type="button" :data-testid="'notify-section-'+item.key" :aria-current="notifySection===item.key?'page':undefined" :class="{'is-active':notifySection===item.key}" :disabled="notifyTesting||saving" @click="switchNotifySection(item.key)">{{item.label}}<span v-if="item.key==='push'&&dirtyGroups.notify" class="dirty-dot" title="未保存修改"/></button></nav>
+          <NotificationInbox v-if="notifySection==='inbox'"/>
+          <NotifyHistory v-else-if="notifySection==='history'"/>
+          <template v-else>
+          <FonuCard title="第三方推送" subtitle="选择一个推送渠道，保存后用于正式事件推送">
+        <div class="notify-push-overview"><div class="form-switch-row"><div class="form-switch-row__text"><div class="form-switch-row__label">启用第三方推送</div><div class="form-switch-row__hint">关闭后仍保留已启用的站内事件，不向第三方发送。</div></div><n-switch v-model:value="notifyEnabled" data-testid="notify-enabled" /></div><span class="notify-event-summary">{{notifyEnabled?'推送已开启（当前表单）':'仅站内通知'}}</span></div>
         <div class="security-form notify-form"><div class="notify-channel">
           <div class="settings-field">
-            <div class="settings-field__label">通知渠道</div><p class="field-hint">选择一种通知方式</p>
+            <div class="settings-field__label">推送渠道</div><p class="field-hint">一次只能启用一种，关闭推送时也可编辑配置。</p>
             <div class="notify-channel-grid">
               <button v-for="item in channelOptions" :key="item.key" type="button" class="notify-channel-choice" :class="{'is-active':selectedChannel===item.key}" :aria-pressed="selectedChannel===item.key" :data-testid="'notify-channel-'+item.key" @click="selectChannel(item.key)">
                 <span class="notify-channel-icon" :style="{color:item.color}"><n-icon :component="item.icon" /></span><span>{{item.label}}</span>
               </button>
             </div>
           </div>
-          <div class="form-switch-row"><div class="form-switch-row__text"><div class="form-switch-row__label">启用第三方推送</div><div class="form-switch-row__hint">关闭后仍保留站内事件通知，不向第三方发送</div></div><n-switch v-model:value="notifyEnabled" data-testid="notify-enabled" /></div>
-          <div class="notify-config-panel">
-          <h3>{{channelOptions.find(item=>item.key===selectedChannel)?.label}} 配置</h3>
+          </div><div class="notify-config-panel">
+          <h3>{{channelOptions.find(item=>item.key===selectedChannel)?.label}} 配置</h3><p v-if="!notifyEnabled" class="field-hint">当前未启用第三方推送，开启后可测试发送。</p>
           <div v-if="selectedNotifyType === 'email'" class="settings-fields settings-fields--compact">
             <div class="settings-field notify-smtp-endpoint">
               <div class="notify-smtp-endpoint__col">
@@ -218,11 +223,13 @@
             </div>
           </div>
 
-          <div class="notify-test-row"><n-button :loading="notifyTesting" :disabled="!notifyEnabled" @click="testNotify">测试通知</n-button><p class="field-hint">使用当前表单发送测试消息，无需保存；正式事件仍按已保存的设置发送</p></div>
-          </div></div><div class="notify-events">
-            <div class="notify-events__title">通知事件</div><p class="field-hint">勾选的事件进入顶部通知中心；开启第三方推送时同时发送到已选通道。</p>
+          <div class="notify-test-row"><n-button :loading="notifyTesting" :disabled="!notifyEnabled||saving" @click="testNotify">测试通知</n-button><p class="field-hint">使用当前表单测试，无需保存。正式事件使用已保存的配置。</p></div>
+          </div></div></FonuCard>
+          <FonuCard title="通知事件" subtitle="启用的事件进入站内消息中心；第三方推送开启时也会发送到所选渠道。">
+          <template #header><span class="notify-event-summary">已启用 {{enabledNotifyCount}} / {{totalNotifyCount}} 项</span></template>
+          <div class="notify-events notify-event-grid">
             <div v-for="group in NOTIFY_EVENT_GROUPS" :key="group.title" class="notify-event-group">
-              <div class="notify-event-group__title">{{ group.title }}</div>
+              <div class="notify-event-group__title"><span>{{ group.title }}</span><span>{{group.events.filter(event=>notifyEventFlags[event.key]).length}} / {{group.events.length}}</span></div>
               <div class="form-switch-list">
                 <template v-for="event in group.events" :key="event.key">
                   <div class="form-switch-row">
@@ -261,10 +268,7 @@
               </div>
             </div>
           </div>
-
-
-        </div>
-      </FonuCard><NotifyHistory/></div>
+      </FonuCard></template></div>
         <div v-else-if="settingsTab==='acme'" class="settings-grid settings-grid--single"><FonuCard title="续签策略" subtitle="自动检查与续签">
             <div class="settings-fields">
               <div class="settings-field">
@@ -632,6 +636,7 @@ import ConfiguredSecretField from '../components/ConfiguredSecretField.vue'
 import { ACME_APPLY_LINKS } from '../constants/acmeApplyLinks'
 import FonuCard from '../components/FonuCard.vue'
 import NotifyHistory from '../components/NotifyHistory.vue'
+import NotificationInbox from '../components/NotificationInbox.vue'
 import LocalBackups from '../components/LocalBackups.vue'
 import SettingsVersionCard from '../components/SettingsVersionCard.vue'
 import LoadError from '../components/LoadError.vue'
@@ -661,7 +666,7 @@ const route = useRoute()
 const categories = [
  {key:'general',label:'常规设置',icon:SettingsOutline,description:'界面外观、时区与自动任务'},
  {key:'account',label:'账户安全',icon:ShieldCheckmarkOutline,description:'管理员用户名与密码'},
- {key:'notify',label:'通知管理',icon:NotificationsOutline,description:'通知通道、告警事件与测试'},
+ {key:'notify',label:'通知管理',icon:NotificationsOutline,description:'站内消息、推送设置与发送结果'},
  {key:'acme',label:'ACME 证书',icon:LockClosedOutline,description:'自动续签、DNS 验证及 CA 凭据'},
  {key:'logs',label:'数据管理',icon:StatsChartOutline,description:'数据保留、访问统计与 IP 数据'},
  {key:'backup',label:'备份与恢复',icon:ServerOutline,description:'系统配置导出与恢复'},
@@ -702,13 +707,18 @@ const form = reactive({
 })
 
 const settingsTab = ref('general')
+type NotifySection='inbox'|'push'|'history'
+const notifySection=ref<NotifySection>('inbox')
+const notifySections=[{key:'inbox',label:'消息中心'},{key:'push',label:'推送设置'},{key:'history',label:'推送记录'}] as const
+function applyNotifySection(){const value=route.query.section;notifySection.value=value==='push'||value==='history'?value:'inbox'}
+function switchNotifySection(section:NotifySection){if(saving.value||notifyTesting.value)return;notifySection.value=section;void router.replace({name:'settings',query:{tab:'notify',section}})}
 const categoryTitle=computed(()=>categories.find(c=>c.key===settingsTab.value)?.label || '关于 Fonu')
 const categoryDescription=computed(()=>categories.find(c=>c.key===settingsTab.value)?.description || '版本信息与更新日志')
-const currentCanSave=computed(()=>settingsTab.value==='account'||saveGroups.includes(settingsTab.value as SettingsGroup))
+const currentCanSave=computed(()=>settingsTab.value==='account'||(settingsTab.value==='notify'?notifySection.value==='push':saveGroups.includes(settingsTab.value as SettingsGroup)))
 const dirtyGroups=computed<Record<string,boolean>>(()=>({...Object.fromEntries(saveGroups.map(group=>[group,initialized.value && JSON.stringify(groupPayload(group))!==JSON.stringify(baseline.value[group]) ])),account:initialized.value&&accountDirty.value}))
 const currentDirty=computed(()=>Boolean(dirtyGroups.value[settingsTab.value]))
 const anyDirty=computed(()=>Object.values(dirtyGroups.value).some(Boolean))
-function switchTab(tab:string){if(saving.value||restoring.value||geoProviderBusy.value)return;settingsTab.value=tab;void router.replace({name:'settings',query:{tab}})}
+function switchTab(tab:string){if(saving.value||restoring.value||geoProviderBusy.value)return;settingsTab.value=tab;if(tab==='notify')notifySection.value='inbox';void router.replace({name:'settings',query:{tab,...(tab==='notify'?{section:'inbox'}:{})}})}
 const notifyType = ref<NotifyType>('')
 const selectedNotifyType=ref<NotifyType>('webhook')
 const notifyEnabled=computed({get:()=>Boolean(notifyType.value),set:(on:boolean)=>{notifyType.value=on?selectedNotifyType.value:''}})
@@ -745,6 +755,8 @@ const notifyEventFlags = reactive<Record<string, boolean>>({
   on_maintenance_failure:true,
   on_gateway_publication_failure: true,
 })
+const totalNotifyCount=NOTIFY_EVENT_GROUPS.reduce((sum,group)=>sum+group.events.length,0)
+const enabledNotifyCount=computed(()=>NOTIFY_EVENT_GROUPS.reduce((sum,group)=>sum+group.events.filter(event=>notifyEventFlags[event.key]).length,0))
 const notifyIPFrequentThreshold = ref(100)
 const notifyIPFrequentWindowSec = ref(60)
 const notifyLoginFailureThreshold = ref(DEFAULT_LOGIN_FAILURE_THRESHOLD)
@@ -1522,10 +1534,12 @@ async function loadCategory(tab:string){
 }
 watch(settingsTab,tab=>{void loadCategory(tab)})
 watch(() => route.query.tab, applySettingsTab)
+watch(() => [route.query.tab,route.query.section],applyNotifySection)
 onBeforeRouteLeave(()=>{if(saving.value||restoring.value||geoProviderBusy.value)return false;if(!initialized.value||(!anyDirty.value&&!providerDirty.value))return true;return new Promise<boolean>(resolve=>dialog.warning({title:'离开系统设置？',content:'尚有未保存的设置，离开后将丢失草稿。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>{if(dirtyGroups.value.general)setThemeMode(savedSettings.value.theme||'system');resolve(true)},onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))})
 
 onMounted(() => {
   applySettingsTab(route.query.tab)
+  applyNotifySection()
   void load()
 })
 </script>

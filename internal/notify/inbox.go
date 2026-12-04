@@ -28,6 +28,7 @@ type Inbox struct{
  Rows []Notice `json:"rows"`
  Unread int `json:"unread"`
  NextBefore int64 `json:"next_before,omitempty"`
+ Total int `json:"total"`
 }
 func noticeText(v string,limit int)string{
  v=strings.Map(func(r rune)rune{if r=='\n'||r=='\t'{return ' '};if unicode.IsControl(r){return -1};return r},v)
@@ -65,13 +66,17 @@ func insertNotice(ctx context.Context,tx *sql.Tx,n Notice)error{
 }
 func(s *Service)Inbox(ctx context.Context)(Inbox,error){return s.InboxPage(ctx,0)}
 func(s *Service)InboxPage(ctx context.Context,before int64)(Inbox,error){return s.ListInbox(ctx,before,100,false)}
-func(s *Service)ListInbox(ctx context.Context,before int64,limit int,unreadOnly bool)(Inbox,error){
+func(s *Service)ListInbox(ctx context.Context,before int64,limit int,unreadOnly bool)(Inbox,error){return s.ListInboxFiltered(ctx,before,limit,unreadOnly,"")}
+func(s *Service)ListInboxFiltered(ctx context.Context,before int64,limit int,unreadOnly bool,category string)(Inbox,error){
  result:=Inbox{Rows:[]Notice{}}
  if before<0||limit<1||limit>100{return result,fmt.Errorf("invalid notification page")}
  if s.historyDB==nil{return result,nil}
  tx,err:=s.historyDB.BeginTx(ctx,&sql.TxOptions{ReadOnly:true});if err!=nil{return result,err};defer tx.Rollback()
  if err=tx.QueryRowContext(ctx,"SELECT COUNT(*) FROM notification_inbox WHERE read_at=''").Scan(&result.Unread);err!=nil{return result,err}
- rows,err:=tx.QueryContext(ctx,"SELECT id,at,event,title,detail,route,read_at,resource,ip,count FROM notification_inbox WHERE (?=0 OR id<?) AND (?=0 OR read_at='') ORDER BY id DESC LIMIT ?",before,before,unreadOnly,limit+1);if err!=nil{return result,err}
+ const categoryExpr = `CASE WHEN event IN ('public_ip_change','ddns_ip_change','ddns_failure') THEN 'network' WHEN event IN ('cert_expiry','cert_renew_success','cert_renew_failure') THEN 'certificate' WHEN event IN ('waf_block','waf_ban') THEN 'waf' WHEN event IN ('ip_frequent_access','suspected_scan','suspected_cc','login_failure') THEN 'security' ELSE 'system' END`
+ const filterExpr = " (?=0 OR read_at='') AND (?='' OR "+categoryExpr+"=?)"
+ if err=tx.QueryRowContext(ctx,"SELECT COUNT(*) FROM notification_inbox WHERE"+filterExpr,unreadOnly,category,category).Scan(&result.Total);err!=nil{return result,err}
+ rows,err:=tx.QueryContext(ctx,"SELECT id,at,event,title,detail,route,read_at,resource,ip,count FROM notification_inbox WHERE (?=0 OR id<?) AND"+filterExpr+" ORDER BY id DESC LIMIT ?",before,before,unreadOnly,category,category,limit+1);if err!=nil{return result,err}
  for rows.Next(){var n Notice;if err=rows.Scan(&n.ID,&n.At,&n.Event,&n.Title,&n.Detail,&n.Route,&n.ReadAt,&n.Resource,&n.IP,&n.Count);err!=nil{rows.Close();return result,err};result.Rows=append(result.Rows,n)}
  err=rows.Err();rows.Close();if err!=nil{return result,err};if len(result.Rows)>limit{result.Rows=result.Rows[:limit];result.NextBefore=result.Rows[limit-1].ID};return result,tx.Commit()
 }

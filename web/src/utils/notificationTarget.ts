@@ -25,7 +25,7 @@ export function noticeTarget(n: NotificationNotice): RouteLocationRaw {
         case 'ddns': return {name:'ddns',query:marker}
         case 'certificates': return {name:'certificates',query:marker}
         case 'frp': return {name:'frp',query:marker}
-        case 'notify': return {name:'settings',query:{...marker,tab:'notify'}}
+        case 'notify': return {name:'settings',query:{...marker,tab:'notify',section:'push'}}
         case 'acme': return {name:'settings',query:{...marker,tab:'acme'}}
         default: return {name:'settings',query:{...marker,tab:'backup'}}
       }
@@ -35,4 +35,12 @@ export function noticeTarget(n: NotificationNotice): RouteLocationRaw {
     default:
       return {name:['ddns','certificates','proxies','logs','security','settings'].includes(n.route)?n.route:'logs',query:marker}
   }
+}
+
+export function noticeCategory(n: NotificationNotice): string {
+ if(['public_ip_change','ddns_ip_change','ddns_failure'].includes(n.event))return '网络与 DDNS'
+ if(n.event.startsWith('cert_'))return '证书'
+ if(n.event.startsWith('waf_'))return 'WAF 防护'
+ if(['ip_frequent_access','suspected_scan','suspected_cc','login_failure'].includes(n.event))return '访问与账号安全'
+ return '系统'
 }

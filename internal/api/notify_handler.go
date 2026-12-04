@@ -47,7 +47,9 @@ func(h *NotifyHandler) Inbox(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store");var before int64
  if raw:=r.URL.Query().Get("before");raw!=""{var err error;before,err=strconv.ParseInt(raw,10,64);if err!=nil||before<0{writeError(r,w,http.StatusBadRequest,"无效分页");return}}
  filter:=r.URL.Query().Get("filter");if filter!=""&&filter!="all"&&filter!="unread"{writeError(r,w,http.StatusBadRequest,"无效消息筛选");return}
- rows,err:=h.notify.ListInbox(r.Context(),before,20,filter=="unread");if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取站内通知失败");return};writeJSON(w,http.StatusOK,rows)
+ category:=r.URL.Query().Get("category");switch category{case "","network","certificate","waf","security","system":default:writeError(r,w,http.StatusBadRequest,"无效消息类型");return}
+ limit:=20;if raw:=r.URL.Query().Get("limit");raw!=""{var err error;limit,err=strconv.Atoi(raw);if err!=nil||limit<1||limit>100{writeError(r,w,http.StatusBadRequest,"无效分页大小");return}}
+ rows,err:=h.notify.ListInboxFiltered(r.Context(),before,limit,filter=="unread",category);if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取站内通知失败");return};writeJSON(w,http.StatusOK,rows)
 }
 func(h *NotifyHandler) ReadInbox(w http.ResponseWriter,r *http.Request){
  if h.notify==nil{writeError(r,w,http.StatusServiceUnavailable,"通知服务未初始化");return}

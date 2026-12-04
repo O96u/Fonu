@@ -56,20 +56,20 @@
           <n-popover trigger="click" placement="bottom-end" :show="notificationOpen" @update:show="loadNotifications">
             <template #trigger><n-button quaternary circle aria-label="通知" title="通知"><template #icon><span class="notification-bell"><n-icon :component="NotificationsOutline"/><span v-if="notificationUnread" class="notification-badge" :aria-label="notificationUnread+' 条未读'">{{notificationUnread>99?'99+':notificationUnread}}</span></span></template></n-button></template>
             <div class="notification-pop">
-              <div class="notification-head"><strong>消息通知</strong><n-button text size="small" :disabled="!notificationUnread||notificationBusy" @click="manageNotices('read')">全部已读</n-button></div>
-              <div class="notice-tabs"><n-button size="small" :type="notificationFilter==='all'?'primary':'default'" :secondary="notificationFilter==='all'" @click="setNoticeFilter('all')">全部消息</n-button><n-button size="small" :type="notificationFilter==='unread'?'primary':'default'" :secondary="notificationFilter==='unread'" @click="setNoticeFilter('unread')">未读 ({{notificationUnread}})</n-button><n-button text size="small" :disabled="notificationLoading||notificationBusy" @click="refreshNotifications()">刷新</n-button></div>
+              <div class="notification-head"><strong>消息通知</strong><n-button text size="small" :disabled="!notificationUnread||notificationBusy" @click="readAllNotices">全部已读</n-button></div>
+
               <p v-if="notificationError" role="alert">读取或更新失败，请重试。</p>
-              <div class="notification-list" @scroll.passive="noticeScroll">
+              <div class="notification-list">
                 <button v-for="n in notificationRows" :key="n.id" type="button" class="notice-row" :class="{'notice-new':!n.read_at}" :disabled="notificationBusy" @click="openNotice(n)">
                   <span class="notice-icon" :class="noticeTone(n)"><n-icon :component="noticeIcon(n)" size="20"/></span>
                   <span class="notice-body"><span class="notice-title"><strong>{{n.title}}</strong><span v-if="!n.read_at" class="notice-dot" aria-label="未读"/></span><small class="notice-detail">{{n.detail}}</small><small :title="noticeTime(n.at)">{{noticeRelative(n.at)}} · {{noticeCategory(n)}}<template v-if="(n.count||1)>1"> · {{n.count}} 次</template></small></span>
                   <n-icon :component="ChevronForwardOutline" class="notice-arrow"/>
                 </button>
                 <p v-if="notificationLoading&&!notificationRows.length">正在获取消息…</p>
-                <p v-else-if="!notificationRows.length&&!notificationError">暂无{{notificationFilter==='unread'?'未读':''}}消息</p>
-                <n-button v-if="notificationNext" text size="small" class="notice-more" :loading="notificationLoading" :disabled="notificationBusy" @click="refreshNotifications(true)">加载更多</n-button>
+                <p v-else-if="!notificationRows.length&&!notificationError">暂无消息</p>
+
               </div>
-              <div class="notification-head notice-footer"><n-button text size="small" :disabled="notificationBusy" @click="confirmClearNotices">清理已读</n-button><n-button text size="small" type="primary" @click="openNoticeSettings">通知设置</n-button></div>
+              <div class="notification-head notice-footer"><n-button text size="small" type="primary" @click="openNoticePage('inbox')">查看全部消息</n-button><n-button text size="small" @click="openNoticePage('push')">推送设置</n-button></div>
             </div>
           </n-popover>
           <n-button tag="a" :href="GITHUB_REPO_URL" target="_blank" rel="noopener noreferrer" quaternary circle title="GitHub 项目" aria-label="GitHub 项目"><template #icon><n-icon :component="LogoGithub"/></template></n-button>
@@ -112,7 +112,6 @@ import {
   NLayoutSider,
   NPopover,
   useMessage,
-  useDialog,
   type DropdownOption,
 } from "naive-ui";
 import {
@@ -147,7 +146,6 @@ import logoImg from "../assets/brand/logo.png";
 const route = useRoute();
 const router = useRouter();
 const message = useMessage();
-const noticeDialog=useDialog();
 const { isDark, themeMode, themeAccent, setThemeMode, setThemeAccent } = useTheme();
 const modeOptions = computed<DropdownOption[]>(() => [{key:'system',label:'跟随系统'},{key:'light',label:'浅色'},{key:'dark',label:'深色'}].map(p => ({...p,label:(themeMode.value === p.key ? '✓ ' : '') + p.label})));
 
@@ -204,38 +202,25 @@ const menuDefs = [
 const notificationRows=ref<NotificationNotice[]>([])
 const notificationUnread=ref(0),notificationLoading=ref(false),notificationError=ref(false)
 const notificationOpen=ref(false),notificationBusy=ref(false)
-const notificationFilter=ref<'all'|'unread'>('all')
 let notificationTimer:number|undefined
 let notificationGeneration=0
-const notificationNext=ref(0)
-let noticePaged=false,noticeScrolled=false
 function noticeTime(at:string){const d=new Date(at);return Number.isNaN(d.getTime())?at:d.toLocaleString('zh-CN',{hour12:false})}
 function noticeRelative(at:string){const minutes=Math.floor((Date.now()-Date.parse(at))/60000);if(!Number.isFinite(minutes)||minutes>=1440||minutes<0)return noticeTime(at);return minutes<1?'刚刚':minutes<60?minutes+' 分钟前':Math.floor(minutes/60)+' 小时前'}
 function noticeCategory(n:NotificationNotice){return n.event.startsWith('waf_')?'WAF 防护':n.route==='ddns'?'动态域名':n.route==='certificates'?'证书管理':n.route==='proxies'?'反向代理':n.route==='settings'?'系统设置':'系统与安全'}
 function noticeIcon(n:NotificationNotice){return n.event.startsWith('waf_')?ShieldOutline:n.route==='ddns'?CloudOutline:n.route==='certificates'?LockClosedOutline:n.route==='proxies'?SwapHorizontalOutline:n.route==='settings'?CogOutline:InformationCircleOutline}
 function noticeTone(n:NotificationNotice){return /failure|ban|credential/.test(n.event)?'notice-danger':/success|ddns_ip_change/.test(n.event)?'notice-success':/expiry|block|scan|cc|frequent/.test(n.event)?'notice-warn':'notice-info'}
-async function refreshNotifications(append=false){
- if(append&&(!notificationNext.value||notificationLoading.value||notificationBusy.value))return
- const generation=++notificationGeneration,filter=notificationFilter.value,before=append?notificationNext.value:0
+async function refreshNotifications(){
+ const generation=++notificationGeneration
  notificationLoading.value=true;notificationError.value=false
  try{
-  const data=await api.getNotifications(before,filter);if(generation!==notificationGeneration||!layoutActive)return
-  const rows=Array.isArray(data.rows)?data.rows:[]
-  noticePaged=append||false
-  notificationRows.value=append?[...notificationRows.value,...rows.filter(n=>!notificationRows.value.some(old=>old.id===n.id))]:rows
-  notificationUnread.value=data.unread||0;notificationNext.value=data.next_before||0
+  const data=await api.getNotifications(0,'all','',8);if(generation!==notificationGeneration||!layoutActive)return
+  notificationRows.value=Array.isArray(data.rows)?data.rows.slice(0,8):[]
+  notificationUnread.value=data.unread||0
  }catch{if(generation===notificationGeneration)notificationError.value=true}finally{if(generation===notificationGeneration)notificationLoading.value=false}
 }
-async function pollNotices(){
- if(notificationLoading.value||notificationBusy.value)return
- if(!notificationOpen.value||(!noticePaged&&!noticeScrolled)){await refreshNotifications();return}
- // Do not replace older pages or disturb the user's scroll position.
- const generation=notificationGeneration
- try{const data=await api.getNotifications();if(layoutActive&&generation===notificationGeneration&&!notificationBusy.value)notificationUnread.value=data.unread||0}catch{/* explicit refresh can retry */}
-}
-function loadNotifications(show:boolean){notificationOpen.value=show;if(show){notificationFilter.value='all';noticeScrolled=false;noticePaged=false;void refreshNotifications()}}
-function setNoticeFilter(filter:'all'|'unread'){if(notificationBusy.value||filter===notificationFilter.value)return;notificationFilter.value=filter;notificationRows.value=[];notificationNext.value=0;void refreshNotifications()}
-function noticeScroll(e:Event){const el=e.currentTarget as HTMLElement;noticeScrolled=el.scrollTop>8;if(el.scrollHeight-el.scrollTop-el.clientHeight<64)void refreshNotifications(true)}
+async function pollNotices(){if(!notificationLoading.value&&!notificationBusy.value)await refreshNotifications()}
+function loadNotifications(show:boolean){notificationOpen.value=show;if(show)void refreshNotifications()}
+function onInboxChanged(){if(!notificationBusy.value)void refreshNotifications()}
 async function openNotice(n:NotificationNotice){
  if(notificationBusy.value)return
  notificationBusy.value=true;notificationGeneration++;notificationLoading.value=false
@@ -243,18 +228,17 @@ async function openNotice(n:NotificationNotice){
   const failure=await router.push(noticeTarget(n))
   if(failure&&!isNavigationFailure(failure,NavigationFailureType.duplicated))return
   notificationOpen.value=false
-  if(!n.read_at){const result=await api.readNotifications([n.id]);notificationUnread.value=result.unread}
+  if(!n.read_at){const result=await api.readNotifications([n.id]);notificationUnread.value=result.unread;window.dispatchEvent(new Event('fonu-inbox-changed'))}
   await refreshNotifications()
  }catch{notificationError.value=true;message.warning('消息跳转或已读状态更新失败，请重试')}finally{notificationBusy.value=false}
 }
-function confirmClearNotices(){noticeDialog.warning({title:'清理已读消息？',content:'未读消息和外部推送记录不会删除。',positiveText:'清理',negativeText:'取消',onPositiveClick:()=>manageNotices('clear')})}
-async function manageNotices(action:'read'|'clear'){
+async function readAllNotices(){
  if(notificationBusy.value)return
  notificationBusy.value=true;notificationGeneration++;notificationLoading.value=false
- try{const result=action==='read'?await api.readAllNotifications():await api.clearReadNotifications();notificationUnread.value=result.unread;await refreshNotifications()}
+ try{const result=await api.readAllNotifications();notificationUnread.value=result.unread;await refreshNotifications();window.dispatchEvent(new Event('fonu-inbox-changed'))}
  catch{notificationError.value=true;message.error('更新通知失败，请重试')}finally{notificationBusy.value=false}
 }
-async function openNoticeSettings(){const failure=await router.push({name:'settings',query:{tab:'notify'}});if(!failure||isNavigationFailure(failure,NavigationFailureType.duplicated))notificationOpen.value=false}
+async function openNoticePage(section:'inbox'|'push'){const failure=await router.push({name:'settings',query:{tab:'notify',section}});if(!failure||isNavigationFailure(failure,NavigationFailureType.duplicated))notificationOpen.value=false}
 const activeKey = computed(() => {
   const name = route.name;
   return typeof name === "string" ? name : "dashboard";
@@ -300,10 +284,12 @@ onMounted(() => {
   document.addEventListener('visibilitychange',checkVisibleVersion);
   window.addEventListener('focus',checkVisibleVersion);
   void refreshNotifications();notificationTimer=window.setInterval(()=>void pollNotices(),15000);
+  window.addEventListener("fonu-inbox-changed",onInboxChanged);
   window.addEventListener("resize", updateViewport, { passive: true });
 });
 
 onUnmounted(() => {
+  window.removeEventListener("fonu-inbox-changed",onInboxChanged);
   layoutActive = false;notificationGeneration++;if(notificationTimer!==undefined)window.clearInterval(notificationTimer);
   if (updateTimer !== undefined) window.clearTimeout(updateTimer);
   if (updateInterval !== undefined) window.clearInterval(updateInterval);

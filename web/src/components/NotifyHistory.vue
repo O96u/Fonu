@@ -30,16 +30,19 @@ onMounted(refresh)
 onUnmounted(()=>{active=false;controller?.abort();clearTimeout(timer)})
 </script>
 <template>
-  <FonuCard title="通知发送记录" subtitle="记录事件通知与手动测试的发送结果 · 重启或覆盖升级后保留">
+  <FonuCard title="推送记录" subtitle="第三方通道发送结果与手动测试记录，不代表站内消息已读">
     <template #header><n-button size="small" :loading="busy" @click="refresh">刷新</n-button></template>
     <div class="history-tools"><small>已保留 {{rows.length}} 条记录</small><div class="history-filters" role="group" aria-label="筛选通知状态"><n-button v-for="option in filterOptions" :key="option.value" size="tiny" :type="filter===option.value?'primary':'default'" :secondary="filter===option.value" :aria-pressed="filter===option.value" @click="filter=option.value">{{option.label}}</n-button></div></div>
     <p v-if="error" class="history-muted">{{error}}</p>
     <p v-else-if="!rows.length && !busy" class="history-muted">暂无发送记录。启用并保存通知事件后，或手动发送测试通知后，记录将在此显示。升级前仅存在内存中的记录不会自动恢复，可尝试在系统日志中查找。</p>
     <p v-else-if="!filtered.length && !busy" class="history-muted">没有符合当前状态的记录。</p>
-    <div v-for="(row,i) in visible" :key="row.at+'-'+i" class="history-row">
-      <div><strong>{{labels[row.event]||row.event}}</strong><small>{{channels[row.channel]||row.channel||'未选择通道'}} · {{row.detail}}</small></div>
-      <div class="history-right"><n-tag size="small" :type="row.state==='sent'?'success':row.state==='failed'?'error':'default'">{{row.state==='sent'?'通道已接收':row.state==='failed'?'发送失败':'未发送'}}</n-tag><small>{{new Date(row.at).toLocaleString()}}</small></div>
-    </div>
+    <div v-if="visible.length" class="history-table-wrap"><table class="history-table"><thead><tr><th>通知事件</th><th>推送渠道</th><th>结果</th><th>时间</th></tr></thead><tbody>
+    <tr v-for="(row,i) in visible" :key="row.at+'-'+i" class="history-row">
+      <td><strong>{{labels[row.event]||row.event}}</strong><small>{{row.detail}}</small></td>
+      <td>{{channels[row.channel]||row.channel||'未选择通道'}}</td>
+      <td><n-tag size="small" :type="row.state==='sent'?'success':row.state==='failed'?'error':'default'">{{row.state==='sent'?'通道已接收':row.state==='failed'?'发送失败':'未发送'}}</n-tag></td>
+      <td class="history-time">{{new Date(row.at).toLocaleString()}}</td>
+    </tr></tbody></table></div>
     <div v-if="filtered.length" class="history-pagination">
       <small>显示 {{(page-1)*pageSize+1}}–{{Math.min(page*pageSize,filtered.length)}} 条，共 {{filtered.length}} 条</small>
       <n-pagination v-if="filtered.length>10" v-model:page="page" v-model:page-size="pageSize" :item-count="filtered.length" :page-sizes="[10,20,50]" :page-slot="5" :show-size-picker="true" size="small" data-testid="notify-history-pagination"/>
@@ -48,6 +51,5 @@ onUnmounted(()=>{active=false;controller?.abort();clearTimeout(timer)})
   </FonuCard>
 </template>
 <style scoped>
-.history-tools,.history-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.history-tools small{font-size:12px;color:var(--fonu-text-secondary)}.history-filters{display:flex;gap:4px;flex-wrap:wrap}.history-pagination{justify-content:space-between;padding:12px 0 4px;gap:10px}.history-pagination small{font-size:12px;color:var(--fonu-text-secondary)}.history-pagination :deep(.n-pagination){flex-wrap:wrap;max-width:100%}.history-row{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--fonu-border);font-size:12px}.history-row div{min-width:0}.history-row small{display:block;color:var(--fonu-text-secondary);overflow-wrap:anywhere;margin-top:4px}.history-right{text-align:right;flex-shrink:0}.history-muted{font-size:12px;color:var(--fonu-text-secondary);line-height:1.6}
-@media(max-width:480px){.history-row{flex-wrap:wrap}.history-right{text-align:left;display:flex;align-items:center;gap:8px}}
+.history-tools,.history-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.history-tools small{font-size:12px;color:var(--fonu-text-secondary)}.history-filters{display:flex;gap:4px;flex-wrap:wrap}.history-pagination{justify-content:space-between;padding:12px 0 4px;gap:10px}.history-pagination small{font-size:12px;color:var(--fonu-text-secondary)}.history-pagination :deep(.n-pagination){flex-wrap:wrap;max-width:100%}.history-table-wrap{overflow-x:auto;max-width:100%}.history-table{border-collapse:collapse;width:100%;min-width:560px;text-align:left;font-size:12px}.history-table th,.history-table td{padding:10px 8px;border-bottom:1px solid var(--fonu-border);vertical-align:middle}.history-table th{color:var(--fonu-text-secondary);font-weight:500;background:var(--fonu-bg-muted)}.history-table td:first-child{width:45%;overflow-wrap:anywhere}.history-table td small{display:block;color:var(--fonu-text-secondary);margin-top:4px}.history-time{white-space:nowrap;color:var(--fonu-text-secondary)}.history-muted{font-size:12px;color:var(--fonu-text-secondary);line-height:1.6}
 </style>

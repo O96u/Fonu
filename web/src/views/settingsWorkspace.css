@@ -641,3 +641,20 @@
 .ip-data-separator { border-top:1px solid var(--fonu-border); margin:4px 0; }
 
 .geo-file-control{display:flex;align-items:center;max-width:440px;min-width:0;padding:8px;border:1px dashed var(--fonu-border);border-radius:6px}.geo-file-control input{max-width:100%;min-width:0;font-size:12px;color:var(--fonu-text-secondary)}.geo-file-control input::file-selector-button{font:inherit;margin-right:10px;padding:5px 10px;border:1px solid var(--fonu-border);border-radius:5px;background:var(--fonu-bg-muted);color:inherit;cursor:pointer}
+
+.notify-workspace{min-width:0;container-type:inline-size}
+.notify-subnav{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:5px;border:1px solid var(--fonu-border);border-radius:var(--fonu-radius);background:var(--fonu-surface)}
+.notify-subnav button{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;flex:1 1 90px;border:0;background:transparent;color:var(--fonu-text-secondary);font:inherit;font-weight:500;padding:10px 12px;border-radius:8px;cursor:pointer}
+.notify-subnav button.is-active{background:var(--fonu-brand-soft);color:var(--fonu-brand-text)}
+.notify-subnav button:focus-visible{outline:2px solid var(--fonu-brand);outline-offset:1px}
+.notify-push-overview{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--fonu-border);border-radius:8px;background:var(--fonu-bg-muted);margin-bottom:14px}
+.notify-push-overview .form-switch-row{flex:1;min-width:min(280px,100%);padding:0}
+.notify-workspace .notify-form{grid-template-columns:minmax(0,0.85fr) minmax(0,1.15fr);gap:16px}
+.notify-workspace .notify-channel-grid{gap:6px}
+.notify-workspace .notify-channel-choice{min-height:62px}
+.notify-workspace .notify-config-panel{background:var(--fonu-bg-muted)}
+.notify-event-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.notify-event-grid .notify-event-group{margin:0;padding:12px;border:1px solid var(--fonu-border);border-radius:8px;min-width:0}
+.notify-event-grid .notify-event-group__title{display:flex;justify-content:space-between;gap:8px;color:var(--fonu-text);font-size:13px;letter-spacing:0;margin-bottom:8px}
+.notify-event-grid .notify-event-group__title span:last-child,.notify-event-summary{font-size:12px;color:var(--fonu-text-secondary);font-weight:400}
+@container(max-width:650px){.notify-workspace .notify-form,.notify-event-grid{grid-template-columns:minmax(0,1fr)}}

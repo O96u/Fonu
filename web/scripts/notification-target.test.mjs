@@ -22,3 +22,5 @@ test('legacy and missing resource metadata degrade to existing pages',()=>{
  assert.equal(noticeTarget(n('gateway_publication_failure')).query.diagnostics,'1')
  assert.equal(noticeTarget(n('unknown','','','not-a-route')).name,'logs')
 })
+
+test('credential notification opens push settings directly',()=>{assert.equal(noticeTarget(n('credential_health','notify')).query.section,'push')})
