@@ -403,17 +403,22 @@ func (s *Service) domainAutoRenewMap(ctx context.Context) map[string]bool {
 
 // SetDomainAutoRenew 设置单个域名的自动续期开关。
 func (s *Service) SetDomainAutoRenew(ctx context.Context, fullDomain string, enabled bool) error {
+ s.mu.Lock()
+ defer s.mu.Unlock()
 	fullDomain = strings.ToLower(strings.TrimSpace(fullDomain))
 	if fullDomain == "" {
 		return fmt.Errorf("域名不能为空")
 	}
-	m := s.domainAutoRenewMap(ctx)
-	m[fullDomain] = enabled
-	raw, err := json.Marshal(m)
-	if err != nil {
-		return err
-	}
-	return s.settings.Set(ctx, settings.KeyDNSHEDomainAutoRenew, string(raw))
+ rawMap,err:=s.settings.Get(ctx,settings.KeyDNSHEDomainAutoRenew);if err!=nil{return err}
+ m:=map[string]bool{}
+ if strings.TrimSpace(rawMap)!=""{if err=json.Unmarshal([]byte(rawMap),&m);err!=nil{return err};if m==nil{m=map[string]bool{}}}
+ m[fullDomain]=enabled
+ raw,err:=json.Marshal(m);if err!=nil{return err}
+ records,err:=s.loadRecords(ctx);if err!=nil{return err}
+ // The preference is global; atomically reset enabled accounts' due gates.
+ if enabled{for i:=range records{if records[i].AutoRenew{records[i].NextCheckAt=""}}}
+ accounts,err:=json.Marshal(records);if err!=nil{return err}
+ return s.settings.SetMany(ctx,map[string]string{settings.KeyDNSHEDomainAutoRenew:string(raw),settings.KeyDNSHEAccounts:string(accounts)})
 }
 
 // ---- 域名列表与操作 ----
@@ -634,6 +639,7 @@ func (s *Service) TickErr(ctx context.Context) error {
 	}
 
 	now := time.Now()
+ failed:=0
 	for i := range records {
 		if ctx.Err() != nil { break }
 		rec := &records[i]
@@ -641,30 +647,32 @@ func (s *Service) TickErr(ctx context.Context) error {
 			continue
 		}
 		if rec.NextCheckAt != "" {
-			if next, ok := parseDNSHETime(rec.NextCheckAt); ok && now.Before(next) {
+			if next, ok := parseScheduledTime(rec.NextCheckAt,s.settings.Location(ctx)); ok && now.Before(next) {
 				continue // 未到下次检查时间
 			}
 		}
-		s.tickAccount(ctx, rec, now)
+		if err:=s.tickAccount(ctx,rec,now);err!=nil{failed++}
 	}
 	if err := s.saveRecords(ctx, records); err != nil { return err }
+ if failed>0{return fmt.Errorf("%d DNSHE account renewal checks incomplete",failed)}
 	return ctx.Err()
 }
 
-func (s *Service) tickAccount(ctx context.Context, rec *accountRecord, now time.Time) {
+func (s *Service) tickAccount(ctx context.Context, rec *accountRecord, now time.Time) error {
+ rec.LastRunAt=now.UTC().Format(time.RFC3339)
 	cred, err := s.accountCredentials(ctx, *rec)
 	if err != nil {
 		rec.LastRunInfo = "凭据不可用：" + err.Error()
-		rec.NextCheckAt = now.Add(24 * time.Hour).Format("2006-01-02 15:04:05")
-		return
+		rec.NextCheckAt = now.Add(24 * time.Hour).UTC().Format(time.RFC3339)
+		return err
 	}
 
 	subs, err := s.client.ListSubdomains(ctx, cred)
 	if err != nil {
 		s.logger.Warn("auto renew: list domains failed", "account", rec.Name, "error", err)
 		rec.LastRunInfo = fmt.Sprintf("获取域名列表失败：%v", err)
-		rec.NextCheckAt = now.Add(24 * time.Hour).Format("2006-01-02 15:04:05")
-		return
+		rec.NextCheckAt = now.Add(24 * time.Hour).UTC().Format(time.RFC3339)
+		return err
 	}
 
 	renewed, failed := 0, 0
@@ -676,6 +684,7 @@ func (s *Service) tickAccount(ctx context.Context, rec *accountRecord, now time.
 	}
 	autoMap := s.domainAutoRenewMap(ctx)
 	for _, sub := range subs {
+  if err:=ctx.Err();err!=nil{failed++;tryTomorrow();break}
 		if sub.NeverExpires {
 			continue
 		}
@@ -711,10 +720,17 @@ func (s *Service) tickAccount(ctx context.Context, rec *accountRecord, now time.
 		}
 	}
 
-	loc := s.settings.Location(ctx)
-	rec.LastRunAt = now.In(loc).Format("2006-01-02 15:04:05")
 	rec.LastRunInfo = fmt.Sprintf("续期成功 %d 个，失败 %d 个", renewed, failed)
-	rec.NextCheckAt = nextCheck.In(loc).Format("2006-01-02 15:04:05")
+	rec.NextCheckAt = nextCheck.UTC().Format(time.RFC3339)
+ if failed>0{return fmt.Errorf("%d DNSHE domains failed renewal",failed)}
+ return ctx.Err()
+}
+
+// Historical scheduler timestamps were formatted in the configured timezone.
+func parseScheduledTime(raw string,loc *time.Location)(time.Time,bool){
+ if t,err:=time.Parse(time.RFC3339,raw);err==nil{return t,true}
+ if t,err:=time.ParseInLocation("2006-01-02 15:04:05",raw,loc);err==nil{return t,true}
+ return parseDNSHETime(raw)
 }
 
 // parseDNSHETime 兼容 DNSHE 返回的多种时间格式。

@@ -249,7 +249,8 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		scheduler.Job{
 			Name:     "dnshe_renew",
 			Timeout: 5 * time.Minute,
-			Interval: 24 * time.Hour,
+            // Account-specific due times still govern actual renewal calls.
+			Interval: 15 * time.Minute,
 			RunErr: func(ctx context.Context)error{err:=dnsheRenewSvc.TickErr(ctx);maintenanceFailed(ctx,"dnshe_renew","域名自动续期失败",err);return err},
 			RetryMin: 15*time.Minute,
 			RetryMax: 2*time.Hour,

@@ -113,3 +113,14 @@ func TestLocalDashboardStatusDoesNotStartExternalProbe(t *testing.T){
  v4,_,source=h.statusPublicIPs(context.Background(),false)
  if v4!="8.8.8.8"||source!="detect"||calls.Load()!=1{t.Fatalf("legacy status changed: %q %q %d",v4,source,calls.Load())}
 }
+
+func TestSummaryUsesConfiguredRenewalThresholdAndDeploymentState(t *testing.T){
+ rec:=certstore.Record{Domain:"example.test",DaysLeft:8,Status:"ok",Renewal:certstore.RenewalState{ThresholdDays:7}}
+ if status,_,_,_:=summarizeCertificates([]certstore.Record{rec});status!="ok"{t.Fatal(status)}
+ rec.Renewal.ThresholdDays=10
+ if status,_,_,_:=summarizeCertificates([]certstore.Record{rec});status!="expiring"{t.Fatal(status)}
+ rec.Export.SSH.Enabled=true;rec.Export.SSH.LastError="failed"
+ if status,_,_,_:=summarizeCertificates([]certstore.Record{rec});status!="error"{t.Fatal(status)}
+ rec.Export.SSH.Enabled=false
+ if status,_,_,_:=summarizeCertificates([]certstore.Record{rec});status!="expiring"{t.Fatal(status)}
+}

@@ -87,7 +87,8 @@ func (h *StatusHandler) Get(w http.ResponseWriter, r *http.Request) {
 	ddnsStatus, ddnsLastUpdated, ddnsCount := h.ddnsSvc.Summary(r.Context())
 	ipv4, ipv6, ipSource := h.statusPublicIPs(r.Context(), r.URL.Query().Get("local") == "1")
 
-	records, _ := h.acmeSvc.List(r.Context())
+	records, err := h.acmeSvc.List(r.Context())
+	if err != nil { writeError(r,w,http.StatusInternalServerError,"读取证书状态失败"); return }
 	certStatus, certDays, certCount, certSummary := summarizeCertificates(records)
 
 	// 访问量由 /api/analytics/overview 提供。这里再扫一遍会让首页每次进入多等一轮聚合。
@@ -161,10 +162,20 @@ func summarizeCertificates(records []certstore.Record) (status string, days int,
 		if rec.DaysLeft < days {
 			days = rec.DaysLeft
 		}
+		threshold:=rec.Renewal.ThresholdDays
+        if threshold<1||threshold>90{threshold=30}
+        expired:=rec.DaysLeft<=0
+        due:=rec.DaysLeft<=threshold
+        if rec.ExpiresAt!=nil{
+         remaining:=time.Until(*rec.ExpiresAt)
+         expired=remaining<=0
+         due=remaining<=time.Duration(threshold)*24*time.Hour
+        }
+        failed:=rec.Status=="error"||rec.ExportCredentialError!=""||rec.Renewal.Pending()||rec.AutoRenew&&rec.Renewal.IssueError!=""||rec.Export.Enabled&&rec.Export.LastError!=""||rec.Export.SSH.Enabled&&rec.Export.SSH.LastError!=""
 		switch {
-		case rec.Status == "error" || rec.DaysLeft <= 0:
+		case expired||failed:
 			status = "error"
-		case rec.DaysLeft <= 30 && status != "error":
+		case due && status != "error":
 			status = "expiring"
 		}
 	}

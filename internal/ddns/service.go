@@ -433,30 +433,30 @@ func (s *Service) Summary(ctx context.Context) (status string, lastUpdated strin
 	if err != nil || len(configs) == 0 {
 		return "disabled", "", 0
 	}
-	count = len(configs)
-	status = "ok"
-	hasEnabled := false
-	var latest *Config
-	for _, cfg := range configs {
-		if cfg.Enabled {
-			hasEnabled = true
-		}
-		if latest == nil || (cfg.LastUpdatedAt != nil && (latest.LastUpdatedAt == nil || cfg.LastUpdatedAt.After(*latest.LastUpdatedAt))) {
-			latest = &cfg
-		}
-		if cfg.LastStatus == "error" {
-			status = "error"
-		}
-	}
-	if !hasEnabled {
-		return "disabled", "", count
-	}
-	if latest != nil && latest.LastUpdatedAt != nil {
-		lastUpdated = latest.LastUpdatedAt.UTC().Format(time.RFC3339)
-	}
-	if status != "error" && latest != nil && latest.LastStatus != "" {
-		status = latest.LastStatus
-	}
+	return summarizeTasks(configs)
+}
+
+func summarizeTasks(configs []Config)(status string,lastUpdated string,count int){
+ status="ok"
+ enabled:=0
+ pending,warning,failed:=false,false,false
+ var latest *time.Time
+ for _,cfg:=range configs{
+  if cfg.AcmeOnly{continue}
+  count++
+  if !cfg.Enabled{continue}
+  enabled++
+  if cfg.LastUpdatedAt!=nil&&(latest==nil||cfg.LastUpdatedAt.After(*latest)){latest=cfg.LastUpdatedAt}
+  switch cfg.LastStatus{
+  case "error":failed=true
+  case "warning":warning=true
+  case "ok","unchanged":
+  default:pending=true
+  }
+ }
+ if enabled==0{return "disabled","",count}
+ if latest!=nil{lastUpdated=latest.UTC().Format(time.RFC3339)}
+ if failed{status="error"}else if warning{status="warning"}else if pending{status="pending"}
 	return status, lastUpdated, count
 }
 
