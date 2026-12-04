@@ -62,14 +62,13 @@
           :data="paginatedRecords"
           :bordered="false"
           size="small"
-          :scroll-x="1180"
+          :scroll-x="1040"
         /></div>
         <div class="cert-narrow">
           <article v-for="row in paginatedRecords" :key="row.id" class="cert-mobile-card">
             <div class="cert-mobile-head"><strong>{{ row.name?.trim() || certDisplayName(row.domain) }}</strong><n-tag size="small" round :bordered="false" :type="certLifeTagType(certLifeStatus(row))">{{ certLifeLabel(certLifeStatus(row)) }}</n-tag></div>
             <div class="cert-mobile-domains">{{ (row.domains?.length ? row.domains : [row.domain]).join(' · ') }}</div>
-            <div class="cert-mobile-grid"><div><small>颁发机构</small>{{ caLabel(row.acme_ca) }}</div><div><small>有效期</small>{{ row.expires_at ? formatDate(row.expires_at) : '-' }}</div><div><small>续签策略</small><span v-if="row.acme_ca === 'imported'">手动更换</span><n-switch v-else size="small" :value="row.auto_renew" :loading="renewPolicySaving === row.domain" :disabled="!!renewPolicySaving" @update:value="(v: boolean) => setAutoRenew(row, v)" /></div><div><small>部署状态</small>{{ deploymentLabel(row) }}</div></div>
-            <div class="cert-mobile-renewal"><small>{{remainingTime(row)}}</small><n-button size="tiny" text :type="pendingRenewal(row)||row.renewal?.issue_error?'warning':'default'" @click="editCert(row)">{{renewalLabel(row)}}</n-button></div>
+            <div class="cert-mobile-grid"><div><small>颁发机构</small>{{ caLabel(row.acme_ca) }}</div><div><small>有效期</small>{{ row.expires_at ? formatDate(row.expires_at) : '-' }}</div><div><small>自动续签</small><span v-if="row.acme_ca === 'imported'">—</span><n-switch v-else size="small" :aria-label="'自动续签：'+row.domain" :value="row.auto_renew" :loading="renewPolicySaving === row.domain" :disabled="!!renewPolicySaving" @update:value="(v: boolean) => setAutoRenew(row, v)" /></div><div><small>剩余有效期</small>{{remainingTime(row)}}</div></div>
             <div v-if="row.last_error||row.export_credential_error" class="cert-mobile-error">{{row.last_error||row.export_credential_error}}</div>
             <div class="cert-mobile-actions"><n-button size="small" quaternary @click="editCert(row)">详情</n-button><n-button v-if="row.acme_ca !== 'imported'" size="small" quaternary @click="confirmRenew(row)">续签</n-button><n-button v-if="row.expires_at" size="small" quaternary @click="downloadCert(row, 'zip')">下载</n-button><n-button size="small" quaternary type="error" @click="confirmDelete(row)">删除</n-button></div>
           </article>
@@ -613,6 +612,7 @@
         旧 SSH 部署凭据无法解密。请重新填写需要使用的凭据；确认后才会替换旧密文，不影响证书或 DNS 凭据。
         <n-checkbox v-model:checked="replaceUnreadableSSH">确认替换无法解密的 SSH 凭据</n-checkbox>
       </n-alert>
+      <div v-if="renewalDetail" class="renewal-detail-row"><span>部署状态</span><strong>{{deploymentLabel(renewalDetail)}}</strong></div>
       <CertExportFields
         :certificate-domain="editCertDomain"
         v-model:form="editExportForm"
@@ -1067,7 +1067,7 @@ function certLifeStatus(row: CertificateRecord): CertLifeStatus {
   if (!row.expires_at || !Number.isFinite(Date.parse(row.expires_at))) return 'error'
   const remaining=Date.parse(row.expires_at)-Date.now()
   if(remaining<=0)return 'expired'
-  if(row.status==='error'||row.export_credential_error||pendingRenewal(row)||row.auto_renew&&row.renewal?.issue_error)return 'error'
+  if(row.status==='error'||row.export_credential_error||pendingRenewal(row)||row.auto_renew&&row.renewal?.issue_error||row.export?.enabled&&row.export.last_error||row.export?.ssh?.enabled&&row.export.ssh.last_error)return 'error'
   if(remaining<=thresholdFor(row)*86400000)return 'expiring'
   return 'ok'
 }
@@ -1322,19 +1322,10 @@ const columns: DataTableColumns<CertificateRecord> = [
     },
   },
   {
-    title: '续签策略',
+    title: '自动续签',
     key: 'auto_renew',
-    width: 112,
-    render: (row) => h('div',{class:'cert-renewal-cell'},[
-      row.acme_ca==='imported'?h('span','手动更换'):h(NSwitch,{size:'small',value:row.auto_renew,loading:renewPolicySaving.value===row.domain,disabled:!!renewPolicySaving.value,'onUpdate:value':(v:boolean)=>setAutoRenew(row,v)}),
-      h(NButton,{size:'tiny',text:true,type:pendingRenewal(row)||row.renewal?.issue_error?'warning':'default',onClick:()=>editCert(row)},()=>renewalLabel(row))
-    ]),
-  },
-  {
-    title: '部署状态',
-    key: 'deployment',
-    minWidth: 150,
-    render: (row) => deploymentLabel(row),
+    width: 100,
+    render: (row) => row.acme_ca==='imported'?h('span',{class:'text-muted',title:'导入证书需手动更换'},'—'):h(NSwitch,{size:'small','aria-label':'自动续签：'+row.domain,value:row.auto_renew,loading:renewPolicySaving.value===row.domain,disabled:!!renewPolicySaving.value,'onUpdate:value':(v:boolean)=>setAutoRenew(row,v)}),
   },
   {
     title: '操作',
@@ -1931,7 +1922,7 @@ onUnmounted(stopApplyStream)
 <style scoped>
  .bundle-file-row,.bundle-pair{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px;border-bottom:1px solid var(--fonu-border);overflow-wrap:anywhere}.bundle-pair{display:grid;justify-items:start}.bundle-warnings,.bundle-pair small{color:var(--fonu-text-muted)}.import-file-drop{border:1px dashed var(--fonu-border);border-radius:10px;display:grid;justify-items:center;gap:6px;padding:18px;cursor:pointer;overflow-wrap:anywhere}.import-file-drop small,.import-preview small{color:var(--fonu-text-muted)}.import-preview{display:grid;gap:8px;margin:12px 0}.import-deployment{padding:10px 0}.import-deployment summary{cursor:pointer;font-weight:500}
 
-.cert-renewal-cell{display:grid;justify-items:start;gap:5px}.cert-mobile-renewal{display:flex;align-items:center;justify-content:space-between;gap:8px}.renewal-detail{display:grid;gap:10px}.renewal-detail-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}.renewal-detail-row>span:first-child,.renewal-detail small{color:var(--fonu-text-secondary)}.renewal-detail-row>span:last-child,.renewal-detail-row>strong{text-align:right;overflow-wrap:anywhere}.renewal-stages{display:grid;gap:8px;border-top:1px solid var(--fonu-border);padding-top:10px}.renewal-stages small{display:block;margin:4px 0}.renewal-detail-actions{display:flex;justify-content:flex-end;gap:8px}
+.renewal-detail{display:grid;gap:10px}.renewal-detail-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}.renewal-detail-row>span:first-child,.renewal-detail small{color:var(--fonu-text-secondary)}.renewal-detail-row>span:last-child,.renewal-detail-row>strong{text-align:right;overflow-wrap:anywhere}.renewal-stages{display:grid;gap:8px;border-top:1px solid var(--fonu-border);padding-top:10px}.renewal-stages small{display:block;margin:4px 0}.renewal-detail-actions{display:flex;justify-content:flex-end;gap:8px}
 
 .apply-log-box {
   background: #0f172a;
