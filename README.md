@@ -36,24 +36,24 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用�
 
 ## 界面展示
 
-以下为 v2 历史界面参考，v3 的 WAF 与网关状态页面以实际测试版为准。
+以下为 v3 原生网关版本界面展示，具体交互以安装版本为准。
 
 <table>
   <tr>
-    <td width="50%" align="center"><b>仪表盘</b><br><a href="docs/screenshots/v2/dashboard.png"><img src="docs/screenshots/v2/dashboard.png" alt="仪表盘" width="100%" /></a></td>
-    <td width="50%" align="center"><b>DDNS</b><br><a href="docs/screenshots/v2/ddns.png"><img src="docs/screenshots/v2/ddns.png" alt="DDNS" width="100%" /></a></td>
+    <td width="50%" align="center"><b>仪表盘</b><br><a href="docs/screenshots/v3/01-dashboard.png"><img src="docs/screenshots/v3/01-dashboard.png" alt="仪表盘" width="100%" /></a></td>
+    <td width="50%" align="center"><b>动态域名</b><br><a href="docs/screenshots/v3/02-ddns.png"><img src="docs/screenshots/v3/02-ddns.png" alt="动态域名" width="100%" /></a></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><b>证书管理</b><br><a href="docs/screenshots/v2/certificates.png"><img src="docs/screenshots/v2/certificates.png" alt="证书管理" width="100%" /></a></td>
-    <td width="50%" align="center"><b>反向代理</b><br><a href="docs/screenshots/v2/proxy.png"><img src="docs/screenshots/v2/proxy.png" alt="反向代理" width="100%" /></a></td>
+    <td width="50%" align="center"><b>证书管理</b><br><a href="docs/screenshots/v3/03-certificates.png"><img src="docs/screenshots/v3/03-certificates.png" alt="证书管理" width="100%" /></a></td>
+    <td width="50%" align="center"><b>反向代理 · 端口视图</b><br><a href="docs/screenshots/v3/04-proxy-ports.png"><img src="docs/screenshots/v3/04-proxy-ports.png" alt="反向代理 · 端口视图" width="100%" /></a></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><b>内网穿透</b><br><a href="docs/screenshots/v2/frp.png"><img src="docs/screenshots/v2/frp.png" alt="内网穿透" width="100%" /></a></td>
-    <td width="50%" align="center"><b>日志中心</b><br><a href="docs/screenshots/v2/logs.png"><img src="docs/screenshots/v2/logs.png" alt="日志中心" width="100%" /></a></td>
+    <td width="50%" align="center"><b>反向代理 · 服务视图</b><br><a href="docs/screenshots/v3/05-proxy-services.png"><img src="docs/screenshots/v3/05-proxy-services.png" alt="反向代理 · 服务视图" width="100%" /></a></td>
+    <td width="50%" align="center"><b>内网穿透</b><br><a href="docs/screenshots/v3/06-frp.png"><img src="docs/screenshots/v3/06-frp.png" alt="内网穿透" width="100%" /></a></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><b>系统设置</b><br><a href="docs/screenshots/v2/settings.png"><img src="docs/screenshots/v2/settings.png" alt="系统设置" width="100%" /></a></td>
-    <td width="50%" align="center"><b>主题外观</b><br><a href="docs/screenshots/v2/appearance.png"><img src="docs/screenshots/v2/appearance.png" alt="主题外观" width="100%" /></a></td>
+    <td width="50%" align="center"><b>WAF 防护</b><br><a href="docs/screenshots/v3/07-waf.png"><img src="docs/screenshots/v3/07-waf.png" alt="WAF 防护" width="100%" /></a></td>
+    <td width="50%" align="center"><b>系统设置</b><br><a href="docs/screenshots/v3/08-settings.png"><img src="docs/screenshots/v3/08-settings.png" alt="系统设置" width="100%" /></a></td>
   </tr>
 </table>
 

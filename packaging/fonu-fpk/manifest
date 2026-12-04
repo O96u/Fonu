@@ -1,6 +1,6 @@
 appname=fonu
 version=@VERSION@
-display_name=Fonu
+display_name=Fonu反代
 desc="""Fonu 是一款专为飞牛 fnOS 打造的轻量级反向代理管理工具。集成 DDNS、HTTPS 证书管理、WAF 安全防护及 FRP 内网穿透，轻松实现内网服务的域名访问与统一管理。"""
 platform=@PLATFORM@
 source=thirdparty

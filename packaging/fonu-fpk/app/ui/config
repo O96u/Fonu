@@ -9,7 +9,7 @@
       },
       "protocol": "http",
       "port": "6893",
-      "title": "Fonu",
+      "title": "Fonu反代",
       "icon": "images/ICON.PNG",
       "type": "iframe",
       "url": "/"

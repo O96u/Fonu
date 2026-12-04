@@ -272,6 +272,8 @@ function applyRoute(){
   filters.access.ip=typeof route.query.ip==='string'?route.query.ip:''
   filters.access.kind=typeof route.query.kind==='string'?route.query.kind:null
   filters.access.keyword=typeof route.query.keyword==='string'?route.query.keyword:''
+  const from=typeof route.query.from==='string'?Date.parse(route.query.from):NaN,to=typeof route.query.to==='string'?Date.parse(route.query.to):NaN
+  if(Number.isFinite(from)&&Number.isFinite(to)&&from<=to){filters.access.range='custom';filters.access.custom=[from,to]}
  }else if(tab.value==='waf'){
   filters.waf.ruleId=typeof route.query.rule_id==='string'?route.query.rule_id:''
   filters.waf.review=typeof route.query.review==='string'?route.query.review:null

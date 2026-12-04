@@ -330,13 +330,12 @@ PY
 pack_variant() {
   local variant="$1"
   local run_as="package"
-  local display_name="Fonu"
+  local display_name="Fonu反代"
   local suffix=""
   local sign_suffix="$SIGN_SUFFIX"
   local -a sign_args=("${SIGN_ARGS[@]}")
   if [ "${variant}" = "root" ]; then
     run_as="root"
-    display_name="Fonu Root"
     suffix="_root"
     sign_suffix=unsigned
     sign_args=(--nosign)

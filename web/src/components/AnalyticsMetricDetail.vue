@@ -1,21 +1,20 @@
 <script setup lang="ts">
-import { onMounted,onUnmounted,ref,watch } from 'vue'
+import { onMounted,onUnmounted,ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import { NModal,NButton,NSpin } from 'naive-ui'
 import { api } from '../api/client'
 import type { AnalyticsMetric,AnalyticsMetricDetail,AwarenessRange } from '../api/types'
 import { formatLogTime } from '../utils/format'
 import HttpStatusBadge from './HttpStatusBadge.vue'
-import FonuPagination from './FonuPagination.vue'
 const props=defineProps<{range:AwarenessRange;metric:AnalyticsMetric;at:string;timezone:string}>()
 const emit=defineEmits<{close:[]}>()
 const labels={requests:'请求',ips:'独立 IP',blocked:'拦截',scan:'疑似扫描'}
 const ranges:Partial<Record<AwarenessRange,string>>={'1h':'最近 1 小时','24h':'最近 24 小时','7d':'最近 7 天'}
-const data=ref<AnalyticsMetricDetail|null>(null),loading=ref(false),error=ref(''),offset=ref(0),pageSize=ref(20)
-watch(pageSize,()=>{offset.value=0;void load(0)})
+const data=ref<AnalyticsMetricDetail|null>(null),loading=ref(false),error=ref('')
 let controller:AbortController|undefined
-async function load(next=offset.value){
+async function load(){
  controller?.abort();const c=new AbortController();controller=c;loading.value=true;error.value=''
- try{const result=await api.getAnalyticsDetail(props.range,props.metric,props.at,next,c.signal,pageSize.value);if(!c.signal.aborted){data.value=result;offset.value=next}}
+ try{const result=await api.getAnalyticsDetail(props.range,props.metric,props.at,0,c.signal,20);if(!c.signal.aborted){data.value=result}}
  catch(e){if(!c.signal.aborted)error.value=e instanceof Error?e.message:'读取失败'}
  finally{if(controller===c)loading.value=false}
 }
@@ -32,12 +31,12 @@ const fmt=(at:string)=>formatLogTime(at,{timeZone:props.timezone})
    <div class="detail-scroll">
     <table v-if="data?.rows.length">
      <thead><tr><th>{{metric==='ips'?'最近访问':'时间'}}</th><th>客户端 IP / 归属地</th><template v-if="metric==='ips'"><th>请求数</th></template><template v-else><th>服务</th><th>路径</th><th>状态</th></template></tr></thead>
-     <tbody><tr v-for="(row,i) in data.rows" :key="offset+i"><td>{{fmt(row.at)}}</td><td>{{row.client_ip}}<small>{{row.geo||'—'}}</small></td><td v-if="metric==='ips'">{{row.requests.toLocaleString()}}</td><template v-else><td>{{row.service||'—'}}</td><td class="detail-path" :title="row.path">{{row.path||'/'}}</td><td><HttpStatusBadge :code="row.status"/></td></template></tr></tbody>
+     <tbody><tr v-for="(row,i) in data.rows" :key="i"><td>{{fmt(row.at)}}</td><td>{{row.client_ip}}<small>{{row.geo||'—'}}</small></td><td v-if="metric==='ips'">{{row.requests.toLocaleString()}}</td><template v-else><td>{{row.service||'—'}}</td><td class="detail-path" :title="row.path">{{row.path||'/'}}</td><td><HttpStatusBadge :code="row.status"/></td></template></tr></tbody>
     </table>
     <p v-else-if="!loading&&!error" class="detail-time">当前范围暂无记录。</p>
    </div>
   </n-spin>
-  <FonuPagination :page="Math.floor(offset/pageSize)+1" v-model:page-size="pageSize" :total="data?.total??0" :disabled="loading" @update:page="p=>load((p-1)*pageSize)"/>
+  <div v-if="data" class="detail-footer"><span>最多预览 20 项{{metric==='ips'?'独立 IP（访问日志按请求展示）':''}}，详细记录请前往日志中心。</span><RouterLink :to="{name:'logs',query:{tab:'access',from:data.from,to:data.to,kind:metric==='blocked'?'intercept':metric==='scan'?'scan':undefined}}" @click="emit('close')">查看访问日志 →</RouterLink></div>
  </n-modal>
 </template>
 <style scoped>

@@ -59,13 +59,13 @@
         <div class="cert-wide"><n-data-table
           class="cert-table"
           :columns="columns"
-          :data="paginatedRecords"
+          :data="filteredRecords"
           :bordered="false"
           size="small"
           :scroll-x="1040"
         /></div>
         <div class="cert-narrow">
-          <article v-for="row in paginatedRecords" :key="row.id" class="cert-mobile-card">
+          <article v-for="row in filteredRecords" :key="row.id" class="cert-mobile-card">
             <div class="cert-mobile-head"><strong>{{ row.name?.trim() || certDisplayName(row.domain) }}</strong><n-tag size="small" round :bordered="false" :type="certLifeTagType(certLifeStatus(row))">{{ certLifeLabel(certLifeStatus(row)) }}</n-tag></div>
             <div class="cert-mobile-domains">{{ (row.domains?.length ? row.domains : [row.domain]).join(' · ') }}</div>
             <div class="cert-mobile-grid"><div><small>颁发机构</small>{{ caLabel(row.acme_ca) }}</div><div><small>有效期</small>{{ row.expires_at ? formatDate(row.expires_at) : '-' }}</div><div><small>自动续签</small><span v-if="row.acme_ca === 'imported'">—</span><n-switch v-else size="small" :aria-label="'自动续签：'+row.domain" :value="row.auto_renew" :loading="renewPolicySaving === row.domain" :disabled="!!renewPolicySaving" @update:value="(v: boolean) => setAutoRenew(row, v)" /></div><div><small>剩余有效期</small>{{remainingTime(row)}}</div></div>
@@ -73,7 +73,6 @@
             <div class="cert-mobile-actions"><n-button size="small" quaternary @click="editCert(row)">详情</n-button><n-button v-if="row.acme_ca !== 'imported'" size="small" quaternary @click="confirmRenew(row)">续签</n-button><n-button v-if="row.expires_at" size="small" quaternary @click="downloadCert(row, 'zip')">下载</n-button><n-button size="small" quaternary type="error" @click="confirmDelete(row)">删除</n-button></div>
           </article>
         </div>
-        <FonuPagination v-model:page="page" v-model:page-size="pageSize" :total="filteredRecords.length" :page-sizes="[10,20,50,100]"/>
       </div>
 
       <EmptyState
@@ -694,7 +693,6 @@ import type {
 import CustomAcmeCaIcon from '../components/icons/CustomAcmeCaIcon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import FonuCard from '../components/FonuCard.vue'
-import FonuPagination from '../components/FonuPagination.vue'
 import FieldHelp from '../components/FieldHelp.vue'
 import LoadError from '../components/LoadError.vue'
 import PageHeader from '../components/PageHeader.vue'
@@ -964,8 +962,6 @@ const importForm = ref({
 const searchQuery = ref('')
 const statusFilter = ref('all')
 const issuerFilter = ref('all')
-const page = ref(1)
-const pageSize = ref(20)
 
 const statusFilterOptions = [
   { label: '全部状态', value: 'all' },
@@ -1147,17 +1143,6 @@ const filteredRecords = computed(() => {
   }
   return list
 })
-
-const paginatedRecords = computed(() => {
-  const start = (page.value - 1) * pageSize.value
-  return filteredRecords.value.slice(start, start + pageSize.value)
-})
-
-watch([searchQuery, statusFilter, issuerFilter,pageSize], () => {
-  page.value = 1
-})
-
-watch(()=>filteredRecords.value.length,n=>{page.value=Math.min(page.value,Math.max(1,Math.ceil(n/pageSize.value)))})
 
 function caLabel(value?: string) {
   return caOptions.value.find((o) => o.value === value)?.label ?? (value === 'imported' ? '手动导入' : value || '-')
@@ -2099,12 +2084,6 @@ html.dark .apply-log-box {
   margin-top: 2px;
   font-size: 12px;
   color: var(--fonu-text-muted);
-}
-
-.cert-pagination {
-  display: flex;
-  justify-content: flex-end;
-  padding: var(--fonu-space-3) var(--fonu-space-4) var(--fonu-space-4);
 }
 
 .cert-name-cell__title {

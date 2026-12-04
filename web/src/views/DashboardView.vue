@@ -15,7 +15,7 @@
           <p class="stat-desc stat-ip-desc" :title="publicIPv6Label + ' · ' + publicIPSourceLabel">{{ publicIPv6Label }} · {{ publicIPSourceLabel }}</p>
         </StatCard>
 
-        <StatCard label="域名" tone="green">
+        <StatCard label="DDNS 任务" tone="green">
           <template #icon><n-icon :component="WifiOutline" /></template>
           <template #extra><StatusBadge :value="status?.ddns_status" /></template>
           <template #value>{{ domainCountLabel }}</template>
@@ -61,7 +61,7 @@
       <aside class="workspace-side">
         <RuntimePanel/>
         <FonuCard title="快捷操作"><div class="quick-links"><router-link v-for="item in quickEntries" :key="item.route" :to="{name:item.route}"><n-icon :component="item.icon"/><span>{{ item.label }}</span></router-link></div></FonuCard>
-        <FonuCard title="待处理事项"><div v-for="notice in notices.slice(0, HOME_PREVIEW_LIMIT)" :key="notice.title" class="notice-row"><n-icon :component="ShieldCheckmarkOutline"/><router-link :to="{name:notice.route}"><strong>{{ notice.title }}</strong><small>{{ notice.detail }}</small></router-link></div><p v-if="!notices.length" class="muted">{{ status ? '暂无待处理事项' : '正在获取状态' }}</p><p v-if="notices.length > HOME_PREVIEW_LIMIT" class="muted">另有 {{ notices.length - HOME_PREVIEW_LIMIT }} 项，请前往证书或反代管理查看。</p></FonuCard>
+        <FonuCard title="待处理事项"><div v-for="notice in notices.slice(0, HOME_PREVIEW_LIMIT)" :key="notice.title" class="notice-row"><n-icon :component="ShieldCheckmarkOutline"/><router-link :to="{name:notice.route,query:notice.query}"><strong>{{ notice.title }}</strong><small>{{ notice.detail }}</small></router-link></div><p v-if="!notices.length" class="muted">{{ status ? '暂无待处理事项' : '正在获取状态' }}</p><p v-if="notices.length > HOME_PREVIEW_LIMIT" class="muted">另有 {{ notices.length - HOME_PREVIEW_LIMIT }} 项，请前往证书或反代管理查看。</p></FonuCard>
       </aside>
     </div>
 
@@ -70,7 +70,7 @@
   <template v-else-if="activeTab === 'access'">
     <FonuCard class="traffic-panel"><AnalyticsInsightSection v-model:range="awarenessRange" compact :show-kpis="true" :show-map="false" section-title="访问趋势" :data="analyticsOverview" :loading="awarenessLoading" :error="awarenessError" @retry="refreshAwareness(true)" /><div class="chart-caption"><span>{{ awarenessTrendTitle }}</span><span>{{ awarenessTrendTag }} · 更新于 {{ awarenessUpdatedLabel }}</span></div><AwarenessTrendChart v-if="analyticsOverview" :labels="analyticsOverview.series.labels" :requests="analyticsOverview.series.requests" :uniqueIPs="analyticsOverview.series.unique_ips" :current-bucket="analyticsOverview.series.current_bucket" /><EmptyState v-else title="正在读取访问趋势" description="统计数据加载后将显示访问趋势。"/></FonuCard>
     <AnalyticsInsightSection v-model:range="awarenessRange" map-only show-map :data="analyticsOverview" :loading="awarenessLoading" />
-    <FonuCard title="按服务汇总" :subtitle="awarenessServiceListHint"><n-data-table v-if="awarenessServices.length" :columns="awarenessServiceColumns" :data="pagedAwarenessServices" :bordered="false" :scroll-x="620" :pagination="false" size="small"/><FonuPagination v-if="awarenessServices.length" v-model:page="awarenessPage" v-model:page-size="awarenessPageSize" :total="awarenessServices.length" :page-sizes="[10,20,50,100]"/><EmptyState v-if="!awarenessServices.length" title="暂无已识别服务" description="当前统计范围内没有可展示的已识别服务。"/></FonuCard>
+    <FonuCard title="按服务汇总" :subtitle="awarenessServiceListHint"><n-data-table v-if="awarenessServices.length" :columns="awarenessServiceColumns" :data="awarenessServices" :bordered="false" :scroll-x="620" :pagination="false" size="small"/><EmptyState v-if="!awarenessServices.length" title="暂无已识别服务" description="当前统计范围内没有可展示的已识别服务。"/></FonuCard>
     <FonuCard title="最近访问 · 30 条"><template #header><router-link class="text-link" :to="{name:'logs',query:{tab:'access'}}">查看全部 →</router-link></template><n-data-table v-if="awarenessEvents.length" :columns="awarenessEventColumns" :data="awarenessEvents" :bordered="false" :max-height="awarenessTableScrollHeight" size="small"/><EmptyState v-else title="暂无访问记录" description="当前统计范围内没有访问记录。"/></FonuCard>
   </template>
   <template v-else>
@@ -112,7 +112,6 @@ const AnalyticsInsightSection = defineAsyncComponent(() => import('../components
 const AnalyticsAnomalySection = defineAsyncComponent(() => import('../components/AnalyticsAnomalySection.vue'))
 const AwarenessTrendChart = defineAsyncComponent(() => import('../components/AwarenessTrendChart.vue'))
 import FonuCard from '../components/FonuCard.vue'
-import FonuPagination from '../components/FonuPagination.vue'
 import LoadError from '../components/LoadError.vue'
 import StatCard from '../components/StatCard.vue'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -151,8 +150,15 @@ let awarenessTimer: ReturnType<typeof setInterval> | null = null
 const pollInterval = () => awarenessRange.value === '1h' ? 5000 : awarenessRange.value === '24h' ? 15000 : 30000
 const awarenessTableScrollHeight = 520
 const notices = computed(() => {
-  const rows: {title:string;detail:string;route:string}[] = []
-  for (const cert of certificates.value.filter(c => c.days_left <= 30)) rows.push({title:cert.domain,detail:cert.days_left < 0 ? '证书已过期' : '证书剩余 '+cert.days_left+' 天',route:'certificates'})
+  const rows: {title:string;detail:string;route:string;query?:Record<string,string>}[] = []
+  for (const cert of certificates.value) {
+    const st=cert.renewal
+    const expired=cert.expires_at?Date.parse(cert.expires_at)<=Date.now():cert.days_left<0
+    const pending=!!st&&(!!st.issued_at&&!st.completed_at||[st.gateway,st.local,st.ssh].some(v=>v==='pending'||v==='failed'))
+    const failed=cert.status==='error'||cert.export_credential_error||pending||cert.auto_renew&&st?.issue_error||cert.export?.enabled&&cert.export.last_error||cert.export?.ssh?.enabled&&cert.export.ssh.last_error
+    const due=cert.expires_at?Date.parse(cert.expires_at)-Date.now()<=(st?.threshold_days||30)*86400000:cert.days_left<=(st?.threshold_days||30)
+    if(expired||failed||due)rows.push({title:cert.name||cert.domain,detail:expired?'证书已过期':failed?'证书续签或部署异常':'证书剩余 '+cert.days_left+' 天',route:'certificates',query:{certificate:cert.domain}})
+  }
   if (status.value?.gateway_status === 'stopped') rows.push({title:'Go 网关已停止',detail:'检查反向代理配置与运行状态',route:'proxies'})
   return rows
 })
@@ -187,14 +193,14 @@ const publicIPSourceLabel = computed(() => {
 
 const domainCountLabel = computed(() => {
   if (!status.value && !ddnsConfigs.value.length) return '—'
-  const count = status.value?.ddns_count ?? ddnsConfigs.value.length
+  const count = status.value?.ddns_count ?? ddnsConfigs.value.filter(c=>!c.acme_only).length
   if (count === 0) return '未配置'
   return `${count} 个`
 })
 
 const domainExamplesLabel = computed(() => {
   const examples: string[] = []
-  for (const cfg of ddnsConfigs.value.filter((c) => c.enabled)) {
+  for (const cfg of ddnsConfigs.value.filter((c) => c.enabled&&!c.acme_only)) {
     const root = cfg.root_domain
     const names = cfg.record_names?.length ? cfg.record_names : [cfg.record_name || '@']
     for (const name of names) {
@@ -204,7 +210,7 @@ const domainExamplesLabel = computed(() => {
       else examples.push(`${name}.${root}`)
     }
   }
-  return examples.length > 0 ? examples.join(', ') : status.value?.ddns_count ? '正在读取域名详情…' : status.value ? '还没有域名' : '正在读取域名…'
+  return examples.length > 0 ? examples.join(', ') : status.value?.ddns_count ? '暂无启用任务的域名' : status.value ? '还没有域名' : '正在读取域名…'
 })
 
 const certCountLabel = computed(() => {
@@ -275,10 +281,6 @@ watch(activeTab, async tab => {
 }, { immediate: true })
 const awarenessServices = computed(() => (analyticsOverview.value?.by_service ?? []).filter(r => { const name = r.service.trim(); return !!name && !/^(?:_|\*|):\d+$/.test(name) && name !== '_' && name !== '*' }))
 const HOME_PREVIEW_LIMIT = 5
-const awarenessPage=ref(1),awarenessPageSize=ref(20)
-const pagedAwarenessServices=computed(()=>awarenessServices.value.slice((awarenessPage.value-1)*awarenessPageSize.value,awarenessPage.value*awarenessPageSize.value))
-watch(awarenessPageSize,()=>{awarenessPage.value=1})
-watch(()=>awarenessServices.value.length,n=>{awarenessPage.value=Math.min(awarenessPage.value,Math.max(1,Math.ceil(n/awarenessPageSize.value)))})
 const servicePreview = computed(() => awarenessServices.value.slice(0, HOME_PREVIEW_LIMIT))
 const recentPreview = computed(() => awarenessEvents.value.slice(0, HOME_PREVIEW_LIMIT))
 const sourceRanking = computed(() => (analyticsOverview.value?.by_country ?? []).filter(r => r.country && r.country !== '未知' && r.requests > 0).slice().sort((a,b)=>b.requests-a.requests).slice(0,HOME_PREVIEW_LIMIT))

@@ -549,6 +549,7 @@ try{
  await page.goto(base+'/certificates')
  await page.getByTestId('ssh-host-manager').getByText('远程部署',{exact:true}).waitFor()
  await page.getByTestId('credential-status').waitFor({state:'hidden'})
+ assert.equal(await page.locator('.fonu-pagination').count(),0)
  const pendingCert=page.locator('.cert-wide tbody tr').filter({hasText:'待同步证书'})
  await pendingCert.getByText('异常',{exact:true}).waitFor()
  assert.equal(await pendingCert.getByRole('button',{name:'待同步',exact:true}).count(),0)
