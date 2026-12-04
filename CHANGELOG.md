@@ -1,5 +1,12 @@
 # Changelog
 
+## [v3.0.0-beta.33]
+
+- [完整发布说明](docs/releases/v3.0.0-beta.33.md)
+- 优化通知管理页签、开关及事件布局，统一分页组件并补充日志跳页。
+- 精简证书列表、完善首页安全分析自适应布局，重构关于 Fonu 页面。
+- 使用 Markdown-it 安全渲染更新日志，支持表格及常用 Markdown 格式。
+
 ## [v3.0.0-beta.32]
 
 - [完整发布说明](docs/releases/v3.0.0-beta.32.md)
