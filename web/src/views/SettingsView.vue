@@ -92,12 +92,12 @@
             <div class="settings-field__label">推送渠道</div><p class="field-hint">一次只能启用一种，关闭推送时也可编辑配置。</p>
             <div class="notify-channel-grid">
               <button v-for="item in channelOptions" :key="item.key" type="button" class="notify-channel-choice" :class="{'is-active':selectedChannel===item.key}" :aria-pressed="selectedChannel===item.key" :data-testid="'notify-channel-'+item.key" @click="selectChannel(item.key)">
-                <span class="notify-channel-icon" :style="{color:item.color}"><n-icon :component="item.icon" /></span><span>{{item.label}}</span>
+                <NotifyChannelIcon :channel="item.key"/><span>{{item.label}}</span><n-icon v-if="selectedChannel===item.key" :component="CheckmarkCircle" class="notify-channel-check" aria-hidden="true"/>
               </button>
             </div>
           </div>
           </div><div class="notify-config-panel">
-          <h3>{{channelOptions.find(item=>item.key===selectedChannel)?.label}} 配置</h3><p v-if="!notifyEnabled" class="field-hint">当前未启用第三方推送，开启后可测试发送。</p>
+          <h3 class="notify-config-title"><NotifyChannelIcon :channel="selectedChannel" :size="22"/>{{channelOptions.find(item=>item.key===selectedChannel)?.label}} 配置</h3><p v-if="!notifyEnabled" class="field-hint">当前未启用第三方推送，开启后可测试发送。</p>
           <div v-if="selectedNotifyType === 'email'" class="settings-fields settings-fields--compact">
             <div class="settings-field notify-smtp-endpoint">
               <div class="notify-smtp-endpoint__col">
@@ -613,7 +613,6 @@ import {
   type UploadCustomRequestOptions,
 } from 'naive-ui'
 import {
-  MailOutline, ChatbubbleEllipsesOutline, PaperPlaneOutline, SendOutline, NotificationsCircleOutline, LinkOutline, TerminalOutline,
   CheckmarkCircle,
   CloudUploadOutline,
   DesktopOutline,
@@ -636,6 +635,8 @@ import ConfiguredSecretField from '../components/ConfiguredSecretField.vue'
 import { ACME_APPLY_LINKS } from '../constants/acmeApplyLinks'
 import FonuCard from '../components/FonuCard.vue'
 import NotifyHistory from '../components/NotifyHistory.vue'
+import NotifyChannelIcon from '../components/NotifyChannelIcon.vue'
+import {notifyChannels as channelOptions,type ChannelKey} from '../constants/notifyChannels'
 import NotificationInbox from '../components/NotificationInbox.vue'
 import LocalBackups from '../components/LocalBackups.vue'
 import SettingsVersionCard from '../components/SettingsVersionCard.vue'
@@ -722,18 +723,6 @@ function switchTab(tab:string){if(saving.value||restoring.value||geoProviderBusy
 const notifyType = ref<NotifyType>('')
 const selectedNotifyType=ref<NotifyType>('webhook')
 const notifyEnabled=computed({get:()=>Boolean(notifyType.value),set:(on:boolean)=>{notifyType.value=on?selectedNotifyType.value:''}})
-const channelOptions=[
- {key:'wecom',label:'企业微信',icon:ChatbubbleEllipsesOutline,color:'#1484ef'},
- {key:'dingtalk',label:'钉钉',icon:SendOutline,color:'#1688ff'},
- {key:'feishu',label:'飞书',icon:PaperPlaneOutline,color:'#16a6a0'},
- {key:'telegram',label:'Telegram',icon:PaperPlaneOutline,color:'#229ed9'},
- {key:'bark',label:'Bark',icon:NotificationsCircleOutline,color:'#64748b'},
- {key:'ntfy',label:'ntfy',icon:TerminalOutline,color:'#30998c'},
- {key:'gotify',label:'Gotify',icon:NotificationsOutline,color:'#48a1c7'},
- {key:'email',label:'邮件 SMTP',icon:MailOutline,color:'var(--fonu-text-secondary)'},
- {key:'custom',label:'自定义 Webhook',icon:LinkOutline,color:'var(--fonu-text-secondary)'},
-] as const
-type ChannelKey=typeof channelOptions[number]['key']
 const notifySignature=ref('')
 const savedWebhookAppID=ref('')
 const savedWebhookAPIBase=ref('')

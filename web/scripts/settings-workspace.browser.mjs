@@ -618,6 +618,8 @@ try {
  await page.screenshot({path:'ui-screenshots/settings-notify-history.png',fullPage:true})
  await page.getByTestId('notify-section-push').click()
  assert.equal(await page.locator('.notify-channel-choice').count(),9)
+ await page.waitForFunction(()=>{const imgs=[...document.querySelectorAll('.notify-channel-choice img')];return imgs.length===7&&imgs.every(img=>img.complete&&img.naturalWidth>0&&!/^https?:\/\//.test(img.getAttribute('src')||''))})
+ assert.equal(await page.locator('.notify-channel-choice .notify-channel-check').count(),1)
  assert.equal(await page.getByTestId('notify-channel-telegram').getAttribute('aria-pressed'),'true')
  assert.equal(await page.getByPlaceholder('-1001234567890').inputValue(),'123')
  await page.getByTestId('notify-enabled').click()

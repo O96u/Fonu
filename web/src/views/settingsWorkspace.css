@@ -658,3 +658,5 @@
 .notify-event-grid .notify-event-group__title{display:flex;justify-content:space-between;gap:8px;color:var(--fonu-text);font-size:13px;letter-spacing:0;margin-bottom:8px}
 .notify-event-grid .notify-event-group__title span:last-child,.notify-event-summary{font-size:12px;color:var(--fonu-text-secondary);font-weight:400}
 @container(max-width:650px){.notify-workspace .notify-form,.notify-event-grid{grid-template-columns:minmax(0,1fr)}}
+
+.notify-channel-choice{position:relative}.notify-channel-check{position:absolute;top:5px;right:5px;font-size:14px;color:var(--fonu-brand)}.notify-config-title{display:flex;align-items:center;gap:8px}.notify-workspace .notify-channel-choice{min-height:76px}.notify-channel-choice:focus-visible{outline:2px solid var(--fonu-brand);outline-offset:2px}

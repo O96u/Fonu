@@ -2,6 +2,8 @@
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue'
 import {NButton,NTag,NPagination} from 'naive-ui'
 import FonuCard from './FonuCard.vue'
+import NotifyChannelIcon from './NotifyChannelIcon.vue'
+import {getNotifyChannel} from '../constants/notifyChannels'
 import {api} from '../api/client'
 const rows=ref<Awaited<ReturnType<typeof api.getNotifyHistory>>>([])
 const busy=ref(false),error=ref('')
@@ -17,7 +19,7 @@ let controller:AbortController|undefined
 let timer:ReturnType<typeof setTimeout>|undefined
 let active=true
 const labels:Record<string,string>={public_ip_change:'网络 · 公网 IP 变化',waf_block:'WAF · 请求拒绝',waf_ban:'WAF · 自动封禁',ddns_ip_change:'DDNS · DNS 记录同步',ddns_failure:'DDNS · 更新失败',cert_expiry:'证书 · 到期提醒',cert_renew_success:'证书 · 续签成功',cert_renew_failure:'证书 · 续签失败',ip_frequent_access:'访问 · 单 IP 高频访问',suspected_scan:'访问 · 日志扫描特征',suspected_cc:'安全 · 疑似 CC / 高频访问',login_failure:'安全 · 登录异常',maintenance_failure:'系统 · 自动维护失败',gateway_publication_failure:'系统 · 原生网关发布失败',test:'系统 · 测试通知'}
-const channels:Record<string,string>={email:'邮件（SMTP）',telegram:'Telegram',bark:'Bark',ntfy:'ntfy',gotify:'Gotify',wecom:'企业微信群机器人',wecom_app:'企业微信应用',dingtalk:'钉钉',feishu:'飞书群机器人',feishu_app:'飞书应用',custom:'自定义 Webhook',webhook:'Webhook'}
+
 async function refresh(){
  if(!active||busy.value)return
  clearTimeout(timer);busy.value=true
@@ -39,7 +41,7 @@ onUnmounted(()=>{active=false;controller?.abort();clearTimeout(timer)})
     <div v-if="visible.length" class="history-table-wrap"><table class="history-table"><thead><tr><th>通知事件</th><th>推送渠道</th><th>结果</th><th>时间</th></tr></thead><tbody>
     <tr v-for="(row,i) in visible" :key="row.at+'-'+i" class="history-row">
       <td><strong>{{labels[row.event]||row.event}}</strong><small>{{row.detail}}</small></td>
-      <td>{{channels[row.channel]||row.channel||'未选择通道'}}</td>
+      <td><span class="history-channel"><NotifyChannelIcon :channel="row.channel" :size="18"/>{{getNotifyChannel(row.channel).label}}</span></td>
       <td><n-tag size="small" :type="row.state==='sent'?'success':row.state==='failed'?'error':'default'">{{row.state==='sent'?'通道已接收':row.state==='failed'?'发送失败':'未发送'}}</n-tag></td>
       <td class="history-time">{{new Date(row.at).toLocaleString()}}</td>
     </tr></tbody></table></div>
@@ -52,4 +54,5 @@ onUnmounted(()=>{active=false;controller?.abort();clearTimeout(timer)})
 </template>
 <style scoped>
 .history-tools,.history-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.history-tools small{font-size:12px;color:var(--fonu-text-secondary)}.history-filters{display:flex;gap:4px;flex-wrap:wrap}.history-pagination{justify-content:space-between;padding:12px 0 4px;gap:10px}.history-pagination small{font-size:12px;color:var(--fonu-text-secondary)}.history-pagination :deep(.n-pagination){flex-wrap:wrap;max-width:100%}.history-table-wrap{overflow-x:auto;max-width:100%}.history-table{border-collapse:collapse;width:100%;min-width:560px;text-align:left;font-size:12px}.history-table th,.history-table td{padding:10px 8px;border-bottom:1px solid var(--fonu-border);vertical-align:middle}.history-table th{color:var(--fonu-text-secondary);font-weight:500;background:var(--fonu-bg-muted)}.history-table td:first-child{width:45%;overflow-wrap:anywhere}.history-table td small{display:block;color:var(--fonu-text-secondary);margin-top:4px}.history-time{white-space:nowrap;color:var(--fonu-text-secondary)}.history-muted{font-size:12px;color:var(--fonu-text-secondary);line-height:1.6}
+.history-channel{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 </style>
