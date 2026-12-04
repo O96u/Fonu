@@ -265,6 +265,9 @@ func (s *Service) Update(ctx context.Context, id int64, in SaveInput) (Config, e
 	// DDNS 页面编辑时不传 acme_only，避免把「仅证书」凭证误改成普通任务
 	if existing.AcmeOnly {
 		in.AcmeOnly = true
+		in.Enabled = false
+		in.IPv4Enabled = false
+		in.IPv6Enabled = false
 	}
 	tokenEnc := ""
 	updateToken := in.HasCredentialUpdate()
@@ -367,7 +370,7 @@ func(s *Service) UpdateAllReport(ctx context.Context)(BatchUpdateResult,error){
  for _,cfg:=range configs{
   if ctx.Err()!=nil{return result,ctx.Err()}
   detail:=BatchUpdateDetail{ID:cfg.ID,State:"skipped"}
-  if !cfg.Enabled||cfg.AcmeOnly{result.Skipped++}else if err:=s.runUpdate(ctx,cfg);err!=nil{
+  if !cfg.Enabled||cfg.AcmeOnly||!cfg.IPv4Enabled&&!cfg.IPv6Enabled{result.Skipped++}else if err:=s.runUpdate(ctx,cfg);err!=nil{
    if errors.Is(err,ErrUpdateBusy){result.Skipped++}else{result.Failed++;detail.State="failed";s.logger.Error("ddns update failed","domain",cfg.RootDomain,"error",err.Error())}
   }else{result.Succeeded++;detail.State="success"}
   result.Details=append(result.Details,detail)
@@ -395,7 +398,7 @@ func (s *Service) TickErr(ctx context.Context) error {
 	var failed int
 	for _, cfg := range configs {
 		if err := ctx.Err(); err != nil { return err }
-		if !cfg.Enabled || cfg.AcmeOnly {
+		if !cfg.Enabled || cfg.AcmeOnly || !cfg.IPv4Enabled&&!cfg.IPv6Enabled {
 			continue
 		}
 		enabled++
@@ -439,9 +442,7 @@ func (s *Service) latestStoredPublicIPs(ctx context.Context, enabledOnly bool)(i
 
 func (s *Service) Summary(ctx context.Context) (status string, lastUpdated string, count int) {
 	configs, err := s.store.List(ctx)
-	if err != nil || len(configs) == 0 {
-		return "disabled", "", 0
-	}
+	if err != nil {return "unknown","",0}
 	return summarizeTasks(configs)
 }
 
@@ -455,6 +456,7 @@ func summarizeTasks(configs []Config)(status string,lastUpdated string,count int
   count++
   if !cfg.Enabled{continue}
   enabled++
+  if !cfg.IPv4Enabled&&!cfg.IPv6Enabled{pending=true;continue}
   if cfg.LastUpdatedAt!=nil&&(latest==nil||cfg.LastUpdatedAt.After(*latest)){latest=cfg.LastUpdatedAt}
   switch cfg.LastStatus{
   case "error":failed=true
@@ -561,6 +563,7 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 	if err != nil { return err }
 	cfg = latest
 	if !cfg.Enabled || cfg.AcmeOnly { return fmt.Errorf("该 DDNS 配置未启用或仅用于证书申请") }
+ if !cfg.IPv4Enabled&&!cfg.IPv6Enabled{return fmt.Errorf("请至少启用一种 IP 地址族后再同步")}
 	localSaveOnly := false
 	defer func() {
 		if runErr != nil && s.notify != nil && !errors.Is(runErr,context.Canceled) {

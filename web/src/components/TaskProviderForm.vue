@@ -75,7 +75,7 @@
         <n-switch v-model:value="form.auto_renew" size="small" />
       </div>
     </div>
-    <div v-else class="provider-form__switches">
+    <div v-else-if="!editing?.acme_only" class="provider-form__switches">
       <div class="settings-switch">
         <span>IPv4</span>
         <n-switch v-model:value="form.ipv4_enabled" size="small" />

@@ -203,10 +203,13 @@ func(s *Store) SetFlags(ctx context.Context,ids []int64,flags TaskFlags)([]Confi
   var acmeOnly,enabled,v4,v6 int
   if err=tx.QueryRowContext(ctx,"SELECT acme_only,enabled,ipv4_enabled,ipv6_enabled FROM ddns_configs WHERE id=?",id).Scan(&acmeOnly,&enabled,&v4,&v6);err!=nil{return nil,err}
   if acmeOnly!=0{return nil,fmt.Errorf("仅证书凭证不支持 DDNS 开关")}
+  oldEnabled,oldV4,oldV6:=enabled,v4,v6
   if flags.Enabled!=nil{enabled=boolInt(*flags.Enabled)}
   if flags.IPv4Enabled!=nil{v4=boolInt(*flags.IPv4Enabled)}
   if flags.IPv6Enabled!=nil{v6=boolInt(*flags.IPv6Enabled)}
-  if _,err=tx.ExecContext(ctx,"UPDATE ddns_configs SET enabled=?,ipv4_enabled=?,ipv6_enabled=?,updated_at=datetime('now') WHERE id=?",enabled,v4,v6,id);err!=nil{return nil,err}
+  // A newly enabled task or changed address family has not yet been verified.
+  reset:=boolInt(enabled!=0&&(oldEnabled==0||oldV4!=v4||oldV6!=v6))
+  if _,err=tx.ExecContext(ctx,"UPDATE ddns_configs SET enabled=?,ipv4_enabled=?,ipv6_enabled=?,last_status=CASE WHEN ?=1 THEN 'pending' ELSE last_status END,last_error=CASE WHEN ?=1 THEN '' ELSE last_error END,domain_records=CASE WHEN ?=1 THEN '[]' ELSE domain_records END,updated_at=datetime('now') WHERE id=?",enabled,v4,v6,reset,reset,reset,id);err!=nil{return nil,err}
   cfg,err:=scanConfig(tx.QueryRowContext(ctx,`SELECT id,provider,root_domain,record_name,COALESCE(record_names,'[]'),ipv4_enabled,ipv6_enabled,enabled,COALESCE(acme_only,0),CASE WHEN api_token_enc IS NOT NULL AND api_token_enc!='' THEN 1 ELSE 0 END,COALESCE(last_ipv4,''),COALESCE(last_ipv6,''),last_status,COALESCE(last_error,''),COALESCE(domain_records,'[]'),last_updated_at,COALESCE(remark,'') FROM ddns_configs WHERE id=?`,id));if err!=nil{return nil,err}
   sanitizeConfig(&cfg)
   out=append(out,cfg)

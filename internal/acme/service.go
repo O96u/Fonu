@@ -574,11 +574,11 @@ func (s *Service) SetAutoRenew(ctx context.Context, domain string, enabled bool)
 	rec, err := s.store.GetForRenewal(ctx, domain)
 	if err != nil { return rec, err }
 	if rec.ACMECA == "imported" { return rec, fmt.Errorf("手动导入证书不支持自动续签") }
-	if err := s.store.SetAutoRenew(ctx, domain, enabled); err != nil { return rec, err }
- if enabled&&!rec.Renewal.Pending(){
+ if enabled&&!rec.AutoRenew&&!rec.Renewal.Pending(){
   rec.Renewal.LastCheckedAt=nil;rec.Renewal.NextAttemptAt=rec.Renewal.RateLimitedUntil
-  if err=s.store.SaveRenewal(ctx,domain,rec.Renewal,nil);err!=nil{return rec,err}
- }
+  err=s.store.SetAutoRenew(ctx,domain,enabled,rec.Renewal)
+ }else{err=s.store.SetAutoRenew(ctx,domain,enabled)}
+ if err!=nil{return rec,err}
  return s.Get(ctx, domain)
 }
 

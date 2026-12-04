@@ -138,9 +138,15 @@ func (s *Store) DeploymentHistory(ctx context.Context, domain string) ([]Deploym
 	return out, rows.Err()
 }
 
-func (s *Store) SetAutoRenew(ctx context.Context, domain string, enabled bool) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE certificates SET auto_renew = ?, updated_at = datetime('now') WHERE domain = ?", boolInt(enabled), domain)
-	return err
+func (s *Store) SetAutoRenew(ctx context.Context, domain string, enabled bool, states ...RenewalState) error {
+ var renewal any
+ if len(states)>0{
+  state:=states[0];state.ThresholdDays=0;state.NextCheckAt=nil
+  raw,err:=json.Marshal(state);if err!=nil{return err};renewal=string(raw)
+ }
+ result,err:=s.db.ExecContext(ctx,"UPDATE certificates SET auto_renew=?,renewal_json=COALESCE(?,renewal_json),updated_at=datetime('now') WHERE domain=?",boolInt(enabled),renewal,domain)
+ if err!=nil{return err}
+ n,err:=result.RowsAffected();if err!=nil{return err};if n!=1{return fmt.Errorf("证书不存在")};return nil
 }
 
 func (s *Store) UpdateStatus(ctx context.Context, domain, status, lastError string) error {

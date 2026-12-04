@@ -117,9 +117,9 @@
               <StatusBadge v-if="entry.cfg" :value="taskStatusKind(entry.cfg)" :text="taskStatusText(entry.cfg)" />
               <StatusBadge v-else-if="entry.account" :value="dnsheAccountStatusKind(entry.account)" :text="dnsheAccountStatusText(entry.account)" />
               <span v-else class="task-item__draft-tag">待添加记录</span>
-              <n-switch v-if="entry.cfg" :value="entry.cfg.enabled" :disabled="togglingId!==null||togglingDnsheId!==null" size="small" :loading="togglingId === entry.cfg.id" @update:value="(v: boolean) => entry.cfg && toggleEnabled(entry.cfg, v)" />
+              <n-switch v-if="entry.cfg && !entry.cfg.acme_only" :value="entry.cfg.enabled" :disabled="togglingId!==null||togglingDnsheId!==null" size="small" :loading="togglingId === entry.cfg.id" @update:value="(v: boolean) => entry.cfg && toggleEnabled(entry.cfg, v)" />
               <n-switch v-else-if="entry.account" :value="dnsheAccountEnabled(entry.account)" :disabled="togglingId!==null||togglingDnsheId!==null" size="small" :loading="togglingDnsheId === entry.account.id" @update:value="(v: boolean) => entry.account && toggleDnsheAccountEnabled(entry.account, v)" />
-              <n-button v-else size="tiny" quaternary @click="clearDraft">取消</n-button>
+              <n-button v-else-if="!entry.cfg" size="tiny" quaternary @click="clearDraft">取消</n-button>
               <n-button v-if="entry.cfg" size="small" quaternary title="编辑配置" aria-label="编辑配置" @click="startEditTask(entry.cfg)"><template #icon><n-icon :component="CreateOutline" /></template></n-button>
               <n-button v-if="entry.account" size="small" quaternary title="编辑配置" aria-label="编辑配置" @click="startEditDnsheAccount(entry.account)"><template #icon><n-icon :component="CreateOutline" /></template></n-button>
               <n-button v-if="entry.cfg" size="small" quaternary type="error" title="删除任务" aria-label="删除任务" @click="confirmDelete(entry.cfg)"><template #icon><n-icon :component="TrashOutline" /></template></n-button>
@@ -162,7 +162,8 @@
           </div>
         </div>
 
-        <div v-if="!isDnsheAccountSelected && panelTask" class="task-detail__head">
+        <n-alert v-if="panelTask?.acme_only" type="info" :bordered="false">此配置仅用于证书 DNS 验证，可编辑凭据，不执行 DDNS 自动同步。</n-alert>
+        <div v-if="!isDnsheAccountSelected && panelTask && !panelTask.acme_only" class="task-detail__head">
           <div class="task-detail__toolbar">
             <div v-if="!editingPanelFlags" class="settings-switches">
               <div class="settings-switch">
@@ -211,7 +212,7 @@
         />
 
         <FonuCard
-          v-if="panelTask || isDnsheAccountSelected"
+          v-if="(panelTask && !panelTask.acme_only) || isDnsheAccountSelected"
           ref="dnsheRecordsRefs"
           v-show="!isDnsheAccountSelected || dnsheTab === 'records'"
           flush
@@ -220,7 +221,7 @@
           <div class="records-head">
             <h4 class="detail-section__title">解析记录（{{ mergedDisplayRecords.length }}）</h4>
             <n-space :size="8">
-              <n-button v-if="!isDnsheAccountSelected && !isDraftSelected && panelTask" size="small" :loading="updatingId === panelTask.id" @click="updateOne(panelTask)">立即同步</n-button>
+              <n-button v-if="!isDnsheAccountSelected && !isDraftSelected && panelTask" size="small" :loading="updatingId === panelTask.id" :disabled="!panelTask.enabled||!panelTask.ipv4_enabled&&!panelTask.ipv6_enabled" @click="updateOne(panelTask)">立即同步</n-button>
               <n-button
                 v-if="isDnsheAccountSelected && linkedDnsheConfigs.length"
                 size="small"
@@ -492,7 +493,7 @@ const selectedDnsheAccount = computed(() => {
 
 function dnsheLinkedConfigs(acc: DNSHEAccount): DDNSConfig[] {
   const name = acc.name.trim()
-  return configs.value.filter((c) => c.provider === 'dnshe' && (c.remark?.trim() ?? '') === name)
+  return configs.value.filter((c) => c.provider === 'dnshe' && !c.acme_only && (c.remark?.trim() ?? '') === name)
 }
 
 const linkedDnsheConfigs = computed(() => {
@@ -503,7 +504,7 @@ const linkedDnsheConfigs = computed(() => {
 const sidebarConfigs = computed(() => {
   const accountNames = new Set(dnsheAccounts.value.map((a) => a.name.trim()))
   return configs.value.filter((c) => {
-    if (c.provider !== 'dnshe') return true
+    if (c.acme_only || c.provider !== 'dnshe') return true
     return !accountNames.has(c.remark?.trim() ?? '')
   })
 })
@@ -543,7 +544,7 @@ const panelTask = computed(() => {
 })
 
 const editingPanelFlags = computed(() => !isDnsheAccountSelected.value && typeof taskEditMode.value === 'number' && panelTask.value?.id === taskEditMode.value)
-const headIpTogglesEnabled = computed(() => !!panelTask.value && !isDraftSelected.value && !editingPanelFlags.value)
+const headIpTogglesEnabled = computed(() => !!panelTask.value && !panelTask.value.acme_only && !isDraftSelected.value && !editingPanelFlags.value && togglingId.value===null && togglingDnsheId.value===null)
 
 const headIpToggleLoading = computed(() => {
   const task = panelTask.value
@@ -557,6 +558,7 @@ const showDraftInList = computed(() => taskEditMode.value !== 'create')
 type TaskBucket = 'healthy' | 'error' | 'paused' | 'pending'
 function taskBucket(cfg: DDNSConfig): TaskBucket {
   if (!cfg.enabled) return 'paused'
+  if (!cfg.ipv4_enabled&&!cfg.ipv6_enabled) return 'pending'
   if (cfg.last_status === 'error' || cfg.last_status === 'warning') return 'error'
   return isTaskHealthy(cfg) ? 'healthy' : 'pending'
 }
@@ -570,7 +572,7 @@ function accountBucket(acc: DNSHEAccount): TaskBucket {
   return 'paused'
 }
 const taskStats = computed(() => {
-  const buckets = [...sidebarConfigs.value.map(taskBucket), ...dnsheAccounts.value.map(accountBucket)]
+  const buckets = [...sidebarConfigs.value.filter(c=>!c.acme_only).map(taskBucket), ...dnsheAccounts.value.map(accountBucket)]
   return [
     { label: '全部', count: buckets.length },
     { label: '正常', count: buckets.filter(b => b === 'healthy').length },
@@ -680,17 +682,21 @@ function providerIcon(v: string) {
 }
 
 function isTaskHealthy(cfg: DDNSConfig) {
-  if (!cfg.enabled) return false
+  if (!cfg.enabled||!cfg.ipv4_enabled&&!cfg.ipv6_enabled||cfg.acme_only) return false
   return cfg.last_status === 'ok' || cfg.last_status === 'unchanged'
 }
 
 function taskStatusKind(cfg: DDNSConfig) {
+  if (cfg.acme_only) return 'unknown'
+  if (cfg.enabled&&!cfg.ipv4_enabled&&!cfg.ipv6_enabled) return 'pending'
   if (!cfg.enabled) return 'disabled'
   if (cfg.last_status === 'error' || cfg.last_status === 'warning') return cfg.last_status
   return isTaskHealthy(cfg) ? 'ok' : 'unknown'
 }
 
 function taskStatusText(cfg: DDNSConfig) {
+  if (cfg.acme_only) return '仅证书'
+  if (cfg.enabled&&!cfg.ipv4_enabled&&!cfg.ipv6_enabled) return '待启用地址族'
   if (!cfg.enabled) return '暂停'
   if (cfg.last_status === 'error' || cfg.last_status === 'warning') return '异常'
   return isTaskHealthy(cfg) ? '正常' : '待同步'
@@ -1414,8 +1420,8 @@ function syncFeedbackMessage(cfg: DDNSConfig): { type: 'success' | 'warning' | '
 }
 
 async function updateDnsheLinked() {
-  const rows = linkedDnsheConfigs.value
-  if (rows.length === 0) return
+  const rows = linkedDnsheConfigs.value.filter(c=>c.enabled&&(c.ipv4_enabled||c.ipv6_enabled))
+  if (rows.length === 0) {message.info('没有已启用地址族的解析任务');return}
   updatingDnsheLinked.value = true
   try {
     let failures = 0

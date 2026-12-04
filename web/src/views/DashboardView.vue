@@ -29,7 +29,7 @@
           <p v-if="primaryCert" class="stat-desc">
             {{ certDisplayName }} · 剩余 {{ primaryCert.days_left }} 天
           </p>
-          <p v-else class="stat-desc">{{ status?.certificate_count ? '正在读取证书详情…' : status ? '还没有 HTTPS 证书' : '正在读取证书…' }}</p>
+          <p v-else class="stat-desc">{{ certDetailError ? '证书详情读取失败' : status?.certificate_count ? '正在读取证书详情…' : status ? '还没有 HTTPS 证书' : '正在读取证书…' }}</p>
         </StatCard>
 
       </div>
@@ -61,7 +61,7 @@
       <aside class="workspace-side">
         <RuntimePanel/>
         <FonuCard title="快捷操作"><div class="quick-links"><router-link v-for="item in quickEntries" :key="item.route" :to="{name:item.route}"><n-icon :component="item.icon"/><span>{{ item.label }}</span></router-link></div></FonuCard>
-        <FonuCard title="待处理事项"><div v-for="notice in notices.slice(0, HOME_PREVIEW_LIMIT)" :key="notice.title" class="notice-row"><n-icon :component="ShieldCheckmarkOutline"/><router-link :to="{name:notice.route,query:notice.query}"><strong>{{ notice.title }}</strong><small>{{ notice.detail }}</small></router-link></div><p v-if="!notices.length" class="muted">{{ status ? '暂无待处理事项' : '正在获取状态' }}</p><p v-if="notices.length > HOME_PREVIEW_LIMIT" class="muted">另有 {{ notices.length - HOME_PREVIEW_LIMIT }} 项，请前往证书或反代管理查看。</p></FonuCard>
+        <FonuCard title="待处理事项"><div v-for="notice in notices.slice(0, HOME_PREVIEW_LIMIT)" :key="notice.title" class="notice-row"><n-icon :component="ShieldCheckmarkOutline"/><router-link :to="{name:notice.route,query:notice.query}"><strong>{{ notice.title }}</strong><small>{{ notice.detail }}</small></router-link></div><p v-if="!notices.length" class="muted">{{ certDetailError ? '证书详情读取失败，暂无法确认待处理事项' : status ? '暂无待处理事项' : '正在获取状态' }}</p><p v-if="notices.length > HOME_PREVIEW_LIMIT" class="muted">另有 {{ notices.length - HOME_PREVIEW_LIMIT }} 项，请前往证书或反代管理查看。</p></FonuCard>
       </aside>
     </div>
 
@@ -148,6 +148,7 @@ const ddnsConfigs = ref<DDNSConfig[]>([])
 const certificates = ref<CertificateRecord[]>([])
 const loading = ref(false)
 const loadError = ref('')
+const certDetailError=ref(''),ddnsDetailError=ref('')
 let awarenessTimer: ReturnType<typeof setInterval> | null = null
 const pollInterval = () => awarenessRange.value === '1h' ? 5000 : awarenessRange.value === '24h' ? 15000 : 30000
 const awarenessTableScrollHeight = 520
@@ -212,6 +213,7 @@ const domainExamplesLabel = computed(() => {
       else examples.push(`${name}.${root}`)
     }
   }
+  if(ddnsDetailError.value)return 'DDNS 详情读取失败'
   return examples.length > 0 ? examples.join(', ') : status.value?.ddns_count ? '暂无启用任务的域名' : status.value ? '还没有域名' : '正在读取域名…'
 })
 
@@ -496,8 +498,8 @@ async function load() {
 
 async function loadDashboardExtras(generation: number) {
   await Promise.allSettled([
-    api.listCertificates().then(rows => { if (dashboardActive && generation === statusGeneration) certificates.value = asList(rows) }),
-    api.listDDNSLite().then(rows => { if (dashboardActive && generation === statusGeneration) ddnsConfigs.value = asList(rows) }),
+    api.listCertificates().then(rows=>{if(dashboardActive&&generation===statusGeneration){certificates.value=asList(rows);certDetailError.value=''}}).catch(()=>{if(dashboardActive&&generation===statusGeneration)certDetailError.value='读取失败'}),
+    api.listDDNSLite().then(rows=>{if(dashboardActive&&generation===statusGeneration){ddnsConfigs.value=asList(rows);ddnsDetailError.value=''}}).catch(()=>{if(dashboardActive&&generation===statusGeneration)ddnsDetailError.value='读取失败'}),
   ])
 }
 

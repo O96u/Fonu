@@ -12,4 +12,7 @@ func TestSetFlagsPreservesTaskIdentityAndRollsBackBatch(t *testing.T){
  row,err:=store.GetByID(ctx,id);if err!=nil||!row.Enabled{t.Fatalf("partial update: %+v %v",row,err)}
  updated,err:=store.SetFlags(ctx,[]int64{id},TaskFlags{Enabled:&off})
  if err!=nil||len(updated)!=1||updated[0].Enabled||updated[0].Remark!="DNSHE account"||updated[0].RootDomain!="example.test"||!updated[0].HasToken||!updated[0].IPv4Enabled{t.Fatalf("switch: %+v %v",updated,err)}
+ on:=true
+ updated,err=store.SetFlags(ctx,[]int64{id},TaskFlags{Enabled:&on})
+ if err!=nil||len(updated)!=1||!updated[0].Enabled||updated[0].LastStatus!="pending"{t.Fatalf("re-enabled: %+v %v",updated,err)}
 }

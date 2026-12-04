@@ -117,3 +117,19 @@ func TestIssuedCertificateValidation(t *testing.T){
  if _,err=validateIssuedCertificate(cert,priv,[]string{"missing.test"},now);err==nil{t.Fatal("wrong SAN accepted")}
  if _,err=validateIssuedCertificate(cert,priv,tmpl.DNSNames,now.Add(2*time.Hour));err==nil{t.Fatal("expired issued cert accepted")}
 }
+
+func TestRenewalSwitchControlsNextScheduledExecution(t *testing.T){
+ ctx:=context.Background();s,reopen:=renewalFixture(t)
+ row:=insertRenewalFixture(t,s,"toggle.test",CALetsEncrypt,time.Now().Add(time.Hour),false)
+ calls:=0
+ ops:=renewalActions{issue:func(ctx context.Context,r certstore.Record,ca string)(certstore.Record,error){
+  calls++;return s.store.UpsertRenewed(ctx,r.Domain,false,EncodeCertDomains(r.Domains),ca,"new-cert","new-key",time.Now().Add(90*24*time.Hour))
+ },gateway:func(context.Context)error{return nil},deploy:func(context.Context,string,string)error{return nil}}
+ if err:=s.tickWithActions(ctx,ops);err!=nil||calls!=0{t.Fatalf("disabled: %d %v",calls,err)}
+ if _,err:=s.SetAutoRenew(ctx,row.Domain,true);err!=nil{t.Fatal(err)}
+ s=reopen()
+ if err:=s.tickWithActions(ctx,ops);err!=nil||calls!=1{t.Fatalf("enabled: %d %v",calls,err)}
+ if _,err:=s.SetAutoRenew(ctx,row.Domain,false);err!=nil{t.Fatal(err)}
+ s=reopen()
+ if err:=s.tickWithActions(ctx,ops);err!=nil||calls!=1{t.Fatalf("disabled again: %d %v",calls,err)}
+}

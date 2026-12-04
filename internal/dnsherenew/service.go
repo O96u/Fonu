@@ -392,10 +392,6 @@ func (s *Service) RevealCredentials(ctx context.Context, id string) (ddns.Creden
 
 // ---- 按域名的自动续期开关 ----
 
-func (s *Service) domainAutoRenewMap(ctx context.Context) map[string]bool {
- m,_:=s.readDomainAutoRenewMap(ctx)
- return m
-}
 func(s *Service) readDomainAutoRenewMap(ctx context.Context)(map[string]bool,error){
  raw,err:=s.settings.Get(ctx,settings.KeyDNSHEDomainAutoRenew);if err!=nil{return nil,err}
  m:=map[string]bool{}
@@ -412,9 +408,7 @@ func (s *Service) SetDomainAutoRenew(ctx context.Context, fullDomain string, ena
 	if fullDomain == "" {
 		return fmt.Errorf("域名不能为空")
 	}
- rawMap,err:=s.settings.Get(ctx,settings.KeyDNSHEDomainAutoRenew);if err!=nil{return err}
- m:=map[string]bool{}
- if strings.TrimSpace(rawMap)!=""{if err=json.Unmarshal([]byte(rawMap),&m);err!=nil{return err};if m==nil{m=map[string]bool{}}}
+ m,err:=s.readDomainAutoRenewMap(ctx);if err!=nil{return err}
  m[fullDomain]=enabled
  raw,err:=json.Marshal(m);if err!=nil{return err}
  records,err:=s.loadRecords(ctx);if err!=nil{return err}
