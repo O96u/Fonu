@@ -27,3 +27,55 @@ func TestDomainToggleReschedulesAndWorkerHonorsAccountSwitch(t *testing.T){
  rows,err=s.loadRecords(ctx);if err!=nil||rows[0].LastRunAt==""||rows[0].LastRunInfo==""||rows[1].LastRunAt!=""{t.Fatalf("worker result: %+v %v",rows,err)}
  cancel();wait,stop:=context.WithTimeout(context.Background(),time.Second);defer stop();if err=worker.Wait(wait);err!=nil{t.Fatal(err)}
 }
+
+
+func TestDeletedLegacyAccountDoesNotReappear(t *testing.T) {
+	ctx := context.Background()
+	conn, err := db.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil { t.Fatal(err) }
+	defer conn.Close()
+	if err := db.Migrate(ctx, conn, filepath.Join("..", "..", "migrations")); err != nil { t.Fatal(err) }
+	store := settings.NewStore(conn)
+	if err := store.SetMany(ctx, map[string]string{
+		settings.KeyDNSHEAPIKey: "legacy-key",
+		settings.KeyDNSHEAPISecret: "legacy-secret",
+		settings.KeyDNSHEAutoRenew: "true",
+	}); err != nil { t.Fatal(err) }
+	s := NewService(store, nil, nil)
+	accounts, err := s.ListAccounts(ctx)
+	if err != nil || len(accounts) != 1 { t.Fatalf("legacy migration: %v, %v", accounts, err) }
+	if err := s.DeleteAccount(ctx, accounts[0].ID); err != nil { t.Fatal(err) }
+	// Simulate restarting the application and running both entry points.
+	s = NewService(store, nil, nil)
+	if err := s.TickErr(ctx); err != nil { t.Fatal(err) }
+	accounts, err = s.ListAccounts(ctx)
+	if err != nil || len(accounts) != 0 { t.Fatalf("deleted account reappeared: %v, %v", accounts, err) }
+	if err := s.SetDomainAutoRenew(ctx, "example.test", true); err != nil { t.Fatal(err) }
+	accounts, err = s.ListAccounts(ctx)
+	if err != nil || len(accounts) != 0 { t.Fatalf("domain preference restored deleted account: %v, %v", accounts, err) }
+}
+
+func TestReorderAccountsRejectsDuplicatesWithoutLosingRecords(t *testing.T) {
+	ctx := context.Background()
+	conn, err := db.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil { t.Fatal(err) }
+	defer conn.Close()
+	if err := db.Migrate(ctx, conn, filepath.Join("..", "..", "migrations")); err != nil { t.Fatal(err) }
+	s := NewService(settings.NewStore(conn), nil, nil)
+	if err := s.saveRecords(ctx, []accountRecord{
+		{ID: "a", APIKeyEnc: "key-a", SortOrder: 0},
+		{ID: "b", APIKeyEnc: "key-b", SortOrder: 1},
+	}); err != nil { t.Fatal(err) }
+	for _, ids := range [][]string{{"a", "a"}, {"a", "unknown"}, {"a"}, {"a", "b", "b"}} {
+		if err := s.ReorderAccounts(ctx, ids); err == nil { t.Fatalf("accepted invalid order: %v", ids) }
+		rows, err := s.loadRecords(ctx)
+		if err != nil || len(rows) != 2 || rows[0].ID != "a" || rows[1].ID != "b" || rows[1].APIKeyEnc != "key-b" {
+			t.Fatalf("invalid reorder mutated stored accounts: %+v, %v", rows, err)
+		}
+	}
+	if err := s.ReorderAccounts(ctx, []string{"b", "a"}); err != nil { t.Fatal(err) }
+	rows, err := s.loadRecords(ctx)
+	if err != nil || len(rows) != 2 || rows[0].ID != "b" || rows[0].SortOrder != 0 || rows[1].SortOrder != 1 || rows[0].APIKeyEnc != "key-b" {
+		t.Fatalf("valid reorder: %+v, %v", rows, err)
+	}
+}

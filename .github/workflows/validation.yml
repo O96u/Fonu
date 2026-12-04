@@ -226,7 +226,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - run: go test -race ./internal/auth ./internal/certresolve ./internal/proxytrust ./internal/service ./internal/secret ./internal/scheduler ./internal/api ./internal/backup ./internal/acme ./internal/ddns ./internal/frp ./internal/notify ./internal/ingest ./internal/certexport ./internal/logstore ./internal/analytics ./internal/nativegateway ./internal/waflog ./internal/publicip ./internal/iplocate ./internal/traffic
+      - run: go test -race ./internal/auth ./internal/certresolve ./internal/proxytrust ./internal/service ./internal/secret ./internal/scheduler ./internal/api ./internal/backup ./internal/acme ./internal/certificate ./internal/ddns ./internal/dnsherenew ./internal/frp ./internal/notify ./internal/ingest ./internal/certexport ./internal/logstore ./internal/analytics ./internal/nativegateway ./internal/waflog ./internal/publicip ./internal/iplocate ./internal/traffic
   performance:
     name: Performance / ${{ matrix.suite }}
     runs-on: ubuntu-24.04

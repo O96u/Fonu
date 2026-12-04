@@ -124,15 +124,26 @@ func (s *Service) saveRecords(ctx context.Context, records []accountRecord) erro
 
 // migrateOnce 将旧版单账户配置迁移为多账户结构（仅一次）。
 func (s *Service) migrateOnce(ctx context.Context, records []accountRecord) ([]accountRecord, error) {
-	if len(records) > 0 {
+	// An explicitly stored empty array means the user removed all accounts.
+	// Only an absent/null multi-account value can trigger legacy migration.
+	if records != nil {
 		return records, nil
 	}
-	encKey, _ := s.settings.Get(ctx, settings.KeyDNSHEAPIKey)
-	encSecret, _ := s.settings.Get(ctx, settings.KeyDNSHEAPISecret)
+	encKey, err := s.settings.Get(ctx, settings.KeyDNSHEAPIKey)
+	if err != nil {
+		return nil, err
+	}
+	encSecret, err := s.settings.Get(ctx, settings.KeyDNSHEAPISecret)
+	if err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(encKey) == "" && strings.TrimSpace(encSecret) == "" {
 		return records, nil
 	}
-	autoRenew, _ := s.settings.GetBool(ctx, settings.KeyDNSHEAutoRenew)
+	autoRenew, err := s.settings.GetBool(ctx, settings.KeyDNSHEAutoRenew)
+	if err != nil {
+		return nil, err
+	}
 	records = append(records, accountRecord{
 		ID:           newAccountID(),
 		Name:         "默认账户",
@@ -323,6 +334,9 @@ func (s *Service) ReorderAccounts(ctx context.Context, orderedIDs []string) erro
 	if err != nil {
 		return err
 	}
+	if len(orderedIDs) != len(records) {
+		return fmt.Errorf("排序数据不完整")
+	}
 	byID := map[string]accountRecord{}
 	for _, r := range records {
 		byID[r.ID] = r
@@ -331,13 +345,11 @@ func (s *Service) ReorderAccounts(ctx context.Context, orderedIDs []string) erro
 	for i, id := range orderedIDs {
 		r, ok := byID[id]
 		if !ok {
-			continue
+			return fmt.Errorf("排序数据包含重复或未知账户")
 		}
+		delete(byID, id)
 		r.SortOrder = i
 		out = append(out, r)
-	}
-	if len(out) != len(records) {
-		return fmt.Errorf("排序数据不完整")
 	}
 	return s.saveRecords(ctx, out)
 }
@@ -690,6 +702,8 @@ func (s *Service) tickAccount(ctx context.Context, rec *accountRecord, now time.
 		}
 		exp, ok := parseDNSHETime(sub.ExpiresAt)
 		if !ok {
+			failed++
+			s.logger.Warn("auto renew: invalid domain expiry", "account", rec.Name, "domain", sub.FullDomain)
 			tryTomorrow()
 			continue
 		}
