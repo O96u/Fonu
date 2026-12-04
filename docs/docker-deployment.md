@@ -1,6 +1,6 @@
 # Docker 部署
 
-> **v3 目前仅提供 FPK 测试版，暂不提供 Docker 镜像。** `muxui/fonu:latest` 当前仍是 v2 正式版；现阶段 Docker 安装请参照 [v2 Docker 部署文档](https://github.com/O96u/Fonu/blob/v2/docs/docker-deployment.md)。以下为 v3 后续正式开放 Docker 部署时使用的配置，镜像地址保持不变。请勿将 v3 测试数据交给当前 v2 镜像。
+> v3 正式版 Docker 镜像使用 `muxui/fonu:v3` 或固定版本 `muxui/fonu:3.0.0`，支持 AMD64 / ARM64。`latest` 继续保留给 v2，避免无人值守跨大版本升级；从 v2 切换前请先阅读升级指南并完整备份。
 
 ## Docker Compose（推荐）
 
@@ -9,7 +9,7 @@
 ```yaml
 services:
   fonu:
-    image: muxui/fonu:latest
+    image: muxui/fonu:v3
     container_name: fonu
     restart: unless-stopped
     init: true
@@ -44,7 +44,7 @@ docker run -d \
   --security-opt no-new-privileges:true \
   -v fonu-data:/data \
   -e FONU_LISTEN=:6893 \
-  muxui/fonu:latest
+  muxui/fonu:v3
 ```
 
 两种方式任选其一。访问 `http://<NAS-IP>:6893` 初始化管理员，反代端口在管理后台按服务配置。更新时保留原数据目录、卷、Compose 项目名及自定义配置，不执行 `docker compose down -v`。
@@ -53,7 +53,7 @@ docker run -d \
 
 ## 更新与数据备份
 
-Docker 镜像正式开放后，Compose 用户可通过以下命令更新：
+已使用 v3 镜像的 Compose 用户可通过以下命令更新：
 
 ```bash
 docker compose pull
@@ -63,7 +63,7 @@ docker compose up -d
 Docker Run 用户在备份后拉取镜像、停止并删除旧容器，使用原命令重新创建：
 
 ```bash
-docker pull muxui/fonu:latest
+docker pull muxui/fonu:v3
 docker stop fonu
 docker rm fonu
 ```

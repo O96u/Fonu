@@ -1,12 +1,13 @@
 # Fonu 文档
 
-本目录保留现行 v3 使用说明、双版本维护规范和版本发布记录。v3 为 Go 原生反向代理重构测试线，不建议普通用户更新；日常使用请选择 [v2 正式版](https://github.com/O96u/Fonu/releases/latest)。实际安装包与发布状态以 [GitHub Releases](https://github.com/O96u/Fonu/releases) 为准。
+本目录保留现行 v3 正式版使用说明、双版本维护规范和版本发布记录。v3 为 Go 原生反向代理稳定线，v2 继续独立维护。安装包与发布状态以 [GitHub Releases](https://github.com/O96u/Fonu/releases) 为准。
 
 ## 使用与升级
 
 | 文档 | 内容 |
 | --- | --- |
-| [Docker 部署](docker-deployment.md) | 统一 Docker Run / Compose 部署说明（v3 暂不提供镜像） |
+| [Docker 部署](docker-deployment.md) | 统一 Docker Run / Compose 部署说明（v3 独立镜像标签） |
+| [v3.0.0 正式版发布说明](releases/v3.0.0.md) | 核心功能、版本策略及升级注意事项 |
 | [v3 升级与数据兼容](v3-upgrade.md) | v2 / 早期 v3 升级、备份、迁移与回滚 |
 | [IP 数据与地域访问控制](ip-geolocation.md) | 默认数据源、自定义服务协议、区县及运营商策略 |
 | [IP 白名单与 WAF](waf-whitelist.md) | 白名单处理方式、访问资格、日志、批量配置与 NAT 安全提示 |
@@ -31,4 +32,4 @@
 
 ## 界面截图
 
-[screenshots/](screenshots/) 和 [screenshots/v2/](screenshots/v2/) 中现有图片为历史界面素材，不能作为当前 v3 测试版界面的准确参考。更新图片时应使用真实运行截图，并移除公网 IP、域名、账户及凭证等敏感信息。
+[v3 界面截图](screenshots/v3/) 展示当前主要功能；[v2 历史截图](screenshots/v2/) 不代表当前界面。更新图片时应使用真实运行截图，并移除公网 IP、域名、账户及凭证等敏感信息。

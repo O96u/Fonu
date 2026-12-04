@@ -4,7 +4,7 @@
 <p align="center">面向飞牛 fnOS 的 Go 原生反向代理工具</p>
 
 <p align="center">
-  <a href="https://github.com/O96u/Fonu/releases"><img src="https://img.shields.io/github/v/release/O96u/Fonu?include_prereleases&style=flat-square&label=Release" alt="Release" /></a>
+  <a href="https://github.com/O96u/Fonu/releases"><img src="https://img.shields.io/github/v/release/O96u/Fonu?style=flat-square&label=Release" alt="Release" /></a>
   <a href="https://hub.docker.com/r/muxui/fonu"><img src="https://img.shields.io/badge/Docker%20Hub-muxui%2Ffonu-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Hub" /></a>
   <img src="https://img.shields.io/badge/平台-fnOS-10b981?style=flat-square" alt="fnOS" />
   <img src="https://img.shields.io/badge/架构-amd64%20%7C%20arm64-64748b?style=flat-square" alt="amd64 arm64" />
@@ -13,8 +13,7 @@
 
 Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用，支持 FRP 内网穿透。通过可视化配置，将 NAS、影音服务、容器及其他内网应用映射至自有域名，实现便捷的 HTTP/HTTPS 访问。内置 Go 原生网关与 Coraza + OWASP CRS，无需额外反代进程。 同时集成 DDNS、HTTPS 证书管理、访问与安全分析、消息通知及备份恢复。
 
-> **版本提醒：v3 是基于 Go 原生反向代理重新构建的版本，目前处于 RC 候选版本阶段，非正式版，不建议普通用户更新。**
-> 日常使用请继续安装或保留 [v2 正式版](https://github.com/O96u/Fonu/releases/latest)。如需体验 v3，请先完整备份，在独立测试环境使用，避免直接替换生产服务。
+> **v3.0.0 正式版**采用 Go 原生反向代理与独立 WAF 引擎。[下载正式版](https://github.com/O96u/Fonu/releases/tag/v3.0.0) · [升级与数据兼容](https://github.com/O96u/Fonu/blob/v3/docs/v3-upgrade.md)。v2 继续独立维护；跨版本升级前务必完整备份，不直接降级使用迁移后的数据库。
 
 ## 功能特性
 
@@ -72,7 +71,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Go 原生反向代理管理应用�
 
 ### 飞牛 fnOS（推荐）
 
-普通用户请从 [正式版 Release](https://github.com/O96u/Fonu/releases/latest) 下载 FPK。仅测试用户从 [Releases](https://github.com/O96u/Fonu/releases) 选择 v3 Beta 或 RC，按 NAS 架构在飞牛应用中心手动安装。
+从 [v3.0.0 正式版 Release](https://github.com/O96u/Fonu/releases/tag/v3.0.0) 下载 FPK，按 NAS 架构在飞牛应用中心手动安装。应用商店上架状态以飞牛实际审核结果为准。
 
 | 文件 | 适用场景 |
 | --- | --- |
@@ -87,7 +86,7 @@ v3 提供普通签名版和 Root 未签名版，支持 AMD64 / ARM64。普通用
 
 ### Docker 部署
 
-> **v3 目前仅提供 FPK 测试版，暂不提供 Docker 镜像。** `muxui/fonu:latest` 当前仍是 v2 正式版；现阶段 Docker 安装请参照 [v2 Docker 部署文档](https://github.com/O96u/Fonu/blob/v2/docs/docker-deployment.md)。以下为 v3 后续正式开放 Docker 部署时使用的配置，镜像地址保持不变。请勿将 v3 测试数据交给当前 v2 镜像。
+> v3 正式版 Docker 镜像使用 `muxui/fonu:v3` 或固定版本 `muxui/fonu:3.0.0`，支持 AMD64 / ARM64。`latest` 继续保留给 v2，避免无人值守跨大版本升级；从 v2 切换前请先阅读升级指南并完整备份。
 
 #### Docker Compose（推荐）
 
@@ -96,7 +95,7 @@ v3 提供普通签名版和 Root 未签名版，支持 AMD64 / ARM64。普通用
 ```yaml
 services:
   fonu:
-    image: muxui/fonu:latest
+    image: muxui/fonu:v3
     container_name: fonu
     restart: unless-stopped
     init: true
@@ -131,7 +130,7 @@ docker run -d \
   --security-opt no-new-privileges:true \
   -v fonu-data:/data \
   -e FONU_LISTEN=:6893 \
-  muxui/fonu:latest
+  muxui/fonu:v3
 ```
 
 两种方式任选其一。访问 `http://<NAS-IP>:6893` 初始化管理员，反代端口在管理后台按服务配置。更新时保留原数据目录、卷、Compose 项目名及自定义配置，不执行 `docker compose down -v`。
@@ -186,7 +185,7 @@ pnpm run dev -- --host 127.0.0.1
 go test ./...
 ```
 
-日常提交不触发发布。需要测试包或发版时使用 Actions 中的 Release 手动入口，或推送新版本 Tag。
+日常提交不触发发布。需要测试包或发版时使用 Actions 中的 Release 手动入口，或显式更新 `.github/release-request.txt`。
 
 ## 开源协议
 
@@ -194,4 +193,4 @@ go test ./...
 
 > 从 v2 迁移：Docker/独立部署须先停止旧反代，按 [升级说明](docs/v3-upgrade.md) 处理旧配置，并在 v2 正常完成未提交的配置发布、转换手写配置后备份升级。新备份仅包含原生运行数据；历史目录不自动删除，详见 [升级说明](docs/v3-upgrade.md)。
 
-> v3 使用原应用包名 `fonu`。升级前请备份数据；v2 正式版不建议升级至测试版。
+> v3 使用原应用包名 `fonu`、显示名称 `Fonu反代`。正式版 FPK manifest 为 `3.0.0`；Beta/RC 覆盖升级排序尚未在所有 fnOS 环境确认，请先备份并保留原安装包。

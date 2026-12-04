@@ -4,6 +4,8 @@
 - Release 将版本号传给 Validation，构建一次带目标版本号的前端。前端产物在本次 workflow 内共享，附带源提交和版本标记；FPK payload 校验后使用同一产物，避免双架构重复执行 pnpm 和 Vite。标记不会进入 FPK 内嵌前端。独立、本地打包仍按原方式构建前端。
 - Chromium 分为 proxy / frp / log / settings / dashboard 五个独立矩阵任务，全部必须成功；每组独立上传截图。固定 Playwright 版本，缓存 headless shell，只安装 Chromium headless shell。优先利用 runner 已有系统库，真实启动失败才安装系统依赖。npm、浏览器下载、APT 和 UI 脚本都设有超时。
 - 压力验证分为 runtime、gateway、sqlite、benchmarks 四个矩阵任务，三个 soak 仍各执行 120 秒，五项基准测试保持原参数。所有任务必须成功。
-- Go race、漏洞审计、Go 集成、前端依赖安全、FPK 生命周期检查均保留。FPK 签名、校验和、发布门禁与 Beta/RC 清理策略不变。
+- Go race、漏洞审计、Go 集成、前端依赖安全、FPK 生命周期检查均保留。FPK 签名、校验和及完整测试门禁保留。正式版发布允许普通签名与 Root 未签名双架构 FPK、Docker 架构镜像及启动检查；全部成功后创建 GitHub 正式 Release（Latest）。Beta/RC 不发布 Docker，不标记 Latest。成功发布后仅清理被取代的预发布版本：正式版清理相同核心版本的 Beta/RC，预发布保留独立渠道。
 - 并行提高墙钟速度，但可能增加同时占用的 runner 数量。实际耗时受排队、缓存命中和外部网络影响。
 - 修改工作流不会改变已经运行的 workflow；请勿用旧提交的 Re-run 来验证新工作流。独立 Validation 可验证新的矩阵，下一次 Release 将使用新流程。
+
+- Docker 正式版推送版本号与 `v3` 标签，不覆盖 v2 的 `latest`；发布前逐架构执行容器健康、嵌入页面及版本检查。正式版 FPK Manifest 与应用版本均为 `3.0.0`。真机升级排序不属于 CI 验证范围。

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Retain newest beta and newest rc in each maintenance line after publication."""
+"""Retain newest previews per channel; remove previews of a published stable core."""
 import json
 import os
 import re
@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 PATTERN = re.compile(r"^v(\d+)\.(\d+)\.(\d+)-(beta|rc)\.(\d+)$")
+STABLE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 
 def version(tag):
     m = PATTERN.fullmatch(tag)
@@ -18,7 +19,17 @@ def version(tag):
 def obsolete(current, tags, releases):
     v = version(current)
     if not v:
-        raise ValueError("expected a beta or rc tag")
+        stable = STABLE.fullmatch(current)
+        if not stable:
+            raise ValueError("expected a stable, beta or rc tag")
+        core = tuple(map(int, stable.groups()))
+        published = releases.get(current)
+        if not published or published["prerelease"] or published["draft"]:
+            raise ValueError("new stable release is not published")
+        return sorted(tag for tag in tags | set(releases)
+                      if (old := version(tag)) and old[:3] == core
+                      and (tag not in releases or
+                           (releases[tag]["prerelease"] and not releases[tag]["draft"])))
     published = releases.get(current)
     if not published or not published["prerelease"] or published["draft"]:
         raise ValueError("new prerelease is not published")
@@ -39,8 +50,8 @@ def pages(endpoint):
 def main():
     repo = os.environ["GITHUB_REPOSITORY"]
     current = os.environ["TAG"]
-    if not version(current):
-        raise ValueError("invalid prerelease tag")
+    if not version(current) and not STABLE.fullmatch(current):
+        raise ValueError("invalid release tag")
     releases = {r["tag_name"]: r for r in pages(f"repos/{repo}/releases?per_page=100")}
     tags = {r["name"] for r in pages(f"repos/{repo}/tags?per_page=100")}
     for tag in obsolete(current, tags, releases):

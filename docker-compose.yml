@@ -1,8 +1,8 @@
-# 通用 Docker 部署配置。当前 latest 为 v2；v3 暂不提供 Docker 镜像。
-# v3 正式镜像发布后仍使用 muxui/fonu:latest。
+# v3 正式版 Docker 部署配置；latest 保留给 v2，避免无意跨大版本升级。
+# 可将 v3 改为具体正式版本号以固定版本。
 services:
   fonu:
-    image: muxui/fonu:latest
+    image: muxui/fonu:v3
     container_name: fonu
     restart: unless-stopped
     init: true

@@ -15,7 +15,7 @@ on:
         options: [signed, unsigned]
         default: signed
       publish:
-        description: 'Publish signed ordinary + unsigned Root Beta/RC to GitHub Release'
+        description: 'Publish signed ordinary + unsigned Root FPKs to GitHub Release'
         type: boolean
         default: false
 permissions:
@@ -64,9 +64,11 @@ jobs:
             exit 1
           fi
           if [[ "$publish" == true ]]; then
-            [[ "${INPUT_SIGNING:-signed}" == signed ]] || { echo "::error::Public prerelease requires signed ordinary FPKs; Root is always unsigned"; exit 1; }
-            [[ "$prerelease" == true ]] || { echo "::error::Stable v3 release remains gated pending real-device validation"; exit 1; }
-            [[ "$tag" =~ -(beta|rc)[.][1-9][0-9]{0,2}$ ]] || { echo "::error::Public Beta/RC serial must be 1–999"; exit 1; }
+            [[ "${INPUT_SIGNING:-signed}" == signed ]] || { echo "::error::Public release requires signed ordinary FPKs; Root is always unsigned"; exit 1; }
+            if [[ "$prerelease" == true ]]; then
+              [[ "$tag" =~ -(beta|rc)[.][1-9][0-9]{0,2}$ ]] || { echo "::error::Public Beta/RC serial must be 1–999"; exit 1; }
+            fi
+            bash packaging/fonu-fpk/scripts/fpk-version.sh "${tag#v}" >/dev/null
             [[ -s "docs/releases/$tag.md" ]] || { echo "::error::Missing detailed release notes docs/releases/$tag.md"; exit 1; }
           fi
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
@@ -312,6 +314,27 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
 
+      - name: Verify published architecture image starts and serves the correct version
+        shell: bash
+        env:
+          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/fonu:${{ steps.version.outputs.version }}-${{ matrix.arch }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          docker pull --platform "$PLATFORM" "$IMAGE"
+          docker run --name fonu-release-smoke --platform "$PLATFORM" -d -p 127.0.0.1:16893:6893 "$IMAGE"
+          trap 'docker logs fonu-release-smoke; docker rm -f -v fonu-release-smoke' EXIT
+          for i in $(seq 1 120); do
+            if [[ "$(curl -fsS --max-time 3 http://127.0.0.1:16893/healthz 2>/dev/null || true)" == ok ]]; then
+              curl -fsS http://127.0.0.1:16893/ | grep -q '<html'
+              curl -fsS http://127.0.0.1:16893/api/version | grep -Fq "$VERSION"
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+
   docker-manifest:
     needs: [setup, docker]
     if: needs.setup.outputs.prerelease == 'false' && needs.setup.outputs.publish == 'true'
@@ -407,7 +430,7 @@ jobs:
           if [[ "$PRERELEASE" == true ]]; then
             flags+=(--prerelease --latest=false)
           else
-            flags+=(--latest=false)
+            flags+=(--latest)
           fi
           test -s "docs/releases/$tag.md"
           notes="docs/releases/$tag.md"
@@ -416,7 +439,7 @@ jobs:
             if ! grep -Fq '**版本提醒：v3 是基于 Go 原生反向代理重新构建的版本' "docs/releases/$tag.md"; then
               phase="Beta 测试阶段"
               if [[ "$tag" == *-rc.* ]]; then phase="RC 候选版本阶段"; fi
-              printf '%s\n' "> **版本提醒：v3 是基于 Go 原生反向代理重新构建的版本，目前仍处于 ${phase}，非正式版，不建议普通用户更新。**" '> 日常使用请继续安装或保留 [v2 正式版](https://github.com/O96u/Fonu/releases/latest)。如需体验 v3，请先完整备份，在独立测试环境使用，避免直接替换生产服务。' > "$notes"
+              printf '%s\n' "> **版本提醒：v3 是基于 Go 原生反向代理重新构建的版本，目前仍处于 ${phase}，非正式版，不建议普通用户更新。**" '> 日常使用请保留当前正式版。预发布版本请先完整备份，在独立测试环境验证，避免直接替换生产服务。' > "$notes"
               printf '\n\n' >> "$notes"
             fi
             printf '%s\n\n' '> **安装包区别：** 普通 AMD64/ARM64 FPK 使用开发者签名，作为飞牛商店送审候选；`_root_unsigned.fpk` 为未签名 Root 版，仅供 GitHub 手动安装，不提交飞牛商店。两种包只选其一，Root 权限风险更高，系统可能拒绝未签名包。' >> "$notes"
@@ -428,6 +451,5 @@ jobs:
             exit 1
           fi
           gh release create "$tag" "assets/fonu_${VERSION}_amd64.fpk" "assets/fonu_${VERSION}_arm64.fpk" "assets/fonu_${VERSION}_amd64_root_unsigned.fpk" "assets/fonu_${VERSION}_arm64_root_unsigned.fpk" assets/SHA256SUMS.txt "${flags[@]}"
-      - name: Prune superseded prereleases
-        if: env.PRERELEASE == 'true'
+      - name: Prune superseded prereleases after successful publication
         run: python3 .github/scripts/prune_prereleases.py

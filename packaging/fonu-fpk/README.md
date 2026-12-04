@@ -2,8 +2,7 @@
 
 Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内网穿透。通过可视化配置，将 NAS、影音服务、容器及其他内网应用映射至自有域名，实现便捷的 HTTP/HTTPS 访问。内置 Go 原生网关及 Coraza + OWASP CRS，不修改飞牛系统配置。 集成 DDNS、证书自动续签与部署、访问和安全分析、日志、通知及本地备份。无公网 IP 时可配合自备 frps 服务端进行内网穿透。
 
-> **版本提醒：v3 是基于 Go 原生反向代理重新构建的版本，目前处于 RC 候选版本阶段，非正式版，不建议普通用户更新。**
-> 日常使用请继续安装或保留 [v2 正式版](https://github.com/O96u/Fonu/releases/latest)。如需体验 v3，请先完整备份，在独立测试环境使用，避免直接替换生产服务。
+> **v3.0.0 正式版**采用 Go 原生反向代理与独立 WAF 引擎。[下载正式版](https://github.com/O96u/Fonu/releases/tag/v3.0.0) · [升级与数据兼容](https://github.com/O96u/Fonu/blob/v3/docs/v3-upgrade.md)。v2 继续独立维护；跨版本升级前务必完整备份，不直接降级使用迁移后的数据库。
 
 原生 FPK 内置 `fonu`（Go 原生网关 + Vue 管理端）和 `frpc`。安装后目录遵循飞牛约定：
 
@@ -19,11 +18,11 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 
 ## 构建
 
-[`scripts/build-fpk.sh`](scripts/build-fpk.sh) 在 Ubuntu 24.04 / 24.04-arm 上构建 Go 网关，再打出两个包：`fonu_<version>_<arch>_unsigned.fpk`（应用用户）和 `fonu_<version>_<arch>_root_unsigned.fpk`（root）。公开 Beta/RC 同时提供普通签名包与 Root 未签名包；普通未签名仅供调试。只要其中一个时设置 `FPK_VARIANT=package` 或 `FPK_VARIANT=root`。
+[`scripts/build-fpk.sh`](scripts/build-fpk.sh) 在 Ubuntu 24.04 / 24.04-arm 上构建 Go 网关，再打出两个包：`fonu_<version>_<arch>_unsigned.fpk`（应用用户）和 `fonu_<version>_<arch>_root_unsigned.fpk`（root）。公开正式版及 Beta/RC 同时提供普通签名包与 Root 未签名包；普通未签名仅供调试。只要其中一个时设置 `FPK_VARIANT=package` 或 `FPK_VARIANT=root`。
 
 | 方式 | 说明 |
 |------|------|
-| **测试版发布** | 发布双架构普通签名包及 Root 未签名包；允许 Beta/RC，正式版仍暂不发布 |
+| **版本发布** | 正式版及 Beta/RC 均发布双架构普通签名包及 Root 未签名包，正式版须通过完整验证 |
 | **手动试包** | Actions → **Release** → **Run workflow**，选择 `v3`，填写 `tag`（如 `v3.0.0-beta.2`）；不勾选 `publish` 时只构建测试包，产物在 Actions Artifacts 中 |
 | **本地 Linux** | 准备 Go、Node.js、pnpm、fnpack 1.3.3、curl、rsync、Python 3 等构建依赖后执行 `packaging/fonu-fpk/scripts/build-fpk.sh amd64 3.0.0-beta.2` |
 
@@ -35,7 +34,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 
 | 文件 | `config/privilege` | 应用中心显示名 | 分发 |
 |------|--------------------|----------------|------|
-| `fonu_<version>_<arch>.fpk` | `run-as: package`，用户和组都是 `fonu` | Fonu反代 | 默认推荐包；测试版在 GitHub Release 分发，不代表已上架。 |
+| `fonu_<version>_<arch>.fpk` | `run-as: package`，用户和组都是 `fonu` | Fonu反代 | 默认推荐包；GitHub Release 分发，飞牛商店上架以审核为准。 |
 | `fonu_<version>_<arch>_root_unsigned.fpk` | `run-as: root`，仍会创建用户 `fonu` | Fonu反代 | **不上架飞牛商店。** 不使用开发者签名，只放在 GitHub Release，由用户自行下载安装；系统可能拒绝未签名包。 |
 
 普通包下，管理端、Go 网关和 frpc 都以用户 `fonu` 运行。要映射证书或读写其他文件夹，在 **应用设置 → 访问权限** 里授权，不要把目标写成 `/etc` 或飞牛系统证书目录。
@@ -45,7 +44,7 @@ root 包下，这些进程以 root 运行，因此可以写普通用户写不进
 ## 安装与访问
 
 ```bash
-appcenter-cli install-fpk fonu_3.0.0-beta.1_amd64.fpk
+appcenter-cli install-fpk fonu_3.0.0_amd64.fpk
 ```
 
 | 入口 | 默认地址 / 建议端口 |
@@ -119,6 +118,6 @@ Docker 数据位于容器挂载的 `/data`。原生 FPK 默认使用 **`/var/app
 
 升级回调保留历史配置兼容，正常启停仅管理 Fonu 和 FRP。旧反代进程必须先停止；未完成的旧版文件发布须在 v2 恢复。已有数据、证书和历史备份保留，新导出不再包含退役配置目录。详见 [v3 升级说明](../../docs/v3-upgrade.md)。
 
-新版 fnpack 仅接受数字 Manifest 版本；Beta 1–999 保留原映射（如 `3.0.0-beta.31` 对应 `3.0.0-31`），RC 1–999 使用 1000 + 序号（如 `3.0.0-rc.1` 对应 `3.0.0-1001`）。文件名和应用界面保留完整版本。实际 fnOS 覆盖升级及未来正式版排序仍需真机验证。
+新版 fnpack 仅接受数字 Manifest 版本；Beta 1–999 保留原映射（如 `3.0.0-beta.31` 对应 `3.0.0-31`），RC 1–999 使用 1000 + 序号（如 `3.0.0-rc.1` 对应 `3.0.0-1001`）。文件名和应用界面保留完整版本。正式版 `3.0.0` 的 Manifest 为 `3.0.0`，不增加数字修订号。fnOS 对 Beta/RC 到正式版的覆盖排序尚未完全确认；如拒绝覆盖，勿强制降级或选择清除数据，先保留完整备份并确认安装方式。
 
 > 升级前请完整备份数据，勿直接降级 v2 使用已迁移数据库。共享文件不主动清理。
