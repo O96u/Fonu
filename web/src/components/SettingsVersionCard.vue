@@ -178,6 +178,8 @@ onMounted(()=>void refreshVersion())
 }
 
 .version-card__md {
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin-top: 8px;
   color: var(--fonu-text-secondary);
   font-size: 13px;
@@ -198,7 +200,8 @@ onMounted(()=>void refreshVersion())
   margin: 6px 0;
 }
 
-.version-card__md :deep(ul) {
+.version-card__md :deep(ul),
+.version-card__md :deep(ol) {
   margin: 6px 0;
   padding-left: 18px;
 }
@@ -233,6 +236,41 @@ onMounted(()=>void refreshVersion())
   text-decoration: none;
 }
 
+.version-card__md :deep(table) {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.version-card__md :deep(th),
+.version-card__md :deep(td) {
+  border: 1px solid var(--fonu-border);
+  padding: 8px 12px;
+  vertical-align: top;
+  text-align: left;
+  min-width: 80px;
+}
+.version-card__md :deep(th) {
+  color: var(--fonu-text);
+  font-weight: 600;
+  background: var(--fonu-bg-muted);
+}
+.version-card__md :deep(blockquote) {
+  border-left: 3px solid var(--fonu-brand);
+  padding: 4px 12px;
+  margin: 10px 0;
+  background: var(--fonu-bg-muted);
+  border-radius: 0 4px 4px 0;
+}
+.version-card__md :deep(hr) {
+  border: 0;
+  border-top: 1px solid var(--fonu-border);
+  margin: 14px 0;
+}
+.version-card__md :deep(pre) { overflow-wrap: normal; }
 .version-card__md :deep(a:hover) {
   text-decoration: underline;
 }

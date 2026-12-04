@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readFile} from 'node:fs/promises'
 import ts from 'typescript'
-const source=(await readFile(new URL('../src/utils/version.ts',import.meta.url),'utf8')).replace(/import \{ GITHUB_REPO \} from ['"][^'"]+['"]/,"const GITHUB_REPO='O96u/Fonu'")
+const source=(await readFile(new URL('../src/utils/version.ts',import.meta.url),'utf8')).replace(/import \{ GITHUB_REPO \} from ['"][^'"]+['"]/,"const GITHUB_REPO='O96u/Fonu'").replace("from 'markdown-it'",'from '+JSON.stringify(import.meta.resolve('markdown-it')))
 const {outputText}=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}})
 const {compareVersions,isNewerVersion,pickReleaseNotes,renderReleaseMarkdown,formatVersionDisplay,isValidVersion}=await import('data:text/javascript;base64,'+Buffer.from(outputText).toString('base64'))
 test('stable ignores beta and beta can upgrade to stable',()=>{
@@ -44,7 +44,7 @@ test('beta.19 receives beta.20 on its own track',()=>{
 
  test('release markdown does not reparse generated tags inside attributes',()=>{
  const html=renderReleaseMarkdown('[safe](https://example.test/`x`) **ok** <img src=x onerror=alert(1)>')
- assert.match(html,/<a href="https:\/\/example\.test\/`x`"/)
+ assert.match(html,/<a href="https:\/\/example\.test\/(?:`x`|%60x%60)"/i)
  assert.doesNotMatch(html,/<img|href="[^"]*<code>/)
  assert.match(html,/<strong>ok<\/strong>/)
  })
@@ -58,3 +58,25 @@ test('beta.19 receives beta.20 on its own track',()=>{
  assert.equal(isNewerVersion('3.0.0','invalid'),false)
  assert.deepEqual(pickReleaseNotes([{version:'invalid'},{version:'3.0.0'}],'3.0.0').map(n=>n.version),['3.0.0'])
  })
+
+test('release markdown renders tables, alignment and common document structures',()=>{
+ const html=renderReleaseMarkdown('# 安装与升级\n\n| 文件 | 说明 |\n| --- | :---: |\n| \x60fonu.fpk\x60 | **开发者签名** |\n| SHA256SUMS.txt | 校验 |\n\n> 注意事项\n\n1. 备份\n2. 安装\n\n- 一级\n  - 二级\n\n~~旧版本~~\n\n---\n\n\x60\x60\x60sh\nls -lah\n\x60\x60\x60')
+ assert.match(html,/<table>/)
+ assert.match(html,/<thead>[\s\S]*<th>文件<\/th>/)
+ assert.match(html,/<td><code>fonu\.fpk<\/code><\/td>/)
+ assert.match(html,/<strong>开发者签名<\/strong>/)
+ assert.match(html,/<blockquote>/)
+ assert.match(html,/<ol>/)
+ assert.match(html,/<ul>[\s\S]*<ul>/)
+ assert.match(html,/<s>旧版本<\/s>/)
+ assert.match(html,/<hr\s*\/?>/)
+ assert.match(html,/<pre><code class="language-sh">ls -lah/)
+})
+test('release markdown rejects executable links and raw HTML without loading images',()=>{
+ const html=renderReleaseMarkdown('[bad](javascript:alert(1)) [encoded](java&#x73;cript:alert(1)) [ok](https://example.test/a?q=1&b=2)\n\n<img src=x onerror=alert(1)>\n\n![remote](https://example.test/pixel.png)\n\n<script>alert(1)</script>')
+ assert.doesNotMatch(html,/<script|<img|href="javascript:/i)
+ assert.match(html,/href="https:\/\/example\.test\/a\?q=1&amp;b=2"/)
+ assert.match(html,/rel="noopener noreferrer"/)
+ assert.match(html,/target="_blank"/)
+ assert.match(html,/remote/)
+})

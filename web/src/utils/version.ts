@@ -1,4 +1,5 @@
 import { GITHUB_REPO } from '../constants/app'
+import MarkdownIt from 'markdown-it'
 
 export interface LatestRelease {
   version: string
@@ -63,78 +64,29 @@ export function isNewerVersion(latest:string,current:string):boolean{
   return compareVersions(latest,current)>0
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
+// Release bodies are external input. Never enable raw HTML or automatic remote images.
+const releaseMarkdown = new MarkdownIt({ html: false, linkify: true, breaks: false, typographer: false })
+const validateMarkdownLink = releaseMarkdown.validateLink.bind(releaseMarkdown)
+releaseMarkdown.validateLink = (url: string) => {
+  if (!/^https?:\/\//i.test(url) || !validateMarkdownLink(url)) return false
+  try {
+    const target = new URL(url)
+    return (target.protocol === 'https:' || target.protocol === 'http:') && !target.username && !target.password
+  } catch { return false }
 }
-
-function renderInline(escaped: string): string {
-  // A single token pass prevents generated markup from being reinterpreted in attributes.
-  return escaped.replace(/`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*\*([^*]+)\*\*|__([^_]+)__/g,
-    (_, code, label, href, bold, underlineBold) => {
-      if (code !== undefined) return '<code>' + code + '</code>'
-      if (href !== undefined) return '<a href="' + href + '" target="_blank" rel="noopener noreferrer">' + label + '</a>'
-      return '<strong>' + (bold ?? underlineBold) + '</strong>'
-    })
+releaseMarkdown.renderer.rules.link_open = (tokens, idx, options, _env, renderer) => {
+  tokens[idx].attrSet('target', '_blank')
+  tokens[idx].attrSet('rel', 'noopener noreferrer')
+  return renderer.renderToken(tokens, idx, options)
 }
+// Avoid fetching third-party tracking pixels from the administration interface.
+releaseMarkdown.renderer.rules.image = (tokens, idx) => releaseMarkdown.utils.escapeHtml(tokens[idx].content)
 
-/** 把 Release 正文渲染成预览。先转义 HTML，再还原常用 Markdown。 */
+/** Render CommonMark and the Markdown-it table/strikethrough extensions safely. */
 export function renderReleaseMarkdown(source: string): string {
-  const lines = escapeHtml(source.replace(/\r\n/g, '\n')).split('\n')
-  const out: string[] = []
-  let inList = false
-  let inCode = false
-  const closeList = () => {
-    if (!inList) return
-    out.push('</ul>')
-    inList = false
-  }
-  for (const raw of lines) {
-    const line = raw.trim()
-    if (line.startsWith('```')) {
-      closeList()
-      if (inCode) {
-        out.push('</code></pre>')
-        inCode = false
-      } else {
-        out.push('<pre><code>')
-        inCode = true
-      }
-      continue
-    }
-    if (inCode) {
-      out.push(`${raw}\n`)
-      continue
-    }
-    if (!line || line.startsWith('&lt;!--')) {
-      closeList()
-      continue
-    }
-    const heading = line.match(/^(#{1,6})\s+(.+)/)
-    if (heading) {
-      closeList()
-      const level = Math.min(heading[1].length, 4)
-      out.push(`<h${level}>${renderInline(heading[2])}</h${level}>`)
-      continue
-    }
-    const item = line.match(/^[-*]\s+(.+)/)
-    if (item) {
-      if (!inList) {
-        out.push('<ul>')
-        inList = true
-      }
-      out.push(`<li>${renderInline(item[1])}</li>`)
-      continue
-    }
-    closeList()
-    out.push(`<p>${renderInline(line)}</p>`)
-  }
-  closeList()
-  if (inCode) out.push('</code></pre>')
-  return out.join('') || '<p>详见 GitHub Release 说明</p>'
+  const content = source.trim()
+  if (!content) return '<p>详见 GitHub Release 说明</p>'
+  return releaseMarkdown.render(content)
 }
 
 /**
