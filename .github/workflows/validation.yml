@@ -65,7 +65,7 @@ jobs:
         working-directory: web
         run: pnpm audit --audit-level=high
       - name: Test proxy service visual grouping and order
-        run: node --test scripts/proxy-services.test.mjs scripts/version.test.mjs
+        run: node --test scripts/proxy-services.test.mjs scripts/version.test.mjs scripts/notification-target.test.mjs
         working-directory: web
       - name: Test current and legacy live access log parsing
         working-directory: web

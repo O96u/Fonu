@@ -20,7 +20,7 @@ func insertEvent(ctx context.Context,tx *sql.Tx,n Notice,cfg RuntimeConfig)error
  }
  return err
 }
-func(s *Service)persistEvent(ctx context.Context,event,title,detail,key string,ttl time.Duration)error{
+func(s *Service)persistEvent(ctx context.Context,event,title,detail,key string,ttl time.Duration, target ...string)error{
  view,err:=s.store.Load(ctx);if err!=nil{return err};cfg:=view.Runtime("","","")
  if !s.enabledFor(cfg,event){return nil}
  tx,err:=s.historyDB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
@@ -30,7 +30,9 @@ func(s *Service)persistEvent(ctx context.Context,event,title,detail,key string,t
   res,e:=tx.ExecContext(ctx,"INSERT INTO notification_dedup(key,expires_at) VALUES(?,?) ON CONFLICT(key) DO NOTHING",event+":"+key,time.Now().Add(ttl).Unix());if e!=nil{return e}
   n,e:=res.RowsAffected();if e!=nil{return e};if n==0{return tx.Commit()}
  }
- if err=insertEvent(ctx,tx,noticeFor(event,title,detail),cfg);err!=nil{return err}
+ n:=noticeFor(event,title,detail)
+ if len(target)==2{n=withNoticeTarget(n,target[0],target[1])}
+ if err=insertEvent(ctx,tx,n,cfg);err!=nil{return err}
  return tx.Commit()
 }
 // A single scheduled consumer retries failed deliveries with bounded backoff.

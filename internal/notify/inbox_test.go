@@ -35,3 +35,22 @@ func TestInboxPublicIPAndReadPersistence(t *testing.T){
  if err=s.ObservePublicIPs(ctx,"9.9.9.9","");err!=nil{t.Fatal(err)}
  box,err=s.Inbox(ctx);if err!=nil||box.Unread!=1{t.Fatalf("disabled %+v %v",box,err)}
 }
+
+func TestInboxManagementAndTargets(t *testing.T){
+ ctx:=context.Background()
+ conn,err:=db.Open(filepath.Join(t.TempDir(),"inbox-management.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
+ s:=New(settings.NewStore(conn),nil,nil,conn)
+ s.AlertResource(ctx,EventDDNSFailure,"DDNS 更新失败","hidden","42","")
+ s.AlertResource(ctx,EventDDNSFailure,"DDNS 更新失败","hidden","42","")
+ s.AlertResource(ctx,EventDDNSFailure,"DDNS 更新失败","hidden","43","")
+ box,err:=s.ListInbox(ctx,0,1,true);if err!=nil||box.Unread!=2||len(box.Rows)!=1||box.Rows[0].Resource!="43"||box.NextBefore==0{t.Fatalf("page %+v %v",box,err)}
+ older,err:=s.ListInbox(ctx,box.NextBefore,1,true);if err!=nil||len(older.Rows)!=1||older.Rows[0].Resource!="42"||older.Rows[0].Count!=2{t.Fatalf("merged %+v %v",older,err)}
+ if n,err:=s.ReadInboxIDs(ctx,[]int64{older.Rows[0].ID});err!=nil||n!=1{t.Fatalf("read %d %v",n,err)}
+ if _,err=conn.Exec("UPDATE notification_inbox SET read_at='2000-01-01T00:00:00Z' WHERE id=?",older.Rows[0].ID);err!=nil{t.Fatal(err)}
+ if err=s.CleanupInbox(ctx);err!=nil{t.Fatal(err)}
+ box,err=s.Inbox(ctx);if err!=nil||len(box.Rows)!=1||box.Unread!=1{t.Fatalf("cleanup %+v %v",box,err)}
+ if n,err:=s.ReadAllInbox(ctx);err!=nil||n!=0{t.Fatalf("all %d %v",n,err)}
+ if n,err:=s.ClearReadInbox(ctx);err!=nil||n!=0{t.Fatalf("clear %d %v",n,err)}
+ box,err=s.Inbox(ctx);if err!=nil||len(box.Rows)!=0{t.Fatalf("empty %+v %v",box,err)}
+}

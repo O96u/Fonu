@@ -53,7 +53,25 @@
             </div>
           </n-popover>
           <n-dropdown trigger="click" :options="modeOptions" @select="setThemeMode"><n-button quaternary circle aria-label="主题模式" title="主题模式"><template #icon><n-icon :component="isDark ? MoonOutline : SunnyOutline" /></template></n-button></n-dropdown>
-          <n-popover trigger="click" placement="bottom-end" @update:show="loadNotifications"><template #trigger><n-button quaternary circle aria-label="通知" title="通知"><template #icon><span class="notification-bell"><n-icon :component="NotificationsOutline"/><span v-if="notificationUnread" class="notification-badge" :aria-label="notificationUnread+' 条未读'">{{notificationUnread>99?'99+':notificationUnread}}</span></span></template></n-button></template><div class="notification-pop"><div class="notification-head"><strong>消息通知</strong><n-button text size="tiny" @click="refreshNotifications(true)">刷新</n-button></div><p v-if="notificationLoading&&!notificationRows.length">正在获取消息…</p><p v-if="notificationError">读取或更新失败，请重试。</p><div class="notification-list"><router-link v-for="n in notificationRows" :key="n.id" :to="noticeTarget(n)" :class="{'notice-new':openedUnread.has(n.id)}"><div class="notice-title"><strong>{{n.title}}</strong><span v-if="openedUnread.has(n.id)" class="notice-dot"/></div><small class="notice-detail">{{n.detail}}</small><small>{{noticeTime(n.at)}}</small></router-link><p v-if="!notificationLoading&&!notificationRows.length">暂无消息</p></div><div v-if="notificationBefore||notificationNext" class="notification-head"><n-button v-if="notificationBefore" text size="tiny" @click="refreshNotifications(true,0)">最新消息</n-button><n-button v-if="notificationNext" text size="tiny" @click="refreshNotifications(true,notificationNext)">更早消息</n-button></div><router-link class="notification-settings" :to="{name:'settings',query:{tab:'notify'}}">通知事件与推送设置</router-link></div></n-popover>
+          <n-popover trigger="click" placement="bottom-end" :show="notificationOpen" @update:show="loadNotifications">
+            <template #trigger><n-button quaternary circle aria-label="通知" title="通知"><template #icon><span class="notification-bell"><n-icon :component="NotificationsOutline"/><span v-if="notificationUnread" class="notification-badge" :aria-label="notificationUnread+' 条未读'">{{notificationUnread>99?'99+':notificationUnread}}</span></span></template></n-button></template>
+            <div class="notification-pop">
+              <div class="notification-head"><strong>消息通知</strong><n-button text size="small" :disabled="!notificationUnread||notificationBusy" @click="manageNotices('read')">全部已读</n-button></div>
+              <div class="notice-tabs"><n-button size="small" :type="notificationFilter==='all'?'primary':'default'" :secondary="notificationFilter==='all'" @click="setNoticeFilter('all')">全部消息</n-button><n-button size="small" :type="notificationFilter==='unread'?'primary':'default'" :secondary="notificationFilter==='unread'" @click="setNoticeFilter('unread')">未读 ({{notificationUnread}})</n-button><n-button text size="small" :disabled="notificationLoading||notificationBusy" @click="refreshNotifications()">刷新</n-button></div>
+              <p v-if="notificationError" role="alert">读取或更新失败，请重试。</p>
+              <div class="notification-list" @scroll.passive="noticeScroll">
+                <button v-for="n in notificationRows" :key="n.id" type="button" class="notice-row" :class="{'notice-new':!n.read_at}" :disabled="notificationBusy" @click="openNotice(n)">
+                  <span class="notice-icon" :class="noticeTone(n)"><n-icon :component="noticeIcon(n)" size="20"/></span>
+                  <span class="notice-body"><span class="notice-title"><strong>{{n.title}}</strong><span v-if="!n.read_at" class="notice-dot" aria-label="未读"/></span><small class="notice-detail">{{n.detail}}</small><small :title="noticeTime(n.at)">{{noticeRelative(n.at)}} · {{noticeCategory(n)}}<template v-if="(n.count||1)>1"> · {{n.count}} 次</template></small></span>
+                  <n-icon :component="ChevronForwardOutline" class="notice-arrow"/>
+                </button>
+                <p v-if="notificationLoading&&!notificationRows.length">正在获取消息…</p>
+                <p v-else-if="!notificationRows.length&&!notificationError">暂无{{notificationFilter==='unread'?'未读':''}}消息</p>
+                <n-button v-if="notificationNext" text size="small" class="notice-more" :loading="notificationLoading" :disabled="notificationBusy" @click="refreshNotifications(true)">加载更多</n-button>
+              </div>
+              <div class="notification-head notice-footer"><n-button text size="small" :disabled="notificationBusy" @click="confirmClearNotices">清理已读</n-button><n-button text size="small" type="primary" @click="openNoticeSettings">通知设置</n-button></div>
+            </div>
+          </n-popover>
           <n-button tag="a" :href="GITHUB_REPO_URL" target="_blank" rel="noopener noreferrer" quaternary circle title="GitHub 项目" aria-label="GitHub 项目"><template #icon><n-icon :component="LogoGithub"/></template></n-button>
           <n-dropdown :options="userMenuOptions" @select="handleUserMenu">
             <n-button quaternary class="user-btn">
@@ -83,7 +101,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute, useRouter, isNavigationFailure, NavigationFailureType } from "vue-router";
+import { noticeTarget } from "../utils/notificationTarget";
 import {
   NButton,
   NDropdown,
@@ -93,12 +112,14 @@ import {
   NLayoutSider,
   NPopover,
   useMessage,
+  useDialog,
   type DropdownOption,
 } from "naive-ui";
 import {
   ArrowUpCircleOutline,
   InformationCircleOutline,
   ChevronDownOutline,
+  ChevronForwardOutline,
   CloudOutline,
   CogOutline,
   DocumentTextOutline,
@@ -126,6 +147,7 @@ import logoImg from "../assets/brand/logo.png";
 const route = useRoute();
 const router = useRouter();
 const message = useMessage();
+const noticeDialog=useDialog();
 const { isDark, themeMode, themeAccent, setThemeMode, setThemeAccent } = useTheme();
 const modeOptions = computed<DropdownOption[]>(() => [{key:'system',label:'跟随系统'},{key:'light',label:'浅色'},{key:'dark',label:'深色'}].map(p => ({...p,label:(themeMode.value === p.key ? '✓ ' : '') + p.label})));
 
@@ -181,30 +203,58 @@ const menuDefs = [
 
 const notificationRows=ref<NotificationNotice[]>([])
 const notificationUnread=ref(0),notificationLoading=ref(false),notificationError=ref(false)
-const openedUnread=ref(new Set<number>()),notificationOpen=ref(false)
+const notificationOpen=ref(false),notificationBusy=ref(false)
+const notificationFilter=ref<'all'|'unread'>('all')
 let notificationTimer:number|undefined
 let notificationGeneration=0
-const notificationBefore=ref(0),notificationNext=ref(0)
+const notificationNext=ref(0)
+let noticePaged=false,noticeScrolled=false
 function noticeTime(at:string){const d=new Date(at);return Number.isNaN(d.getTime())?at:d.toLocaleString('zh-CN',{hour12:false})}
-function noticeTarget(n:NotificationNotice){
- if(n.event==='waf_block')return {name:'logs',query:{tab:'waf'}}
- if(n.event==='waf_ban')return {name:'security',query:{tab:'events'}}
- return {name:['ddns','certificates','proxies','logs','security'].includes(n.route)?n.route:'logs'}
-}
-async function refreshNotifications(mark=false,before=0){
- const generation=++notificationGeneration
+function noticeRelative(at:string){const minutes=Math.floor((Date.now()-Date.parse(at))/60000);if(!Number.isFinite(minutes)||minutes>=1440||minutes<0)return noticeTime(at);return minutes<1?'刚刚':minutes<60?minutes+' 分钟前':Math.floor(minutes/60)+' 小时前'}
+function noticeCategory(n:NotificationNotice){return n.event.startsWith('waf_')?'WAF 防护':n.route==='ddns'?'动态域名':n.route==='certificates'?'证书管理':n.route==='proxies'?'反向代理':n.route==='settings'?'系统设置':'系统与安全'}
+function noticeIcon(n:NotificationNotice){return n.event.startsWith('waf_')?ShieldOutline:n.route==='ddns'?CloudOutline:n.route==='certificates'?LockClosedOutline:n.route==='proxies'?SwapHorizontalOutline:n.route==='settings'?CogOutline:InformationCircleOutline}
+function noticeTone(n:NotificationNotice){return /failure|ban|credential/.test(n.event)?'notice-danger':/success|ddns_ip_change/.test(n.event)?'notice-success':/expiry|block|scan|cc|frequent/.test(n.event)?'notice-warn':'notice-info'}
+async function refreshNotifications(append=false){
+ if(append&&(!notificationNext.value||notificationLoading.value||notificationBusy.value))return
+ const generation=++notificationGeneration,filter=notificationFilter.value,before=append?notificationNext.value:0
  notificationLoading.value=true;notificationError.value=false
  try{
-  const data=await api.getNotifications(before);if(generation!==notificationGeneration||!layoutActive)return
-  notificationRows.value=Array.isArray(data.rows)?data.rows:[];notificationUnread.value=data.unread||0;notificationBefore.value=before;notificationNext.value=data.next_before||0
-  if(mark&&notificationOpen.value&&notificationRows.value.length){
-   const ids=notificationRows.value.filter(n=>!n.read_at).map(n=>n.id)
-   openedUnread.value=new Set([...openedUnread.value,...ids])
-   if(ids.length){const result=await api.readNotifications(ids);if(generation===notificationGeneration){notificationUnread.value=result.unread;const readAt=new Date().toISOString();notificationRows.value=notificationRows.value.map(n=>({...n,read_at:n.read_at||readAt}))}}
-  }
+  const data=await api.getNotifications(before,filter);if(generation!==notificationGeneration||!layoutActive)return
+  const rows=Array.isArray(data.rows)?data.rows:[]
+  noticePaged=append||false
+  notificationRows.value=append?[...notificationRows.value,...rows.filter(n=>!notificationRows.value.some(old=>old.id===n.id))]:rows
+  notificationUnread.value=data.unread||0;notificationNext.value=data.next_before||0
  }catch{if(generation===notificationGeneration)notificationError.value=true}finally{if(generation===notificationGeneration)notificationLoading.value=false}
 }
-function loadNotifications(show:boolean){notificationOpen.value=show;if(show){openedUnread.value=new Set();void refreshNotifications(true)}else{openedUnread.value=new Set()}}
+async function pollNotices(){
+ if(notificationLoading.value||notificationBusy.value)return
+ if(!notificationOpen.value||(!noticePaged&&!noticeScrolled)){await refreshNotifications();return}
+ // Do not replace older pages or disturb the user's scroll position.
+ const generation=notificationGeneration
+ try{const data=await api.getNotifications();if(layoutActive&&generation===notificationGeneration&&!notificationBusy.value)notificationUnread.value=data.unread||0}catch{/* explicit refresh can retry */}
+}
+function loadNotifications(show:boolean){notificationOpen.value=show;if(show){notificationFilter.value='all';noticeScrolled=false;noticePaged=false;void refreshNotifications()}}
+function setNoticeFilter(filter:'all'|'unread'){if(notificationBusy.value||filter===notificationFilter.value)return;notificationFilter.value=filter;notificationRows.value=[];notificationNext.value=0;void refreshNotifications()}
+function noticeScroll(e:Event){const el=e.currentTarget as HTMLElement;noticeScrolled=el.scrollTop>8;if(el.scrollHeight-el.scrollTop-el.clientHeight<64)void refreshNotifications(true)}
+async function openNotice(n:NotificationNotice){
+ if(notificationBusy.value)return
+ notificationBusy.value=true;notificationGeneration++;notificationLoading.value=false
+ try{
+  const failure=await router.push(noticeTarget(n))
+  if(failure&&!isNavigationFailure(failure,NavigationFailureType.duplicated))return
+  notificationOpen.value=false
+  if(!n.read_at){const result=await api.readNotifications([n.id]);notificationUnread.value=result.unread}
+  await refreshNotifications()
+ }catch{notificationError.value=true;message.warning('消息跳转或已读状态更新失败，请重试')}finally{notificationBusy.value=false}
+}
+function confirmClearNotices(){noticeDialog.warning({title:'清理已读消息？',content:'未读消息和外部推送记录不会删除。',positiveText:'清理',negativeText:'取消',onPositiveClick:()=>manageNotices('clear')})}
+async function manageNotices(action:'read'|'clear'){
+ if(notificationBusy.value)return
+ notificationBusy.value=true;notificationGeneration++;notificationLoading.value=false
+ try{const result=action==='read'?await api.readAllNotifications():await api.clearReadNotifications();notificationUnread.value=result.unread;await refreshNotifications()}
+ catch{notificationError.value=true;message.error('更新通知失败，请重试')}finally{notificationBusy.value=false}
+}
+async function openNoticeSettings(){const failure=await router.push({name:'settings',query:{tab:'notify'}});if(!failure||isNavigationFailure(failure,NavigationFailureType.duplicated))notificationOpen.value=false}
 const activeKey = computed(() => {
   const name = route.name;
   return typeof name === "string" ? name : "dashboard";
@@ -249,7 +299,7 @@ onMounted(() => {
   updateInterval=window.setInterval(checkVisibleVersion,15*60_000);
   document.addEventListener('visibilitychange',checkVisibleVersion);
   window.addEventListener('focus',checkVisibleVersion);
-  void refreshNotifications();notificationTimer=window.setInterval(()=>{if(!notificationLoading.value&&(!notificationOpen.value||!notificationBefore.value))void refreshNotifications(notificationOpen.value)},15000);
+  void refreshNotifications();notificationTimer=window.setInterval(()=>void pollNotices(),15000);
   window.addEventListener("resize", updateViewport, { passive: true });
 });
 
@@ -504,8 +554,7 @@ onUnmounted(() => {
 .app-layout--compact .side-nav button,.app-layout--compact .nav-toggle{width:42px;padding:0;justify-content:center}
 .nav-toggle{flex-shrink:0;margin:6px 8px 10px;justify-content:center;border:1px solid var(--fonu-border)}
 .app-layout--compact .nav-toggle{margin:6px auto 10px}
-.notification-pop{width:min(300px,calc(100vw - 48px));padding:4px;display:flex;flex-direction:column;gap:10px}
-.notification-pop a{display:flex;flex-direction:column;color:var(--fonu-brand-text);text-decoration:none;padding:8px;border-top:1px solid var(--fonu-border)}
+.notification-pop{padding:4px;display:flex;flex-direction:column}
 .notification-pop small,.notification-pop p{color:var(--fonu-text-secondary);margin:4px 0;font-size:12px}
 .topbar { background:var(--fonu-chrome); }
 .app-sider :deep(.n-layout-sider-scroll-container) { background:var(--fonu-chrome); }
@@ -545,5 +594,6 @@ onUnmounted(() => {
   .app-layout--fpk :deep(.settings-nav-item) { font-size:12px; }
   .app-layout--fpk :deep(.settings-nav-item .n-icon) { font-size:16px; }
 }
-.notification-bell{position:relative;display:inline-flex;align-items:center}.notification-badge{position:absolute;top:-7px;right:-11px;min-width:15px;height:15px;border-radius:10px;background:var(--fonu-error);color:white;font-size:10px;font-weight:600;line-height:15px;text-align:center;padding:0 3px;pointer-events:none}.notification-pop{width:min(360px,calc(100vw - 48px));gap:8px}.notification-head{display:flex;align-items:center;justify-content:space-between;padding:4px 6px}.notification-list{max-height:min(400px,60vh);overflow:auto}.notification-list a{color:var(--fonu-text);padding:10px 8px;border-top:1px solid var(--fonu-border);border-radius:6px}.notification-list a:hover,.notification-list a.notice-new{background:var(--fonu-bg-muted)}.notice-title{display:flex;align-items:center;gap:6px;justify-content:space-between}.notice-dot{height:7px;width:7px;border-radius:50%;background:var(--fonu-brand);flex-shrink:0}.notification-pop .notice-detail{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.notification-settings{font-size:12px}
+.notification-bell{position:relative;display:inline-flex;align-items:center}.notification-badge{position:absolute;top:-7px;right:-11px;min-width:15px;height:15px;border-radius:10px;background:var(--fonu-error);color:white;font-size:10px;font-weight:600;line-height:15px;text-align:center;padding:0 3px;pointer-events:none}
+.notification-pop{width:min(360px,calc(100vw - 48px));gap:10px}.notification-head,.notice-tabs{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px}.notice-tabs{justify-content:flex-start;flex-wrap:wrap}.notice-tabs>:last-child{margin-left:auto}.notification-list{max-height:min(420px,55vh);overflow:auto;overscroll-behavior:contain}.notice-row{display:flex;width:100%;align-items:flex-start;gap:10px;text-align:left;padding:12px 6px;border:0;border-top:1px solid var(--fonu-border);background:transparent;color:var(--fonu-text);cursor:pointer;font:inherit;border-radius:6px}.notice-row:hover,.notice-row:focus-visible,.notice-row.notice-new{background:var(--fonu-bg-muted)}.notice-row:disabled{cursor:wait}.notice-icon{flex:0 0 34px;height:34px;display:grid;place-items:center;border-radius:8px;background:var(--fonu-bg-muted);color:var(--fonu-text-secondary)}.notice-icon.notice-danger{color:var(--fonu-error)}.notice-icon.notice-success{color:var(--fonu-brand)}.notice-icon.notice-warn{color:var(--fonu-warning,var(--fonu-text-secondary))}.notice-body{flex:1;min-width:0;display:flex;flex-direction:column}.notice-title{display:flex;align-items:center;gap:6px;justify-content:space-between}.notice-dot{height:7px;width:7px;border-radius:50%;background:var(--fonu-brand);flex-shrink:0}.notice-arrow{align-self:center;color:var(--fonu-text-secondary);flex-shrink:0}.notification-pop .notice-detail{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.notice-more{display:block;margin:8px auto}.notice-footer{border-top:1px solid var(--fonu-border)}.notification-list>p{padding:16px;text-align:center}
 </style>

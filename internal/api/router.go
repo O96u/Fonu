@@ -217,6 +217,8 @@ func NewRouter(deps Deps) http.Handler {
  protect("GET /api/settings/notify/history",notifyHandler.History)
  protect("GET /api/notifications",notifyHandler.Inbox)
  protect("POST /api/notifications/read",notifyHandler.ReadInbox)
+ protect("POST /api/notifications/read-all",notifyHandler.ReadAllInbox)
+ protect("DELETE /api/notifications/read",notifyHandler.ClearReadInbox)
 	protect("GET /api/logs/summary", r.logsHandler.Summary)
  protect("GET /api/logs/history", r.logsHandler.History)
  protect("DELETE /api/logs/waf", r.logsHandler.ClearWAF)

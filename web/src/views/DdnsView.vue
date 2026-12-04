@@ -369,6 +369,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   NAlert,
   NButton,
@@ -420,6 +421,7 @@ const DRAFT_KEY = '__draft__'
 const DNSHE_KEY_PREFIX = 'dnshe:'
 
 const message = useMessage()
+const noticeRoute=useRoute()
 const dialog = useDialog()
 const configs = ref<DDNSConfig[]>([])
 const loading = ref(false)
@@ -1131,7 +1133,8 @@ async function init() {
   }
   refreshPublicIP()
   refreshLiveDNS()
-  void loadDnsheAccounts()
+  await loadDnsheAccounts()
+  applyNoticeTask()
   try {
     const frp = await api.getFRP()
     frpEnabled.value = frp.enabled
@@ -1561,6 +1564,18 @@ function confirmDeleteRecord(row: DDNSConfig, record: DDNSDomainRecord) {
   })
 }
 
+function applyNoticeTask(){
+ if(noticeRoute.name!=='ddns'||typeof noticeRoute.query.task!=='string'||loading.value)return
+ const id=Number(noticeRoute.query.task)
+ if(!Number.isSafeInteger(id)||id<=0)return
+ const row=configs.value.find(c=>c.id===id)
+ if(!row){if(!loadError.value)message.warning('对应 DDNS 任务已不存在，请查看任务列表');return}
+ if(taskEditMode.value!==null||providerDraft.value||recordEditing.value){message.warning('请先完成当前编辑，再打开通知中的任务');return}
+ const account=dnsheAccounts.value.find(acc=>dnsheLinkedConfigs(acc).some(c=>c.id===id))
+ if(account){selectedKey.value=dnsheAccountKey(account.id);dnsheTab.value='records'}else selectedKey.value=String(id)
+ detailCollapsed.value=false
+}
+watch(()=>noticeRoute.fullPath,applyNoticeTask)
 onMounted(init)
 </script>
 

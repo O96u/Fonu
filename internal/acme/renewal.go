@@ -69,7 +69,7 @@ func(s *Service)saveRenewal(ctx context.Context,domain string,st certstore.Renew
 }
 func(s *Service)renewalNotice(ctx context.Context,domain,stage,detail string){
  s.logger.Warn("certificate renewal stage failed","domain",domain,"stage",stage,"reason",detail)
- if s.notify!=nil&&ctx.Err()==nil{s.notify.AlertOnce(ctx,notify.EventCertRenewFailure,"证书续签或同步失败",domain+"："+detail,domain+":"+stage,6*time.Hour)}
+ if s.notify!=nil&&ctx.Err()==nil{s.notify.AlertResourceOnce(ctx,notify.EventCertRenewFailure,"证书续签或同步失败",domain+"："+detail,domain,"",domain+":"+stage,6*time.Hour)}
 }
 func(s *Service)renewLocked(ctx context.Context,rec certstore.Record,ca string,ops renewalActions)(certstore.Record,error){
  if err:=ctx.Err();err!=nil{return rec,err}
@@ -143,7 +143,7 @@ func(s *Service)finishRenewal(ctx context.Context,rec certstore.Record,ops renew
  if st.HasPendingStages(){return rec,fmt.Errorf("%s",detail)}
  if s.notify!=nil&&ctx.Err()==nil&&rec.ACMECA!="imported"&&st.Origin!="apply"&&st.Origin!="deploy"{
   expires:="未知";if rec.ExpiresAt!=nil{expires=rec.ExpiresAt.Local().Format("2006-01-02")}
-  s.notify.Alert(ctx,notify.EventCertRenewSuccess,"证书续签成功",fmt.Sprintf("%s 已完成签发、网关发布及已配置部署，到期 %s",rec.Domain,expires))
+  s.notify.AlertResource(ctx,notify.EventCertRenewSuccess,"证书续签成功",fmt.Sprintf("%s 已完成签发、网关发布及已配置部署，到期 %s",rec.Domain,expires),rec.Domain,"")
  }
  return rec,nil
 }
@@ -167,7 +167,7 @@ func(s *Service)tickWithActions(ctx context.Context,ops renewalActions)error{
    due:=renewalDue(rec,threshold,now)
    if due&&s.notify!=nil{
     msg:=fmt.Sprintf("%s 即将到期：%s",rec.Domain,rec.ExpiresAt.Local().Format("2006-01-02 15:04"))
-    s.notify.AlertOnce(ctx,notify.EventCertExpiry,"证书即将到期",msg,rec.Domain+":"+now.Format("2006-01-02"),48*time.Hour)
+    s.notify.AlertResourceOnce(ctx,notify.EventCertExpiry,"证书即将到期",msg,rec.Domain,"",rec.Domain+":"+now.Format("2006-01-02"),48*time.Hour)
    }
    // Avoid repeated successful orders for certificates shorter-lived than the threshold.
    recentlyIssued:=rec.Renewal.CompletedAt!=nil&&rec.ExpiresAt!=nil&&rec.ExpiresAt.After(now.Add(24*time.Hour))&&rec.Renewal.CompletedAt.Add(24*time.Hour).After(now)

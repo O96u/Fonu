@@ -19,10 +19,10 @@ func(s *Service) cachedAccessConfig(ctx context.Context)(RuntimeConfig,error){
  view,err:=s.store.Load(ctx);if err!=nil{return RuntimeConfig{},err};cfg:=view.Runtime("","","")
  s.accessConfig=cfg;s.accessConfigUntil=now.Add(5*time.Second);return cfg,nil
 }
-func(s *Service) enqueueAlert(event,title,detail string){
+func(s *Service) enqueueAlert(event,title,detail string,ips ...string){
  // Persist before returning; no goroutine queue can silently drop local events.
  // The persistent outbox handles slow third-party I/O separately.
- if s.historyDB!=nil{s.Alert(context.Background(),event,title,detail);return}
+ if s.historyDB!=nil{ip:="";if len(ips)>0{ip=ips[0]};s.AlertResource(context.Background(),event,title,detail,"",ip);return}
  select{case s.alertSlots<-struct{}{}:go func(){defer func(){<-s.alertSlots}();s.Alert(context.Background(),event,title,detail)}();default:}
 }
 func publicAttackIP(raw string)(string,bool){
@@ -59,5 +59,5 @@ func(s *Service) ObserveAttack(ctx context.Context,entry logstore.AccessEntry,no
  if s==nil||s.store==nil{return}
  cfg,err:=s.cachedAccessConfig(ctx);if err!=nil||(!cfg.OnScan&&!cfg.OnCC){return}
  s.securityMu.Lock();alerts:=s.securityState.observe(entry,now,cfg.OnScan&&!entry.WAFHit,cfg.OnCC);s.securityMu.Unlock()
- for _,a:=range alerts{s.enqueueAlert(a.event,a.title,a.detail)}
+ for _,a:=range alerts{if a.event==EventScan{s.enqueueAlert(a.event,a.title,a.detail,entry.ClientIP)}else{s.enqueueAlert(a.event,a.title,a.detail)}}
 }

@@ -559,7 +559,7 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 			if localSaveOnly {
 				title = "DDNS 同步状态保存失败"
 			}
-			s.notify.Alert(ctx, notify.EventDDNSFailure, title, cfg.RootDomain+": "+runErr.Error())
+			s.notify.AlertResource(ctx, notify.EventDDNSFailure, title, cfg.RootDomain+": "+runErr.Error(),fmt.Sprint(cfg.ID),"")
 		}
 	}()
 
@@ -627,7 +627,7 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 		overallStatus = "warning"
 		overallError = fmt.Sprintf("%d 个域名存在地址族同步失败；其他记录已独立处理", errCount)
 		lastErr = nil
- if s.notify!=nil{s.notify.Alert(ctx,notify.EventDDNSFailure,"DDNS 部分更新失败",cfg.RootDomain+": "+overallError)}
+ if s.notify!=nil{s.notify.AlertResource(ctx,notify.EventDDNSFailure,"DDNS 部分更新失败",cfg.RootDomain+": "+overallError,fmt.Sprint(cfg.ID),"")}
 	}
 	// Persist synchronization before sending, so a slow notification cannot
 	// prevent the DNS result from being visible in the task.
@@ -640,7 +640,7 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 			msg:=formatDNSChanges(cfg.RootDomain,changes)
 			if overallStatus!="ok"{msg+="\n同步状态："+overallError}
 			if persistErr!=nil{msg+="\nDNS 已修改，但本地状态保存失败，请检查系统日志。"}
-			s.notify.Alert(ctx,notify.EventDDNSIPChange,"DDNS 记录已同步",msg)
+			s.notify.AlertResource(ctx,notify.EventDDNSIPChange,"DDNS 记录已同步",msg,fmt.Sprint(cfg.ID),"")
 		}else{s.logger.Warn("ddns notification service unavailable","domain",cfg.RootDomain)}
 	}
 	if persistErr != nil {

@@ -20,6 +20,9 @@ type Notice struct{
  Detail string `json:"detail"`
  Route string `json:"route"`
  ReadAt string `json:"read_at"`
+ Resource string `json:"resource,omitempty"`
+ IP string `json:"ip,omitempty"`
+ Count int `json:"count"`
 }
 type Inbox struct{
  Rows []Notice `json:"rows"`
@@ -44,19 +47,33 @@ func noticeFor(event,title,detail string)Notice{
  }
  return Notice{At:time.Now().UTC().Format(time.RFC3339Nano),Event:event,Title:noticeText(title,120),Detail:noticeText(detail,1500),Route:route}
 }
+func withNoticeTarget(n Notice, resource, ip string) Notice {
+ n.Resource=noticeText(resource,253)
+ if addr,err:=netip.ParseAddr(ip);err==nil{n.IP=addr.Unmap().String()}
+ return n
+}
 func insertNotice(ctx context.Context,tx *sql.Tx,n Notice)error{
- if _,err:=tx.ExecContext(ctx,"INSERT INTO notification_inbox(at,event,title,detail,route) VALUES(?,?,?,?,?)",n.At,n.Event,n.Title,n.Detail,n.Route);err!=nil{return err}
- _,err:=tx.ExecContext(ctx,"DELETE FROM notification_inbox WHERE id <= (SELECT id FROM notification_inbox ORDER BY id DESC LIMIT 1 OFFSET ?)",inboxLimit);return err
+ // Coalesce repeated identical unread task failures locally; external delivery
+ // remains governed by its existing event/dedup policy.
+ if n.Resource!="" && n.Event==EventDDNSFailure {
+  res,err:=tx.ExecContext(ctx,`UPDATE notification_inbox SET count=count+1 WHERE id=(SELECT id FROM notification_inbox WHERE event=? AND resource=? AND title=? AND detail=? AND read_at='' AND julianday(at)>=julianday(?) ORDER BY id DESC LIMIT 1)`,n.Event,n.Resource,n.Title,n.Detail,time.Now().UTC().Add(-5*time.Minute).Format(time.RFC3339Nano))
+  if err!=nil{return err};affected,err:=res.RowsAffected();if err!=nil{return err};if affected>0{return nil}
+ }
+ if _,err:=tx.ExecContext(ctx,"INSERT INTO notification_inbox(at,event,title,detail,route,resource,ip) VALUES(?,?,?,?,?,?,?)",n.At,n.Event,n.Title,n.Detail,n.Route,n.Resource,n.IP);err!=nil{return err}
+ // Prefer retaining unread notices; enforce the hard bound even if all are unread.
+ _,err:=tx.ExecContext(ctx,`DELETE FROM notification_inbox WHERE id IN (SELECT id FROM notification_inbox ORDER BY (read_at='') DESC,id DESC LIMIT -1 OFFSET ?)`,inboxLimit);return err
 }
 func(s *Service)Inbox(ctx context.Context)(Inbox,error){return s.InboxPage(ctx,0)}
-func(s *Service)InboxPage(ctx context.Context,before int64)(Inbox,error){
+func(s *Service)InboxPage(ctx context.Context,before int64)(Inbox,error){return s.ListInbox(ctx,before,100,false)}
+func(s *Service)ListInbox(ctx context.Context,before int64,limit int,unreadOnly bool)(Inbox,error){
  result:=Inbox{Rows:[]Notice{}}
+ if before<0||limit<1||limit>100{return result,fmt.Errorf("invalid notification page")}
  if s.historyDB==nil{return result,nil}
  tx,err:=s.historyDB.BeginTx(ctx,&sql.TxOptions{ReadOnly:true});if err!=nil{return result,err};defer tx.Rollback()
  if err=tx.QueryRowContext(ctx,"SELECT COUNT(*) FROM notification_inbox WHERE read_at=''").Scan(&result.Unread);err!=nil{return result,err}
- rows,err:=tx.QueryContext(ctx,"SELECT id,at,event,title,detail,route,read_at FROM notification_inbox WHERE (?=0 OR id<?) ORDER BY id DESC LIMIT 101",before,before);if err!=nil{return result,err}
- for rows.Next(){var n Notice;if err=rows.Scan(&n.ID,&n.At,&n.Event,&n.Title,&n.Detail,&n.Route,&n.ReadAt);err!=nil{rows.Close();return result,err};result.Rows=append(result.Rows,n)}
- err=rows.Err();rows.Close();if err!=nil{return result,err};if len(result.Rows)>100{result.Rows=result.Rows[:100];result.NextBefore=result.Rows[99].ID};return result,tx.Commit()
+ rows,err:=tx.QueryContext(ctx,"SELECT id,at,event,title,detail,route,read_at,resource,ip,count FROM notification_inbox WHERE (?=0 OR id<?) AND (?=0 OR read_at='') ORDER BY id DESC LIMIT ?",before,before,unreadOnly,limit+1);if err!=nil{return result,err}
+ for rows.Next(){var n Notice;if err=rows.Scan(&n.ID,&n.At,&n.Event,&n.Title,&n.Detail,&n.Route,&n.ReadAt,&n.Resource,&n.IP,&n.Count);err!=nil{rows.Close();return result,err};result.Rows=append(result.Rows,n)}
+ err=rows.Err();rows.Close();if err!=nil{return result,err};if len(result.Rows)>limit{result.Rows=result.Rows[:limit];result.NextBefore=result.Rows[limit-1].ID};return result,tx.Commit()
 }
 // Acknowledge exactly the displayed rows, not unseen older notifications.
 func(s *Service)ReadInboxIDs(ctx context.Context,ids []int64)(int,error){
@@ -65,6 +82,22 @@ func(s *Service)ReadInboxIDs(ctx context.Context,ids []int64)(int,error){
  tx,err:=s.historyDB.BeginTx(ctx,nil);if err!=nil{return 0,err};defer tx.Rollback()
  at:=time.Now().UTC().Format(time.RFC3339Nano)
  for _,id:=range ids{if id<=0{return 0,fmt.Errorf("invalid notification ID")};if _,err=tx.ExecContext(ctx,"UPDATE notification_inbox SET read_at=? WHERE id=? AND read_at=''",at,id);err!=nil{return 0,err}}
+ var unread int;if err=tx.QueryRowContext(ctx,"SELECT COUNT(*) FROM notification_inbox WHERE read_at=''").Scan(&unread);err!=nil{return 0,err};return unread,tx.Commit()
+}
+// ReadAllInbox and ClearReadInbox affect only the station inbox.
+func(s *Service)ReadAllInbox(ctx context.Context)(int,error){
+ return s.changeInbox(ctx,"UPDATE notification_inbox SET read_at=? WHERE read_at=''",time.Now().UTC().Format(time.RFC3339Nano))
+}
+func(s *Service)ClearReadInbox(ctx context.Context)(int,error){
+ return s.changeInbox(ctx,"DELETE FROM notification_inbox WHERE read_at<>''")
+}
+func(s *Service)CleanupInbox(ctx context.Context)error{
+ _,err:=s.changeInbox(ctx,"DELETE FROM notification_inbox WHERE read_at<>'' AND julianday(read_at)<julianday(?)",time.Now().UTC().AddDate(0,0,-30).Format(time.RFC3339Nano));return err
+}
+func(s *Service)changeInbox(ctx context.Context,query string,args ...any)(int,error){
+ if s.historyDB==nil{return 0,nil}
+ tx,err:=s.historyDB.BeginTx(ctx,nil);if err!=nil{return 0,err};defer tx.Rollback()
+ if _,err=tx.ExecContext(ctx,query,args...);err!=nil{return 0,err}
  var unread int;if err=tx.QueryRowContext(ctx,"SELECT COUNT(*) FROM notification_inbox WHERE read_at=''").Scan(&unread);err!=nil{return 0,err};return unread,tx.Commit()
 }
 // Baseline and local notification commit together; failed probes preserve
@@ -96,6 +129,8 @@ func(s *Service)CredentialWarning(ctx context.Context,labels []string)error{
  if s==nil||s.historyDB==nil||len(labels)==0{return nil}
  n:=noticeFor("credential_health","加密凭据需要重新配置","以下已保存凭据无法解密："+strings.Join(labels,"、")+"。请在对应功能页面重新填写。备份中会保留原始密文。")
  n.Route="settings"
+ // Only infer module from trusted scanner labels, not provider error text.
+ module:="";for _,label:=range labels{kind:="";switch{case strings.HasPrefix(label,"FRP "):kind="frp";case strings.HasPrefix(label,"DNSHE "),strings.HasPrefix(label,"DDNS "):kind="ddns";case strings.HasPrefix(label,"SSH "),strings.HasPrefix(label,"证书"):kind="certificates";case strings.HasPrefix(label,"SMTP "),strings.HasPrefix(label,"Webhook "),strings.HasPrefix(label,"Telegram "):kind="notify"};if kind==""||(module!=""&&module!=kind){module="";break};module=kind};n.Resource=module
  tx,err:=s.historyDB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  var count int
  if err=tx.QueryRowContext(ctx,"SELECT count(*) FROM notification_inbox WHERE event=? AND detail=? AND at>=?",n.Event,n.Detail,time.Now().UTC().Add(-24*time.Hour).Format(time.RFC3339Nano)).Scan(&count);err!=nil{return err}

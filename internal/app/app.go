@@ -195,7 +195,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	if intervalMinutes <= 0 {
 		intervalMinutes = 5
 	}
- maintenanceFailed:=func(ctx context.Context,key,title string,err error){if err!=nil&&ctx.Err()!=context.Canceled{notifySvc.AlertOnce(ctx,notify.EventMaintenanceFailure,title,"自动维护任务未完成，请查看系统日志。",key,6*time.Hour)}}
+ maintenanceFailed:=func(ctx context.Context,key,title string,err error){if err!=nil&&ctx.Err()!=context.Canceled{notifySvc.AlertResourceOnce(ctx,notify.EventMaintenanceFailure,title,"自动维护任务未完成，请查看系统日志。",key,"",key,6*time.Hour)}}
  firstGeoRefresh:=true
  	sched := scheduler.New(
         scheduler.Job{Name:"geo_database",Interval:24*time.Hour,Timeout:5*time.Minute,RunErr:func(ctx context.Context)(err error){
@@ -214,6 +214,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
  return backupSvc.AutoBackup(ctx,keep)
  }},
         scheduler.Job{Name:"notification_outbox",Interval:5*time.Second,Timeout:45*time.Second,RunErr:notifySvc.DrainOutbox},
+        scheduler.Job{Name:"notification_inbox_cleanup",Interval:24*time.Hour,Timeout:30*time.Second,RunErr:notifySvc.CleanupInbox},
 		scheduler.Job{Name: "session_cleanup", Interval: time.Hour, Timeout: 30*time.Second, Run: authSvc.CleanupSessions},
         scheduler.Job{Name:"log_archive_retention",Interval:time.Hour,Timeout:30*time.Second,RunErr:func(ctx context.Context)error{
           days,err:=settingsStore.GetInt(ctx,settings.KeyLogRetentionDays);if err!=nil{return err};if days<1||days>365{return fmt.Errorf("invalid log retention days")}

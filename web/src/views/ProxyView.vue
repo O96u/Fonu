@@ -362,6 +362,7 @@ const router=useRouter()
 const route=useRoute()
 const wafEventRules=ref<number[]>([])
 const showGatewayDiagnostics=ref(route.query.diagnostics==='1')
+watch(()=>route.fullPath,()=>{if(route.name==='proxies'&&route.query.diagnostics==='1')showGatewayDiagnostics.value=true})
 function closeGatewayDiagnostics(){showGatewayDiagnostics.value=false;if(route.query.diagnostics==='1'){const query={...route.query};delete query.diagnostics;void router.replace({name:'proxies',query})}}
 const message = useMessage()
 type ProxyPresentation = 'service' | 'port'

@@ -140,10 +140,19 @@ func(s *Service) Alert(ctx context.Context,event,title,message string){
 // AlertOnce records the notice and pending third-party delivery in one
 // transaction. The external transport is never called on the production event path.
 func(s *Service)AlertOnce(ctx context.Context,event,title,message,key string,ttl time.Duration){
+ s.alertTarget(ctx,event,title,message,key,ttl,"","")
+}
+func(s *Service)AlertResource(ctx context.Context,event,title,message,resource,ip string){
+ s.alertTarget(ctx,event,title,message,"",0,resource,ip)
+}
+func(s *Service)AlertResourceOnce(ctx context.Context,event,title,message,resource,ip,key string,ttl time.Duration){
+ s.alertTarget(ctx,event,title,message,key,ttl,resource,ip)
+}
+func(s *Service)alertTarget(ctx context.Context,event,title,message,key string,ttl time.Duration,resource,ip string){
  if s==nil||s.store==nil{return}
  c,cancel:=context.WithTimeout(context.WithoutCancel(ctx),5*time.Second);defer cancel()
  if s.historyDB==nil{s.deliver(c,event,title,message,"");return}
- if err:=s.persistEvent(c,event,title,message,key,ttl);err!=nil{s.logger.Error("notification persistence failed","event",event,"error",err.Error())}
+ if err:=s.persistEvent(c,event,title,message,key,ttl,resource,ip);err!=nil{s.logger.Error("notification persistence failed","event",event,"error",err.Error())}
 }
 // Return true when delivery is terminal (including a disabled/replaced channel).
 func(s *Service) deliver(sendCtx context.Context,event,title,message,expectedChannel string)bool{
@@ -251,7 +260,7 @@ func (s *Service) recordThresholdHit(
 	if !shouldAlert {
 		return
 	}
-	s.enqueueAlert(event,title,messageFn(ip, windowSec, count, threshold))
+	s.enqueueAlert(event,title,messageFn(ip, windowSec, count, threshold),ip)
 }
 
 func (s *Service) SendTest(ctx context.Context, in TestInput) error {

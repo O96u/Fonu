@@ -256,6 +256,7 @@ function previousPage(){offset.value=Math.max(0,offset.value-pageSize.value);cle
 function nextPage(){offset.value+=pageSize.value;clearRows();void loadHistory()}
 function applyRoute(){
  tab.value=resolveTab(route.query.tab)
+ if(tab.value==='system')filters.system.keyword=typeof route.query.keyword==='string'?route.query.keyword:''
  if(tab.value==='access'){
   filters.access.requestId=typeof route.query.request_id==='string'?route.query.request_id:''
   filters.access.ip=typeof route.query.ip==='string'?route.query.ip:''

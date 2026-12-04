@@ -654,6 +654,8 @@
 
 <script setup lang="ts">
 import { computed, h, onMounted, onUnmounted, reactive, ref, watch, type VNode } from 'vue'
+import { useRoute } from 'vue-router'
+const noticeRoute=useRoute()
 import {
   NAlert,
   NModal,
@@ -1922,7 +1924,12 @@ async function submitImport(){
  }finally{importing.value=false}
 }
 
-onMounted(load)
+function applyNoticeCertificate(){
+ if(noticeRoute.name!=='certificates'||typeof noticeRoute.query.certificate!=='string'||loading.value||loadError.value)return
+ openAssociatedCertificate(noticeRoute.query.certificate)
+}
+watch(()=>noticeRoute.fullPath,applyNoticeCertificate)
+onMounted(async()=>{await load();applyNoticeCertificate()})
 onUnmounted(stopApplyStream)
 </script>
 

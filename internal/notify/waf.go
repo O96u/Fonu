@@ -28,7 +28,7 @@ func(s *Service)ObserveWAF(ctx context.Context,id int64,name,ip,reason string,bl
  s.wafMu.Lock();defer func(){s.wafMu.Unlock();select{case s.wafWake<-struct{}{}:default:}}()
  if ban&&cfg.OnWAFBan{
   if len(s.wafBanPending)<wafPendingLimit{
-   s.wafBanPending=append(s.wafBanPending,noticeFor(EventWAFBan,"WAF 临时封禁",fmt.Sprintf("服务：%s（#%d），来源 IP：%s。已达到自动封禁条件。",name,id,ip)))
+   s.wafBanPending=append(s.wafBanPending,withNoticeTarget(noticeFor(EventWAFBan,"WAF 临时封禁",fmt.Sprintf("服务：%s（#%d），来源 IP：%s。已达到自动封禁条件。",name,id,ip)),fmt.Sprint(id),ip))
   }else{s.wafDropped++}
  }
  if !cfg.OnWAFBlock{return}
@@ -100,7 +100,7 @@ func(s *Service)persistWAFBatch(ctx context.Context,cfg RuntimeConfig,entries []
    if errors.Is(err,sql.ErrNoRows){dropped+=uint64(e.count);continue}
    if err!=nil{return 0,err}
    if count==e.count-1{
-    if err=insertEvent(ctx,tx,noticeFor(EventWAFBlock,"WAF 已拒绝请求",fmt.Sprintf("服务：%s（#%d），来源 IP：%s，原因：%s。",e.firstName,e.id,e.firstIP,e.firstReason)),cfg);err!=nil{return 0,err}
+    if err=insertEvent(ctx,tx,withNoticeTarget(noticeFor(EventWAFBlock,"WAF 已拒绝请求",fmt.Sprintf("服务：%s（#%d），来源 IP：%s，原因：%s。",e.firstName,e.id,e.firstIP,e.firstReason)),fmt.Sprint(e.id),e.firstIP),cfg);err!=nil{return 0,err}
    }
   }
  }
@@ -138,7 +138,7 @@ func(s *Service)flushWAFWindow(ctx context.Context,cfg RuntimeConfig)(bool,error
  err=tx.QueryRowContext(ctx,`DELETE FROM notification_waf_window WHERE service_id=(SELECT service_id FROM notification_waf_window WHERE due_at<=? ORDER BY due_at,service_id LIMIT 1) RETURNING service_id,count,name,ip,reason`,time.Now().Unix()).Scan(&id,&count,&name,&ip,&reason)
  if errors.Is(err,sql.ErrNoRows){return false,nil};if err!=nil{return false,err}
  if count>0&&cfg.OnWAFBlock{
-  if err=insertEvent(ctx,tx,noticeFor(EventWAFBlock,"WAF 拒绝请求汇总",fmt.Sprintf("服务：%s（#%d），新增拒绝 %d 次，最近来源 IP：%s，原因：%s。",name,id,count,ip,reason)),cfg);err!=nil{return false,err}
+  if err=insertEvent(ctx,tx,withNoticeTarget(noticeFor(EventWAFBlock,"WAF 拒绝请求汇总",fmt.Sprintf("服务：%s（#%d），新增拒绝 %d 次，最近来源 IP：%s，原因：%s。",name,id,count,ip,reason)),fmt.Sprint(id),""),cfg);err!=nil{return false,err}
   if _,err=tx.ExecContext(ctx,"INSERT INTO notification_waf_window(service_id,due_at,count,name,ip,reason) VALUES(?,?,0,?,?,?)",id,time.Now().Add(wafNoticeWindow).Unix(),name,ip,reason);err!=nil{return false,err}
  }
  return true,tx.Commit()
