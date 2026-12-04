@@ -41,13 +41,13 @@ try {
    case '/api/settings':data={theme:'light',timezone:'Asia/Shanghai',waf_default_mode:'detect'};break
    case '/api/waf/summary':data={from:now,to:now,detect:1,block:0,whitelist:0,trend:[],categories:[]};break
    case '/api/waf/bans':data=[];break
-   case '/api/status':assert.equal(url.searchParams.get('local'),'1');data={public_ipv4:'',public_ipv6:'',public_ip_source:'none',ddns_status:'ok',ddns_count:0,certificate_status:'ok',certificate_count:1,certificate_days:15,proxy_count:1,gateway_status:'running',requests_hourly:[],request_today:1200,error_today:0,avg_response_ms:20,started_at:now,uptime_seconds:1000};break
+   case '/api/status':assert.equal(url.searchParams.get('local'),'1');data={public_ipv4:'',public_ipv6:'',public_ip_source:'none',ddns_status:'ok',ddns_count:0,certificate_status:'ok',certificate_count:1,certificate_days:15,proxy_count:2,gateway_status:'running',requests_hourly:[],request_today:1200,error_today:0,avg_response_ms:20,started_at:now,uptime_seconds:1000};break
    case '/api/public-ip':initialIPPending=true;await firstIPGate;initialIPPending=false;data={public_ipv4:'192.0.2.1',public_ipv6:'2001:db8::1',checked_at:now};break
    case '/api/analytics/overview':data={...analytics,range:url.searchParams.get('range')||'1h',series:{...analytics.series,granularity:url.searchParams.get('range')==='24h'?'hour':url.searchParams.get('range')==='7d'?'rolling_day':'minute'}};break
    case '/api/analytics/detail':assert.equal(url.searchParams.get('at'),now);data={from:now,to:now,total:1,rows:[{at:now,client_ip:'192.0.2.10',geo:'中国',service:'demo-service',path:'/',status:403,kind:'blocked',requests:2}]};break
    case '/api/runtime':data={uptime_seconds:1000,rss_bytes:40000000,heap_bytes:4000000,goroutines:25,versions:{fonu:'2.0.0',go:'go1.27.4',nginx:'1.30.8',frpc:'0.72.0'},processes:{},nginx_errors:[]};break
    case '/api/certificates':data=[{id:1,domain:'demo.example.com',days_left:15,status:'ok'}];break
-   case '/api/proxies':data=[{id:1,enabled:true,security:{waf_mode:'inherit'}}];break
+   case '/api/proxies':data=[{id:1,enabled:true,name:'demo-service',domain:'demo.example.com',upstream:'http://192.0.2.20:8080',listen_port:8080,listen_ipv4:true,listen_ipv6:false,hosts:[{id:1,hostname:'demo.example.com'}],https_enabled:false,http_redirect:false,sort_order:0,created_at:now,updated_at:now,security:{waf_mode:'inherit'}},{id:2,enabled:true,security:{waf_mode:'inherit'}}];break
    case '/api/ddns':case '/api/dnshe/accounts':data=[];break
    case '/api/ddns/network':data={config:{ipv4_sources:['https://example.test/v4'],ipv6_sources:['https://example.test/v6'],public_dns:'system'},defaults:{ipv4_sources:['https://example.test/v4'],ipv6_sources:['https://example.test/v6'],public_dns:'system'}};break
    case '/api/ddns/network/test':data={public_ipv4:'8.8.4.4',public_ipv6:'',ipv6_error:'探测超时',elapsed_ms:1200};break
@@ -67,6 +67,11 @@ try {
  assert.equal(await page.locator('.sider-footer').getByText('运行中',{exact:true}).count(),0)
  assert.equal(await page.locator('.sider-footer__version-chip').count(),1)
  await page.getByTestId('dashboard-recent').getByText('demo-service',{exact:true}).waitFor()
+ // A valid service must render even when another enabled proxy has missing metadata.
+ const serviceRank=page.getByTestId('dashboard-service-rank')
+ await serviceRank.getByText('demo-service',{exact:true}).waitFor()
+ assert.equal(await serviceRank.locator('.service-rank').count(),1)
+ assert.deepEqual(errors,[])
  assert.equal(await page.locator('.rank-placeholder').count(),0)
  assert.equal(await page.locator('.stats-row .stat-card').count(),3)
  const ranges=page.getByRole('tablist',{name:'时间范围'})
@@ -190,5 +195,5 @@ try {
  const feedbackBox=await feedback.boundingBox()
  assert.ok(feedbackBox&&feedbackBox.y+feedbackBox.height<=800,JSON.stringify(feedbackBox))
  assert.deepEqual(errors,[])
-} catch(e){if(page)await page.screenshot({path:'ui-screenshots/dashboard-failure.png',fullPage:true}).catch(()=>{});throw e}
+} catch(e){if(page){await page.screenshot({path:'ui-screenshots/dashboard-failure.png',fullPage:true}).catch(()=>{});console.error('Dashboard page errors:',await page.evaluate(()=>({url:location.href,cards:[...document.querySelectorAll('.fonu-card__title')].map(e=>e.textContent)})).catch(()=>null));}throw e}
 finally{await browser?.close();server.kill()}

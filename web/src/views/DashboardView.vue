@@ -255,8 +255,12 @@ const serviceIconRules = computed(() => {
   const result = new Map<string, number>()
   const duplicates = new Set<string>()
   for (const rule of iconRules.value) {
-    if (!rule.enabled) continue
-    const label = rule.name.trim() || rule.domain.trim() || rule.upstream.trim()
+    if (!rule?.enabled || !Number.isSafeInteger(rule.id) || rule.id <= 0) continue
+    // Icon enrichment must not break analytics rendering if an older or
+    // incomplete API response omits a descriptive field.
+    const label = [rule.name, rule.domain, rule.upstream]
+      .map(value => typeof value === 'string' ? value.trim() : '')
+      .find(Boolean)
     if (!label) continue
     if (result.has(label)) duplicates.add(label)
     else result.set(label, rule.id)
