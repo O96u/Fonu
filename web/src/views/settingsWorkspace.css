@@ -663,6 +663,7 @@
 .notify-subnav{justify-content:flex-start;gap:24px;padding:0 4px;border:0;border-bottom:1px solid var(--fonu-border);border-radius:0;background:transparent;flex-wrap:nowrap;overflow-x:auto}
 .notify-subnav button{flex:0 0 auto;white-space:nowrap;padding:10px 2px 11px;border-radius:0;border-bottom:2px solid transparent}
 .notify-subnav button.is-active{background:transparent;color:var(--fonu-brand-text);border-bottom-color:var(--fonu-brand);font-weight:600}
+.notify-subnav-dirty{display:inline-block;flex:0 0 7px;width:7px;height:7px;border-radius:50%;background:var(--fonu-warning)}
 .notify-push-toggle{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--fonu-text);white-space:nowrap}
 .notify-event-grid{display:block;column-count:2;column-gap:16px}
 .notify-event-grid .notify-event-group{display:inline-block;box-sizing:border-box;width:100%;break-inside:avoid;margin:0 0 12px;padding:12px 14px;background:var(--fonu-surface)}

@@ -81,7 +81,7 @@
           </FonuCard>
         </div>
         <div v-else-if="settingsTab==='notify'" class="settings-grid settings-grid--single notify-workspace">
-          <nav class="notify-subnav" aria-label="通知管理分类"><button v-for="item in notifySections" :key="item.key" type="button" :data-testid="'notify-section-'+item.key" :aria-current="notifySection===item.key?'page':undefined" :class="{'is-active':notifySection===item.key}" :disabled="notifyTesting||saving" @click="switchNotifySection(item.key)">{{item.label}}<span v-if="item.key==='push'&&dirtyGroups.notify" class="dirty-dot" title="未保存修改"/></button></nav>
+          <nav class="notify-subnav" aria-label="通知管理分类"><button v-for="item in notifySections" :key="item.key" type="button" :data-testid="'notify-section-'+item.key" :aria-current="notifySection===item.key?'page':undefined" :class="{'is-active':notifySection===item.key}" :disabled="notifyTesting||saving" @click="switchNotifySection(item.key)"><span class="notify-subnav-label">{{item.label}}</span><span v-if="item.key==='push'&&dirtyGroups.notify" class="notify-subnav-dirty" role="img" aria-label="未保存修改" title="未保存修改"/></button></nav>
           <NotificationInbox v-if="notifySection==='inbox'"/>
           <NotifyHistory v-else-if="notifySection==='history'"/>
           <template v-else>
