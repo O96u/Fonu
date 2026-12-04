@@ -671,7 +671,7 @@ const categories = [
  {key:'acme',label:'ACME 证书',icon:LockClosedOutline,description:'自动续签、DNS 验证及 CA 凭据'},
  {key:'logs',label:'数据管理',icon:StatsChartOutline,description:'数据保留、访问统计与 IP 数据'},
  {key:'backup',label:'备份与恢复',icon:ServerOutline,description:'系统配置导出与恢复'},
- {key:'version',label:'关于 Fonu',icon:InformationCircleOutline,description:'当前版本、发布说明与版本更新'},
+ {key:'version',label:'关于 Fonu',icon:InformationCircleOutline,description:'应用介绍、开源项目与版本信息'},
 ] as const
 type SettingsGroup='general'|'notify'|'acme'|'logs'
 const saveGroups:SettingsGroup[]=['general','notify','acme','logs']

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { NButton } from 'naive-ui'
-import { GITHUB_RELEASES_URL } from '../constants/app'
+import { GITHUB_RELEASES_URL, GITHUB_REPO_URL } from '../constants/app'
+import logoImg from '../assets/brand/logo.png'
 import { normalizeVersion, renderReleaseMarkdown } from '../utils/version'
 import { useVersionUpdate } from '../composables/useVersionUpdate'
 import FonuCard from './FonuCard.vue'
@@ -15,7 +16,24 @@ onMounted(()=>void refreshVersion())
 </script>
 
 <template>
-  <FonuCard title="更新日志" subtitle="最近五次更新。更早的到 GitHub 看。" class="version-card">
+  <div class="about-workspace">
+  <FonuCard class="about-card" data-testid="fonu-about">
+    <div class="about-brand">
+      <img :src="logoImg" alt="" width="64" height="64" class="about-logo"/>
+      <div><h2>Fonu</h2><p>让 NAS 访问更简单</p></div>
+    </div>
+    <div class="about-intro">
+      <p>Fonu 是一款专为飞牛 fnOS 打造的轻量级开源反向代理管理工具。集成动态域名解析（DDNS）、HTTPS 证书管理、WAF 安全防护及 FRP 内网穿透，帮助用户轻松实现内网服务的域名访问与统一管理。</p>
+      <p>采用 Go 原生反向代理架构，提供简洁直观的可视化管理界面，让服务配置、证书续签、安全防护与日常运维更加便捷。</p>
+      <p>Fonu 致力于让家庭 NAS 与个人服务器的管理更简单，让每一项服务都能便捷地访问与管理。</p>
+    </div>
+    <div class="about-links">
+      <a :href="GITHUB_REPO_URL" target="_blank" rel="noopener noreferrer">GitHub 项目</a>
+      <a :href="GITHUB_REPO_URL+'/issues'" target="_blank" rel="noopener noreferrer">问题反馈</a>
+      <a :href="GITHUB_REPO_URL+'/blob/v3/LICENSE'" target="_blank" rel="noopener noreferrer">开源协议 · GPL-3.0</a>
+    </div>
+  </FonuCard>
+  <FonuCard title="版本信息" class="version-card">
     <div class="version-card__bar">
       <div class="version-card__current">
         <span class="version-card__current-label">当前版本</span>
@@ -29,24 +47,30 @@ onMounted(()=>void refreshVersion())
       </div>
     </div>
 
+    <p class="version-card__hint">{{ fromGitHub ? '仅检查当前版本所属发布线。' : checkFailed ? '暂未确认最新版本，请稍后重新检查。' : '正在获取版本信息。' }}</p>
+  </FonuCard>
+  <FonuCard title="更新日志" subtitle="最近五个版本的发布说明，点击版本展开查看。" class="version-card version-card--history">
+    <template #header><a class="version-card__update-link" :href="GITHUB_RELEASES_URL" target="_blank" rel="noopener noreferrer">全部版本 →</a></template>
     <p v-if="!notes.length" class="version-card__hint">{{ checking ? '正在读取 GitHub 更新说明…' : '暂无可用的更新说明，请重新检查或前往 GitHub 查看。' }}</p>
     <ol v-else class="version-card__list">
       <li v-for="item in renderedNotes" :key="item.version" class="version-card__item">
-        <div class="version-card__item-head">
-          <a class="version-card__tag" :href="item.url" target="_blank" rel="noreferrer">v{{ item.version }}</a>
-          <span v-if="item.date" class="version-card__date">{{ item.date }}</span>
-          <span v-if="sameVersion(item.version, currentVersion)" class="version-card__badge">当前版本</span>
-        </div>
-        <div class="version-card__md" v-html="item.html" />
+        <details class="version-card__release" data-testid="release-entry">
+          <summary class="version-card__item-head">
+            <span class="version-card__tag">v{{ item.version }}</span>
+            <span v-if="item.date" class="version-card__date">{{ item.date }}</span>
+            <span v-if="sameVersion(item.version, currentVersion)" class="version-card__badge">当前版本</span>
+            <span class="version-card__chevron" aria-hidden="true"></span>
+          </summary>
+          <div class="version-card__md" v-html="item.html" />
+          <a class="version-card__more" :href="item.url" target="_blank" rel="noopener noreferrer">在 GitHub 查看此版本 →</a>
+        </details>
       </li>
     </ol>
 
     <p v-if="currentIsOlder" class="version-card__hint">当前版本早于最近五次，已附在列表末尾。</p>
     <p class="version-card__hint">{{ fromGitHub ? '更新说明来自 GitHub Releases；仅检查当前版本所属发布线。' : checkFailed ? '暂未确认当前发布线最新版本；如有上次成功获取的说明则继续展示，可手动重新检查。' : '正在获取更新说明，暂不代表最新版本。' }}</p>
-    <a class="version-card__more" :href="GITHUB_RELEASES_URL" target="_blank" rel="noreferrer">
-      更早的更新在 GitHub Releases 查看
-    </a>
   </FonuCard>
+  </div>
 </template>
 
 <style scoped>
@@ -55,7 +79,7 @@ onMounted(()=>void refreshVersion())
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 0;
   min-width: 0;
   flex-wrap:wrap;
 }
@@ -101,11 +125,10 @@ onMounted(()=>void refreshVersion())
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 0;
 }
 
-.version-card__item {
-  padding-top: 14px;
+.version-card__item + .version-card__item {
   border-top: 1px solid var(--fonu-border);
 }
 
@@ -114,7 +137,15 @@ onMounted(()=>void refreshVersion())
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  cursor: pointer;
+  list-style: none;
+  padding: 12px 0;
 }
+.version-card__item-head::-webkit-details-marker{display:none}
+.version-card__item-head:focus-visible{outline:2px solid var(--fonu-brand);outline-offset:2px;border-radius:4px}
+.version-card__chevron{width:7px;height:7px;margin-left:auto;border-right:1.5px solid var(--fonu-text-secondary);border-bottom:1.5px solid var(--fonu-text-secondary);transform:rotate(45deg);margin-right:4px}
+.version-card__release[open] .version-card__chevron{transform:rotate(225deg)}
+.version-card__release[open]{padding-bottom:12px}
 
 .version-card__tag {
   font-weight: 650;
@@ -223,4 +254,16 @@ onMounted(()=>void refreshVersion())
 .version-card__more:hover {
   text-decoration: underline;
 }
+.about-workspace{display:grid;gap:12px;min-width:0}
+.about-brand{display:flex;align-items:center;gap:16px;margin-bottom:16px}
+.about-logo{object-fit:contain;flex-shrink:0}
+.about-brand h2{font-size:26px;font-weight:700;line-height:1.2;margin:0;color:var(--fonu-text)}
+.about-brand p{font-size:14px;color:var(--fonu-text-secondary);margin:5px 0 0}
+.about-intro{max-width:920px;color:var(--fonu-text-secondary);font-size:14px;line-height:1.85}
+.about-intro p{margin:0 0 10px}
+.about-intro p:last-child{margin-bottom:0}
+.about-links{display:flex;flex-wrap:wrap;gap:10px 20px;border-top:1px solid var(--fonu-border);margin-top:16px;padding-top:14px;font-size:13px}
+.about-links a{color:var(--fonu-brand-text);text-decoration:none}
+.about-links a:hover{text-decoration:underline}
+@media(max-width:520px){.about-brand{gap:12px}.about-logo{width:52px;height:52px}.about-brand h2{font-size:22px}.about-intro{font-size:13px}}
 </style>
