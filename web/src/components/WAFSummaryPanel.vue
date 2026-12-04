@@ -86,7 +86,7 @@ onMounted(()=>void refresh())
     <p v-else class="empty-analysis">{{loading?'正在读取统计…':'暂无法读取事件统计'}}</p>
    </n-spin>
   </FonuCard>
-  <div class="waf-bottom">
+  <div class="waf-bottom" :class="{'waf-bottom--with-engine':$slots.engine}">
    <FonuCard title="服务防护覆盖" subtitle="按实际生效模式统计 · 包含继承全局 · 不含停用服务">
      <template #header><router-link class="waf-link" :to="{name:'security',query:{tab:'services'}}">管理服务策略 →</router-link></template>
      <n-alert v-if="coverageError" type="warning" :bordered="false">{{coverageError}}</n-alert>
@@ -121,12 +121,12 @@ onMounted(()=>void refresh())
 .waf-summary-notes{border-top:1px solid var(--fonu-border);margin-top:12px;padding-top:8px}.waf-summary-notes p{margin:2px 0}
 .waf-link{font-size:12px;color:var(--fonu-brand-text);text-decoration:none}
 .period{margin:0 0 10px}.empty-analysis{min-height:200px;display:grid;place-items:center;color:var(--fonu-text-secondary);font-size:13px}
-.waf-bottom{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:12px;align-items:start}
+.waf-bottom{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}.waf-bottom--with-engine{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}
 .coverage-panel{display:grid;gap:12px}.coverage-top,.coverage-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--fonu-text-secondary)}
 .coverage-top strong{font-size:24px;color:var(--fonu-text);font-variant-numeric:tabular-nums}.coverage-bar{display:flex;height:9px;border-radius:6px;overflow:hidden;background:var(--fonu-bg-muted)}.coverage-bar>span{height:100%;flex-shrink:0}
 .mode-block{background:var(--fonu-brand)}.mode-detect{background:#d97706}.mode-off{background:#94a3b8}
 .coverage-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.coverage-modes>div{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 0;border-bottom:1px solid var(--fonu-border);font-size:12px}.coverage-modes span{display:flex;align-items:center;gap:6px}.coverage-modes i{width:8px;height:8px;border-radius:50%;flex-shrink:0}.coverage-modes strong{font-variant-numeric:tabular-nums}.coverage-hint{margin:0}
-@container(max-width:900px){.waf-metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 0}.waf-metric:nth-child(3){border:0}.waf-metric:nth-child(4){padding-left:0}.waf-bottom{grid-template-columns:minmax(0,1fr)}}
+@container(max-width:900px){.waf-metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 0}.waf-metric:nth-child(3){border:0}.waf-metric:nth-child(4){padding-left:0}.waf-bottom--with-engine{grid-template-columns:minmax(0,1fr)}}
 @container(max-width:540px){.waf-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 0}.waf-metric{padding:4px 10px}.waf-metric:nth-child(odd){padding-left:0;border-right:1px solid var(--fonu-border)}.waf-metric:nth-child(even){padding-left:10px;border:0}.waf-metric:last-child{border:0}.waf-metric strong{font-size:23px}.coverage-modes{grid-template-columns:1fr;gap:0}}
 .waf-observation{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 8px;background:var(--fonu-bg-muted);border:0;border-radius:8px;padding:12px;margin-top:16px}.waf-observation>.observation-head{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.observation-head strong{font-size:13px}.waf-observation>div:not(.observation-head){grid-template-rows:minmax(30px,auto) auto;align-items:start;gap:3px;padding:0 8px;border-right:1px solid var(--fonu-border)}.waf-observation>div:nth-last-child(2){border:0}.waf-observation>div>strong{line-height:1.3}.waf-observation p{padding-top:4px;line-height:1.5}@container(max-width:600px){.waf-observation{grid-template-columns:repeat(2,minmax(0,1fr))}.waf-observation>div:not(.observation-head){border:0;padding:0 4px;grid-template-rows:auto auto}}
 </style>

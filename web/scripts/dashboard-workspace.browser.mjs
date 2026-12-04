@@ -21,7 +21,9 @@ try {
  let initialIPPending=false
  page.on('pageerror',e=>errors.push(e.message))
  const now=new Date().toISOString()
- const analytics={updated_at:now,timezone:'Asia/Shanghai',range:'1h',retention_days:30,range_days:1,backfill_active:false,realtime:{},kpi:{total_requests:1200,unique_ips:520,risk_requests:15,yesterday_total:1000,yesterday_unique_ips:400,yesterday_risk:20,bytes_total:1000},series:{labels:['00:00','02:00','04:00'],requests:[30,120,60],unique_ips:[10,55,30],bytes:[0,0,0],granularity:'minute',current_bucket:2},by_province:[{province:'四川省',requests:1200,intercept:15}],by_country:[{country:'中国',requests:1200,intercept:0}],region_visitors:[],top_ips:[],clients:[],status_codes:[],funnel:{safe:1185,blocked_total:15,blocked_403:15,rate_limited_429:0,auth_failed_401:0,scan_suspected:5,yesterday_scan:10},recent_events:[{at:now,service:'demo-service',domain:'demo.example.com',client_ip:'192.0.2.10',geo:'中国',path:'/',status:200,kind:'normal'}],by_service:[{service:'demo-service',requests:1200,bytes:1000,unique_ips:520}]}
+ const change={current:1,previous:0,delta:1,change_rate:100,share:0}
+ const anomaly={slow_threshold_ms:1000,total_requests:1200,status_5xx:change,status_4xx:change,avg_request_ms:change,slow_rate:change,trend:Array.from({length:7},(_,i)=>({label:'12-'+(i+1),status_4xx:i+1,status_5xx:0,avg_request_ms:100+i*10})),top_urls:Array.from({length:5},(_,i)=>({path:'/images/demo-'+i+'.webp',requests:100,errors_5xx:0,avg_request_ms:1500,slow:10,errors_5xx_delta:0,avg_request_delta_ms:100}))}
+ const analytics={anomaly,updated_at:now,timezone:'Asia/Shanghai',range:'1h',retention_days:30,range_days:1,backfill_active:false,realtime:{},kpi:{total_requests:1200,unique_ips:520,risk_requests:15,yesterday_total:1000,yesterday_unique_ips:400,yesterday_risk:20,bytes_total:1000},series:{labels:['00:00','02:00','04:00'],requests:[30,120,60],unique_ips:[10,55,30],bytes:[0,0,0],granularity:'minute',current_bucket:2},by_province:[{province:'四川省',requests:1200,intercept:15}],by_country:[{country:'中国',requests:1200,intercept:0}],region_visitors:[],top_ips:[],clients:[],status_codes:[],funnel:{safe:1185,blocked_total:15,blocked_403:15,rate_limited_429:0,auth_failed_401:0,scan_suspected:5,yesterday_scan:10},recent_events:[{at:now,service:'demo-service',domain:'demo.example.com',client_ip:'192.0.2.10',geo:'中国',path:'/',status:200,kind:'normal'}],by_service:[{service:'demo-service',requests:1200,bytes:1000,unique_ips:520}]}
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url())
   if(url.origin!==base)return route.abort()
@@ -36,14 +38,17 @@ try {
   switch(url.pathname){
    case '/api/auth/status':data={initialized:true,authenticated:true,username:'admin'};break
    case '/api/version':data={version:'2.0.0'};break
-   case '/api/settings':data={theme:'light',timezone:'Asia/Shanghai'};break
+   case '/api/settings':data={theme:'light',timezone:'Asia/Shanghai',waf_default_mode:'detect'};break
+   case '/api/waf/summary':data={from:now,to:now,detect:1,block:0,whitelist:0,trend:[],categories:[]};break
+   case '/api/waf/bans':data=[];break
    case '/api/status':assert.equal(url.searchParams.get('local'),'1');data={public_ipv4:'',public_ipv6:'',public_ip_source:'none',ddns_status:'ok',ddns_count:0,certificate_status:'ok',certificate_count:1,certificate_days:15,proxy_count:1,gateway_status:'running',requests_hourly:[],request_today:1200,error_today:0,avg_response_ms:20,started_at:now,uptime_seconds:1000};break
    case '/api/public-ip':initialIPPending=true;await firstIPGate;initialIPPending=false;data={public_ipv4:'192.0.2.1',public_ipv6:'2001:db8::1',checked_at:now};break
    case '/api/analytics/overview':data={...analytics,range:url.searchParams.get('range')||'1h',series:{...analytics.series,granularity:url.searchParams.get('range')==='24h'?'hour':url.searchParams.get('range')==='7d'?'rolling_day':'minute'}};break
    case '/api/analytics/detail':assert.equal(url.searchParams.get('at'),now);data={from:now,to:now,total:1,rows:[{at:now,client_ip:'192.0.2.10',geo:'中国',service:'demo-service',path:'/',status:403,kind:'blocked',requests:2}]};break
    case '/api/runtime':data={uptime_seconds:1000,rss_bytes:40000000,heap_bytes:4000000,goroutines:25,versions:{fonu:'2.0.0',go:'go1.27.4',nginx:'1.30.8',frpc:'0.72.0'},processes:{},nginx_errors:[]};break
    case '/api/certificates':data=[{id:1,domain:'demo.example.com',days_left:15,status:'ok'}];break
-   case '/api/ddns':case '/api/proxies':case '/api/dnshe/accounts':data=[];break
+   case '/api/proxies':data=[{id:1,enabled:true,security:{waf_mode:'inherit'}}];break
+   case '/api/ddns':case '/api/dnshe/accounts':data=[];break
    case '/api/ddns/network':data={config:{ipv4_sources:['https://example.test/v4'],ipv6_sources:['https://example.test/v6'],public_dns:'system'},defaults:{ipv4_sources:['https://example.test/v4'],ipv6_sources:['https://example.test/v6'],public_dns:'system'}};break
    case '/api/ddns/network/test':data={public_ipv4:'8.8.4.4',public_ipv6:'',ipv6_error:'探测超时',elapsed_ms:1200};break
   }
@@ -120,6 +125,23 @@ try {
   assert.equal(await map.getByRole('alert').count(),0)
  }
  assert.deepEqual(mapRequests,{world:2,china:1})
+ // Dashboard has no engine slot: coverage spans the entire row.
+ await page.setViewportSize({width:1720,height:980})
+ await page.getByRole('button',{name:'安全分析',exact:true}).click()
+ await page.getByTestId('waf-coverage').waitFor()
+ await page.locator('.anomaly__chart canvas').first().waitFor()
+ await page.waitForFunction(()=>{
+  const row=document.querySelector('.waf-bottom'),card=row?.firstElementChild,stage=document.querySelector('.anomaly__chart-stage'),chart=document.querySelector('.anomaly__chart'),panel=document.querySelector('.anomaly__panel--trend')
+  if(!row||!card||!stage||!chart||!panel)return false
+  const r=e=>e.getBoundingClientRect()
+  return Math.abs(r(row).width-r(card).width)<2&&r(stage).height>280&&Math.abs(r(chart).height-r(stage).height)<2&&r(panel).bottom-r(chart).bottom<20
+ })
+ await page.screenshot({path:'ui-screenshots/dashboard-security-wide.png',fullPage:true})
+ await page.setViewportSize({width:760,height:800})
+ await page.waitForFunction(()=>{
+  const grid=document.querySelector('.anomaly__grid'),stage=document.querySelector('.anomaly__chart-stage')
+  return grid&&stage&&getComputedStyle(grid).gridTemplateColumns.split(' ').length===1&&stage.getBoundingClientRect().height>=280
+ })
  await page.getByRole('button',{name:'概览',exact:true}).click()
  await page.getByTestId('dashboard-recent').waitFor()
  // The FPK application is rendered inside an iframe, unlike Docker.

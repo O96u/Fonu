@@ -189,12 +189,12 @@ function deltaText(n: number, unit: string): string {
     <p v-else class="anomaly__wait">正在汇总今天的异常。</p>
 
     <div v-if="data" class="anomaly__grid">
-      <div class="anomaly__panel">
+      <div class="anomaly__panel anomaly__panel--trend">
         <div class="anomaly__panel-head">
           <h3>最近 7 天</h3>
           <p>柱是 4xx / 5xx，线是平均耗时。</p>
         </div>
-        <VChart class="anomaly__chart" :option="option" autoresize />
+        <div class="anomaly__chart-stage"><VChart class="anomaly__chart" :option="option" autoresize /></div>
       </div>
 
       <div class="anomaly__panel">
@@ -301,8 +301,21 @@ function deltaText(n: number, unit: string): string {
   color: var(--fonu-text-muted);
 }
 
+.anomaly__panel--trend {
+  display: flex;
+  flex-direction: column;
+}
+.anomaly__chart-stage {
+  position: relative;
+  flex: 1 0 280px;
+  min-height: 280px;
+  min-width: 0;
+}
 .anomaly__chart {
-  height: 280px;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .anomaly-table {
