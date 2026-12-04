@@ -76,11 +76,22 @@ try {
  for(const [label,metric] of [['请求','requests'],['独立 IP','ips'],['拦截','blocked'],['疑似扫描','scan']]){const [response]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/analytics/detail'),page.getByRole('button',{name:label+'明细',exact:true}).click()]);assert.equal(new URL(response.url()).searchParams.get('metric'),metric);assert.equal(new URL(response.url()).searchParams.get('range'),'1h');await page.locator('.detail-scroll').getByText('192.0.2.10',{exact:false}).waitFor();await page.keyboard.press('Escape');await page.locator('.detail-scroll').waitFor({state:'hidden'})}
  for(const width of [1720,1100,760]){
   await page.setViewportSize({width,height:800})
-  await page.waitForFunction(()=>{const g=document.querySelector('.workspace-grid');return g&&getComputedStyle(g).gridTemplateColumns.split(' ').length===2})
-  const b=await page.evaluate(()=>{
-   const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width}}
-   return {grid:rect('.workspace-grid'),main:rect('.workspace-main'),side:rect('.workspace-side'),trend:rect('.workspace-main .traffic-panel'),source:rect('[data-testid="dashboard-source-rank"]'),service:rect('[data-testid="dashboard-service-rank"]'),recent:rect('[data-testid="dashboard-recent"]'),runtime:rect('.workspace-side > :nth-child(1)'),quick:rect('.workspace-side > :nth-child(2)'),pending:rect('.workspace-side > :nth-child(3)'),scrollWidth:document.querySelector('.workspace-grid').scrollWidth,clientWidth:document.querySelector('.workspace-grid').clientWidth}
-  })
+  // A responsive navigation update can briefly recreate the overview.
+  // Wait for every measured card and capture its geometry in the same
+  // browser evaluation, not in a second evaluation after the readiness check.
+  const selectors={grid:'.workspace-grid',main:'.workspace-main',side:'.workspace-side',trend:'.workspace-main .traffic-panel',source:'[data-testid="dashboard-source-rank"]',service:'[data-testid="dashboard-service-rank"]',recent:'[data-testid="dashboard-recent"]',runtime:'.workspace-side > :nth-child(1)',quick:'.workspace-side > :nth-child(2)',pending:'.workspace-side > :nth-child(3)'}
+  for(const [name,selector] of Object.entries(selectors)){
+   await page.locator(selector).waitFor({state:'visible',timeout:10000}).catch(e=>{throw new Error('Missing overview card '+name+' at '+width+'px',{cause:e})})
+  }
+  const measured=await page.waitForFunction(selectors=>{
+   const elements=Object.fromEntries(Object.entries(selectors).map(([k,s])=>[k,document.querySelector(s)]))
+   if(Object.values(elements).some(e=>!e||!e.getBoundingClientRect().width))return false
+   if(getComputedStyle(elements.grid).gridTemplateColumns.split(' ').length!==2)return false
+   const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width}}
+   return {...Object.fromEntries(Object.entries(elements).map(([k,e])=>[k,rect(e)])),scrollWidth:elements.grid.scrollWidth,clientWidth:elements.grid.clientWidth}
+  },selectors,{timeout:10000})
+  const b=await measured.jsonValue()
+  await measured.dispose()
   assert.ok(b.main.right<=b.side.x+1&&Math.abs(b.main.y-b.side.y)<=2,JSON.stringify(b))
   assert.ok(b.source.right<=b.service.x+1&&Math.abs(b.source.y-b.service.y)<=2,JSON.stringify(b))
   assert.ok(b.trend.bottom<=b.source.y+1&&b.source.bottom<=b.recent.y+1,JSON.stringify(b))
@@ -100,6 +111,8 @@ try {
   target.remove()
   return c
  })
+ await page.locator('.stats-row .stat-card__icon').first().waitFor()
+ await page.locator('.stats-row .status-badge.success').first().waitFor()
  const initial=await statusColors()
  await page.getByRole('button',{name:'主题颜色',exact:true}).click()
  await page.locator('.appearance-grid button').filter({hasText:'石墨灰'}).click()
