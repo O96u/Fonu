@@ -70,11 +70,11 @@
                 <section class="overview-metrics">
                   <div class="overview-metric">
                     <div class="overview-metric__label">总上传</div>
-                    <div class="overview-metric__value">{{ selectedTraffic?formatBytes(selectedTraffic.upload_total):"—" }}</div>
+                    <div class="overview-metric__value" :title="formatExactBytes(selectedTraffic?.upload_total)">{{ selectedTraffic?formatTrafficTotal(selectedTraffic.upload_total):"—" }}</div>
                   </div>
                   <div class="overview-metric">
                     <div class="overview-metric__label">总下载</div>
-                    <div class="overview-metric__value">{{ selectedTraffic?formatBytes(selectedTraffic.download_total):"—" }}</div>
+                    <div class="overview-metric__value" :title="formatExactBytes(selectedTraffic?.download_total)">{{ selectedTraffic?formatTrafficTotal(selectedTraffic.download_total):"—" }}</div>
                   </div>
                   <div class="overview-metric">
                     <div class="overview-metric__label">当前上传</div>
@@ -116,7 +116,7 @@ import {computed,ref,watch} from 'vue'
 import {NTag,NButton,NPagination} from 'naive-ui'
 import MiniTrafficChart from '../MiniTrafficChart.vue'
 import type {ProxyRule,ProxyTraffic,ProxyClientConn} from '../../api/types'
-import {formatBytes,formatRate,formatRelativeTime} from '../../utils/format'
+import {formatTrafficTotal,formatExactBytes,formatRate,formatRelativeTime} from '../../utils/format'
 const props=defineProps<{
  selectedRule:ProxyRule
  hosts:string[]

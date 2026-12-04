@@ -7,13 +7,13 @@
     </div>
     <div class="proxy-card-traffic__cell">
       <small>累计流量</small>
-      <span>↑ {{uploadTotal==null?'—':formatBytes(uploadTotal)}}</span>
-      <span>↓ {{downloadTotal==null?'—':formatBytes(downloadTotal)}}</span>
+      <span :title="formatExactBytes(uploadTotal)">↑ {{uploadTotal==null?'—':formatTrafficTotal(uploadTotal)}}</span>
+      <span :title="formatExactBytes(downloadTotal)">↓ {{downloadTotal==null?'—':formatTrafficTotal(downloadTotal)}}</span>
     </div>
   </div>
 </template>
 <script setup lang="ts">
-import {formatRate,formatBytes} from '../../utils/format'
+import {formatRate,formatTrafficTotal,formatExactBytes} from '../../utils/format'
 defineProps<{uploadRate?:number;downloadRate?:number;uploadTotal?:number;downloadTotal?:number}>()
 </script>
 <style scoped>

@@ -17,7 +17,7 @@
   <LoadError v-if="loadError" :message="loadError" @retry="load" />
 
   <template v-else>
-    <ProxyStats :total-count="rules.length" :enabled-count="enabledCount" :disabled-count="disabledCount" :traffic-totals="trafficTotals" :sampled-at="trafficSampledAt" :error="trafficError" />
+    <ProxyStats :total-count="rules.length" :enabled-count="enabledCount" :disabled-count="disabledCount" :traffic-totals="trafficTotals" :sampled-at="trafficSampledAt" :error="trafficError" :persistence-failed="trafficSnapshot?.persistence_failed" />
 
     <n-alert v-if="businessError && presentation==='service'" type="warning" class="business-error">{{businessError}} <n-button size="tiny" @click="loadBusiness">重试分组</n-button></n-alert>
     <ProxyServiceWorkspace v-model:presentation="presentation" v-model:port-layout="portLayout" :entry-count="entryGroups.length" :rules="rules" :entries="entries" :traffic="trafficByRule" :business="business" :loading="loading" :group-busy="businessBusy || !!businessError" :reordering="reordering" :toggling-id="togglingRuleId" :rule-name="ruleName" :rule-hosts="ruleHosts" :security-tags="securityTags" :access-url="hostAccessUrl" @refresh="refreshAll" @create="openQuickCreate" @detail="openDetail" @edit="openEdit" @duplicate="openDuplicate" @delete="confirmDelete" @toggle="toggleRuleEnabled"  :change-business="changeBusiness" @select-group="activeBusinessGroup=$event" @copy-link="copyAccessUrl" @reorder="persistRuleOrder">
@@ -350,7 +350,7 @@ import {
   validateUpstreamInput,
   type DdnsHostSelectOption,
 } from '../utils/ddnsHosts'
-import { formatBytes, formatRate } from '../utils/format'
+import { formatTrafficTotal, formatExactBytes, formatRate } from '../utils/format'
 import {
   formHostsList,
   mergeHostSelectOptions,
@@ -1447,7 +1447,7 @@ function renderTrafficCell(row:ProxyRule):VNode {
   const traffic=trafficByRule.value[row.id]
   return h('div',{class:'proxy-cell-lines proxy-traffic-cell'},[
     h('span',{title:'当前上传 / 下载'},'↑ '+formatRate(traffic?.upload_rate ?? 0)+'  ↓ '+formatRate(traffic?.download_rate ?? 0)),
-    h('span',{class:'proxy-cell-muted',title:'累计上传 / 下载'},'↑ '+formatBytes(traffic?.upload_total ?? 0)+'  ↓ '+formatBytes(traffic?.download_total ?? 0)),
+    h('span',{class:'proxy-cell-muted',title:'累计上传：'+formatExactBytes(traffic?.upload_total)+'\n累计下载：'+formatExactBytes(traffic?.download_total)},traffic?'↑ '+formatTrafficTotal(traffic.upload_total)+'  ↓ '+formatTrafficTotal(traffic.download_total):'—'),
     h('span',{class:'proxy-cell-muted'},'近期访问 IP '+String(traffic?.connections ?? 0)),
   ])
 }

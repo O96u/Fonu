@@ -11,6 +11,25 @@ export function formatBytes(bytes: number): string {
   return `${value.toFixed(digits)} ${units[unit]}`
 }
 
+// Keep rates and other byte labels compact; cumulative traffic needs finer
+// granularity so a live transfer is visible even after many GB.
+export function formatTrafficTotal(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit++
+  }
+  return `${value.toFixed(unit === 0 ? 0 : unit >= 3 ? 3 : 2)} ${units[unit]}`
+}
+
+export function formatExactBytes(bytes?: number): string {
+  if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return '—'
+  return Math.trunc(bytes).toLocaleString('zh-CN') + ' B'
+}
+
 export function formatRate(bytesPerSec: number): string {
   if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return '0 B/s'
   return `${formatBytes(bytesPerSec)}/s`

@@ -255,9 +255,14 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 			RetryMax: 2*time.Hour,
 		},
 	)
-	sched.Start(ctx)
-	trafficCollector.Start(ctx)
-	ingestSvc.Start(ctx)
+	if err:=trafficCollector.Start(ctx);err!=nil{
+  cancel()
+  _=proxySvc.CloseNative()
+  _=conn.Close()
+  return nil,fmt.Errorf("restore proxy traffic checkpoint: %w",err)
+ }
+ sched.Start(ctx)
+ ingestSvc.Start(ctx)
  workers:=&sync.WaitGroup{}
  workers.Add(4)
  go func(){

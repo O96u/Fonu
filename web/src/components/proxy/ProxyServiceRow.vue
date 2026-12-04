@@ -27,7 +27,7 @@
     <button type="button" class="service-visitors" :title="summary?'各独立规则近期访问 IP 数相加，非全局去重':'近期访问 IP 数（非实时 TCP 连接数）'" @click="summary?emit('expand'):emit('detail')"><n-icon :component="PeopleOutline"/><span v-if="card">近期 IP</span><span>{{ traffic?.connections??'—' }}</span></button>
     <ProxyCardTraffic v-if="card" class="service-card-traffic" :upload-rate="traffic?.upload_rate" :download-rate="traffic?.download_rate" :upload-total="traffic?.upload_total" :download-total="traffic?.download_total"/>
     <div v-if="!card" class="service-rate"><span>↑ {{ traffic?formatRate(traffic.upload_rate):'—' }}</span><span>↓ {{ traffic?formatRate(traffic.download_rate):'—' }}</span></div>
-    <div v-if="!card" class="service-total"><span>↑ {{ traffic?formatBytes(traffic.upload_total):'—' }}</span><span>↓ {{ traffic?formatBytes(traffic.download_total):'—' }}</span></div>
+    <div v-if="!card" class="service-total"><span :title="formatExactBytes(traffic?.upload_total)">↑ {{ traffic?formatTrafficTotal(traffic.upload_total):'—' }}</span><span :title="formatExactBytes(traffic?.download_total)">↓ {{ traffic?formatTrafficTotal(traffic.download_total):'—' }}</span></div>
     <div class="service-security" :title="tags.map(tag=>securityLabel(tag)).join(' · ') || '未设置安全策略'">
       <span v-for="tag in visibleTags" :key="tag" class="security-chip" :class="'security-chip--'+tagTone(tag)">{{securityLabel(tag)}}</span>
       <span v-if="tags.length>visibleTags.length" class="security-chip security-chip--more">+{{tags.length-visibleTags.length}}</span>
@@ -50,7 +50,7 @@ import {computed,h} from 'vue'
 import {NButton,NDropdown,NIcon,NPopover,NSwitch,type DropdownOption} from 'naive-ui'
 import {PeopleOutline,CopyOutline,CreateOutline,InformationCircleOutline,EllipsisHorizontalOutline,OpenOutline,ChevronDownOutline,ChevronForwardOutline} from '@vicons/ionicons5'
 import type {ProxyRule,ProxyTraffic,ProxyBusinessGroup} from '../../api/types'
-import {formatBytes,formatRate} from '../../utils/format'
+import {formatTrafficTotal,formatExactBytes,formatRate} from '../../utils/format'
 import ServiceFavicon from '../ServiceFavicon.vue'
 import ProxyCardTraffic from './ProxyCardTraffic.vue'
 const props=defineProps<{rule:ProxyRule;name:string;hosts:string[];tags:string[];traffic?:ProxyTraffic;child?:boolean;card?:boolean;summary?:{count:number;domains:number;enabled:number;listen:string;expanded:boolean};busy:boolean;toggleLocked:boolean;groups:ProxyBusinessGroup[];groupId:number;accessUrl:(r:ProxyRule,h:string)=>string}>()

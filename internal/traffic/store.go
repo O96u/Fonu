@@ -52,7 +52,6 @@ func (s *Store) SaveTotals(ctx context.Context, hosts map[string]hostTotals) err
 				updated_at = excluded.updated_at
 		`, host, totals.Upload, totals.Download, updatedAt)
 		if err != nil {
-			_ = tx.Rollback()
 			return err
 		}
 	}
