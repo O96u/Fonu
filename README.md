@@ -13,7 +13,7 @@
 
 Fonu 是一款面向飞牛 fnOS 的轻量级 Nginx 反向代理管理应用，支持 FRP 内网穿透。通过可视化配置，将 NAS、影音服务、容器及其他内网应用映射至自有域名，实现便捷的 HTTP/HTTPS 访问。内置独立 Nginx，不修改飞牛系统 Nginx。 同时集成 DDNS、HTTPS 证书管理、访问与安全分析、消息通知及备份恢复。
 
-> **版本提醒：v2 为正式稳定版，推荐普通用户使用。v3 是 Go 原生反向代理重构版本，目前仍处于 Beta 测试阶段，不建议普通用户更新。**
+> **版本提醒：本分支为 v2 维护线。v3 为 Go 原生反向代理正式版主线，安装请查看 [v3 发布说明](https://github.com/O96u/Fonu/blob/v3/docs/releases/v3.0.0.md)。跨大版本升级前务必完整备份。**
 
 ## 功能特性
 
@@ -81,7 +81,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Nginx 反向代理管理应用，�
 
 ### Docker 部署
 
-统一镜像：`muxui/fonu:latest`，当前为 v2 正式版，v3 暂不提供 Docker 版本。
+v2 维护线固定使用 `muxui/fonu:v2.0` 或具体 v2 版本；`muxui/fonu:latest` 随主线 v3 正式版更新。
 
 #### Docker Compose（推荐）
 
@@ -90,7 +90,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Nginx 反向代理管理应用，�
 ```yaml
 services:
   fonu:
-    image: muxui/fonu:latest
+    image: muxui/fonu:v2.0
     container_name: fonu
     restart: unless-stopped
     init: true
@@ -138,7 +138,7 @@ docker run -d \
   -e FONU_LISTEN=:6893 \
   -e FONU_NGINX_HTTP_PORT=18080 \
   -e FONU_NGINX_HTTPS_PORT=9443 \
-  muxui/fonu:latest
+  muxui/fonu:v2.0
 ```
 
 两种方式任选其一。访问 `http://<NAS-IP>:6893` 初始化管理员。host 网络下注意主机端口冲突。v2 的端口环境变量与已有部署兼容，已有反代规则的监听配置不会因更新文档而改变。

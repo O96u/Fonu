@@ -1,6 +1,6 @@
 # Docker 部署
 
-Fonu Docker 镜像统一使用 [muxui/fonu:latest](https://hub.docker.com/r/muxui/fonu)。当前为 v2 正式版，支持 amd64 / arm64。v3 目前不提供 Docker 版本。
+本指南面向 v2 维护线，使用 [muxui/fonu:v2.0](https://hub.docker.com/r/muxui/fonu) 或固定 v2 版本，支持 amd64 / arm64。`latest` 随 v3 正式版更新；跨大版本升级请阅读 [v3 升级说明](https://github.com/O96u/Fonu/blob/v3/docs/v3-upgrade.md) 并备份。
 
 ## Docker Compose（推荐）
 
@@ -9,7 +9,7 @@ Fonu Docker 镜像统一使用 [muxui/fonu:latest](https://hub.docker.com/r/muxu
 ```yaml
 services:
   fonu:
-    image: muxui/fonu:latest
+    image: muxui/fonu:v2.0
     container_name: fonu
     restart: unless-stopped
     init: true
@@ -57,7 +57,7 @@ docker run -d \
   -e FONU_LISTEN=:6893 \
   -e FONU_NGINX_HTTP_PORT=18080 \
   -e FONU_NGINX_HTTPS_PORT=9443 \
-  muxui/fonu:latest
+  muxui/fonu:v2.0
 ```
 
 两种方式任选其一。访问 `http://<NAS-IP>:6893` 初始化管理员。host 网络下注意主机端口冲突。v2 的端口环境变量与已有部署兼容，已有反代规则的监听配置不会因更新文档而改变。
@@ -74,7 +74,7 @@ docker compose up -d
 Docker Run 用户先拉取镜像，再停止、删除旧容器，按原有参数重新创建：
 
 ```bash
-docker pull muxui/fonu:latest
+docker pull muxui/fonu:v2.0
 docker stop fonu
 docker rm fonu
 ```

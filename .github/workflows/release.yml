@@ -305,7 +305,6 @@ jobs:
           docker buildx imagetools create \
             -t "${IMAGE}:${VERSION}" \
             -t "${IMAGE}:v2.0" \
-            -t "${IMAGE}:latest" \
             "${IMAGE}:${VERSION}-amd64" \
             "${IMAGE}:${VERSION}-arm64"
   publish:
@@ -357,7 +356,7 @@ jobs:
           if [[ "$PRERELEASE" == true ]]; then
             flags+=(--prerelease --latest=false)
           else
-            flags+=(--latest)
+            flags+=(--latest=false)
           fi
           if [[ -s "docs/releases/$tag.md" ]]; then
             flags+=(--notes-file "docs/releases/$tag.md")

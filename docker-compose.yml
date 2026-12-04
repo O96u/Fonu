@@ -2,7 +2,7 @@
 # 镜像部署：docker compose pull && docker compose up -d
 services:
   fonu:
-    image: muxui/fonu:latest
+    image: muxui/fonu:v2.0
     container_name: fonu
     restart: unless-stopped
     init: true
