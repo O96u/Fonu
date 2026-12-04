@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -81,14 +82,13 @@ func (d *DNSPod) UpdateRecord(ctx context.Context, cred Credentials, rootDomain,
 	}
 	for _, rec := range records {
 		if strings.EqualFold(rec.Type, recordType) {
-			_, _, err := client.Records.Update(domainID, rec.ID, dnspod.Record{
+			return dnsPodModifyRecord(client, domainID, rec.ID, dnspod.Record{
 				Type:  recordType,
 				Name:  subDomain,
 				Value: ip,
 				Line:  rec.Line,
 				TTL:   rec.TTL,
 			})
-			return err
 		}
 	}
 	_, _, err = client.Records.Create(domainID, dnspod.Record{
@@ -99,6 +99,39 @@ func (d *DNSPod) UpdateRecord(ctx context.Context, cred Credentials, rootDomain,
 		// Let DNSPod select the valid default TTL for this plan.
 	})
 	return err
+}
+
+// dnsPodModifyRecord works around dnspod-go v0.4.0's Records.Update,
+// which accepts recordID but never includes it in the Record.Modify payload.
+func dnsPodModifyRecord(client *dnspod.Client, domainID, recordID string, record dnspod.Record) error {
+	if strings.TrimSpace(recordID) == "" {
+		return fmt.Errorf("DNSPod 修改解析记录失败：记录编号为空")
+	}
+	payload := url.Values{
+		"login_token": {client.CommonParams.LoginToken},
+		"format":      {client.CommonParams.Format},
+		"domain_id":   {domainID},
+		"record_id":   {recordID},
+		"sub_domain":  {record.Name},
+		"record_type": {record.Type},
+		"value":       {record.Value},
+	}
+	if record.Line != "" {
+		payload.Set("record_line", record.Line)
+	}
+	if record.TTL != "" {
+		payload.Set("ttl", record.TTL)
+	}
+	var result struct {
+		Status dnspod.Status `json:"status"`
+	}
+	if _, err := client.Do(http.MethodPost, "Record.Modify", payload, &result); err != nil {
+		return fmt.Errorf("DNSPod 修改解析记录失败：%w", err)
+	}
+	if result.Status.Code != "1" {
+		return fmt.Errorf("DNSPod 修改解析记录失败（%s）：%s", result.Status.Code, result.Status.Message)
+	}
+	return nil
 }
 
 // removeTXTRecords deletes TXT records at host. If matchValue is non-empty, only that value is removed.

@@ -28,3 +28,5 @@ v3-stable-p0-p2-regression-atomic-renewal-and-ddns-address-family
 v3-stable-pagination-immediate-input-validation
 
 v3-stable-post-beta34-dnshe-account-integrity-renewal-errors-race-coverage
+
+v3-dnspod-record-modify-issue-54-regression
