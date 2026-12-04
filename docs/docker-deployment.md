@@ -1,6 +1,6 @@
 # Docker 部署
 
-> v3 正式版 Docker 镜像使用 `muxui/fonu:v3` 或固定版本 `muxui/fonu:3.0.0`，支持 AMD64 / ARM64。`latest` 继续保留给 v2，避免无人值守跨大版本升级；从 v2 切换前请先阅读升级指南并完整备份。
+> Fonu 正式版 Docker 镜像统一使用 `muxui/fonu:latest`，也可固定为 `muxui/fonu:3.0.0`，支持 AMD64 / ARM64。v2 维护用户请固定 `muxui/fonu:v2.0` 或具体 v2 版本；从 v2 升级前请先阅读升级指南并完整备份。
 
 ## Docker Compose（推荐）
 
@@ -9,7 +9,7 @@
 ```yaml
 services:
   fonu:
-    image: muxui/fonu:v3
+    image: muxui/fonu:latest
     container_name: fonu
     restart: unless-stopped
     init: true
@@ -44,7 +44,7 @@ docker run -d \
   --security-opt no-new-privileges:true \
   -v fonu-data:/data \
   -e FONU_LISTEN=:6893 \
-  muxui/fonu:v3
+  muxui/fonu:latest
 ```
 
 两种方式任选其一。访问 `http://<NAS-IP>:6893` 初始化管理员，反代端口在管理后台按服务配置。更新时保留原数据目录、卷、Compose 项目名及自定义配置，不执行 `docker compose down -v`。
@@ -63,7 +63,7 @@ docker compose up -d
 Docker Run 用户在备份后拉取镜像、停止并删除旧容器，使用原命令重新创建：
 
 ```bash
-docker pull muxui/fonu:v3
+docker pull muxui/fonu:latest
 docker stop fonu
 docker rm fonu
 ```

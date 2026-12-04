@@ -6,7 +6,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [Docker 部署](docker-deployment.md) | 统一 Docker Run / Compose 部署说明（v3 独立镜像标签） |
+| [Docker 部署](docker-deployment.md) | 统一 Docker Run / Compose 部署说明（正式版 latest 标签） |
 | [v3.0.0 正式版发布说明](releases/v3.0.0.md) | 核心功能、版本策略及升级注意事项 |
 | [v3 升级与数据兼容](v3-upgrade.md) | v2 / 早期 v3 升级、备份、迁移与回滚 |
 | [IP 数据与地域访问控制](ip-geolocation.md) | 默认数据源、自定义服务协议、区县及运营商策略 |
