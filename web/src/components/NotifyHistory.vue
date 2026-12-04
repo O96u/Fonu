@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue'
-import {NButton,NTag,NPagination} from 'naive-ui'
+import {NButton,NTag} from 'naive-ui'
+import FonuPagination from './FonuPagination.vue'
 import FonuCard from './FonuCard.vue'
 import NotifyChannelIcon from './NotifyChannelIcon.vue'
 import {getNotifyChannel} from '../constants/notifyChannels'
@@ -45,10 +46,7 @@ onUnmounted(()=>{active=false;controller?.abort();clearTimeout(timer)})
       <td><n-tag size="small" :type="row.state==='sent'?'success':row.state==='failed'?'error':'default'">{{row.state==='sent'?'通道已接收':row.state==='failed'?'发送失败':'未发送'}}</n-tag></td>
       <td class="history-time">{{new Date(row.at).toLocaleString()}}</td>
     </tr></tbody></table></div>
-    <div v-if="filtered.length" class="history-pagination">
-      <small>显示 {{(page-1)*pageSize+1}}–{{Math.min(page*pageSize,filtered.length)}} 条，共 {{filtered.length}} 条</small>
-      <n-pagination v-if="filtered.length>10" v-model:page="page" v-model:page-size="pageSize" :item-count="filtered.length" :page-sizes="[10,20,50]" :page-slot="5" :show-size-picker="true" size="small" data-testid="notify-history-pagination"/>
-    </div>
+    <FonuPagination v-if="filtered.length" v-model:page="page" v-model:page-size="pageSize" :total="filtered.length" :page-sizes="[10,20,50,100]" data-testid="notify-history-pagination" />
     <p class="history-muted">数据库保留最近 1,000 条发送结果，不保存消息正文或通道密钥。通道确认接收不代表终端用户已读。</p>
   </FonuCard>
 </template>

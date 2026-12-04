@@ -2,6 +2,7 @@
 import {computed,onMounted,onUnmounted,ref} from 'vue'
 import {NAlert,NButton,NTag,NSpace,useDialog,useMessage} from 'naive-ui'
 import FonuCard from './FonuCard.vue'
+import FonuPagination from './FonuPagination.vue'
 import {api} from '../api/client'
 import {formatDate} from '../utils/format'
 const props=defineProps<{disabled?:boolean}>()
@@ -28,7 +29,7 @@ onUnmounted(()=>{alive=false;ctl?.abort()})
 <n-alert v-if="createError" type="error" :bordered="false" closable @close="createError=''">{{createError}}</n-alert>
 <p v-if="error" class="backup-muted">{{error}}</p><p v-else-if="!rows.length" class="backup-muted">暂无本地备份，可手动创建或启用自动备份。</p>
 <div v-for="row in visible" :key="row.name" class="local-row"><div class="local-info"><strong>{{formatDate(row.created_at)}}</strong><n-tag size="small" :bordered="false" :type="row.kind==='auto'?'success':'default'">{{row.kind==='auto'?'自动':'手动'}}</n-tag><n-tag v-if="row.credential_warnings?.length" size="small" :bordered="false" type="warning">凭据异常 {{row.credential_warnings.length}} 项</n-tag><small>{{row.name}} · {{size(row.size)}}</small><small v-if="row.credential_warnings?.length">无法解密：{{row.credential_warnings.join('、')}}（原始密文已保留）</small></div><n-space :size="4"><n-button size="tiny" tag="a" :href="'/api/backup/local/'+encodeURIComponent(row.name)" download :disabled="busy||disabled">下载</n-button><n-button size="tiny" :disabled="busy||disabled" @click="restore(row.name)">恢复</n-button><n-button size="tiny" type="error" quaternary :disabled="busy||disabled" @click="remove(row.name)">删除</n-button></n-space></div>
-<div v-if="rows.length>5" class="local-pages"><small>共 {{rows.length}} 份</small><n-button size="tiny" :disabled="page===1" @click="page--">上一页</n-button><small>{{page}} / {{Math.ceil(rows.length/5)}}</small><n-button size="tiny" :disabled="page*5>=rows.length" @click="page++">下一页</n-button></div>
+<FonuPagination v-if="rows.length>5" v-model:page="page" :page-size="5" :total="rows.length" :summary="'共 '+rows.length+' 份备份'" :disabled="busy"/>
 <p class="backup-muted">手动备份最多 30 份；自动保留策略仅清理自动备份。本地备份不能替代异地备份。</p>
 </FonuCard></template>
 <style scoped>.local-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--fonu-border)}.local-info{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;font-size:13px}.local-info small{width:100%;overflow-wrap:anywhere;color:var(--fonu-text-secondary);font-size:11px}.local-pages{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:10px}.backup-muted{color:var(--fonu-text-secondary);font-size:12px}</style>

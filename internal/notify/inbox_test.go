@@ -46,6 +46,7 @@ func TestInboxManagementAndTargets(t *testing.T){
  s.AlertResource(ctx,EventDDNSFailure,"DDNS 更新失败","hidden","43","")
  s.AlertResource(ctx,EventCertRenewSuccess,"续签成功","safe","example.test","")
  filtered,err:=s.ListInboxFiltered(ctx,0,1,true,"network");if err!=nil||filtered.Total!=2||filtered.Unread!=3||len(filtered.Rows)!=1||filtered.Rows[0].Resource!="43"{t.Fatalf("filtered %+v %v",filtered,err)}
+ offsetPage,err:=s.ListInboxOffset(ctx,0,1,true,"network",1);if err!=nil||offsetPage.Total!=2||len(offsetPage.Rows)!=1||offsetPage.Rows[0].Resource!="42"{t.Fatalf("offset page %+v %v",offsetPage,err)}
  if _,err=conn.Exec("DELETE FROM notification_inbox WHERE event=?",EventCertRenewSuccess);err!=nil{t.Fatal(err)}
  box,err:=s.ListInbox(ctx,0,1,true);if err!=nil||box.Unread!=2||len(box.Rows)!=1||box.Rows[0].Resource!="43"||box.NextBefore==0{t.Fatalf("page %+v %v",box,err)}
  older,err:=s.ListInbox(ctx,box.NextBefore,1,true);if err!=nil||len(older.Rows)!=1||older.Rows[0].Resource!="42"||older.Rows[0].Count!=2{t.Fatalf("merged %+v %v",older,err)}

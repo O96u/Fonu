@@ -74,14 +74,7 @@
             <div class="cert-mobile-actions"><n-button size="small" quaternary @click="editCert(row)">详情</n-button><n-button v-if="row.acme_ca !== 'imported'" size="small" quaternary @click="confirmRenew(row)">续签</n-button><n-button v-if="row.expires_at" size="small" quaternary @click="downloadCert(row, 'zip')">下载</n-button><n-button size="small" quaternary type="error" @click="confirmDelete(row)">删除</n-button></div>
           </article>
         </div>
-        <div v-if="filteredRecords.length > pageSize" class="cert-pagination">
-          <n-pagination
-            v-model:page="page"
-            :page-size="pageSize"
-            :item-count="filteredRecords.length"
-            size="small"
-          />
-        </div>
+        <FonuPagination v-model:page="page" v-model:page-size="pageSize" :total="filteredRecords.length" :page-sizes="[10,20,50,100]"/>
       </div>
 
       <EmptyState
@@ -667,7 +660,6 @@ import {
   NFormItem,
   NIcon,
   NInput,
-  NPagination,
   NRadioButton,
   NRadioGroup,
   NResult,
@@ -702,6 +694,7 @@ import type {
 import CustomAcmeCaIcon from '../components/icons/CustomAcmeCaIcon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import FonuCard from '../components/FonuCard.vue'
+import FonuPagination from '../components/FonuPagination.vue'
 import FieldHelp from '../components/FieldHelp.vue'
 import LoadError from '../components/LoadError.vue'
 import PageHeader from '../components/PageHeader.vue'
@@ -972,7 +965,7 @@ const searchQuery = ref('')
 const statusFilter = ref('all')
 const issuerFilter = ref('all')
 const page = ref(1)
-const pageSize = 10
+const pageSize = ref(10)
 
 const statusFilterOptions = [
   { label: '全部状态', value: 'all' },
@@ -1156,13 +1149,15 @@ const filteredRecords = computed(() => {
 })
 
 const paginatedRecords = computed(() => {
-  const start = (page.value - 1) * pageSize
-  return filteredRecords.value.slice(start, start + pageSize)
+  const start = (page.value - 1) * pageSize.value
+  return filteredRecords.value.slice(start, start + pageSize.value)
 })
 
-watch([searchQuery, statusFilter, issuerFilter], () => {
+watch([searchQuery, statusFilter, issuerFilter,pageSize], () => {
   page.value = 1
 })
+
+watch(()=>filteredRecords.value.length,n=>{page.value=Math.min(page.value,Math.max(1,Math.ceil(n/pageSize.value)))})
 
 function caLabel(value?: string) {
   return caOptions.value.find((o) => o.value === value)?.label ?? (value === 'imported' ? '手动导入' : value || '-')

@@ -33,7 +33,7 @@
           <n-select v-if="tab==='access'" v-model:value="current.kind" :options="kindOptions" placeholder="访问类型" clearable class="kind-filter" />
           <n-select v-if="tab==='waf'" v-model:value="current.kind" :options="wafActions" placeholder="全部结果" clearable class="kind-filter"/>
           <n-select v-if="tab==='waf'" v-model:value="current.review" :options="reviewOptions" placeholder="全部审核状态" clearable class="kind-filter"/>
-          <div class="filter-actions"><n-button size="small" :loading="loading" @click="loadHistory">刷新</n-button><n-button text size="small" @click="resetFilters">清除筛选</n-button></div>
+          <div class="filter-actions"><n-button size="small" :loading="loading" @click="loadHistory()">刷新</n-button><n-button text size="small" @click="resetFilters">清除筛选</n-button></div>
         </div>
         <div v-if="current.range==='custom'" class="custom-range-row">
           <span>时间范围</span>
@@ -45,7 +45,7 @@
         <p v-if="current.range==='custom'" class="filter-note">自定义时间按当前浏览器时区输入，列表按 Fonu 设置的时区显示。</p>
       </div>
       <p v-if="tab==='waf'" class="filter-note">仅 Go 原生网关执行 WAF。独立测试监听的真实命中标记为「原生网关测试」；自检不写入日志。</p>
-      <div v-if="error" class="log-error"><span>{{ error }}</span><n-button size="small" @click="loadHistory">重试</n-button></div>
+      <div v-if="error" class="log-error"><span>{{ error }}</span><n-button size="small" @click="loadHistory()">重试</n-button></div>
       <div v-if="loading && !activeRows.length" class="log-loading"><n-spin size="small" /> 正在读取日志…</div>
       <template v-if="activeRows.length">
         <n-data-table v-if="tab==='system'" class="log-table" :columns="systemColumns" :data="systemLogs" :loading="loading" :bordered="false" :scroll-x="650" :row-class-name="systemRowClassName" :row-props="row => detailRowProps('system',row)"/>
@@ -55,8 +55,8 @@
       </template>
       <EmptyState v-else-if="!loading && !error" :title="awaitingCustomRange ? '请选择时间范围' : hasFilters ? '没有匹配的日志' : '暂无日志'" :description="awaitingCustomRange ? '选择开始与结束时间并确认后自动查询。' : hasFilters ? '请调整时间范围或筛选条件。' : '当前日志文件及归档中暂无记录。'"/>
       <div class="history-footer">
-        <span>{{ activeRows.length ? '第 '+(offset+1)+'–'+(offset+activeRows.length)+' 条匹配记录' : '暂无匹配记录' }}<small v-if="autoRefresh && offset>0">历史页暂停自动刷新</small></span>
-        <div class="history-pagination"><n-select v-model:value="pageSize" :options="pageSizeOptions" size="small" style="width:106px"/><n-button size="small" :disabled="loading||offset===0" @click="previousPage">上一页</n-button><span>第 {{ Math.floor(offset/pageSize)+1 }} 页</span><n-button size="small" :disabled="loading||!hasMore" @click="nextPage">下一页</n-button></div>
+        <FonuPagination :page="Math.floor(offset/pageSize)+1" v-model:page-size="pageSize" :page-sizes="[20,50,100]" :has-more="hasMore" :known-through="knownThrough" :max-page="Math.floor(1000000/pageSize)+1" allow-jump :disabled="loading" :summary="activeRows.length?'第 '+(offset+1)+'–'+(offset+activeRows.length)+' 条匹配记录':'暂无匹配记录'" @update:page="changeHistoryPage"/>
+        <small v-if="autoRefresh && offset>0">历史页暂停自动刷新</small>
       </div>
     </FonuCard>
   </div>
@@ -97,6 +97,7 @@ import { api } from '../api/client'
 import type { AccessLogEntry, SystemLogEntry } from '../api/types'
 import EmptyState from '../components/EmptyState.vue'
 import FonuCard from '../components/FonuCard.vue'
+import FonuPagination from '../components/FonuPagination.vue'
 import PageHeader from '../components/PageHeader.vue'
 import {
   accessServiceTooltip,
@@ -148,10 +149,9 @@ const levelOptions=[{label:'信息',value:'INFO'},{label:'警告',value:'WARN'},
 const kindOptions=[{label:'正常访问',value:'access'},{label:'策略拦截',value:'intercept'},{label:'403 拒绝',value:'403'},{label:'429 限流',value:'429'},{label:'401 未授权',value:'401'},{label:'疑似扫描',value:'scan'}]
 const wafActions=[{label:'已拦截',value:'block'},{label:'仅检测',value:'detect'},{label:'白名单放行',value:'whitelist'}]
 const reviewOptions=[{label:'未确认',value:'unreviewed'},{label:'已确认误报',value:'false_positive'},{label:'已确认攻击',value:'confirmed_attack'}]
-const pageSizeOptions=[20,50,100].map(value=>({value,label:value+' 条/页'}))
 const summary=ref<Record<string,{count:number;error?:string}>>({}),summaryAt=ref(''),summaryError=ref(''),summaryLoading=ref(false)
 const loading=ref(false),error=ref(''),exporting=ref(false),autoRefresh=ref(true)
-const offset=ref(0),pageSize=ref(20),hasMore=ref(false)
+const offset=ref(0),pageSize=ref(20),hasMore=ref(false),knownThrough=ref(1)
 const wafLogs=ref<WAFEvent[]>([])
 const accessLogs=ref<AccessLogEntry[]>([]),systemLogs=ref<SystemLogEntry[]>([]),frpLogs=ref<ParsedFrpLog[]>([])
 type LogBlacklistStatus = Awaited<ReturnType<typeof api.logBlacklistStatus>>[number]
@@ -221,18 +221,21 @@ async function loadSummary(force=false){
  catch(e){if(!disposed)summaryError.value=e instanceof Error?e.message:'统计失败'}
  finally{summaryLoading.value=false}
 }
-async function loadHistory(){
+async function loadHistory(target=offset.value,navigation=false){
  if(disposed)return
  clearTimeout(debounce)
  if(awaitingCustomRange.value){loading.value=false;error.value='';return}
  historyController?.abort()
  const ctl=new AbortController();historyController=ctl
  const id=++generation,source=tab.value
- if(offset.value===0)pageSnapshot=new Date().toISOString()
+ if(target===0){pageSnapshot=new Date().toISOString();knownThrough.value=1}
  loading.value=true;error.value=''
  try{
-  const r=await api.getLogHistory({...queryParams(),offset:offset.value,limit:pageSize.value,snapshot:pageSnapshot},ctl.signal)
+  const r=await api.getLogHistory({...queryParams(),offset:target,limit:pageSize.value,snapshot:pageSnapshot},ctl.signal)
   if(disposed||id!==generation)return
+  if(navigation&&target>0&&!r.rows.length){message.warning('该页没有匹配记录，已保留当前页。');return}
+  offset.value=target;knownThrough.value=Math.max(knownThrough.value,Math.floor(target/pageSize.value)+1+(r.has_more?1:0))
+  if(!r.has_more)knownThrough.value=Math.floor(target/pageSize.value)+1
   if(source==='access'){accessLogs.value=r.rows as AccessLogEntry[];void loadBlacklistStatuses()}
   else if(source==='system')systemLogs.value=r.rows as SystemLogEntry[]
   else if(source==='waf')wafLogs.value=r.rows as WAFEvent[]
@@ -252,8 +255,7 @@ function resetFilters(){
  if(props.securityOnly)void router.replace({name:'security',query:{tab:'events'}})
  else if(tab.value==='access'||tab.value==='waf')void router.replace({name:'logs',query:{tab:tab.value}})
 }
-function previousPage(){offset.value=Math.max(0,offset.value-pageSize.value);clearRows();void loadHistory()}
-function nextPage(){offset.value+=pageSize.value;clearRows();void loadHistory()}
+function changeHistoryPage(page:number){const target=(page-1)*pageSize.value;if(loading.value||!Number.isSafeInteger(page)||page<1||target>1000000)return;void loadHistory(target,true)}
 function applyRoute(){
  tab.value=resolveTab(route.query.tab)
  if(tab.value==='system')filters.system.keyword=typeof route.query.keyword==='string'?route.query.keyword:''
@@ -290,7 +292,7 @@ async function exportHistory(){
 applyRoute()
 watch(()=>route.fullPath,()=>{if(route.name==='logs'||(props.securityOnly&&route.name==='security'&&route.query.tab==='events'))applyRoute()})
 watch(()=>JSON.stringify([tab.value,current.value,pageSize.value]),()=>{
- historyController?.abort();generation++;offset.value=0;clearRows();error.value='';loading.value=true
+ historyController?.abort();generation++;offset.value=0;knownThrough.value=1;clearRows();error.value='';loading.value=true
  clearTimeout(debounce);debounce=setTimeout(()=>void loadHistory(),250)
 })
 onMounted(()=>{
@@ -509,7 +511,7 @@ function confirmClearWAF(){
  if(clearingWAF.value)return
  dialog.warning({title:'清空全部 WAF 日志？',content:'将删除所有历史 WAF 事件（不限当前筛选）。建议先导出备份。不会删除访问日志、修改防护策略或解除封禁；新的命中仍会记录。',positiveText:'确认清空',negativeText:'取消',onPositiveClick:async()=>{
   clearingWAF.value=true
-  try{await api.clearWAFLogs();offset.value=0;clearRows();await loadHistory();void loadSummary(true);message.success('WAF 日志已清空');return true}
+  try{await api.clearWAFLogs();offset.value=0;knownThrough.value=1;clearRows();await loadHistory();void loadSummary(true);message.success('WAF 日志已清空');return true}
   catch(e){message.error(e instanceof Error?e.message:'清空失败');return false}
   finally{clearingWAF.value=false}
  }})
@@ -873,7 +875,6 @@ async function manageBlacklist(row:AccessLogEntry){
 .filter-note { margin:0; color:var(--fonu-text-secondary); font-size:11px; }
 .history-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 16px; border-top:1px solid var(--fonu-border); font-size:12px; color:var(--fonu-text-secondary); }
 .history-footer small { display:block; font-size:11px; }
-.history-pagination { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 /* One compact row at normal FPK widths; wrap rather than overflow in narrow windows. */
 .compact-filters { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
 .compact-filters > .n-input { flex:1 1 110px; min-width:100px; width:auto; }
@@ -886,6 +887,6 @@ async function manageBlacklist(row:AccessLogEntry){
 @container(min-width:780px) { .compact-filters:not(.compact-filters--access):not(.compact-filters--waf) { flex-wrap:nowrap; } }
 @container(min-width:1080px) { .compact-filters--access { flex-wrap:nowrap; } }
 @container(min-width:1520px) { .compact-filters--waf { flex-wrap:nowrap; } }
-@container(max-width:550px) { .history-filters,.history-footer {padding:10px} .compact-filters > .n-select {flex:1 1 120px;width:auto} .compact-filters > .keyword {flex-basis:100%} .history-pagination{gap:5px} }
+@container(max-width:550px) { .history-filters,.history-footer {padding:10px} .compact-filters > .n-select {flex:1 1 120px;width:auto} .compact-filters > .keyword {flex-basis:100%} }
 </style>
 

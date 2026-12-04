@@ -61,6 +61,8 @@ try {
  await page.screenshot({path:'ui-screenshots/log-workspace-desktop.png',fullPage:true})
  await page.getByRole('button',{name:'下一页',exact:true}).click()
  await page.getByText('第 2 页',{exact:true}).waitFor()
+ await page.getByRole('button',{name:'上一页',exact:true}).waitFor()
+ assert.equal(await page.locator('.fonu-pagination').count(),1)
  await page.locator('.log-table tbody tr').filter({hasText:'/history/23'}).waitFor()
  await page.getByRole('button',{name:'上一页',exact:true}).click()
  await row.waitFor()

@@ -85,8 +85,8 @@
           <NotificationInbox v-if="notifySection==='inbox'"/>
           <NotifyHistory v-else-if="notifySection==='history'"/>
           <template v-else>
-          <FonuCard title="第三方推送" subtitle="选择一个推送渠道，保存后用于正式事件推送">
-        <div class="notify-push-overview"><div class="form-switch-row"><div class="form-switch-row__text"><div class="form-switch-row__label">启用第三方推送</div><div class="form-switch-row__hint">关闭后仍保留已启用的站内事件，不向第三方发送。</div></div><n-switch v-model:value="notifyEnabled" data-testid="notify-enabled" /></div><span class="notify-event-summary">{{notifyEnabled?'推送已开启（当前表单）':'仅站内通知'}}</span></div>
+          <FonuCard title="第三方推送" subtitle="关闭推送不影响站内消息；配置保存后生效。">
+        <template #header><div class="notify-push-toggle"><span>启用第三方推送</span><n-switch v-model:value="notifyEnabled" aria-label="启用第三方推送" data-testid="notify-enabled"/></div></template>
         <div class="security-form notify-form"><div class="notify-channel">
           <div class="settings-field">
             <div class="settings-field__label">推送渠道</div><p class="field-hint">一次只能启用一种，关闭推送时也可编辑配置。</p>

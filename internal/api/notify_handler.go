@@ -49,7 +49,8 @@ func(h *NotifyHandler) Inbox(w http.ResponseWriter,r *http.Request){
  filter:=r.URL.Query().Get("filter");if filter!=""&&filter!="all"&&filter!="unread"{writeError(r,w,http.StatusBadRequest,"无效消息筛选");return}
  category:=r.URL.Query().Get("category");switch category{case "","network","certificate","waf","security","system":default:writeError(r,w,http.StatusBadRequest,"无效消息类型");return}
  limit:=20;if raw:=r.URL.Query().Get("limit");raw!=""{var err error;limit,err=strconv.Atoi(raw);if err!=nil||limit<1||limit>100{writeError(r,w,http.StatusBadRequest,"无效分页大小");return}}
- rows,err:=h.notify.ListInboxFiltered(r.Context(),before,limit,filter=="unread",category);if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取站内通知失败");return};writeJSON(w,http.StatusOK,rows)
+ offset:=0;if raw:=r.URL.Query().Get("offset");raw!=""{var err error;offset,err=strconv.Atoi(raw);if err!=nil||offset<0||offset>1000||before>0&&offset>0{writeError(r,w,http.StatusBadRequest,"无效分页偏移");return}}
+ rows,err:=h.notify.ListInboxOffset(r.Context(),before,limit,filter=="unread",category,offset);if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取站内通知失败");return};writeJSON(w,http.StatusOK,rows)
 }
 func(h *NotifyHandler) ReadInbox(w http.ResponseWriter,r *http.Request){
  if h.notify==nil{writeError(r,w,http.StatusServiceUnavailable,"通知服务未初始化");return}

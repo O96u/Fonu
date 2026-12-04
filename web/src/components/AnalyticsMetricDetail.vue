@@ -5,6 +5,7 @@ import { api } from '../api/client'
 import type { AnalyticsMetric,AnalyticsMetricDetail,AwarenessRange } from '../api/types'
 import { formatLogTime } from '../utils/format'
 import HttpStatusBadge from './HttpStatusBadge.vue'
+import FonuPagination from './FonuPagination.vue'
 const props=defineProps<{range:AwarenessRange;metric:AnalyticsMetric;at:string;timezone:string}>()
 const emit=defineEmits<{close:[]}>()
 const labels={requests:'请求',ips:'独立 IP',blocked:'拦截',scan:'疑似扫描'}
@@ -35,7 +36,7 @@ const fmt=(at:string)=>formatLogTime(at,{timeZone:props.timezone})
     <p v-else-if="!loading&&!error" class="detail-time">当前范围暂无记录。</p>
    </div>
   </n-spin>
-  <div class="detail-footer"><span>第 {{Math.floor(offset/50)+1}} 页</span><n-button size="small" :disabled="loading||offset===0" @click="load(Math.max(0,offset-50))">上一页</n-button><n-button size="small" :disabled="loading||!data||offset+50>=data.total||offset>=1000000" @click="load(offset+50)">下一页</n-button></div>
+  <FonuPagination :page="Math.floor(offset/50)+1" :page-size="50" :total="data?.total??0" :max-page="20001" :disabled="loading" @update:page="p=>load((p-1)*50)"/>
  </n-modal>
 </template>
 <style scoped>

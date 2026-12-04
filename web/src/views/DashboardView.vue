@@ -70,7 +70,7 @@
   <template v-else-if="activeTab === 'access'">
     <FonuCard class="traffic-panel"><AnalyticsInsightSection v-model:range="awarenessRange" compact :show-kpis="true" :show-map="false" section-title="访问趋势" :data="analyticsOverview" :loading="awarenessLoading" :error="awarenessError" @retry="refreshAwareness(true)" /><div class="chart-caption"><span>{{ awarenessTrendTitle }}</span><span>{{ awarenessTrendTag }} · 更新于 {{ awarenessUpdatedLabel }}</span></div><AwarenessTrendChart v-if="analyticsOverview" :labels="analyticsOverview.series.labels" :requests="analyticsOverview.series.requests" :uniqueIPs="analyticsOverview.series.unique_ips" :current-bucket="analyticsOverview.series.current_bucket" /><EmptyState v-else title="正在读取访问趋势" description="统计数据加载后将显示访问趋势。"/></FonuCard>
     <AnalyticsInsightSection v-model:range="awarenessRange" map-only show-map :data="analyticsOverview" :loading="awarenessLoading" />
-    <FonuCard title="按服务汇总" :subtitle="awarenessServiceListHint"><n-data-table v-if="awarenessServices.length" :columns="awarenessServiceColumns" :data="awarenessServices" :bordered="false" :scroll-x="620" :pagination="awarenessServices.length>8?{pageSize:8}:false" size="small"/><EmptyState v-else title="暂无已识别服务" description="当前统计范围内没有可展示的已识别服务。"/></FonuCard>
+    <FonuCard title="按服务汇总" :subtitle="awarenessServiceListHint"><n-data-table v-if="awarenessServices.length" :columns="awarenessServiceColumns" :data="pagedAwarenessServices" :bordered="false" :scroll-x="620" :pagination="false" size="small"/><FonuPagination v-if="awarenessServices.length>8" v-model:page="awarenessPage" v-model:page-size="awarenessPageSize" :total="awarenessServices.length" :page-sizes="[8,20,50,100]"/><EmptyState v-if="!awarenessServices.length" title="暂无已识别服务" description="当前统计范围内没有可展示的已识别服务。"/></FonuCard>
     <FonuCard title="最近访问 · 30 条"><template #header><router-link class="text-link" :to="{name:'logs',query:{tab:'access'}}">查看全部 →</router-link></template><n-data-table v-if="awarenessEvents.length" :columns="awarenessEventColumns" :data="awarenessEvents" :bordered="false" :max-height="awarenessTableScrollHeight" size="small"/><EmptyState v-else title="暂无访问记录" description="当前统计范围内没有访问记录。"/></FonuCard>
   </template>
   <template v-else>
@@ -112,6 +112,7 @@ const AnalyticsInsightSection = defineAsyncComponent(() => import('../components
 const AnalyticsAnomalySection = defineAsyncComponent(() => import('../components/AnalyticsAnomalySection.vue'))
 const AwarenessTrendChart = defineAsyncComponent(() => import('../components/AwarenessTrendChart.vue'))
 import FonuCard from '../components/FonuCard.vue'
+import FonuPagination from '../components/FonuPagination.vue'
 import LoadError from '../components/LoadError.vue'
 import StatCard from '../components/StatCard.vue'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -270,6 +271,10 @@ watch(activeTab, async tab => {
 }, { immediate: true })
 const awarenessServices = computed(() => (analyticsOverview.value?.by_service ?? []).filter(r => { const name = r.service.trim(); return !!name && !/^(?:_|\*|):\d+$/.test(name) && name !== '_' && name !== '*' }))
 const HOME_PREVIEW_LIMIT = 5
+const awarenessPage=ref(1),awarenessPageSize=ref(8)
+const pagedAwarenessServices=computed(()=>awarenessServices.value.slice((awarenessPage.value-1)*awarenessPageSize.value,awarenessPage.value*awarenessPageSize.value))
+watch(awarenessPageSize,()=>{awarenessPage.value=1})
+watch(()=>awarenessServices.value.length,n=>{awarenessPage.value=Math.min(awarenessPage.value,Math.max(1,Math.ceil(n/awarenessPageSize.value)))})
 const servicePreview = computed(() => awarenessServices.value.slice(0, HOME_PREVIEW_LIMIT))
 const recentPreview = computed(() => awarenessEvents.value.slice(0, HOME_PREVIEW_LIMIT))
 const sourceRanking = computed(() => (analyticsOverview.value?.by_country ?? []).filter(r => r.country && r.country !== '未知' && r.requests > 0).slice().sort((a,b)=>b.requests-a.requests).slice(0,HOME_PREVIEW_LIMIT))

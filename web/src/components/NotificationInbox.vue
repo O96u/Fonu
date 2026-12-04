@@ -3,12 +3,13 @@ import {onMounted,onUnmounted,ref,watch} from 'vue'
 import {isNavigationFailure,NavigationFailureType,useRouter} from 'vue-router'
 import {NButton,NSelect,NTag,NSpin,useDialog,useMessage} from 'naive-ui'
 import FonuCard from './FonuCard.vue'
+import FonuPagination from './FonuPagination.vue'
 import {api} from '../api/client'
 import type {NotificationNotice} from '../api/types'
 import {noticeTarget,noticeCategory} from '../utils/notificationTarget'
 const router=useRouter(),dialog=useDialog(),message=useMessage()
-const rows=ref<NotificationNotice[]>([]),unread=ref(0),total=ref(0),next=ref(0),busy=ref(false),loading=ref(false),error=ref('')
-const filter=ref<'all'|'unread'>('all'),category=ref(''),cursors=ref([0])
+const rows=ref<NotificationNotice[]>([]),unread=ref(0),total=ref(0),busy=ref(false),loading=ref(false),error=ref('')
+const filter=ref<'all'|'unread'>('all'),category=ref(''),page=ref(1),pageSize=ref(20)
 const statusOptions=[{label:'全部状态',value:'all'},{label:'未读消息',value:'unread'}]
 const categoryOptions=[{label:'全部类型',value:''},{label:'网络与 DDNS',value:'network'},{label:'证书',value:'certificate'},{label:'WAF 防护',value:'waf'},{label:'访问与账号安全',value:'security'},{label:'系统',value:'system'}]
 let generation=0,active=true,timer:number|undefined
@@ -18,16 +19,15 @@ async function load(){
  const token=++generation
  loading.value=true;error.value=''
  try{
-  const data=await api.getNotifications(cursors.value[cursors.value.length-1],filter.value,category.value)
+  const data=await api.getNotifications(0,filter.value,category.value,pageSize.value,(page.value-1)*pageSize.value)
   if(!active||token!==generation)return
-  rows.value=Array.isArray(data.rows)?data.rows:[];unread.value=data.unread;total.value=data.total??rows.value.length;next.value=data.next_before||0
-  if(!rows.value.length&&cursors.value.length>1){cursors.value=cursors.value.slice(0,-1);await load()}
+  rows.value=Array.isArray(data.rows)?data.rows:[];unread.value=data.unread;total.value=data.total??rows.value.length
+  const last=Math.max(1,Math.ceil(total.value/pageSize.value));if(page.value>last){page.value=last;await load()}
  }catch{if(active&&token===generation)error.value='读取消息失败，请刷新重试。'}finally{if(active&&token===generation)loading.value=false}
 }
-function first(){cursors.value=[0];next.value=0;void load()}
-watch([filter,category],()=>{rows.value=[];first()})
-function forward(){if(next.value&&!loading.value&&!busy.value){cursors.value=[...cursors.value,next.value];void load()}}
-function backward(){if(cursors.value.length>1&&!loading.value&&!busy.value){cursors.value=cursors.value.slice(0,-1);void load()}}
+function first(){page.value=1;void load()}
+watch([filter,category,pageSize],()=>{rows.value=[];first()})
+function changePage(value:number){if(loading.value||busy.value)return;page.value=value;void load()}
 async function mark(n:NotificationNotice){if(n.read_at)return;await api.readNotifications([n.id]);changed()}
 async function act(n:NotificationNotice,go:boolean){
  if(busy.value)return
@@ -46,7 +46,7 @@ async function manage(action:'read'|'clear'){
 }
 function clearRead(){dialog.warning({title:'清理已读消息？',content:'将删除所有已读站内消息，不影响未读消息和推送记录。',positiveText:'清理',negativeText:'取消',onPositiveClick:()=>manage('clear')})}
 function externalChange(){if(active&&!busy.value)void load()}
-onMounted(()=>{void load();window.addEventListener('fonu-inbox-changed',externalChange);timer=window.setInterval(()=>{if(!busy.value&&!loading.value&&cursors.value.length===1)void load()},15000)})
+onMounted(()=>{void load();window.addEventListener('fonu-inbox-changed',externalChange);timer=window.setInterval(()=>{if(!busy.value&&!loading.value&&page.value===1)void load()},15000)})
 onUnmounted(()=>{active=false;generation++;window.removeEventListener('fonu-inbox-changed',externalChange);if(timer!==undefined)window.clearInterval(timer)})
 </script>
 <template>
@@ -63,7 +63,7 @@ onUnmounted(()=>{active=false;generation++;window.removeEventListener('fonu-inbo
     </tr></tbody></table></div>
    <p v-else-if="!loading&&!error" class="inbox-empty">暂无符合条件的消息。</p>
   </n-spin>
-  <div class="inbox-footer"><span>共 {{total}} 条消息 · 第 {{cursors.length}} 页</span><div><n-button size="small" :disabled="cursors.length===1||loading||busy" @click="backward">上一页</n-button><n-button size="small" :disabled="!next||loading||busy" @click="forward">下一页</n-button></div></div>
+  <FonuPagination :page="page" v-model:page-size="pageSize" :page-sizes="[10,20,50,100]" :total="total" :disabled="loading||busy" @update:page="changePage"/>
   <p class="inbox-note">已读消息保留 30 天，最多保留 1,000 条；未读消息优先保留。清理不会删除第三方推送记录。</p>
  </FonuCard>
 </template>
