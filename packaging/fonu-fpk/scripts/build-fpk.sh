@@ -160,12 +160,21 @@ mkdir -p "${STAGING}/app"
 rm -f -- "${STAGING}/app/Nginx" "${STAGING}/app/nginx" "${STAGING}/app/mime.types"
 
 if [ "$MODE" != package ]; then
-echo "==> Building web (Vite)"
-(
-  cd "${REPO_ROOT}/web"
-  bash scripts/install-deps.sh
-  VITE_APP_VERSION="${VERSION}" pnpm run build
-)
+if [[ "${FONU_USE_VALIDATED_WEB:-0}" == 1 ]]; then
+  # Only reuse a frontend produced by this release's successful validation.
+  # Standalone/local builds retain the original install + build path.
+  expected_stamp="$(printf '%s\n%s' "$(git -C "${REPO_ROOT}" rev-parse HEAD)" "${VERSION}")"
+  actual_stamp="$(cat "${REPO_ROOT}/web/dist/.fonu-ci-build")"
+  [[ -s "${REPO_ROOT}/web/dist/index.html" && "$actual_stamp" == "$expected_stamp" ]] || { echo "Validated frontend source/version mismatch" >&2; exit 1; }
+  echo "==> Using validated release frontend"
+else
+  echo "==> Building web (Vite)"
+  (
+    cd "${REPO_ROOT}/web"
+    bash scripts/install-deps.sh
+    VITE_APP_VERSION="${VERSION}" pnpm run build
+  )
+fi
 
 echo "==> Building fonu (GOOS=linux GOARCH=${GOARCH})"
 (
@@ -174,6 +183,7 @@ echo "==> Building fonu (GOOS=linux GOARCH=${GOARCH})"
   rm -rf cmd/fonu/web/dist
   mkdir -p cmd/fonu/web/dist
   cp -R "${REPO_ROOT}/web/dist/." cmd/fonu/web/dist/
+  rm -f cmd/fonu/web/dist/.fonu-ci-build
   CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH}" go build \
     -ldflags "-X github.com/fonu/fonu/internal/version.Version=${VERSION}" \
     -o "${STAGING}/app/fonu" ./cmd/fonu

@@ -1,6 +1,12 @@
 name: Validation
 on:
   workflow_call:
+    inputs:
+      release_version:
+        description: Version embedded in the validated frontend (empty for standalone validation)
+        type: string
+        required: false
+        default: ''
   pull_request:
     branches: [v2, v3]
   workflow_dispatch:
@@ -17,6 +23,7 @@ jobs:
   go-security:
     name: Go dependency vulnerability audit
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -31,6 +38,7 @@ jobs:
   frontend-build:
     name: Frontend build and FPK lifecycle
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v6.1.1
@@ -72,6 +80,8 @@ jobs:
         run: node --experimental-strip-types --test scripts/live-access-log.test.mjs
       - name: Build frontend and reject malformed CSS
         working-directory: web
+        env:
+          VITE_APP_VERSION: ${{ inputs.release_version }}
         run: |
           set -o pipefail
           pnpm run build 2>&1 | tee "$RUNNER_TEMP/frontend-build.log"
@@ -93,18 +103,30 @@ jobs:
           name: frontend-unused-report
           path: web/unused-declarations.txt
           if-no-files-found: ignore
-      - name: Share built frontend for browser and Go validation
+      - name: Stamp frontend artifact with its source and version
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        run: printf '%s\n%s\n' "$GITHUB_SHA" "$RELEASE_VERSION" > web/dist/.fonu-ci-build
+      - name: Share built frontend for browser, Go and FPK validation
         uses: actions/upload-artifact@v6
         with:
           name: validation-web-dist
           path: web/dist/
           include-hidden-files: true
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
   browser:
-    name: Chromium UI tests
+    name: Chromium UI / ${{ matrix.suite }}
     needs: frontend-build
     runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [proxy, frp, log, settings, dashboard]
+    env:
+      PLAYWRIGHT_VERSION: '1.56.1'
+      PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '30000'
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v6.1.1
@@ -123,46 +145,47 @@ jobs:
         with:
           name: validation-web-dist
           path: web/dist
+      - name: Cache pinned Chromium headless shell
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-noble-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}-headless-v1
       - name: Install isolated browser test runner
+        env:
+          FONU_UI_TEST_ROOT: ${{ runner.temp }}/fonu-ui-test
         run: |
-          npm install --prefix "$RUNNER_TEMP/fonu-ui-test" --no-audit --no-fund playwright@1.56.1
-          "$RUNNER_TEMP/fonu-ui-test/node_modules/.bin/playwright" install --with-deps chromium
-      - name: Verify reverse proxy workspace in real Chromium
+          set -euo pipefail
+          timeout --kill-after=10s 120s npm install --prefix "$FONU_UI_TEST_ROOT" --no-audit --no-fund --fetch-retries=1 --fetch-timeout=30000 "playwright@$PLAYWRIGHT_VERSION"
+          cli="$FONU_UI_TEST_ROOT/node_modules/.bin/playwright"
+          timeout --kill-after=10s 180s "$cli" install --only-shell chromium
+          smoke() {
+            timeout --kill-after=5s 30s node -e 'require(process.env.FONU_UI_TEST_ROOT+"/node_modules/playwright").chromium.launch({headless:true}).then(b=>b.close()).catch(e=>{console.error(e);process.exit(1)})'
+          }
+          # Hosted runners normally have Chromium libraries already. Only
+          # invoke APT if a real headless launch reports missing dependencies.
+          if ! smoke; then
+            timeout --kill-after=10s 180s "$cli" install-deps chromium
+            smoke
+          fi
+      - name: Verify workspace in real Chromium
         working-directory: web
         env:
+          SUITE: ${{ matrix.suite }}
           FONU_UI_TEST_ROOT: ${{ runner.temp }}/fonu-ui-test
-        run: node scripts/proxy-workspace.browser.mjs
-      - name: Verify FRP workspace in real Chromium
-        working-directory: web
-        env:
-          FONU_UI_TEST_ROOT: ${{ runner.temp }}/fonu-ui-test
-        run: node scripts/frp-workspace.browser.mjs
-      - name: Verify log workspace in real Chromium
-        working-directory: web
-        env:
-          FONU_UI_TEST_ROOT: ${{ runner.temp }}/fonu-ui-test
-        run: node scripts/log-workspace.browser.mjs
-      - name: Verify settings workspace in real Chromium
-        working-directory: web
-        env:
-          FONU_UI_TEST_ROOT: ${{ runner.temp }}/fonu-ui-test
-        run: node scripts/settings-workspace.browser.mjs
-      - name: Verify dashboard two-column layout in real Chromium
-        working-directory: web
-        env:
-          FONU_UI_TEST_ROOT: ${{ runner.temp }}/fonu-ui-test
-        run: node scripts/dashboard-workspace.browser.mjs
+        run: timeout --kill-after=10s 240s node "scripts/${SUITE}-workspace.browser.mjs"
       - name: Upload workspace screenshots
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: proxy-workspace-ui
+          name: workspace-ui-${{ matrix.suite }}
           path: web/ui-screenshots/
           if-no-files-found: ignore
+          retention-days: 3
   go-core:
     name: Go checks and native gateway integration
     needs: frontend-build
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -173,7 +196,7 @@ jobs:
         with:
           name: validation-web-dist
           path: web/dist
-      - run: mkdir -p cmd/fonu/web/dist && cp -a web/dist/. cmd/fonu/web/dist/
+      - run: mkdir -p cmd/fonu/web/dist && cp -a web/dist/. cmd/fonu/web/dist/ && rm -f cmd/fonu/web/dist/.fonu-ci-build
       - run: go vet ./...
       - name: Test native gateway and transaction rollback
         run: go test -v ./internal/nativegateway ./internal/service -count=1
@@ -197,6 +220,7 @@ jobs:
   race:
     name: Go race detection
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -204,26 +228,39 @@ jobs:
           go-version-file: go.mod
       - run: go test -race ./internal/auth ./internal/certresolve ./internal/proxytrust ./internal/service ./internal/secret ./internal/scheduler ./internal/api ./internal/backup ./internal/acme ./internal/ddns ./internal/frp ./internal/notify ./internal/ingest ./internal/certexport ./internal/logstore ./internal/analytics ./internal/nativegateway ./internal/waflog ./internal/publicip ./internal/iplocate ./internal/traffic
   performance:
-    name: Runtime soak and performance benchmarks
+    name: Performance / ${{ matrix.suite }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [runtime, gateway, sqlite, benchmarks]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - name: Runtime resource sampling smoke soak (120 seconds)
+        if: matrix.suite == 'runtime'
         run: FONU_SOAK_SECONDS=120 go test -v ./internal/api -run '^TestRuntimeSamplingSoak$' -count=1
       - name: Concurrent HTTP/WAF gateway soak
+        if: matrix.suite == 'gateway'
         run: FONU_GATEWAY_SOAK_SECONDS=120 go test -v ./internal/nativegateway -run '^TestConcurrentGatewaySoak$' -count=1 -timeout=5m
       - name: Concurrent SQLite write, retention and query soak
+        if: matrix.suite == 'sqlite'
         run: FONU_SQLITE_SOAK_SECONDS=120 go test -v ./internal/ingest -run '^TestConcurrentAccessRetentionSoak$' -count=1 -timeout=5m
       - name: Benchmark realtime access aggregation
+        if: matrix.suite == 'benchmarks'
         run: go test ./internal/ingest -run '^$' -bench '^BenchmarkRealtimeRing$' -benchtime=1s -benchmem
       - name: Benchmark million access events
+        if: matrix.suite == 'benchmarks'
         run: go test ./internal/analytics -run '^$' -bench '^BenchmarkSeriesMillion$' -benchtime=3x -benchmem
       - name: Benchmark dashboard summary vs full (100k events over 30 days)
+        if: matrix.suite == 'benchmarks'
         run: go test ./internal/analytics -run '^$' -bench '^BenchmarkDashboardOverview30Days$' -benchtime=1x -benchmem
       - name: Benchmark analytics rollups (100k events)
+        if: matrix.suite == 'benchmarks'
         run: go test ./internal/analytics -run '^$' -bench '^BenchmarkSeriesRawVsRollup$' -benchtime=3x -benchmem
       - name: Benchmark native gateway and WAF allocations
+        if: matrix.suite == 'benchmarks'
         run: go test ./internal/nativegateway -run '^$' -bench '^(BenchmarkNativeGateway|BenchmarkWAFInspect|BenchmarkWAFBoundedResponse)' -benchtime=1s -benchmem

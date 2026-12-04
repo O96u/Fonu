@@ -1,0 +1,9 @@
+# v3 CI 与发布流程
+
+- 普通 v3 提交仍不自动构建；更新 validation-request.txt 或手动触发 Validation 才执行独立验证。release-request.txt 或手动 Release 执行发布流程。
+- Release 将版本号传给 Validation，构建一次带目标版本号的前端。前端产物在本次 workflow 内共享，附带源提交和版本标记；FPK payload 校验后使用同一产物，避免双架构重复执行 pnpm 和 Vite。标记不会进入 FPK 内嵌前端。独立、本地打包仍按原方式构建前端。
+- Chromium 分为 proxy / frp / log / settings / dashboard 五个独立矩阵任务，全部必须成功；每组独立上传截图。固定 Playwright 版本，缓存 headless shell，只安装 Chromium headless shell。优先利用 runner 已有系统库，真实启动失败才安装系统依赖。npm、浏览器下载、APT 和 UI 脚本都设有超时。
+- 压力验证分为 runtime、gateway、sqlite、benchmarks 四个矩阵任务，三个 soak 仍各执行 120 秒，五项基准测试保持原参数。所有任务必须成功。
+- Go race、漏洞审计、Go 集成、前端依赖安全、FPK 生命周期检查均保留。FPK 签名、校验和、发布门禁与 Beta/RC 清理策略不变。
+- 并行提高墙钟速度，但可能增加同时占用的 runner 数量。实际耗时受排队、缓存命中和外部网络影响。
+- 修改工作流不会改变已经运行的 workflow；请勿用旧提交的 Re-run 来验证新工作流。独立 Validation 可验证新的矩阵，下一次 Release 将使用新流程。
