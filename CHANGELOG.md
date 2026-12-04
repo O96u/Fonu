@@ -1,5 +1,12 @@
 # Changelog
 
+## [v3.0.1]
+
+- [完整发布说明](docs/releases/v3.0.1.md)
+- 修复 DNSPod 更新已有 A / AAAA 记录时上游 SDK 遗漏 `record_id` 导致的更新失败（[#54](https://github.com/O96u/Fonu/issues/54)）。
+- 保留原有解析线路与 TTL，新增记录编号校验和回归测试。
+- 同步文档整理与 CI/发布流程维护更新。
+
 ## [v3.0.0]
 
 - [完整发布说明](docs/releases/v3.0.0.md)
