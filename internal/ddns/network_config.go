@@ -19,13 +19,17 @@ func (s *Service) NetworkConfig(ctx context.Context) (publicip.NetworkConfig, er
 	if err != nil || raw == "" {
 		return cfg, err
 	}
+	// Existing saved configurations without a strategy remain HTTP-only.
+	cfg.IPv4Method, cfg.IPv6Method = "http", "http"
 	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
 		return cfg, err
 	}
+	cfg = cfg.Normalize()
 	return cfg, cfg.Validate()
 }
 
 func (s *Service) SaveNetworkConfig(ctx context.Context, cfg publicip.NetworkConfig) error {
+	cfg = cfg.Normalize()
 	if err := cfg.Validate(); err != nil {
 		return err
 	}

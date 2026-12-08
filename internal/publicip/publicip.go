@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
+	"net/url"
 	"net"
 	"net/http"
 	"strings"
@@ -34,6 +36,10 @@ type ProbeResult struct {
  IPv6 string `json:"public_ipv6"`
  IPv4Error string `json:"ipv4_error"`
  IPv6Error string `json:"ipv6_error"`
+ IPv4Source string `json:"ipv4_source,omitempty"`
+ IPv6Source string `json:"ipv6_source,omitempty"`
+ IPv4Detail string `json:"ipv4_detail,omitempty"`
+ IPv6Detail string `json:"ipv6_detail,omitempty"`
  ElapsedMS int64 `json:"elapsed_ms"`
 }
 
@@ -41,7 +47,7 @@ func DetectWithConfig(ctx context.Context, cfg NetworkConfig) (ipv4, ipv6 string
  result,err:=ProbeWithConfig(ctx,cfg)
  if err!=nil{return "","",err}
  if result.IPv4!=""||result.IPv6!=""{return result.IPv4,result.IPv6,nil}
- return "","",fmt.Errorf("未检测到公网 IP：%s",result.IPv4Error)
+ return "","",fmt.Errorf("未检测到公网 IP：%s",result.IPv4Error+"；IPv6："+result.IPv6Error)
 }
 
 // ProbeWithConfig returns an explicit result for each address family, including
@@ -50,12 +56,15 @@ func ProbeWithConfig(ctx context.Context,cfg NetworkConfig)(ProbeResult,error){
  if err:=cfg.Validate();err!=nil{return ProbeResult{},err}
  start:=time.Now()
  ctx,cancel:=context.WithTimeout(ctx,6*time.Second);defer cancel()
- type result struct{ip string;err error}
- v4,v6:=make(chan result,1),make(chan result,1)
- go func(){ip,e:=detectFamilyWithDNS(ctx,cfg.IPv4Sources,false,cfg.PublicDNS);v4<-result{ip,e}}()
- go func(){ip,e:=detectFamilyWithDNS(ctx,cfg.IPv6Sources,true,cfg.PublicDNS);v6<-result{ip,e}}()
+ cfg = cfg.Normalize()
+ v4,v6:=make(chan familyResult,1),make(chan familyResult,1)
+ go func(){v4<-resolveFamily(ctx,cfg.IPv4Method,cfg.IPv4Interface,cfg.IPv4Sources,false,cfg.PublicDNS,interfaceIP,detectFamilyWithDNS)}()
+ go func(){v6<-resolveFamily(ctx,cfg.IPv6Method,cfg.IPv6Interface,cfg.IPv6Sources,true,cfg.PublicDNS,interfaceIP,detectFamilyWithDNS)}()
  a,b:=<-v4,<-v6
- return ProbeResult{IPv4:a.ip,IPv6:b.ip,IPv4Error:probeError(a.err),IPv6Error:probeError(b.err),ElapsedMS:time.Since(start).Milliseconds()},nil
+ for i, r := range []familyResult{a,b} {
+  slog.Debug("public IP probe", "family", []string{"IPv4","IPv6"}[i], "source",r.source,"detail",r.detail,"error",probeError(r.err))
+ }
+ return ProbeResult{IPv4:a.ip,IPv6:b.ip,IPv4Error:familyError(a),IPv6Error:familyError(b),IPv4Source:a.source,IPv6Source:b.source,IPv4Detail:a.detail,IPv6Detail:b.detail,ElapsedMS:time.Since(start).Milliseconds()},nil
 }
 
 func probeError(err error)string{
@@ -90,10 +99,21 @@ func detectFamilyWithDNS(ctx context.Context,providers []string,wantV6 bool,dns 
  network:="tcp4";if wantV6{network="tcp6"}
  client:=detectClientWithDNS(network,dns);defer client.CloseIdleConnections()
  var lastErr error
- for _,endpoint:=range providers{
+ for i,endpoint:=range providers{
   if err:=ctx.Err();err!=nil{return "",err}
-  ip,err:=fetchIP(ctx,client,endpoint,wantV6)
-  if err==nil{return ip,nil};lastErr=err
+  // Reserve a fair share for later sources inside the existing wall-clock budget.
+  budget:=2500*time.Millisecond
+  if deadline,ok:=ctx.Deadline();ok {
+   if share:=time.Until(deadline)/time.Duration(len(providers)-i);share<budget{budget=share}
+  }
+  attempt,cancel:=context.WithTimeout(ctx,budget)
+  ip,err:=fetchIP(attempt,client,endpoint,wantV6)
+  cancel()
+  if err==nil{return ip,nil}
+  lastErr=err
+  host:=""
+  if u,e:=url.Parse(endpoint);e==nil{host=u.Hostname()}
+  slog.Debug("public IP HTTP source failed","ipv6",wantV6,"host",host,"error",probeError(err))
  }
  if lastErr==nil{lastErr=fmt.Errorf("没有可用探测服务")}
  return "",lastErr

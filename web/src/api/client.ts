@@ -107,6 +107,10 @@ async function requestWithSignal<T>(path: string, init?: RequestInit, signal?: A
 }
 
 export interface DDNSNetworkConfig {
+  ipv4_method?: 'auto' | 'nic' | 'http'
+  ipv6_method?: 'auto' | 'nic' | 'http'
+  ipv4_interface?: string
+  ipv6_interface?: string
   ipv4_sources: string[]
   ipv6_sources: string[]
   public_dns: 'system' | 'aliyun' | 'cloudflare' | 'google'
@@ -154,9 +158,9 @@ export const api = {
   refreshGeoProvider: () => request<GeoProviderStatus>('/api/settings/geo/provider/refresh',{method:'POST'},300_000),
   getGeoDatabase: () => request<GeoDatabaseStatus>('/api/settings/geo/database'),
   refreshGeoDatabase: () => request<{ipv4_error?:string;ipv6_error?:string;status:GeoDatabaseStatus}>('/api/settings/geo/database/refresh',{method:'POST'},200_000),
-  getDDNSNetwork: () => request<{config: DDNSNetworkConfig; defaults: DDNSNetworkConfig}>('/api/ddns/network'),
+  getDDNSNetwork: () => request<{config: DDNSNetworkConfig; defaults: DDNSNetworkConfig; interfaces?: string[]}>('/api/ddns/network'),
   saveDDNSNetwork: (config: DDNSNetworkConfig) => request<DDNSNetworkConfig>('/api/ddns/network', {method:'PUT', body:JSON.stringify(config)}),
-  testDDNSNetwork: (config: DDNSNetworkConfig) => request<{public_ipv4:string; public_ipv6:string; ipv4_error?:string; ipv6_error?:string; elapsed_ms?:number}>('/api/ddns/network/test', {method:'POST', body:JSON.stringify(config)}, 12_000),
+  testDDNSNetwork: (config: DDNSNetworkConfig) => request<{public_ipv4:string; public_ipv6:string; ipv4_error?:string; ipv6_error?:string; ipv4_source?:string; ipv6_source?:string; ipv4_detail?:string; ipv6_detail?:string; elapsed_ms?:number}>('/api/ddns/network/test', {method:'POST', body:JSON.stringify(config)}, 12_000),
   getVersion: () => request<AppVersion>('/api/version'),
   authStatus: () => request<AuthStatus>('/api/auth/status'),
   setup: (username: string, password: string) =>

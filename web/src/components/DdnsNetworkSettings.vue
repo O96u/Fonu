@@ -3,8 +3,16 @@
   <n-modal v-model:show="visible" preset="card" title="动态域名网络设置" :style="{ width: 'min(680px, calc(100vw - 24px))' }" :mask-closable="!busy" :close-on-esc="!busy" :closable="!busy">
     <n-spin :show="loading">
       <div v-if="draft" class="network-body">
-        <p class="hint">配置公网 IP 检测来源。检测始终直连，独立探测 IPv4 与 IPv6，不影响 DNS 服务商 API 请求。</p>
-        <p class="hint">请求实现：内置 HTTP（Go）</p>
+        <p class="hint">配置 IPv4 与 IPv6 的取址策略。HTTP 探测始终直连，不影响 DNS 服务商 API 请求。</p>
+        <section v-for="family in families" :key="family.method" class="source-section">
+          <strong>{{ family.label }} 获取方式</strong>
+          <n-select v-model:value="draft[family.method]" :options="methodOptions" :disabled="busy" />
+          <template v-if="draft[family.method] !== 'http'">
+            <n-select v-model:value="draft[family.iface]" :options="interfaceOptions" :disabled="busy" />
+            <p class="hint">自动选择使用系统路由的出口接口；指定网卡时只检查该接口，自动模式失败后仍会通过 HTTP 获取实际出口 IP。</p>
+          </template>
+        </section>
+        <p class="hint">网卡只接受合格公网地址，不保证公网入站可达；IPv6 优先稳定地址。</p>
         <div>
           <strong>借助公共 DNS</strong>
           <n-select v-model:value="draft.public_dns" :options="dnsOptions" :disabled="busy" />
@@ -30,8 +38,8 @@
         <n-alert v-else-if="testError" type="error" :bordered="false" title="检测失败">{{ testError }}</n-alert>
         <n-alert v-else-if="result" :type="result.public_ipv4 && result.public_ipv6 ? 'success' : result.public_ipv4 || result.public_ipv6 ? 'warning' : 'error'" :bordered="false" :title="result.public_ipv4 && result.public_ipv6 ? '检测成功' : result.public_ipv4 || result.public_ipv6 ? '部分检测成功' : '未检测到公网 IP'">
           <div class="probe-results">
-            <div><strong>IPv4</strong><span>{{ result.public_ipv4 || result.ipv4_error || '未检测到' }}</span></div>
-            <div><strong>IPv6</strong><span>{{ result.public_ipv6 || result.ipv6_error || '未检测到' }}</span></div>
+            <div><strong>IPv4</strong><span>{{ result.public_ipv4 || result.ipv4_error || '未检测到' }}</span><small v-if="result.ipv4_source || result.ipv4_detail">{{ result.ipv4_source }} {{ result.ipv4_detail }}</small></div>
+            <div><strong>IPv6</strong><span>{{ result.public_ipv6 || result.ipv6_error || '未检测到' }}</span><small v-if="result.ipv6_source || result.ipv6_detail">{{ result.ipv6_source }} {{ result.ipv6_detail }}</small></div>
           </div>
           <p class="hint">耗时 {{ ((result.elapsed_ms ?? 0) / 1000).toFixed(1) }} 秒 · 未保存配置，也未更新 DNS 记录</p>
         </n-alert>
@@ -40,7 +48,7 @@
         <n-button quaternary :disabled="busy || !defaults" @click="restore">恢复出厂地址</n-button>
         <div class="network-actions">
           <n-button :disabled="busy" @click="visible = false">取消</n-button>
-          <n-button :loading="testing" :disabled="busy || !draft" @click="test">测试检测源（直连）</n-button>
+          <n-button :loading="testing" :disabled="busy || !draft" @click="test">测试取址</n-button>
           <n-button type="primary" :loading="saving" :disabled="busy || !draft" @click="save">保存</n-button>
         </div>
       </div>
@@ -64,6 +72,20 @@ const draft = ref<DDNSNetworkConfig | null>(null)
 const defaults = ref<DDNSNetworkConfig | null>(null)
 const result = ref<Awaited<ReturnType<typeof api.testDDNSNetwork>> | null>(null)
 const testError = ref('')
+const interfaceNames = ref<string[]>([])
+const families = [
+  { label: 'IPv4', method: 'ipv4_method', iface: 'ipv4_interface' },
+  { label: 'IPv6', method: 'ipv6_method', iface: 'ipv6_interface' },
+] as const
+const methodOptions = [
+  { label: '自动获取（网卡优先，HTTP 兜底）', value: 'auto' },
+  { label: '仅网卡获取', value: 'nic' },
+  { label: '仅 HTTP 探测', value: 'http' },
+]
+const interfaceOptions = computed(() => [
+  { label: '自动选择出口网卡', value: '' },
+  ...Array.from(new Set([...interfaceNames.value, draft.value?.ipv4_interface, draft.value?.ipv6_interface].filter((v): v is string => Boolean(v)))).map(name => ({ label: name, value: name })),
+])
 const fields = [
   { key: 'ipv4_sources', label: 'IPv4 探测地址' },
   { key: 'ipv6_sources', label: 'IPv6 探测地址' },
@@ -75,7 +97,7 @@ const dnsOptions = [
   { label: 'Google DNS', value: 'google' },
 ]
 function clone(cfg: DDNSNetworkConfig): DDNSNetworkConfig {
-  return { ...cfg, ipv4_sources: [...cfg.ipv4_sources], ipv6_sources: [...cfg.ipv6_sources] }
+  return { ...cfg, ipv4_method: cfg.ipv4_method || 'http', ipv6_method: cfg.ipv6_method || 'http', ipv4_interface: cfg.ipv4_interface || '', ipv6_interface: cfg.ipv6_interface || '', ipv4_sources: [...cfg.ipv4_sources], ipv6_sources: [...cfg.ipv6_sources] }
 }
 watch(draft, () => { result.value = null; testError.value = '' }, { deep: true })
 async function open() {
@@ -88,6 +110,7 @@ async function open() {
   loading.value = true
   try {
     const data = await api.getDDNSNetwork()
+    interfaceNames.value = data.interfaces || []
     draft.value = clone(data.config)
     defaults.value = clone(data.defaults)
   } catch (error) {
