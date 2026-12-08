@@ -15,7 +15,7 @@ define Package/fonu
   CATEGORY:=Network
   TITLE:=Fonu reverse proxy and service management
   URL:=https://github.com/O96u/Fonu
-  DEPENDS:=+ca-bundle
+  DEPENDS:=+ca-bundle +luci-base +rpcd +jshn
 endef
 
 define Package/fonu/description
@@ -49,6 +49,16 @@ define Package/fonu/install
 	$(INSTALL_DIR) $(1)/etc/init.d $(1)/etc/config
 	$(INSTALL_BIN) ./files/fonu.init $(1)/etc/init.d/fonu
 	$(INSTALL_CONF) ./files/fonu.config $(1)/etc/config/fonu
+	$(CP) ./files/luci/. $(1)/
+	chmod 755 $(1)/usr/libexec/rpcd/luci.fonu
+endef
+
+define Package/fonu/postinst
+#!/bin/sh
+[ -n "${IPKG_INSTROOT}" ] && exit 0
+rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*
+[ ! -x /etc/init.d/rpcd ] || /etc/init.d/rpcd reload >/dev/null 2>&1 || true
+exit 0
 endef
 
 $(eval $(call BuildPackage,fonu))

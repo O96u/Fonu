@@ -1,0 +1,29 @@
+{
+  "luci-app-fonu": {
+    "description": "Manage Fonu only",
+    "read": {
+      "ubus": {
+        "luci.fonu": [
+          "status"
+        ]
+      },
+      "uci": [
+        "fonu"
+      ]
+    },
+    "write": {
+      "ubus": {
+        "luci.fonu": [
+          "start",
+          "stop",
+          "restart",
+          "enable",
+          "disable"
+        ]
+      },
+      "uci": [
+        "fonu"
+      ]
+    }
+  }
+}

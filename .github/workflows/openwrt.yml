@@ -54,6 +54,9 @@ jobs:
           bash -n packaging/fonu-openwrt/scripts/build-package.sh
           sh -n packaging/fonu-openwrt/files/fonu.init
           sh packaging/fonu-openwrt/scripts/test-service.sh
+          sh -n packaging/fonu-openwrt/files/luci/usr/libexec/rpcd/luci.fonu
+          node --check packaging/fonu-openwrt/files/luci/www/luci-static/resources/view/fonu/overview.js
+          node --test packaging/fonu-openwrt/scripts/test-luci.cjs
       - run: bash scripts/install-deps.sh
         working-directory: web
       - run: pnpm run build
