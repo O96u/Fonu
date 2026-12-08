@@ -1,0 +1,46 @@
+#!/bin/sh /etc/rc.common
+START=95
+STOP=10
+USE_PROCD=1
+
+start_service() {
+	local enabled listen data_dir
+	config_load fonu
+	config_get_bool enabled main enabled 0
+	[ "$enabled" = 1 ] || return 0
+
+	config_get listen main listen ':6893'
+	config_get data_dir main data_dir '/etc/fonu'
+	case "$data_dir" in
+		/*) ;;
+		*) logger -t fonu 'data_dir must be absolute'; return 1 ;;
+	esac
+	case "$data_dir" in
+		/|/etc|/usr|/var|/tmp) logger -t fonu 'data_dir must be a dedicated directory'; return 1 ;;
+	esac
+	[ -n "$listen" ] || return 1
+
+	# Keep persistent data separate from package-owned files. Never erase or
+	# recursively change permissions on a user-selected directory.
+	(umask 077; mkdir -p "$data_dir") || return 1
+	[ -d "$data_dir" ] || return 1
+	if [ "$data_dir" = /etc/fonu ]; then
+		chmod 700 "$data_dir" || return 1
+	fi
+
+	procd_open_instance
+	procd_set_param command /bin/sh -c 'umask 077; exec /usr/bin/fonu'
+	procd_set_param env "FONU_LISTEN=$listen" "FONU_DATA_DIR=$data_dir" \
+		"FONU_MIGRATIONS_DIR=/usr/share/fonu/migrations" \
+		"FONU_FRPC_BIN=/usr/lib/fonu/frpc"
+	procd_set_param respawn 3600 5 5
+	# Go shuts down its HTTP server and FRP child; allow its 15s + 5s cleanup.
+	procd_set_param term_timeout 30
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+service_triggers() {
+	procd_add_reload_trigger fonu
+}

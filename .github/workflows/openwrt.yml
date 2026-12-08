@@ -1,0 +1,155 @@
+name: OpenWrt packages
+on:
+  pull_request:
+    branches: [v3]
+    paths:
+      - 'packaging/fonu-openwrt/**'
+      - '.github/workflows/openwrt.yml'
+      - '.github/workflows/release.yml'
+      - 'go.mod'
+      - 'go.sum'
+      - 'Dockerfile'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Test package version (without v)'
+        type: string
+        default: '0.0.0'
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      source_ref:
+        required: true
+        type: string
+permissions:
+  contents: read
+# Supersede stale PR builds without canceling unrelated releases.
+concurrency:
+  group: openwrt-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ inputs.version || '0.0.0' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          version: 10.28.2
+          run_install: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Validate service and build scripts
+        run: |
+          bash -n packaging/fonu-openwrt/scripts/build-payload.sh
+          bash -n packaging/fonu-openwrt/scripts/build-package.sh
+          sh -n packaging/fonu-openwrt/files/fonu.init
+          sh packaging/fonu-openwrt/scripts/test-service.sh
+      - run: bash scripts/install-deps.sh
+        working-directory: web
+      - run: pnpm run build
+        working-directory: web
+        env:
+          VITE_APP_VERSION: ${{ env.VERSION }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: openwrt-web-dist
+          path: web/dist/
+          if-no-files-found: error
+          retention-days: 3
+  payload:
+    needs: frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    env:
+      VERSION: ${{ inputs.version || '0.0.0' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/download-artifact@v7
+        with:
+          name: openwrt-web-dist
+          path: web/dist
+      - name: Build static Linux payload
+        run: bash packaging/fonu-openwrt/scripts/build-payload.sh "${{ matrix.arch }}" "$VERSION" "$RUNNER_TEMP/payload"
+      - name: Verify application startup on amd64
+        if: matrix.arch == 'amd64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          payload="$RUNNER_TEMP/payload"
+          FONU_DATA_DIR="$RUNNER_TEMP/fonu-test" FONU_LISTEN=127.0.0.1:16893 \
+            FONU_MIGRATIONS_DIR="$payload/migrations" FONU_FRPC_BIN="$payload/frpc" \
+            "$payload/fonu" > "$RUNNER_TEMP/fonu.log" 2>&1 &
+          pid=$!
+          trap 'kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; cat "$RUNNER_TEMP/fonu.log"' EXIT
+          for i in $(seq 1 60); do
+            if [[ "$(curl -fsS --max-time 2 http://127.0.0.1:16893/healthz 2>/dev/null || true)" == ok ]]; then
+              curl -fsS http://127.0.0.1:16893/ -o "$RUNNER_TEMP/fonu-index.html"
+              grep -qi '<html' "$RUNNER_TEMP/fonu-index.html"
+              curl -fsS http://127.0.0.1:16893/api/version | grep -Fq "$VERSION"
+              exit 0
+            fi
+            kill -0 "$pid"
+            sleep 1
+          done
+          exit 1
+      - uses: actions/upload-artifact@v6
+        with:
+          name: openwrt-payload-${{ matrix.arch }}
+          path: ${{ runner.temp }}/payload/
+          if-no-files-found: error
+          retention-days: 3
+  package:
+    needs: payload
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        format: [ipk, apk]
+        arch: [x86_64, aarch64_generic, aarch64_cortex-a53]
+        include:
+          - arch: x86_64
+            go_arch: amd64
+          - arch: aarch64_generic
+            go_arch: arm64
+          - arch: aarch64_cortex-a53
+            go_arch: arm64
+    env:
+      VERSION: ${{ inputs.version || '0.0.0' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: openwrt-payload-${{ matrix.go_arch }}
+          path: ${{ runner.temp }}/payload
+      - name: Build native OpenWrt package
+        run: |
+          bash packaging/fonu-openwrt/scripts/build-package.sh "${{ matrix.format }}" "${{ matrix.arch }}" "$VERSION" "$RUNNER_TEMP/payload" "$RUNNER_TEMP/openwrt-dist"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: fonu-openwrt-${{ matrix.arch }}-${{ matrix.format }}
+          path: ${{ runner.temp }}/openwrt-dist/*.${{ matrix.format }}
+          if-no-files-found: error
+          retention-days: 7
