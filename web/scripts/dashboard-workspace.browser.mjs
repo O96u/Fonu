@@ -187,7 +187,7 @@ try {
  await frame.getByRole('button',{name:'网络设置',exact:true}).click()
  const footerPadding=await frame.locator('.network-footer').evaluate(el=>({top:parseFloat(getComputedStyle(el).paddingTop),bottom:parseFloat(getComputedStyle(el).paddingBottom)}))
  assert.ok(footerPadding.top>=10&&footerPadding.bottom>=10,JSON.stringify(footerPadding))
- const test=frame.getByRole('button',{name:'测试检测源（直连）',exact:true})
+ const test=frame.getByRole('button',{name:'测试取址',exact:true})
  await test.click()
  const feedback=frame.getByTestId('ddns-probe-feedback')
  await feedback.getByText('部分检测成功',{exact:true}).waitFor()

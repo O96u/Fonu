@@ -178,7 +178,7 @@ func (h *DDNSHandler) GetNetwork(w http.ResponseWriter, r *http.Request) {
 		writeError(r, w, http.StatusInternalServerError, "读取动态域名网络设置失败")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]publicip.NetworkConfig{"config":cfg, "defaults":publicip.DefaultNetworkConfig()})
+	writeJSON(w, http.StatusOK, map[string]any{"config":cfg, "defaults":publicip.DefaultNetworkConfig(), "interfaces":publicip.InterfaceNames()})
 }
 
 func readDDNSNetwork(w http.ResponseWriter, r *http.Request) (publicip.NetworkConfig, bool) {
