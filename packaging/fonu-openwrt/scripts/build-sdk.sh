@@ -24,7 +24,13 @@ done
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 archive="openwrt-sdk-$release-${target//\//-}_gcc-${gcc}_musl.Linux-x86_64.tar.zst"
-curl --fail --location --proto '=https' --proto-redir '=https' --retry 3 \
+# SDK archives are large; retry transport failures (including curl 92),
+# avoid HTTP/2 stream resets and bound slow transfers. Always verify the
+# pinned SHA256 below before extracting any downloaded bytes.
+curl --fail --location --http1.1 --proto '=https' --proto-redir '=https' \
+  --retry 4 --retry-all-errors --retry-delay 5 --retry-max-time 720 \
+  --connect-timeout 20 --max-time 360 --speed-limit 131072 --speed-time 60 \
+  --silent --show-error \
   "https://downloads.openwrt.org/releases/$release/targets/$target/$archive" -o "$tmp/$archive"
 printf '%s  %s\n' "$sha" "$tmp/$archive" | sha256sum -c -
 mkdir "$tmp/sdk"
