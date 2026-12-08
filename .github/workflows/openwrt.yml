@@ -25,6 +25,10 @@ on:
         type: string
 permissions:
   contents: read
+# Supersede stale PR builds without canceling unrelated releases.
+concurrency:
+  group: openwrt-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   frontend:
     runs-on: ubuntu-24.04
@@ -47,7 +51,7 @@ jobs:
       - name: Validate service and build scripts
         run: |
           bash -n packaging/fonu-openwrt/scripts/build-payload.sh
-          bash -n packaging/fonu-openwrt/scripts/build-sdk.sh
+          bash -n packaging/fonu-openwrt/scripts/build-package.sh
           sh -n packaging/fonu-openwrt/files/fonu.init
           sh packaging/fonu-openwrt/scripts/test-service.sh
       - run: bash scripts/install-deps.sh
@@ -117,7 +121,7 @@ jobs:
   package:
     needs: payload
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -140,13 +144,9 @@ jobs:
         with:
           name: openwrt-payload-${{ matrix.go_arch }}
           path: ${{ runner.temp }}/payload
-      - name: Install SDK host dependencies
-        run: |
-          sudo apt-get -o Acquire::Retries=3 update
-          sudo apt-get -o Acquire::Retries=3 install -y build-essential clang flex bison g++ gawk gcc-multilib gettext libncurses-dev libssl-dev python3 python3-setuptools rsync unzip zlib1g-dev file wget zstd
       - name: Build native OpenWrt package
         run: |
-          bash packaging/fonu-openwrt/scripts/build-sdk.sh "${{ matrix.format }}" "${{ matrix.arch }}" "$VERSION" "$RUNNER_TEMP/payload" "$RUNNER_TEMP/openwrt-dist"
+          bash packaging/fonu-openwrt/scripts/build-package.sh "${{ matrix.format }}" "${{ matrix.arch }}" "$VERSION" "$RUNNER_TEMP/payload" "$RUNNER_TEMP/openwrt-dist"
       - uses: actions/upload-artifact@v6
         with:
           name: fonu-openwrt-${{ matrix.arch }}-${{ matrix.format }}

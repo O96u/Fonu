@@ -26,7 +26,7 @@ OpenWrt 25.12：
     apk update
     apk add --allow-untrusted /tmp/fonu_VERSION_ARCH.apk
 
-APK 是独立 SDK 构建的本地包，未使用 OpenWrt 官方可信签名；仅对经过来源与 SHA256 校验的 Fonu 本地包使用上述选项，不要全局关闭签名验证。替换 VERSION 与 ARCH 为实际文件名。
+APK 是独立构建的本地包，未使用 OpenWrt 官方可信签名；仅对经过来源与 SHA256 校验的 Fonu 本地包使用上述选项，不要全局关闭签名验证。替换 VERSION 与 ARCH 为实际文件名。
 
 ## 启动
 
@@ -58,18 +58,18 @@ APK 是独立 SDK 构建的本地包，未使用 OpenWrt 官方可信签名；�
 
 ## 构建
 
-GitHub Actions 的 OpenWrt packages 支持 PR 验证及手动输入版本构建。CI 编译两种静态 Go/FRP payload，再经锁定 SHA256 的 OpenWrt 官方 SDK 封装成六个包。
+GitHub Actions 的 OpenWrt packages 支持 PR 验证及手动输入版本构建。CI 编译两种静态 Go/FRP payload，再直接封装成六个包。IPK 使用 OpenWrt 的 tar/gzip 容器格式，APK 使用 Alpine 3.23 容器内的原生 apk mkpkg。两种格式均解包并核对完整 payload、文件权限、所有者；不下载任何目标 SDK 或 feeds。
 
-本地 Linux x86_64 构建主机需 Go（见 go.mod）、Node 22、pnpm 10、官方 SDK 所需的宿主依赖、curl、tar、zstd、binutils；不以 root 运行 SDK。先按项目 README 构建 web/dist，然后在仓库根目录运行：
+本地 Linux x86_64 构建主机需 Go（见 go.mod）、Node 22、pnpm 10、curl、GNU tar、gzip、binutils，以及用于 APK 的 Docker。先按项目 README 构建 web/dist，然后在仓库根目录运行：
 
     bash packaging/fonu-openwrt/scripts/build-payload.sh amd64 3.0.1 /tmp/fonu-payload
-    bash packaging/fonu-openwrt/scripts/build-sdk.sh ipk x86_64 3.0.1 /tmp/fonu-payload /tmp/fonu-dist
+    bash packaging/fonu-openwrt/scripts/build-package.sh ipk x86_64 3.0.1 /tmp/fonu-payload /tmp/fonu-dist
 
-SDK 固定版本与散列在 scripts/sdk-lock.tsv；更新时核对 OpenWrt 官方发布目录的 SHA256，并重新测试。FRP 版本和散列与 Dockerfile 当前固定值一致，升级 FRP 时同步更新。
+旧 SDK 打包方式保留为人工对照验证选项（scripts/build-sdk.sh 与 sdk-lock.tsv），默认 CI 不调用。FRP 版本和散列与 Dockerfile 当前固定值一致，升级 FRP 时同步更新。
 
 ## 验收清单
 
-- 六个包由 CI 成功生成，架构、依赖与版本正确。
+- 六个包由 CI 成功生成并解包校验，架构、依赖与版本正确。
 - 在 24.10 和 25.12 上各进行 x86_64 与 ARM64 安装/启动/停止/开机启动测试。
 - 检查 Web UI、SQLite 初始化/升级、DDNS、ACME、WAF、FRP 和重启后的数据保留。
 - 验证卸载保留数据，检查内存、存储、日志写入和端口占用。
