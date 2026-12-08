@@ -472,7 +472,8 @@ jobs:
       source_ref: ${{ needs.setup.outputs.ref }}
   publish-openwrt:
     needs: [setup, openwrt, publish]
-    if: needs.setup.outputs.publish == 'true'
+    # Beta releases intentionally skip Docker; do not inherit that skipped state.
+    if: ${{ always() && !cancelled() && needs.setup.result == 'success' && needs.openwrt.result == 'success' && needs.publish.result == 'success' && needs.setup.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

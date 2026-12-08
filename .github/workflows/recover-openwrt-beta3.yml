@@ -1,0 +1,78 @@
+name: Recover OpenWrt beta.3 assets
+on:
+  push:
+    branches: [v3]
+    paths: ['.github/workflows/recover-openwrt-beta3.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+  issues: write
+concurrency:
+  group: recover-openwrt-beta3
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: github.ref == 'refs/heads/v3'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v3.0.2-beta.3
+      VERSION: 3.0.2-beta.3
+      SOURCE_RUN: '48017260484'
+      SOURCE_SHA: 2e5126511087abbaffe3fe4a721041d0ca21842a
+    steps:
+      - name: Check release and original successful build
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > run.json
+          jq -e --arg sha "$SOURCE_SHA" '.head_sha == $sha and .conclusion == "success" and .head_branch == "v3" and .name == "Release"' run.json
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" | jq -e --arg sha "$SOURCE_SHA" '.object.type == "commit" and .object.sha == $sha'
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isPrerelease,isDraft | jq -e '.isPrerelease and (.isDraft | not)'
+      - name: Download existing OpenWrt packages, verify names and attach missing assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir assets
+          gh run download "$SOURCE_RUN" -R "$GITHUB_REPOSITORY" --pattern 'fonu-openwrt-*' --dir assets
+          mkdir upload
+          for arch in x86_64 aarch64_generic aarch64_cortex-a53; do
+            for format in ipk apk; do
+              file="fonu_${VERSION}_${arch}.$format"
+              src="assets/fonu-openwrt-${arch}-${format}/$file"
+              test -s "$src"
+              install -m 644 "$src" "upload/$file"
+            done
+          done
+          cd upload
+          sha256sum *.ipk *.apk > SHA256SUMS-openwrt.txt
+          for file in *.ipk *.apk SHA256SUMS-openwrt.txt; do
+            assets_json="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG")"
+            if jq -e --arg name "$file" '.assets[] | select(.name == $name)' <<< "$assets_json" >/dev/null; then
+              check="$(mktemp -d)"
+              gh release download "$TAG" -R "$GITHUB_REPOSITORY" --pattern "$file" --dir "$check"
+              cmp "$file" "$check/$file"
+              rm -rf "$check"
+            else
+              gh release upload "$TAG" "$file" -R "$GITHUB_REPOSITORY"
+            fi
+          done
+          assets_json="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG")"
+          for file in *.ipk *.apk SHA256SUMS-openwrt.txt; do
+            size="$(stat -c %s "$file")"
+            jq -e --arg name "$file" --argjson size "$size" '.assets[] | select(.name == $name and .state == "uploaded" and .size == $size)' <<< "$assets_json" >/dev/null
+          done
+      - name: Invite issue 57 reporter to test after assets are verified
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(gh issue view 57 -R "$GITHUB_REPOSITORY" --json state --jq .state)" != OPEN ]]; then
+            exit 0
+          fi
+          comments="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/57/comments" --jq '.[].body')"
+          if ! grep -F 'v3.0.2-beta.3 测试版' <<< "$comments" >/dev/null; then
+            gh issue comment 57 -R "$GITHUB_REPOSITORY" --body '@loveqqzj，OpenWrt 原生 IPK/APK 安装包已在 v3.0.2-beta.3 测试版提供：https://github.com/O96u/Fonu/releases/tag/v3.0.2-beta.3 。支持 x86_64、aarch64_generic、aarch64_cortex-a53。24.10 选 IPK，25.12 选 APK，安装后需要手动启用服务，详见 https://github.com/O96u/Fonu/blob/v3/packaging/fonu-openwrt/README.md 。麻烦帮忙实机测试一下，如有问题请反馈设备型号、固件版本、包架构及脱敏日志。本 Issue 先关闭，仍可继续留言或重新开启，感谢反馈！'
+          fi
+          gh issue close 57 -R "$GITHUB_REPOSITORY" --reason completed
