@@ -23,3 +23,7 @@
 - 应用商店审核、断电恢复及生产环境长期运行须单独验证。
 
 v3.0.0 的 [Release 47279985958](https://github.com/O96u/Fonu/actions/runs/47279985958) 全部通过。尚未独立确认真实 fnOS 的 Beta/RC 覆盖升级顺序及所有外部服务联动，相关风险保留在升级指南。历史阶段审查报告可通过 [Git 历史](https://github.com/O96u/Fonu/tree/cd92fee54f195fe2a370b9bcf25536c5fed04cd1/docs) 查询。
+
+## 架构命名与工作流清理
+
+后续 FPK、构建产物名称及 Docker 分架构版本标签统一使用 `x86_64` / `arm64`。Go `GOARCH=amd64`、OCI 平台 `linux/amd64`、上游 fnpack/frpc 文件名和 fnOS Manifest `platform=x86` 保持原样。历史发布资产及校验和不改名。已完成 Beta.3 OpenWrt 补包的一次性 Recovery 工作流已删除；Release、Validation、OpenWrt 及独立 Package acceptance 验收继续保留。

@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # Build Fonu native .fpk for fnOS (linux/amd64 or linux/arm64).
-# Usage: ./scripts/build-fpk.sh <amd64|arm64> [version]
+# Usage: ./scripts/build-fpk.sh <x86_64|arm64> [version] (legacy amd64 accepted)
 # FPK_VARIANT=package|root|both (default both). Root is always unsigned;
 # ordinary unsigned packages are for local debugging, signed ordinary for distribution.
 # Intended for Linux CI. Requires curl, go, node/pnpm, python3, fnpack.
 set -euo pipefail
 
-ARCH="${1:?usage: build-fpk.sh amd64|arm64 [version]}"
+ARCH="${1:?usage: build-fpk.sh x86_64|arm64 [version]}"
 VERSION="${2:-dev}"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ || "$VERSION" = dev ]] || { echo "Invalid package version" >&2; exit 1; }
 FRP_VERSION="${FRP_VERSION:-0.72.0}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/fpk-arch.sh"
+ARCH="$(fpk_arch "${ARCH}")"
 PACK_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 REPO_ROOT="$(cd "${PACK_DIR}/../.." && pwd)"
 FPK_VERSION="$(bash "${SCRIPT_DIR}/fpk-version.sh" "${VERSION}")"
@@ -20,7 +22,7 @@ DIST_DIR="${REPO_ROOT}/packaging/dist"
 CACHE_DIR="${PACK_DIR}/.cache"
 
 case "${ARCH}" in
-  amd64)
+  x86_64)
     GOARCH=amd64
     FRP_ARCH=amd64
     MANIFEST_PLATFORM=x86
@@ -231,7 +233,7 @@ else
 fi
 
 # Reject wrong-architecture payloads before producing an installable package.
-python3 - "${STAGING}/app" "$ARCH" <<'PYELF'
+python3 - "${STAGING}/app" "$GOARCH" <<'PYELF'
 import pathlib, struct, sys
 root, arch = sys.argv[1:]
 for name in ('fonu', 'frpc'):
@@ -347,7 +349,8 @@ pack_variant() {
   write_privilege "${run_as}"
   sed_inplace "s/^display_name=.*/display_name=${display_name}/" "${STAGING}/manifest"
 
-  local fpk_name="fonu_${VERSION}_${ARCH}${suffix}_${sign_suffix}.fpk"
+  local fpk_name
+  fpk_name="$(fpk_filename "${VERSION}" "${ARCH}" "${suffix}_${sign_suffix}")"
   rm -f "${DIST_DIR}/fonu.fpk" "${DIST_DIR}/${fpk_name}" "${STAGING}/fonu.fpk"
   (
     cd "${DIST_DIR}"
@@ -363,7 +366,7 @@ pack_variant() {
   fi
   mv "${generated}" "${DIST_DIR}/${fpk_name}"
 
-  python3 - "${DIST_DIR}/${fpk_name}" "${MANIFEST_PLATFORM}" "${FPK_VERSION}" "${run_as}" "${display_name}" "${ARCH}" "${STAGING}/app" <<'PYVERIFY'
+  python3 - "${DIST_DIR}/${fpk_name}" "${MANIFEST_PLATFORM}" "${FPK_VERSION}" "${run_as}" "${display_name}" "${GOARCH}" "${STAGING}/app" <<'PYVERIFY'
 import hashlib, io, json, pathlib, struct, tarfile, sys
 fpk, platform, version, run_as, display_name, arch, staged_app = sys.argv[1:]
 with tarfile.open(fpk, 'r:gz') as outer:

@@ -24,7 +24,9 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 |------|------|
 | **版本发布** | 正式版及 Beta/RC 均发布双架构普通签名包及 Root 未签名包，正式版须通过完整验证 |
 | **手动试包** | Actions → **Release** → **Run workflow**，选择 `v3`，填写目标 `tag`（如 `v3.0.1`）；不勾选 `publish` 时只构建测试包，产物在 Actions Artifacts 中 |
-| **本地 Linux** | 准备 Go、Node.js、pnpm、fnpack 1.3.3、curl、rsync、Python 3 等构建依赖后执行 `packaging/fonu-fpk/scripts/build-fpk.sh amd64 3.0.0` |
+| **本地 Linux** | 准备 Go、Node.js、pnpm、fnpack 1.3.3、curl、rsync、Python 3 等构建依赖后执行 `packaging/fonu-fpk/scripts/build-fpk.sh x86_64 3.0.0` |
+
+从后续版本起，Intel/AMD 64 位 FPK 文件名统一使用 `x86_64`；历史发布文件中的 `amd64` 为同一架构。本地构建仍接受 `amd64` 参数，输出始终使用 `x86_64`。
 
 公开发行包从 Release **Assets** 下载；手动试包从对应 Actions **Artifacts** 下载并解压，实际安装文件为 `.fpk`。
 
@@ -44,7 +46,7 @@ root 包下，这些进程以 root 运行，因此可以写普通用户写不进
 ## 安装与访问
 
 ```bash
-appcenter-cli install-fpk fonu_3.0.0_amd64.fpk
+appcenter-cli install-fpk ./fonu_3.0.2-beta.4_x86_64.fpk
 ```
 
 | 入口 | 默认地址 / 建议端口 |

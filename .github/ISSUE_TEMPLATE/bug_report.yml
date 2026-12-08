@@ -36,7 +36,7 @@ body:
     id: environment_detail
     attributes:
       label: 环境补充（可选）
-      description: 例如 fnOS 版本、Docker 镜像 tag、amd64/arm64
+      description: 例如 fnOS 版本、Docker 镜像 tag、x86_64/arm64
       placeholder: "例如 fnOS 0.9.x，arm64"
 
   - type: textarea

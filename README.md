@@ -7,7 +7,7 @@
   <a href="https://github.com/O96u/Fonu/releases/latest"><img src="https://img.shields.io/github/v/release/O96u/Fonu?style=flat-square&label=Release" alt="Release" /></a>
   <a href="https://hub.docker.com/r/muxui/fonu"><img src="https://img.shields.io/badge/Docker%20Hub-muxui%2Ffonu-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Hub" /></a>
   <img src="https://img.shields.io/badge/平台-fnOS-10b981?style=flat-square" alt="fnOS" />
-  <img src="https://img.shields.io/badge/架构-amd64%20%7C%20arm64-64748b?style=flat-square" alt="amd64 arm64" />
+  <img src="https://img.shields.io/badge/架构-x86_64%20%7C%20arm64-64748b?style=flat-square" alt="x86_64 arm64" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="GPL-3.0" /></a>
 </p>
 
@@ -83,7 +83,7 @@
 | 反向代理 | Go 标准库反代 + Coraza / OWASP CRS |
 | 证书 | go-acme/lego v4（ACME）、SFTP |
 | 内网穿透 | FRP 0.72 系列 |
-| 构建与部署 | Node.js 22、pnpm 10、GitHub Actions、fnOS FPK、Docker（amd64 / arm64） |
+| 构建与部署 | Node.js 22、pnpm 10、GitHub Actions、fnOS FPK、Docker（x86_64 / arm64） |
 
 ## 安装部署
 
@@ -93,8 +93,10 @@
 
 | 文件 | 适用场景 |
 | --- | --- |
-| `fonu_<version>_amd64.fpk` / `fonu_<version>_arm64.fpk` | 普通签名版，推荐日常使用 |
-| `fonu_<version>_amd64_root_unsigned.fpk` / `fonu_<version>_arm64_root_unsigned.fpk` | Root 未签名版，仅在确需特权时使用；系统可能限制安装 |
+| `fonu_<version>_x86_64.fpk` / `fonu_<version>_arm64.fpk` | 普通签名版，推荐日常使用 |
+| `fonu_<version>_x86_64_root_unsigned.fpk` / `fonu_<version>_arm64_root_unsigned.fpk` | Root 未签名版，仅在确需特权时使用；系统可能限制安装 |
+
+后续版本统一使用 `x86_64` 命名 Intel/AMD 64 位安装包；历史版本可能仍使用 `amd64`，两者为同一架构。
 
 两种权限包使用同一包名 `fonu`、显示名称 `Fonu反代`，二选一安装。默认数据目录为 `/var/apps/fonu/var/`，证书部署至其他目录时请先授予访问权限。Root 版仅通过 GitHub 分发。请使用 Release 附带的 `SHA256SUMS.txt` 校验安装包。
 
@@ -106,7 +108,7 @@
 
 ### Docker 部署
 
-> 正式版 Docker 镜像统一使用 `muxui/fonu:latest`，自动匹配 AMD64 / ARM64；也可固定具体正式版本号。若需继续使用 v2，请在拉取镜像前改为 `muxui/fonu:v2.0` 或具体 v2 版本。跨大版本升级前请先备份并阅读升级指南。
+> 正式版 Docker 镜像统一使用 `muxui/fonu:latest`，自动匹配 x86_64 / ARM64；也可固定具体正式版本号。若需继续使用 v2，请在拉取镜像前改为 `muxui/fonu:v2.0` 或具体 v2 版本。跨大版本升级前请先备份并阅读升级指南。
 
 #### Docker Compose（推荐）
 

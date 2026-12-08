@@ -73,7 +73,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [amd64, arm64]
+        include:
+          - arch: x86_64
+            go_arch: amd64
+          - arch: arm64
+            go_arch: arm64
     env:
       VERSION: ${{ inputs.version || '0.0.0' }}
     steps:
@@ -89,9 +93,9 @@ jobs:
           name: openwrt-web-dist
           path: web/dist
       - name: Build static Linux payload
-        run: bash packaging/fonu-openwrt/scripts/build-payload.sh "${{ matrix.arch }}" "$VERSION" "$RUNNER_TEMP/payload"
-      - name: Verify application startup on amd64
-        if: matrix.arch == 'amd64'
+        run: bash packaging/fonu-openwrt/scripts/build-payload.sh "${{ matrix.go_arch }}" "$VERSION" "$RUNNER_TEMP/payload"
+      - name: Verify application startup on x86_64
+        if: matrix.arch == 'x86_64'
         shell: bash
         run: |
           set -euo pipefail
@@ -129,11 +133,11 @@ jobs:
         arch: [x86_64, aarch64_generic, aarch64_cortex-a53]
         include:
           - arch: x86_64
-            go_arch: amd64
+            payload_arch: x86_64
           - arch: aarch64_generic
-            go_arch: arm64
+            payload_arch: arm64
           - arch: aarch64_cortex-a53
-            go_arch: arm64
+            payload_arch: arm64
     env:
       VERSION: ${{ inputs.version || '0.0.0' }}
     steps:
@@ -142,7 +146,7 @@ jobs:
           ref: ${{ inputs.source_ref || github.sha }}
       - uses: actions/download-artifact@v7
         with:
-          name: openwrt-payload-${{ matrix.go_arch }}
+          name: openwrt-payload-${{ matrix.payload_arch }}
           path: ${{ runner.temp }}/payload
       - name: Build native OpenWrt package
         run: |

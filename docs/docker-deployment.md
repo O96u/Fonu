@@ -1,6 +1,6 @@
 # Docker 部署
 
-> 正式版 Docker 镜像统一使用 `muxui/fonu:latest`，自动匹配 AMD64 / ARM64；也可固定具体正式版本号。若需继续使用 v2，请在拉取镜像前改为 `muxui/fonu:v2.0` 或具体 v2 版本。跨大版本升级前请先备份并阅读升级指南。
+> 正式版 Docker 镜像统一使用 `muxui/fonu:latest`，自动匹配 x86_64 / ARM64；也可固定具体正式版本号。若需继续使用 v2，请在拉取镜像前改为 `muxui/fonu:v2.0` 或具体 v2 版本。跨大版本升级前请先备份并阅读升级指南。
 
 ## Docker Compose（推荐）
 
@@ -75,3 +75,5 @@ docker rm fonu
 ## 开发者源码构建
 
 仅自行编译时使用 `docker-compose.build.yml`，不属于官方 Docker 镜像发布方式。
+
+后续正式版的分架构标签使用 `:<version>-x86_64` 和 `:<version>-arm64`，多架构 `:<version>` 及 `:latest` 保持原行为。Docker 平台参数仍是 `linux/amd64` / `linux/arm64`，历史镜像标签不变。

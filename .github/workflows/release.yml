@@ -117,7 +117,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [amd64, arm64]
+        arch: [x86_64, arm64]
     # Go and bundled frpc target the requested architecture; fnpack is
     # a host-side archive tool. Avoid ARM runner APT/QEMU dependencies.
     runs-on: ubuntu-24.04
@@ -276,7 +276,7 @@ jobs:
       matrix:
         include:
           - platform: linux/amd64
-            arch: amd64
+            arch: x86_64
           - platform: linux/arm64
             arch: arm64
     steps:
@@ -375,7 +375,7 @@ jobs:
           docker buildx imagetools create \
             -t "${IMAGE}:${VERSION}" \
             -t "${IMAGE}:latest" \
-            "${IMAGE}:${VERSION}-amd64" \
+            "${IMAGE}:${VERSION}-x86_64" \
             "${IMAGE}:${VERSION}-arm64"
   publish:
     concurrency:
@@ -414,7 +414,7 @@ jobs:
           shopt -s nullglob
           files=(assets/*)
           [[ "${#files[@]}" == 4 ]] || { echo "::error::Unexpected artifact set"; exit 1; }
-          for arch in amd64 arm64; do
+          for arch in x86_64 arm64; do
             src="assets/fonu_${VERSION}_${arch}_signed-test.fpk"
             test -s "$src"
             test -s "assets/fonu_${VERSION}_${arch}_root_unsigned.fpk"
@@ -448,7 +448,7 @@ jobs:
               printf '%s\n' "> **版本提醒：v3 是基于 Go 原生反向代理重新构建的版本，目前仍处于 ${phase}，非正式版，不建议普通用户更新。**" '> 日常使用请保留当前正式版。预发布版本请先完整备份，在独立测试环境验证，避免直接替换生产服务。' > "$notes"
               printf '\n\n' >> "$notes"
             fi
-            printf '%s\n\n' '> **安装包区别：** 普通 AMD64/ARM64 FPK 使用开发者签名，作为飞牛商店送审候选；`_root_unsigned.fpk` 为未签名 Root 版，仅供 GitHub 手动安装，不提交飞牛商店。两种包只选其一，Root 权限风险更高，系统可能拒绝未签名包。' >> "$notes"
+            printf '%s\n\n' '> **安装包区别：** 普通 x86_64/ARM64 FPK 使用开发者签名，作为飞牛商店送审候选；`_root_unsigned.fpk` 为未签名 Root 版，仅供 GitHub 手动安装，不提交飞牛商店。两种包只选其一，Root 权限风险更高，系统可能拒绝未签名包。' >> "$notes"
             cat "docs/releases/$tag.md" >> "$notes"
           fi
           flags+=(--notes-file "$notes")
@@ -456,7 +456,7 @@ jobs:
             echo "::error::Release $tag already exists; refusing to overwrite its assets"
             exit 1
           fi
-          gh release create "$tag" "assets/fonu_${VERSION}_amd64.fpk" "assets/fonu_${VERSION}_arm64.fpk" "assets/fonu_${VERSION}_amd64_root_unsigned.fpk" "assets/fonu_${VERSION}_arm64_root_unsigned.fpk" assets/SHA256SUMS.txt "${flags[@]}"
+          gh release create "$tag" "assets/fonu_${VERSION}_x86_64.fpk" "assets/fonu_${VERSION}_arm64.fpk" "assets/fonu_${VERSION}_x86_64_root_unsigned.fpk" "assets/fonu_${VERSION}_arm64_root_unsigned.fpk" assets/SHA256SUMS.txt "${flags[@]}"
       - name: Prune superseded prereleases after successful publication
         run: python3 .github/scripts/prune_prereleases.py
 

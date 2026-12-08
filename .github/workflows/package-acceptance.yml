@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [amd64, arm64]
+        arch: [x86_64, arm64]
     env:
       FNPACK_SHA256: ${{ vars.FNPACK_133_LINUX_AMD64_SHA256 }}
       VERSION: ${{ inputs.version }}
@@ -74,7 +74,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [amd64, arm64]
+        include:
+          - arch: x86_64
+            platform: linux/amd64
+          - arch: arm64
+            platform: linux/arm64
     steps:
       - uses: actions/checkout@v5
       - name: Validate acceptance version
@@ -90,7 +94,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/${{ matrix.arch }}
+          platforms: ${{ matrix.platform }}
           push: false
           load: true
           build-args: VERSION=${{ inputs.version }}
@@ -99,7 +103,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker run --name fonu-acceptance --platform linux/${{ matrix.arch }} -d -p 127.0.0.1:16893:6893 fonu-acceptance:local
+          docker run --name fonu-acceptance --platform ${{ matrix.platform }} -d -p 127.0.0.1:16893:6893 fonu-acceptance:local
           trap 'docker logs fonu-acceptance; docker rm -f -v fonu-acceptance' EXIT
           for i in $(seq 1 120); do
             if [[ "$(curl -fsS --max-time 3 http://127.0.0.1:16893/healthz 2>/dev/null || true)" == ok ]]; then
