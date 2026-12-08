@@ -1,0 +1,52 @@
+#!/bin/sh
+# Fixed RPC methods; no user-controlled shell commands or paths.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+INIT=/etc/init.d/fonu
+. /usr/share/libubox/jshn.sh
+
+status() {
+	local running=0 boot=0 enabled listen data
+	"$INIT" running >/dev/null 2>&1 && running=1
+	"$INIT" enabled >/dev/null 2>&1 && boot=1
+	enabled="$(uci -q get fonu.main.enabled)"
+	listen="$(uci -q get fonu.main.listen)"
+	data="$(uci -q get fonu.main.data_dir)"
+	json_init
+	json_add_boolean running "$running"
+	json_add_boolean autostart "$boot"
+	case "$enabled" in 1|yes|true|on|enabled) json_add_boolean enabled 1 ;; *) json_add_boolean enabled 0 ;; esac
+	json_add_string listen "${listen:-:6893}"
+	json_add_string data_dir "${data:-/etc/fonu}"
+	json_dump
+}
+activate() {
+	local enabled
+	enabled="$(uci -q get fonu.main.enabled)"
+	case "$enabled" in 1|yes|true|on|enabled) return 0 ;; esac
+	# An explicit Start/Restart enables an old disabled beta.3 config.
+	uci -q set fonu.main.enabled=1 && uci -q commit fonu
+}
+action() {
+	case "$1" in
+		start|restart) activate && "$INIT" "$1" ;;
+		stop|enable|disable) "$INIT" "$1" ;;
+		*) return 1 ;;
+	esac
+}
+case "$1" in
+	list) printf '%s\n' '{"status":{},"start":{},"stop":{},"restart":{},"enable":{},"disable":{}}' ;;
+	call)
+		cat >/dev/null
+		case "$2" in
+			status) status ;;
+			start|stop|restart|enable|disable)
+				result=0
+				action "$2" >/dev/null 2>&1 && result=1
+				json_init
+				json_add_boolean success "$result"
+				json_dump ;;
+			*) exit 1 ;;
+		esac ;;
+	*) exit 1 ;;
+esac

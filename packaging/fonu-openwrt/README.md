@@ -1,6 +1,6 @@
 # Fonu OpenWrt / ImmortalWrt（测试阶段）
 
-原生安装包复用 Fonu v3 的 Go 服务、内置 Web UI、SQLite 与 frpc，不需要 Docker、Node.js、nginx 或额外的 LuCI 页面。
+原生安装包复用 Fonu v3 的 Go 服务、内置 Web UI、SQLite 与 frpc，不需要 Docker、Node.js 或 nginx。安装包集成轻量 LuCI 服务控制页面，依赖 luci-base、rpcd 和 jshn。
 
 | 包架构 | Go 架构 | 构建目标 |
 | --- | --- | --- |
@@ -8,7 +8,7 @@
 | aarch64_generic | arm64 | rockchip/armv8 |
 | aarch64_cortex-a53 | arm64 | mediatek/filogic |
 
-24.10 系列使用 IPK，25.12 系列使用 APK。初期不支持 ARM32/MIPS；ImmortalWrt 需按实际包架构及包管理器匹配，尚未逐机验证。建议 512MB 以上内存及足够的持久化空间（建议预留 256MB，视 WAF、日志、数据库和 frpc 使用情况增大）；这不是实测最低要求。
+23.05 / 24.10 系列使用 IPK（23.05.4 x86_64 已由用户验证旧版 IPK 安装和核心启动，新增 LuCI 页面仍待实机验证），25.12 系列使用 APK。初期不支持 ARM32/MIPS；ImmortalWrt 需按实际包架构及包管理器匹配，尚未逐机验证。建议 512MB 以上内存及足够的持久化空间（建议预留 256MB，视 WAF、日志、数据库和 frpc 使用情况增大）；这不是实测最低要求。
 
 ## 安装
 
@@ -16,7 +16,7 @@
 
 从 GitHub Actions 测试产物或正式 Release 下载匹配的单个包。正式发布后使用 SHA256SUMS-openwrt.txt 验证下载内容，不要安装来源不明的第三方包。
 
-OpenWrt 24.10：
+OpenWrt 23.05 / 24.10：
 
     opkg update
     opkg install /tmp/fonu_VERSION_ARCH.ipk
@@ -30,7 +30,9 @@ APK 是独立构建的本地包，未使用 OpenWrt 官方可信签名；仅对�
 
 ## 启动
 
-初次安装默认关闭服务，避免未初始化的管理入口自动暴露。先确认 6893 未被占用、管理端口仅可由可信网络访问，再执行：
+初次安装默认启动服务并开机自启。安装前确认 6893 未被占用、管理端口仅可由可信网络访问。安装完成后刷新 LuCI（必要时重新登录），进入 **服务 → Fonu反代** 查看服务状态、启动/停止/重启、控制开机自启、分别设置管理监听地址、端口及数据目录，并一键打开后台。使用文档指向 https://muxui.com/projects/fonu 。开机自启复选框切换后立即生效，其余配置使用 LuCI 保存并应用。修改数据目录前必须停止服务、完整备份并迁移；只允许专用持久化目录（/etc/fonu 或 /mnt、/media、/srv、/opt、/overlay 下的专用路径），不自动移动或删除原数据。
+
+此前安装过 Beta.3 且保留了禁用配置的用户，可在 LuCI 点击启动，无需 SSH。若需要命令行备用操作：
 
     uci set fonu.main.enabled='1'
     uci commit fonu

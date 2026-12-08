@@ -42,7 +42,7 @@ cp -a "$pkg/files" package/fonu/
 cp -a "$payload/." package/fonu/payload/
 sed -i "s/^PKG_VERSION:=.*/PKG_VERSION:=$pkg_version/" package/fonu/Makefile
 ./scripts/feeds update -a
-./scripts/feeds install ca-bundle
+./scripts/feeds install ca-bundle luci-base rpcd jshn
 # Select the package as a module and retain the SDK's configured target.
 printf '\nCONFIG_PACKAGE_fonu=m\n' >> .config
 make defconfig

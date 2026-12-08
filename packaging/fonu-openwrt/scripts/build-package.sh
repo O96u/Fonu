@@ -34,6 +34,9 @@ install -m 644 "$payload/LICENSE" "$data/usr/share/fonu/licenses/Fonu.txt"
 install -m 644 "$payload/FRP-LICENSE" "$data/usr/share/fonu/licenses/FRP.txt"
 install -m 755 "$pkg/files/fonu.init" "$data/etc/init.d/fonu"
 install -m 600 "$pkg/files/fonu.config" "$data/etc/config/fonu"
+cp -a "$pkg/files/luci/." "$data/"
+chmod 755 "$data/usr/libexec/rpcd/luci.fonu"
+chmod 644 "$data/usr/share/luci/menu.d/luci-app-fonu.json" "$data/usr/share/rpcd/acl.d/luci-app-fonu.json" "$data/www/luci-static/resources/view/fonu/overview.js"
 description='Fonu native reverse proxy, DDNS, ACME, WAF and FRP'
 url='https://github.com/O96u/Fonu'
 filename="fonu_${version}_${arch}.$format"
@@ -46,6 +49,12 @@ cat > "$control/postinst" <<'EOF'
 [ -s "${IPKG_INSTROOT:-}/lib/functions.sh" ] || exit 0
 . "${IPKG_INSTROOT:-}/lib/functions.sh"
 default_postinst "$0" "$@"
+ret=$?
+if [ -z "${IPKG_INSTROOT:-}" ]; then
+  rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*
+  [ ! -x /etc/init.d/rpcd ] || /etc/init.d/rpcd reload >/dev/null 2>&1 || true
+fi
+exit "$ret"
 EOF
 cat > "$control/prerm" <<'EOF'
 #!/bin/sh
@@ -65,7 +74,7 @@ verify_data() {
   local extracted="$1"
   # Compare every installed file including scripts, SQL and licenses.
   diff -qr "$data" "$extracted"
-  for f in usr/bin/fonu usr/lib/fonu/frpc etc/init.d/fonu; do
+  for f in usr/bin/fonu usr/lib/fonu/frpc etc/init.d/fonu usr/libexec/rpcd/luci.fonu; do
     test -x "$extracted/$f"
   done
   test "$(stat -c %a "$extracted/etc/config/fonu")" = 600
@@ -78,7 +87,7 @@ if [[ "$format" == ipk ]]; then
 Package: fonu
 Version: $pkg_version-1
 Architecture: $arch
-Depends: ca-bundle
+Depends: ca-bundle, luci-base, rpcd, jshn
 Section: net
 Priority: optional
 Maintainer: Fonu contributors
@@ -116,6 +125,12 @@ else
 export root="${IPKG_INSTROOT:-}" pkgname=fonu
 add_group_and_user
 default_postinst
+ret=$?
+if [ -z "${IPKG_INSTROOT:-}" ]; then
+  rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*
+  [ ! -x /etc/init.d/rpcd ] || /etc/init.d/rpcd reload >/dev/null 2>&1 || true
+fi
+exit "$ret"
 EOF
   { printf '#!/bin/sh\nexport PKG_UPGRADE=1\n'; tail -n +2 "$scripts/post-install"; } > "$scripts/post-upgrade"
   cat > "$scripts/pre-deinstall" <<'EOF'
@@ -140,7 +155,7 @@ EOF
         --info "arch:$PKG_ARCH" --info "description:$PKG_DESC" \
         --info license:GPL-3.0-only --info origin:fonu/openwrt \
         --info "url:$PKG_URL" --info "maintainer:Fonu contributors" \
-        --info depends:ca-bundle \
+        --info "depends:ca-bundle luci-base rpcd jshn" \
         --script post-install:/scripts/post-install \
         --script post-upgrade:/scripts/post-upgrade \
         --script pre-deinstall:/scripts/pre-deinstall \

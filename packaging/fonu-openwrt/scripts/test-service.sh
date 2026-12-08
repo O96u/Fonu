@@ -40,4 +40,8 @@ if start_service; then
 	echo 'relative directory was accepted' >&2
 	exit 1
 fi
+restart() { printf 'restart\n' >> "$tmp/calls"; }
+reload_service
+grep -Fx restart "$tmp/calls"
+grep -F "option enabled '1'" "$root/files/fonu.config"
 echo 'OpenWrt service contract passed'

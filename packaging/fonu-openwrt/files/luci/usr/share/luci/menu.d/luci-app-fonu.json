@@ -1,0 +1,18 @@
+{
+  "admin/services/fonu": {
+    "title": "Fonu反代",
+    "order": 60,
+    "action": {
+      "type": "view",
+      "path": "fonu/overview"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-fonu"
+      ],
+      "uci": {
+        "fonu": true
+      }
+    }
+  }
+}
