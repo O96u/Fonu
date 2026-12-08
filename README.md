@@ -100,6 +100,10 @@
 
 详细安装、权限与迁移说明见 [FPK 部署文档](packaging/fonu-fpk/README.md)。
 
+### OpenWrt / ImmortalWrt（测试阶段）
+
+原生 IPK（24.10）和 APK（25.12）安装包支持 x86_64、aarch64_generic、aarch64_cortex-a53 三种包架构；请按固件架构选择，默认关闭服务，复用 Fonu Web 后台。详细安装与测试说明见 [OpenWrt 部署文档](packaging/fonu-openwrt/README.md)。
+
 ### Docker 部署
 
 > 正式版 Docker 镜像统一使用 `muxui/fonu:latest`，自动匹配 AMD64 / ARM64；也可固定具体正式版本号。若需继续使用 v2，请在拉取镜像前改为 `muxui/fonu:v2.0` 或具体 v2 版本。跨大版本升级前请先备份并阅读升级指南。

@@ -1,0 +1,7 @@
+# format arch release target gcc SHA256 (official downloads.openwrt.org)
+ipk x86_64 24.10.8 x86/64 13.3.0 ac4a0405d2eea821b06f93c14ba13ffa90ad0457648903df7dde02570027ab21
+ipk aarch64_generic 24.10.8 rockchip/armv8 13.3.0 7ac9801311275b63aea3cba74e68c27fc74ced2a50a0c8f4b0d9adfd8ae768ea
+ipk aarch64_cortex-a53 24.10.8 mediatek/filogic 13.3.0 d9fd074f281823a3023e8f6a73aaac598018c898ec9ac4d1c507b596930d7482
+apk x86_64 25.12.6 x86/64 14.3.0 1864152619092e781fa36a401960c8e9ae42d6a364c44ee5f0b197ca5f3c0fcc
+apk aarch64_generic 25.12.6 rockchip/armv8 14.3.0 2a45cbfa7e6cce588d006039205afba03bd242e90d2df4dc442920716a642ce0
+apk aarch64_cortex-a53 25.12.6 mediatek/filogic 14.3.0 1c04ac47bdfc361d6aab299eb520d570e368013dedcb8d29cf39dc7168ae642e

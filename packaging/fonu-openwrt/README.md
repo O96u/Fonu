@@ -1,0 +1,76 @@
+# Fonu OpenWrt / ImmortalWrt（测试阶段）
+
+原生安装包复用 Fonu v3 的 Go 服务、内置 Web UI、SQLite 与 frpc，不需要 Docker、Node.js、nginx 或额外的 LuCI 页面。
+
+| 包架构 | Go 架构 | 构建目标 |
+| --- | --- | --- |
+| x86_64 | amd64 | x86/64 |
+| aarch64_generic | arm64 | rockchip/armv8 |
+| aarch64_cortex-a53 | arm64 | mediatek/filogic |
+
+24.10 系列使用 IPK，25.12 系列使用 APK。初期不支持 ARM32/MIPS；ImmortalWrt 需按实际包架构及包管理器匹配，尚未逐机验证。建议 512MB 以上内存及足够的持久化空间（建议预留 256MB，视 WAF、日志、数据库和 frpc 使用情况增大）；这不是实测最低要求。
+
+## 安装
+
+先确认固件版本和包架构：运行 cat /etc/openwrt_release，以及 opkg print-architecture（IPK）或 apk --print-arch（APK）。不要使用强制架构选项。确认 df -h、free -m 有足够空间。
+
+从 GitHub Actions 测试产物或正式 Release 下载匹配的单个包。正式发布后使用 SHA256SUMS-openwrt.txt 验证下载内容，不要安装来源不明的第三方包。
+
+OpenWrt 24.10：
+
+    opkg update
+    opkg install /tmp/fonu_VERSION_ARCH.ipk
+
+OpenWrt 25.12：
+
+    apk update
+    apk add --allow-untrusted /tmp/fonu_VERSION_ARCH.apk
+
+APK 是独立 SDK 构建的本地包，未使用 OpenWrt 官方可信签名；仅对经过来源与 SHA256 校验的 Fonu 本地包使用上述选项，不要全局关闭签名验证。替换 VERSION 与 ARCH 为实际文件名。
+
+## 启动
+
+初次安装默认关闭服务，避免未初始化的管理入口自动暴露。先确认 6893 未被占用、管理端口仅可由可信网络访问，再执行：
+
+    uci set fonu.main.enabled='1'
+    uci commit fonu
+    /etc/init.d/fonu enable
+    /etc/init.d/fonu start
+
+使用浏览器打开 http://路由器LAN地址:6893，完成管理员初始化。不要把管理端口暴露到 WAN；本包不会自动修改防火墙。反向代理端口按需配置，不要占用 LuCI 的 80/443 或其他服务端口。
+
+    /etc/init.d/fonu status
+    logread -e fonu
+    /etc/init.d/fonu restart
+
+通过 UCI 可配置 listen（默认 :6893）和 data_dir（默认 /etc/fonu）。例如使用外置持久化磁盘的专用目录：
+
+    /etc/init.d/fonu stop
+    uci set fonu.main.data_dir='/mnt/storage/fonu'
+    uci commit fonu
+    /etc/init.d/fonu start
+
+上述命令适用于新实例；迁移已有实例时必须先停止服务并完整复制原数据目录。确保外置磁盘在服务启动前已挂载，专用数据目录仅管理员可读写。不能使用 /tmp、临时 RAM 文件系统或未挂载的磁盘作为持久化目录。
+
+## 更新、卸载与备份
+
+升级前停止服务并备份完整数据目录（含 SQLite、密钥、证书和配置），以及 /etc/config/fonu。按相同包管理器安装新版本后检查状态，如有必要手动重启服务。不要并行启动多个实例。移除包前先停止、禁用服务；执行 opkg remove fonu 或 apk del fonu。包不拥有或主动删除 /etc/fonu 数据目录，手动清理前必须确认已备份。固件 sysupgrade 前单独备份应用数据，不依赖固件自动备份大文件。
+
+## 构建
+
+GitHub Actions 的 OpenWrt packages 支持 PR 验证及手动输入版本构建。CI 编译两种静态 Go/FRP payload，再经锁定 SHA256 的 OpenWrt 官方 SDK 封装成六个包。
+
+本地 Linux x86_64 构建主机需 Go（见 go.mod）、Node 22、pnpm 10、官方 SDK 所需的宿主依赖、curl、tar、zstd、binutils；不以 root 运行 SDK。先按项目 README 构建 web/dist，然后在仓库根目录运行：
+
+    bash packaging/fonu-openwrt/scripts/build-payload.sh amd64 3.0.1 /tmp/fonu-payload
+    bash packaging/fonu-openwrt/scripts/build-sdk.sh ipk x86_64 3.0.1 /tmp/fonu-payload /tmp/fonu-dist
+
+SDK 固定版本与散列在 scripts/sdk-lock.tsv；更新时核对 OpenWrt 官方发布目录的 SHA256，并重新测试。FRP 版本和散列与 Dockerfile 当前固定值一致，升级 FRP 时同步更新。
+
+## 验收清单
+
+- 六个包由 CI 成功生成，架构、依赖与版本正确。
+- 在 24.10 和 25.12 上各进行 x86_64 与 ARM64 安装/启动/停止/开机启动测试。
+- 检查 Web UI、SQLite 初始化/升级、DDNS、ACME、WAF、FRP 和重启后的数据保留。
+- 验证卸载保留数据，检查内存、存储、日志写入和端口占用。
+- ImmortalWrt 实机验证通过后再宣布正式兼容。

@@ -459,3 +459,45 @@ jobs:
           gh release create "$tag" "assets/fonu_${VERSION}_amd64.fpk" "assets/fonu_${VERSION}_arm64.fpk" "assets/fonu_${VERSION}_amd64_root_unsigned.fpk" "assets/fonu_${VERSION}_arm64_root_unsigned.fpk" assets/SHA256SUMS.txt "${flags[@]}"
       - name: Prune superseded prereleases after successful publication
         run: python3 .github/scripts/prune_prereleases.py
+
+
+  # OpenWrt is built independently of the existing FPK/Docker release gates.
+  # A failure here must not prevent publishing the established platforms.
+  openwrt:
+    needs: [setup, test]
+    if: needs.setup.outputs.skip != 'true'
+    uses: ./.github/workflows/openwrt.yml
+    with:
+      version: ${{ needs.setup.outputs.version }}
+      source_ref: ${{ needs.setup.outputs.ref }}
+  publish-openwrt:
+    needs: [setup, openwrt, publish]
+    if: needs.setup.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.V2_RELEASE_TOKEN || github.token }}
+      TAG: ${{ needs.setup.outputs.tag }}
+      VERSION: ${{ needs.setup.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: fonu-openwrt-*
+          merge-multiple: true
+          path: openwrt-assets
+      - name: Verify and attach OpenWrt packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd openwrt-assets
+          shopt -s nullglob
+          files=(*.ipk *.apk)
+          [[ "${#files[@]}" == 6 ]]
+          for arch in x86_64 aarch64_generic aarch64_cortex-a53; do
+            for format in ipk apk; do
+              test -s "fonu_${VERSION}_${arch}.$format"
+            done
+          done
+          sha256sum "${files[@]}" > SHA256SUMS-openwrt.txt
+          gh release upload "$TAG" "${files[@]}" SHA256SUMS-openwrt.txt -R "$GITHUB_REPOSITORY"
