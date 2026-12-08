@@ -22,7 +22,7 @@ func familyError(r familyResult) string {
 
 func resolveFamily(ctx context.Context, method, name string, endpoints []string, v6 bool, dns string,
 	local func(context.Context,string,bool)(string,string,error),
-	httpProbe func(context.Context,[]string,bool,string)(string,error)) familyResult {
+	httpProbe func(context.Context,[]string,bool,string)(string,string,error)) familyResult {
 	var detail string
 	if method != "http" {
 		ip, iface, err := local(ctx,name,v6)
@@ -30,7 +30,8 @@ func resolveFamily(ctx context.Context, method, name string, endpoints []string,
 		if method == "nic" { return familyResult{source:"网卡",err:err} }
 		detail = "网卡回退："+err.Error()
 	}
-	ip, err := httpProbe(ctx,endpoints,v6,dns)
+	ip, host, err := httpProbe(ctx,endpoints,v6,dns)
+ if host!=""{if detail!=""{detail+="；"};detail+="检测源："+host}
 	return familyResult{ip:ip,source:"HTTP",detail:detail,err:err}
 }
 

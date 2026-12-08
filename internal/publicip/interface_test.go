@@ -34,7 +34,7 @@ func TestResolveFamilyStrategies(t *testing.T){
 		if !localOK{return "","",errors.New("no public address")}
 		return "240e::1","eth0",nil
 	}
-	httpProbe:=func(context.Context,[]string,bool,string)(string,error){httpCalls++;return "240e::2",nil}
+	httpProbe:=func(context.Context,[]string,bool,string)(string,string,error){httpCalls++;return "240e::2","example.test",nil}
 	r:=resolveFamily(ctx,"auto","",nil,true,"system",local,httpProbe)
 	if r.ip!="240e::1"||localCalls!=1||httpCalls!=0{t.Fatalf("NIC result %+v",r)}
 	localOK=false

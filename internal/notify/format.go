@@ -70,6 +70,8 @@ func eventGuidance(event string) (status, action string) {
 	case EventWAFBan:return "已临时封禁", "前往 WAF 防护查看封禁状态，必要时解除误封。"
 	case EventDDNSIPChange:
 		return "已同步", "通常无需操作；如服务仍不可访问，请检查 DNS 解析及入口连通性。"
+	case EventDDNSRecovery:
+  return "已恢复","当前任务已完成同步检查。"
 	case EventDDNSFailure:
 		return "需要检查", "前往 DDNS 查看错误详情。DNS 服务商错误请检查凭证及记录；本地状态保存失败请检查系统日志及数据库写入状态。"
 	case EventCertExpiry:
@@ -98,6 +100,8 @@ func eventMetaFor(event string) eventMeta {
 	case EventWAFBlock,EventWAFBan:return eventMeta{"🛡️","WAF"}
 	case EventDDNSIPChange:
 		return eventMeta{"🌐", "DDNS"}
+	case EventDDNSRecovery:
+  return eventMeta{"✅","DDNS"}
 	case EventDDNSFailure:
 		return eventMeta{"⚠️", "DDNS"}
 	case EventCertExpiry:

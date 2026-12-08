@@ -25,7 +25,7 @@ export const NOTIFY_EVENT_GROUPS: NotifyEventGroup[] = [
       {
         key: 'on_ddns_failure',
         label: '更新失败',
-        hint: 'DDNS 全部或部分记录同步失败时提醒',
+        hint: 'DDNS 持续探测失败、同步故障及恢复时提醒；不影响安全事件',
       },
     ],
   },

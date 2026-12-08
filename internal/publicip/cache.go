@@ -89,7 +89,7 @@ func(c *Cache) Get(ctx context.Context,key string,force bool,probe func(context.
  flight:=c.flight
  generation:=c.generation
  if flight==nil{
-  pctx,cancel:=context.WithTimeout(context.Background(),6*time.Second)
+  pctx,cancel:=context.WithTimeout(context.Background(),probeTimeout)
   flight=&probeFlight{done:make(chan struct{}),cancel:cancel};c.flight=flight
   go func(f *probeFlight){
    v4,v6,err:=probe(pctx);cancel()

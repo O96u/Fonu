@@ -30,3 +30,5 @@ v3-stable-pagination-immediate-input-validation
 v3-stable-post-beta34-dnshe-account-integrity-renewal-errors-race-coverage
 
 v3-dnspod-record-modify-issue-54-regression
+
+DDNS beta.2 concurrent probes and independent operational alert regression

@@ -1,9 +1,9 @@
 <template>
   <n-button @click="open">网络设置</n-button>
-  <n-modal v-model:show="visible" preset="card" title="动态域名网络设置" :style="{ width: 'min(680px, calc(100vw - 24px))' }" :mask-closable="!busy" :close-on-esc="!busy" :closable="!busy">
+  <n-modal v-model:show="visible" preset="card" title="动态域名网络设置" :style="{ width: 'min(820px, calc(100vw - 24px))' }" :mask-closable="!busy" :close-on-esc="!busy" :closable="!busy">
     <n-spin :show="loading">
       <div v-if="draft" class="network-body">
-        <p class="hint">配置 IPv4 与 IPv6 的取址策略。HTTP 探测始终直连，不影响 DNS 服务商 API 请求。</p>
+        <p class="hint">配置 IPv4 与 IPv6 的取址策略。HTTP 探测始终直连，不影响 DNS 服务商 API 请求。测试不会保存设置，请点击保存使定时任务生效。</p>
         <section v-for="family in families" :key="family.method" class="source-section">
           <strong>{{ family.label }} 获取方式</strong>
           <n-select v-model:value="draft[family.method]" :options="methodOptions" :disabled="busy" />
@@ -28,13 +28,13 @@
             <n-button quaternary type="error" :disabled="busy || draft[field.key].length <= 1" @click="removeSource(field.key, i)">删除</n-button>
           </div>
         </section>
-        <p class="hint">按顺序尝试地址，仅接受对应 IP 类型的公网 IP 响应。</p>
+        <p class="hint">优先尝试最近成功的地址，每个地址族最多 3 个并发请求，仅接受对应类型的有效公网 IP。</p>
       </div>
       <n-alert v-else-if="!loading" type="error" :bordered="false">读取网络设置失败，请重新打开。</n-alert>
     </n-spin>
     <template #footer>
       <div class="network-feedback" aria-live="polite" data-testid="ddns-probe-feedback">
-        <n-alert v-if="testing" type="info" :bordered="false">正在分别检测 IPv4 / IPv6，最多约 6 秒…</n-alert>
+        <n-alert v-if="testing" type="info" :bordered="false">正在分别检测 IPv4 / IPv6，最多约 10 秒…</n-alert>
         <n-alert v-else-if="testError" type="error" :bordered="false" title="检测失败">{{ testError }}</n-alert>
         <n-alert v-else-if="result" :type="result.public_ipv4 && result.public_ipv6 ? 'success' : result.public_ipv4 || result.public_ipv6 ? 'warning' : 'error'" :bordered="false" :title="result.public_ipv4 && result.public_ipv6 ? '检测成功' : result.public_ipv4 || result.public_ipv6 ? '部分检测成功' : '未检测到公网 IP'">
           <div class="probe-results">

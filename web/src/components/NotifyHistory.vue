@@ -19,7 +19,7 @@ watch(pageCount,n=>{page.value=Math.min(page.value,n)})
 let controller:AbortController|undefined
 let timer:ReturnType<typeof setTimeout>|undefined
 let active=true
-const labels:Record<string,string>={public_ip_change:'网络 · 公网 IP 变化',waf_block:'WAF · 请求拒绝',waf_ban:'WAF · 自动封禁',ddns_ip_change:'DDNS · DNS 记录同步',ddns_failure:'DDNS · 更新失败',cert_expiry:'证书 · 到期提醒',cert_renew_success:'证书 · 续签成功',cert_renew_failure:'证书 · 续签失败',ip_frequent_access:'访问 · 单 IP 高频访问',suspected_scan:'访问 · 日志扫描特征',suspected_cc:'安全 · 疑似 CC / 高频访问',login_failure:'安全 · 登录异常',maintenance_failure:'系统 · 自动维护失败',gateway_publication_failure:'系统 · 原生网关发布失败',test:'系统 · 测试通知'}
+const labels:Record<string,string>={public_ip_change:'网络 · 公网 IP 变化',waf_block:'WAF · 请求拒绝',waf_ban:'WAF · 自动封禁',ddns_ip_change:'DDNS · DNS 记录同步',ddns_failure:'DDNS · 更新失败',ddns_recovery:'DDNS · 已恢复',cert_expiry:'证书 · 到期提醒',cert_renew_success:'证书 · 续签成功',cert_renew_failure:'证书 · 续签失败',ip_frequent_access:'访问 · 单 IP 高频访问',suspected_scan:'访问 · 日志扫描特征',suspected_cc:'安全 · 疑似 CC / 高频访问',login_failure:'安全 · 登录异常',maintenance_failure:'系统 · 自动维护失败',gateway_publication_failure:'系统 · 原生网关发布失败',test:'系统 · 测试通知'}
 
 async function refresh(){
  if(!active||busy.value)return

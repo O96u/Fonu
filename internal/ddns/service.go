@@ -565,32 +565,38 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 	if !cfg.Enabled || cfg.AcmeOnly { return fmt.Errorf("该 DDNS 配置未启用或仅用于证书申请") }
  if !cfg.IPv4Enabled&&!cfg.IPv6Enabled{return fmt.Errorf("请至少启用一种 IP 地址族后再同步")}
 	localSaveOnly := false
-	defer func() {
-		if runErr != nil && s.notify != nil && !errors.Is(runErr,context.Canceled) {
-			title := "DDNS 更新失败"
-			if localSaveOnly {
-				title = "DDNS 同步状态保存失败"
-			}
-			s.notify.AlertResource(ctx, notify.EventDDNSFailure, title, cfg.RootDomain+": "+runErr.Error(),fmt.Sprint(cfg.ID),"")
-		}
-	}()
+ var faults []string
+ var probeAt time.Time
+ defer func(){
+  if s.notify==nil || errors.Is(runErr,context.Canceled) || ctx.Err()!=nil{return}
+  if err:=s.notify.RecordDDNSHealth(ctx,cfg.ID,cfg.RootDomain,cfg.Provider,faults,probeAt);err!=nil{
+   s.logger.Error("ddns alert state persistence failed","domain",cfg.RootDomain,"error",err)
+  }
+ }()
 
 	cred, err := s.loadCredentialsByID(ctx, cfg.ID)
 	if err != nil {
-		_ = s.store.UpdateStatus(ctx, cfg.ID, cfg.LastIPv4, cfg.LastIPv6, "error", err.Error())
+		faults=append(faults,"credentials")
+		if e:=s.store.UpdateStatus(ctx, cfg.ID, cfg.LastIPv4, cfg.LastIPv6, "error", err.Error());e!=nil{faults=append(faults,"storage")}
 		return err
 	}
 	cred.Provider = cfg.Provider
 	provider := s.providerFor(cfg.Provider)
 
-	detectedIPv4, detectedIPv6, _ := s.DetectPublicIP(ctx)
+	snapshot:=s.ProbePublicIP(ctx,false)
+ if err:=ctx.Err();err!=nil{return err}
+ if errors.Is(snapshot.Err,context.Canceled){return snapshot.Err}
+ probeAt=snapshot.CheckedAt
+ detectedIPv4,detectedIPv6:=snapshot.IPv4,snapshot.IPv6
 	if detectedIPv4 != "" && !publicip.IsPublicIPv4(detectedIPv4) {
 		detectedIPv4 = ""
 	}
 	if detectedIPv6 != "" && !publicip.IsPublicIPv6(detectedIPv6) {
 		detectedIPv6 = ""
 	}
-	storeIPv4 := cfg.LastIPv4
+	if cfg.IPv4Enabled&&detectedIPv4==""{faults=append(faults,"probe_A")}
+ if cfg.IPv6Enabled&&detectedIPv6==""{faults=append(faults,"probe_AAAA")}
+ storeIPv4 := cfg.LastIPv4
 	storeIPv6 := cfg.LastIPv6
 	if !publicip.IsPublicIPv4(storeIPv4) {
 		storeIPv4 = ""
@@ -617,13 +623,14 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 			dr := DomainRecord{Domain: fqdn, Status: "error", Message: zoneErr.Error()}
 			domainRecords = append(domainRecords, dr)
 			lastErr = zoneErr
+   faults=append(faults,"zone")
 			errCount++
 			continue
 		}
 		fqdn = joinDomainLine(zone, record)
 		dr,recordChanges,successful,syncErr:=syncRecordFamilies(ctx,provider,cred,zone,record,fqdn,cfg,detectedIPv4,detectedIPv6,s.logger)
 		changes=append(changes,recordChanges...)
-		if syncErr!=nil{lastErr=syncErr;errCount++;if successful>0{okCount++}}else{okCount++}
+		if syncErr!=nil{lastErr=syncErr;errCount++;faults=appendDDNSFaults(faults,syncErr);if successful>0{okCount++}}else{okCount++}
 		domainRecords = append(domainRecords, dr)
 	}
 
@@ -639,7 +646,7 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 		overallStatus = "warning"
 		overallError = fmt.Sprintf("%d 个域名存在地址族同步失败；其他记录已独立处理", errCount)
 		lastErr = nil
- if s.notify!=nil{s.notify.AlertResource(ctx,notify.EventDDNSFailure,"DDNS 部分更新失败",cfg.RootDomain+": "+overallError,fmt.Sprint(cfg.ID),"")}
+ s.logger.Warn("ddns partial sync failed","domain",cfg.RootDomain,"error",overallError)
 	}
 	// Persist synchronization before sending, so a slow notification cannot
 	// prevent the DNS result from being visible in the task.
@@ -656,6 +663,7 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 		}else{s.logger.Warn("ddns notification service unavailable","domain",cfg.RootDomain)}
 	}
 	if persistErr != nil {
+		faults=append(faults,"storage")
 		localSaveOnly = errCount == 0
 		s.logger.Error("ddns sync result persistence failed", "domain", cfg.RootDomain, "error", persistErr)
 		if localSaveOnly {
@@ -762,15 +770,15 @@ func syncRecordFamilies(ctx context.Context,provider Provider,cred Credentials,z
 		} {
 			if !family.enabled { continue }
 			if family.address == "" {
-				familyErrors=append(familyErrors,fmt.Errorf("%s 公网地址探测失败，未修改 DNS",family.kind))
+				familyErrors=append(familyErrors,&ddnsFault{code:"probe_"+family.kind,err:fmt.Errorf("%s 公网地址探测失败，未修改 DNS",family.kind)})
 				continue
 			}
 			current,getErr:=provider.GetRecordIP(ctx,cred,zone,record,family.kind)
-			if getErr!=nil { familyErrors=append(familyErrors,fmt.Errorf("%s: %w",family.kind,getErr));continue }
+			if getErr!=nil { familyErrors=append(familyErrors,&ddnsFault{code:"read_"+family.kind,err:fmt.Errorf("%s: %w",family.kind,getErr)});continue }
 			if family.kind=="A" {dr.IPv4=current} else {dr.IPv6=current}
 			if current!=family.address {
 				if updateErr:=provider.UpdateRecord(ctx,cred,zone,record,family.kind,family.address);updateErr!=nil {
-					familyErrors=append(familyErrors,fmt.Errorf("%s: %w",family.kind,updateErr));continue
+					familyErrors=append(familyErrors,&ddnsFault{code:"write_"+family.kind,err:fmt.Errorf("%s: %w",family.kind,updateErr)});continue
 				}
 				if family.kind=="A" {dr.IPv4=family.address} else {dr.IPv6=family.address}
 				changes=append(changes,describeDNSChange(fqdn,family.kind,current,family.address))

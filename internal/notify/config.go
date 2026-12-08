@@ -6,6 +6,7 @@ const (
 	EventWAFBan = "waf_ban"
 	EventDDNSIPChange       = "ddns_ip_change"
 	EventDDNSFailure        = "ddns_failure"
+ EventDDNSRecovery = "ddns_recovery"
 	EventCertExpiry         = "cert_expiry"
 	EventCertRenewSuccess   = "cert_renew_success"
 	EventCertRenewFailure   = "cert_renew_failure"

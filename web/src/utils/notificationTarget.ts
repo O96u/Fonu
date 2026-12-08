@@ -7,7 +7,7 @@ export function noticeTarget(n: NotificationNotice): RouteLocationRaw {
   const marker={notice:String(n.id)}
   switch(n.event){
     case 'public_ip_change': return {name:'ddns',query:marker}
-    case 'ddns_failure': case 'ddns_ip_change': return {name:'ddns',query:{...marker,task:id}}
+    case 'ddns_failure': case 'ddns_recovery': case 'ddns_ip_change': return {name:'ddns',query:{...marker,task:id}}
     case 'cert_expiry': case 'cert_renew_success': case 'cert_renew_failure':
       return {name:'certificates',query:{...marker,certificate:resource||undefined}}
     case 'waf_block':
@@ -38,7 +38,7 @@ export function noticeTarget(n: NotificationNotice): RouteLocationRaw {
 }
 
 export function noticeCategory(n: NotificationNotice): string {
- if(['public_ip_change','ddns_ip_change','ddns_failure'].includes(n.event))return '网络与 DDNS'
+ if(['public_ip_change','ddns_ip_change','ddns_failure','ddns_recovery'].includes(n.event))return '网络与 DDNS'
  if(n.event.startsWith('cert_'))return '证书'
  if(n.event.startsWith('waf_'))return 'WAF 防护'
  if(['ip_frequent_access','suspected_scan','suspected_cc','login_failure'].includes(n.event))return '访问与账号安全'

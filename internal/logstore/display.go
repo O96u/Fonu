@@ -78,7 +78,13 @@ func localizeSystemMessage(msg string, raw map[string]any) string {
 		return fmt.Sprintf("中国 IP 段更新失败：%s", rawString(raw, "error"))
 	case "china cidr updated":
 		return fmt.Sprintf("中国 IP 段已更新（IPv4 %s 条，IPv6 %s 条）", rawString(raw, "v4"), rawString(raw, "v6"))
-	case "ddns update failed":
+	case "ddns scheduled check finished":
+  return fmt.Sprintf("DDNS 定时检查完成（任务 %s 个，失败 %s 个）",rawString(raw,"enabled_tasks"),rawString(raw,"failed"))
+ case "ddns partial sync failed":
+  return fmt.Sprintf("DDNS 部分同步失败（%s）：%s",rawString(raw,"domain"),rawString(raw,"error"))
+ case "ddns alert state persistence failed":
+  return fmt.Sprintf("DDNS 告警状态保存失败（%s）：%s",rawString(raw,"domain"),rawString(raw,"error"))
+ case "ddns update failed":
 		return fmt.Sprintf("DDNS 更新失败（%s）：%s", rawString(raw, "domain"), rawString(raw, "error"))
 	case "ddns ipv4 updated":
 		return fmt.Sprintf("DDNS IPv4 已更新：%s → %s", rawString(raw, "domain"), rawString(raw, "ip"))

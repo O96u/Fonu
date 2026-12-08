@@ -352,7 +352,7 @@ func (s *Service) enabledFor(cfg RuntimeConfig, event string) bool {
 	case EventWAFBan:return cfg.OnWAFBan
 	case EventDDNSIPChange:
 		return cfg.OnDDNSIPChange
-	case EventDDNSFailure:
+	case EventDDNSFailure,EventDDNSRecovery:
 		return cfg.OnDDNSFailure
 	case EventCertExpiry:
 		return cfg.OnCertExpiry

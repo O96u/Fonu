@@ -38,7 +38,7 @@ func noticeText(v string,limit int)string{
 func noticeFor(event,title,detail string)Notice{
  route:="logs"
  switch event{
- case EventPublicIPChange,EventDDNSIPChange:route="ddns"
+ case EventPublicIPChange,EventDDNSIPChange,EventDDNSRecovery:route="ddns"
  case EventDDNSFailure:route="ddns";detail="DDNS 同步或本地状态保存异常，请查看任务与系统日志。"
  case EventCertExpiry,EventCertRenewSuccess:route="certificates"
  case EventCertRenewFailure:route="certificates";detail="证书续签失败，请查看证书任务详情。"
@@ -74,7 +74,7 @@ func(s *Service)ListInboxOffset(ctx context.Context,before int64,limit int,unrea
  if s.historyDB==nil{return result,nil}
  tx,err:=s.historyDB.BeginTx(ctx,&sql.TxOptions{ReadOnly:true});if err!=nil{return result,err};defer tx.Rollback()
  if err=tx.QueryRowContext(ctx,"SELECT COUNT(*) FROM notification_inbox WHERE read_at=''").Scan(&result.Unread);err!=nil{return result,err}
- const categoryExpr = `CASE WHEN event IN ('public_ip_change','ddns_ip_change','ddns_failure') THEN 'network' WHEN event IN ('cert_expiry','cert_renew_success','cert_renew_failure') THEN 'certificate' WHEN event IN ('waf_block','waf_ban') THEN 'waf' WHEN event IN ('ip_frequent_access','suspected_scan','suspected_cc','login_failure') THEN 'security' ELSE 'system' END`
+ const categoryExpr = `CASE WHEN event IN ('public_ip_change','ddns_ip_change','ddns_failure','ddns_recovery') THEN 'network' WHEN event IN ('cert_expiry','cert_renew_success','cert_renew_failure') THEN 'certificate' WHEN event IN ('waf_block','waf_ban') THEN 'waf' WHEN event IN ('ip_frequent_access','suspected_scan','suspected_cc','login_failure') THEN 'security' ELSE 'system' END`
  const filterExpr = " (?=0 OR read_at='') AND (?='' OR "+categoryExpr+"=?)"
  if err=tx.QueryRowContext(ctx,"SELECT COUNT(*) FROM notification_inbox WHERE"+filterExpr,unreadOnly,category,category).Scan(&result.Total);err!=nil{return result,err}
  rows,err:=tx.QueryContext(ctx,"SELECT id,at,event,title,detail,route,read_at,resource,ip,count FROM notification_inbox WHERE (?=0 OR id<?) AND"+filterExpr+" ORDER BY id DESC LIMIT ? OFFSET ?",before,before,unreadOnly,category,category,limit+1,offset);if err!=nil{return result,err}
