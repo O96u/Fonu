@@ -118,7 +118,7 @@ return view.extend({
 		update(initial);
 		poll.add(function() { return busy ? Promise.resolve() : refresh(); }, 5);
 		return m.render().then(function(node) {
-			return E('div', { 'class': 'cbi-map' }, [E('h2', {}, 'Fonu 反代'), E('div', { 'class': 'cbi-map-descr' }, '管理 OpenWrt 上的 Fonu 服务，并打开完整的 Fonu 管理后台。'), info, node]);
+			return E('div', {}, [E('h2', {}, 'Fonu 反代'), E('div', { 'class': 'cbi-map-descr' }, '管理 OpenWrt 上的 Fonu 服务，并打开完整的 Fonu 管理后台。'), info, node]);
 		});
 	}
 });
