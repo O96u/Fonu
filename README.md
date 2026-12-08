@@ -104,7 +104,10 @@
 
 ### OpenWrt / ImmortalWrt（测试阶段）
 
-原生 IPK（24.10）和 APK（25.12）安装包支持 x86_64、aarch64_generic、aarch64_cortex-a53 三种包架构；请按固件架构选择，默认关闭服务，复用 Fonu Web 后台。详细安装与测试说明见 [OpenWrt 部署文档](packaging/fonu-openwrt/README.md)。
+原生 IPK（23.05 / 24.10）和 APK（25.12）安装包支持 `x86_64`、`aarch64_generic`、`aarch64_cortex-a53` 三种包架构。从 v3.0.2-beta.4 起，首次安装自动启动并开机自启，无需 SSH；刷新 LuCI 后进入「服务 → Fonu反代」，即可管理服务并打开完整 Web 后台。若未出现菜单，退出并重新登录即可尝试解决。升级保留已有配置与数据，不自动修改防火墙。
+
+- [下载安装包](https://github.com/O96u/Fonu/releases)
+- [OpenWrt / ImmortalWrt 网页安装与服务管理文档](packaging/fonu-openwrt/README.md)
 
 ### Docker 部署
 
