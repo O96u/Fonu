@@ -4,6 +4,7 @@ import (
  "context"
  "encoding/hex"
  "encoding/json"
+ "errors"
  "net/http"
  "path/filepath"
  "regexp"
@@ -17,8 +18,12 @@ import (
  "github.com/fonu/fonu/internal/waflog"
 )
 
-var historySources=[]string{"system","access","frp"}
-type logCount struct {Count int `json:"count"`; Error string `json:"error,omitempty"`}
+var historySources=[]string{"waf","access","system","frp"}
+type logCount struct {
+ Count int `json:"count"`
+ Error string `json:"error,omitempty"`
+ CountedAt string `json:"counted_at,omitempty"`
+}
 type historySummary struct {Sources map[string]logCount `json:"sources"`; UpdatedAt time.Time `json:"updated_at"`}
 type historyPage struct {Rows []any `json:"rows"`; HasMore bool `json:"has_more"`; Offset int `json:"offset"`; Limit int `json:"limit"`; Total *int `json:"total,omitempty"`}
 type historyRecord struct {value any; at time.Time; level,search,service,ip,kind string;status int}
@@ -57,40 +62,80 @@ func parseHistoryRecord(source,line string,bindings proxy.BindingIndex) (history
 func (h *LogsHandler) acquireHistory(ctx context.Context)bool{
  select{case h.historyGate<-struct{}{}:return true;case <-ctx.Done():return false}
 }
+// A partial refresh must not erase a previously successful count. Each
+// source gets its own bounded budget; a timed-out file scan or SQL query
+// cannot consume the next source's budget.
+func collectLogCounts(ctx context.Context,previous historySummary,budget time.Duration,count func(context.Context,string)(int,error)) historySummary {
+ result:=historySummary{Sources:make(map[string]logCount,len(historySources))}
+ for _,source:=range historySources{
+  sourceCtx,cancel:=context.WithTimeout(ctx,budget)
+  n,err:=count(sourceCtx,source)
+  if err==nil{err=sourceCtx.Err()}
+  cancel()
+  if err==nil{
+   result.Sources[source]=logCount{Count:n,CountedAt:time.Now().UTC().Format(time.RFC3339Nano)}
+   continue
+  }
+  last:=previous.Sources[source]
+  last.Error="统计失败，请刷新重试"
+  if errors.Is(err,context.DeadlineExceeded){last.Error="统计超时，请刷新重试"}
+  if last.CountedAt==""{last.Count=0}
+  result.Sources[source]=last
+ }
+ result.UpdatedAt=time.Now()
+ return result
+}
+func logSummaryFresh(s historySummary)bool{
+ if s.UpdatedAt.IsZero(){return false}
+ ttl:=30*time.Second
+ for _,c:=range s.Sources{if c.Error!=""{ttl=5*time.Second;break}}
+ return time.Since(s.UpdatedAt)<ttl
+}
+func (h *LogsHandler) countLogSource(ctx context.Context,source string)(int,error){
+ if source=="waf"{
+  if h.waf==nil{return 0,errors.New("WAF store unavailable")}
+  return h.waf.Count(ctx)
+ }
+ count:=0
+ if source=="access"&&h.ingest!=nil{
+  var err error
+  count,err=h.ingest.CountAccessEvents(ctx)
+  if err!=nil{return 0,err}
+ }
+ err:=logstore.VisitHistory(ctx,h.historyPath(source),func(line string)bool{
+  if source=="access"{if _,ok:=logstore.ParseAccess(line);ok{count++}}else if source=="system"{if _,ok:=logstore.ParseHistorySystem(line);ok{count++}}else{count++};return true
+ })
+ return count,err
+}
 func (h *LogsHandler) Summary(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")
- h.historyMu.Lock()
- cached:=h.historySummary
- h.historyMu.Unlock()
- if r.URL.Query().Get("force")!="1"&&!cached.UpdatedAt.IsZero()&&time.Since(cached.UpdatedAt)<30*time.Second{writeJSON(w,http.StatusOK,cached);return}
- ctx,cancel:=context.WithTimeout(r.Context(),25*time.Second);defer cancel()
- if !h.acquireHistory(ctx){writeError(r,w,http.StatusServiceUnavailable,"日志统计繁忙，请重试");return};defer func(){<-h.historyGate}()
- h.historyMu.Lock();cached=h.historySummary;h.historyMu.Unlock()
- if r.URL.Query().Get("force")!="1"&&!cached.UpdatedAt.IsZero()&&time.Since(cached.UpdatedAt)<30*time.Second{writeJSON(w,http.StatusOK,cached);return}
- result:=historySummary{Sources:map[string]logCount{}}
- for _,source:=range historySources{
-  count:=0
-  if source=="access"&&h.ingest!=nil{
-   var err error
-   count,err=h.ingest.CountAccessEvents(ctx)
-   if err!=nil{result.Sources[source]=logCount{Error:"访问日志统计失败"};continue}
-  }
-  err:=logstore.VisitHistory(ctx,h.historyPath(source),func(line string)bool{
-   if source=="access"{if _,ok:=logstore.ParseAccess(line);ok{count++}}else if source=="system"{if _,ok:=logstore.ParseHistorySystem(line);ok{count++}}else{count++};return true
-  })
-  if err!=nil{result.Sources[source]=logCount{Error:"统计未完成，请刷新重试"}}else{result.Sources[source]=logCount{Count:count}}
+ force:=r.URL.Query().Get("force")=="1"
+ h.historyMu.Lock();cached:=h.historySummary;h.historyMu.Unlock()
+ if !force&&logSummaryFresh(cached){writeJSON(w,http.StatusOK,cached);return}
+ // Serialize count refreshes across tabs; do not compete indefinitely with
+ // the existing bounded history queries. Four 5s source budgets plus up
+ // to 3s admission remain inside the frontend's 30s request deadline.
+ gateCtx,cancelGate:=context.WithTimeout(r.Context(),3*time.Second)
+ defer cancelGate()
+ select{case h.summaryGate<-struct{}{}:case <-gateCtx.Done():writeError(r,w,http.StatusServiceUnavailable,"日志统计繁忙，请重试");return}
+ defer func(){<-h.summaryGate}()
+ h.historyMu.Lock();cached=h.historySummary;revision:=h.historySummaryRevision;h.historyMu.Unlock()
+ if !force&&logSummaryFresh(cached){writeJSON(w,http.StatusOK,cached);return}
+ if !h.acquireHistory(gateCtx){writeError(r,w,http.StatusServiceUnavailable,"日志统计繁忙，请重试");return}
+ defer func(){<-h.historyGate}()
+ cancelGate()
+ result:=collectLogCounts(r.Context(),cached,5*time.Second,h.countLogSource)
+ if r.Context().Err()==nil{
+  h.historyMu.Lock()
+  if h.historySummaryRevision==revision{h.historySummary=result}
+  h.historyMu.Unlock()
  }
- if h.waf!=nil{
-  count,err:=h.waf.Count(ctx);if err!=nil{result.Sources["waf"]=logCount{Error:"WAF 日志统计失败"}}else{result.Sources["waf"]=logCount{Count:count}}
- }else{result.Sources["waf"]=logCount{Error:"WAF 日志存储未初始化"}}
- result.UpdatedAt=time.Now()
- h.historyMu.Lock();h.historySummary=result;h.historyMu.Unlock()
  writeJSON(w,http.StatusOK,result)
 }
 func (h *LogsHandler) ClearWAF(w http.ResponseWriter,r *http.Request){
  if h.waf==nil{writeError(r,w,http.StatusServiceUnavailable,"WAF 日志存储未初始化");return}
  n,err:=h.waf.Clear(r.Context());if err!=nil{writeError(r,w,http.StatusInternalServerError,"清空 WAF 日志失败");return}
- h.historyMu.Lock();h.historySummary=historySummary{};h.historyMu.Unlock()
+ h.historyMu.Lock();h.historySummary=historySummary{};h.historySummaryRevision++;h.historyMu.Unlock()
  writeJSON(w,http.StatusOK,map[string]int64{"deleted":n})
 }
 func (h *LogsHandler) ReviewWAF(w http.ResponseWriter,r *http.Request){

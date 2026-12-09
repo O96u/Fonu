@@ -486,7 +486,7 @@ export const api = {
 
   reviewWAFLog:(id:number,review:string)=>request<{review:string}>('/api/logs/waf/review',{method:'PATCH',body:JSON.stringify({id,review})}),
   clearWAFLogs:()=>request<{deleted:number}>('/api/logs/waf',{method:'DELETE'}),
-  getLogSummary: (signal?: AbortSignal, force=false) => request<{sources:Record<string,{count:number;error?:string}>;updated_at:string}>('/api/logs/summary'+(force?'?force=1':''),{signal}),
+  getLogSummary: (signal?: AbortSignal, force=false) => request<{sources:Record<string,{count:number;error?:string;counted_at?:string}>;updated_at:string}>('/api/logs/summary'+(force?'?force=1':''),{signal}),
   getLogHistory: (params: Record<string,string|number|undefined>, signal?: AbortSignal) => {
     const q=new URLSearchParams()
     for(const [key,value] of Object.entries(params)) if(value!==undefined && value!=='') q.set(key,String(value))

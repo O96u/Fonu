@@ -2,6 +2,9 @@ package api
 
 import (
  "encoding/json"
+ "context"
+ "errors"
+ "time"
  "net/http"
  "net/http/httptest"
  "os"
@@ -41,4 +44,28 @@ func TestHistorySummaryAndFilteredPages(t *testing.T){
  exported:=call("source=access&kind=intercept&export=1&limit=10000")
  if len(exported.Rows)!=4||exported.HasMore{t.Fatalf("export: %+v",exported)}
  w:=httptest.NewRecorder();h.History(w,httptest.NewRequest(http.MethodGet,"/api/logs/history?source=../../etc/passwd",nil));if w.Code!=400{t.Fatalf("invalid source accepted: %d",w.Code)}
+}
+
+func TestLogCountsIndependentTimeoutAndStaleValues(t *testing.T){
+ old:=historySummary{Sources:map[string]logCount{"waf":{Count:149,CountedAt:"2026-12-09T00:00:00Z"},"access":{Count:72926,CountedAt:"2026-12-09T00:00:00Z"}}}
+ got:=collectLogCounts(context.Background(),old,15*time.Millisecond,func(ctx context.Context,source string)(int,error){
+  switch source{
+  case "waf":<-ctx.Done();return 0,ctx.Err()
+  case "access":return 42,errors.New("temporary SQL failure")
+  case "system":if ctx.Err()!=nil{t.Fatal("source inherited another source's timeout")};return 17,nil
+  default:return 0,nil
+  }
+ })
+ if got.Sources["waf"].Count!=149||got.Sources["waf"].Error==""||got.Sources["waf"].CountedAt!=old.Sources["waf"].CountedAt{t.Fatalf("stale WAF: %+v",got)}
+ if got.Sources["access"].Count!=72926||got.Sources["access"].Error==""{t.Fatalf("stale access: %+v",got)}
+ if got.Sources["system"].Count!=17||got.Sources["system"].Error!=""||got.Sources["frp"].CountedAt==""{t.Fatalf("independent sources: %+v",got)}
+ got.UpdatedAt=time.Now().Add(-6*time.Second)
+ if logSummaryFresh(got){t.Fatal("partial failure must retry earlier")}
+ recovered:=collectLogCounts(context.Background(),got,time.Second,func(context.Context,string)(int,error){return 0,nil})
+ for k,v:=range recovered.Sources{if v.Count!=0||v.Error!=""||v.CountedAt==""{t.Fatalf("recovery %s: %+v",k,v)}}
+ if !logSummaryFresh(recovered){t.Fatal("healthy result not cached")}
+}
+func TestLogCountsFirstFailureIsUnknown(t *testing.T){
+ result:=collectLogCounts(context.Background(),historySummary{},time.Second,func(context.Context,string)(int,error){return 5,errors.New("unavailable")})
+ for k,v:=range result.Sources{if v.Count!=0||v.Error==""||v.CountedAt!=""{t.Fatalf("unverified partial count %s: %+v",k,v)}}
 }

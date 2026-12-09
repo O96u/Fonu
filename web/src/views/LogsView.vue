@@ -6,9 +6,9 @@
     <div v-if="!props.securityOnly" class="log-source-grid">
       <button v-for="item in sourceCards" :key="item.key" type="button" class="log-source" :data-testid="'log-source-'+item.key" :class="{ 'is-active': tab === item.key }" :aria-pressed="tab === item.key" @click="selectSource(item.key)">
         <span class="source-heading"><n-icon :component="item.icon" />{{ item.label }}<n-icon v-if="tab === item.key" :component="CheckmarkCircleOutline" class="source-check" /></span>
-        <strong v-if="summary[item.key] && !summary[item.key].error">{{ summary[item.key].count.toLocaleString() }}</strong>
+        <strong v-if="summary[item.key] && (!summary[item.key].error || summary[item.key].counted_at)">{{ summary[item.key].count.toLocaleString() }}</strong>
         <strong v-else>—</strong>
-        <small>{{ summary[item.key]?.error ? '统计失败 · 可重试' : summaryLoading && !summary[item.key] ? '统计中…' : '留存记录' }}</small>
+        <small :title="summary[item.key]?.error ? summary[item.key].error+(summary[item.key].counted_at?' · 上次成功 '+formatLogTime(summary[item.key].counted_at,{timeZone:logTimeZone}):'') : undefined">{{ summary[item.key]?.error ? (summary[item.key].counted_at?'上次成功统计 · 可重试':'统计失败 · 可重试') : summaryLoading && !summary[item.key] ? '统计中…' : '留存记录' }}</small>
       </button>
     </div>
     <div v-if="!props.securityOnly" class="summary-caption"><span>{{ summaryError || (summaryAt ? '统计更新于 '+formatLogTime(summaryAt,{timeZone:logTimeZone}) : '正在统计日志') }}</span><span>统计范围：留存日志与 WAF 事件库</span></div>
@@ -149,7 +149,7 @@ const levelOptions=[{label:'信息',value:'INFO'},{label:'警告',value:'WARN'},
 const kindOptions=[{label:'正常访问',value:'access'},{label:'策略拦截',value:'intercept'},{label:'403 拒绝',value:'403'},{label:'429 限流',value:'429'},{label:'401 未授权',value:'401'},{label:'疑似扫描',value:'scan'}]
 const wafActions=[{label:'已拦截',value:'block'},{label:'仅检测',value:'detect'},{label:'白名单放行',value:'whitelist'}]
 const reviewOptions=[{label:'未确认',value:'unreviewed'},{label:'已确认误报',value:'false_positive'},{label:'已确认攻击',value:'confirmed_attack'}]
-const summary=ref<Record<string,{count:number;error?:string}>>({}),summaryAt=ref(''),summaryError=ref(''),summaryLoading=ref(false)
+const summary=ref<Record<string,{count:number;error?:string;counted_at?:string}>>({}),summaryAt=ref(''),summaryError=ref(''),summaryLoading=ref(false)
 const loading=ref(false),error=ref(''),exporting=ref(false),autoRefresh=ref(true)
 const offset=ref(0),pageSize=ref(20),historyTotal=ref<number|undefined>(undefined)
 const wafLogs=ref<WAFEvent[]>([])
@@ -219,8 +219,16 @@ async function loadSummary(force=false){
  if(disposed||summaryLoading.value)return
  summaryLoading.value=true;summaryError.value=''
  summaryController=new AbortController()
- try{const r=await api.getLogSummary(summaryController.signal,force);if(!disposed){summary.value=r.sources;summaryAt.value=r.updated_at;nextSummaryAt=Date.now()+30000}}
- catch(e){if(!disposed)summaryError.value=e instanceof Error?e.message:'统计失败'}
+ try{
+  const r=await api.getLogSummary(summaryController.signal,force)
+  if(!disposed){
+   summary.value=r.sources;summaryAt.value=r.updated_at
+   const partial=Object.values(r.sources).some(s=>!!s.error)
+   nextSummaryAt=Date.now()+(partial?5000:30000)
+   if(partial)summaryError.value='部分日志统计暂不可用，已保留可用的上次成功统计'
+  }
+ }
+ catch(e){if(!disposed){summaryError.value=(e instanceof Error?e.message:'统计失败')+' · 保留上次显示结果';nextSummaryAt=Date.now()+10000}}
  finally{summaryLoading.value=false}
 }
 async function loadHistory(target=offset.value,navigation=false){

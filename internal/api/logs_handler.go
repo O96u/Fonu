@@ -26,13 +26,15 @@ type LogsHandler struct {
  waf *waflog.Store
  ingest *ingest.Service
  historyGate chan struct{}
+ summaryGate chan struct{}
  streamGate chan struct{}
  historyMu sync.Mutex
  historySummary historySummary
+ historySummaryRevision uint64
 }
 
 func NewLogsHandler(cfg config.Config, proxySvc *service.ProxyService, geo *iplocate.Service) *LogsHandler {
-	return &LogsHandler{cfg: cfg, proxySvc: proxySvc, geo: geo, historyGate: make(chan struct{},2),streamGate:make(chan struct{},16)}
+	return &LogsHandler{cfg: cfg, proxySvc: proxySvc, geo: geo, historyGate: make(chan struct{},2),summaryGate:make(chan struct{},1),streamGate:make(chan struct{},16)}
 }
 
 type accessLogRow struct {

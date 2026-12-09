@@ -16,7 +16,7 @@ try {
  await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:base})
  const errors=[]
  page.on('pageerror',err=>errors.push(err.message))
- const blocked={global:false,rule:false};const changes=[];let wafCleared=false;let reviewState="";const correlation="0123456789abcdef0123456789abcdef"
+ const blocked={global:false,rule:false};const changes=[];let wafCleared=false;let summaryFailure=false;let reviewState="";const correlation="0123456789abcdef0123456789abcdef"
  const rows=[{time:'2026-11-26T14:09:31+08:00',domain:'203.0.113.10',method:'GET',path:'/login',status:403,response_time:0.002,client_ip:'192.0.2.1',upstream:'-',geo:'海外'},{time:'2026-11-26T14:09:32+08:00',domain:'media.example.com',server_port:443,method:'GET',path:'/',status:200,response_time:0.01,client_ip:'192.0.2.2',upstream:'127.0.0.1:80'}]
  rows.push(...Array.from({length:184},(_,i)=>({...rows[1],path:'/history/'+i})))
  await page.route('**/*',async route=>{
@@ -36,7 +36,7 @@ try {
  }
  else if(url.pathname==='/api/logs/waf/review'&&route.request().method()==='PATCH'){reviewState=route.request().postDataJSON().review;data={review:reviewState}}
  else if(url.pathname==='/api/logs/waf'&&route.request().method()==='DELETE'){wafCleared=true;data={deleted:2}}
- else if(url.pathname==='/api/logs/summary')data={sources:{system:{count:42},access:{count:1286},frp:{count:86},waf:{count:wafCleared?0:2}},updated_at:rows[0].time}
+ else if(url.pathname==='/api/logs/summary')data={sources:{system:{count:42},access:{count:1286,...(summaryFailure?{error:'统计超时',counted_at:rows[0].time}:{})},frp:{count:86},waf:{count:wafCleared?0:2,...(summaryFailure?{error:'统计超时',counted_at:rows[0].time}:{})}},updated_at:rows[0].time}
  else if(url.pathname==='/api/logs/history'){
   const source=url.searchParams.get('source'),offset=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||20)
   let matching=source==='waf'?[{id:1,time:rows[0].time,service_id:7,service:'Media',domain:'media.example.com',port:443,client_ip:'192.0.2.2',method:'GET',rule_ids:[942100,949110],category:'sql_injection',action:'block',score:5,inbound_threshold:5,threshold_reached:true,would_block:true,effective_mode:'block',path:'/api/sync',request_id:correlation,matches:[{rule_id:942100,name:'SQL injection',targets:[{variable:'ARGS',field:'q'}]}],paranoia:1,duration_ms:1.2},{id:2,time:rows[0].time,service_id:7,service:'Media',domain:'media.example.com',port:443,client_ip:'192.0.2.3',method:'GET',rule_ids:[942290],category:'sql_injection',action:'whitelist',score:-1,paranoia:1,duration_ms:1.2}]:source==='access'?rows.filter(r=>!url.searchParams.get('ip')||r.client_ip===url.searchParams.get('ip')):source==='system'?[{time:rows[0].time,level:'INFO',module:'SYSTEM',message:'Fonu started'}]:['2026-11-26 14:09:31 [I] [client] login success']
@@ -55,6 +55,15 @@ try {
  const row=page.locator('.log-table tbody tr').filter({hasText:'/login'})
  await row.waitFor()
  await page.getByTestId('log-source-frp').getByText('86',{exact:true}).waitFor()
+ summaryFailure=true
+ await page.getByRole('button',{name:'刷新全部',exact:true}).click()
+ const accessCard=page.getByTestId('log-source-access')
+ await accessCard.getByText('上次成功统计 · 可重试',{exact:true}).waitFor()
+ await accessCard.getByText('1,286',{exact:true}).waitFor()
+ await page.getByTestId('log-source-waf').getByText('2',{exact:true}).waitFor()
+ summaryFailure=false
+ await page.getByRole('button',{name:'刷新全部',exact:true}).click()
+ await accessCard.getByText('留存记录',{exact:true}).waitFor()
  assert.equal(await page.getByText('日志设置',{exact:true}).count(),0)
  assert.equal(await page.locator('.log-workspace [role=tab]').count(),0)
  assert.equal(await row.locator('.http-status-badge').innerText(),'403')
