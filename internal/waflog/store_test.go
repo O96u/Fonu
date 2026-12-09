@@ -132,7 +132,7 @@ func TestReviewGroupsAndAtomicBatch(t *testing.T){
  event:=Event{ServiceID:7,Service:"Media",Domain:"example.test",Port:443,ClientIP:"192.0.2.1",Method:"GET",Path:"/api/[已隐藏]",RuleIDs:[]int{930130,949110},Matches:[]Match{{RuleID:930130,Name:"Restricted file access",Targets:[]Target{{Variable:"REQUEST_FILENAME"}}}},Action:"detect",WouldBlock:&yes,PolicyRevision:"v1"}
  for i:=0;i<4;i++{e:=event;if i==2{e.PolicyRevision="v2"};if i==3{e.ServiceID=8};if !s.Record(e){t.Fatal("record")}}
  if err=s.flush(ctx,[]Event{<-s.queue,<-s.queue,<-s.queue,<-s.queue});err!=nil{t.Fatal(err)}
- groups,err:=s.ReviewGroups24h(ctx);if err!=nil||len(groups.Groups)!=3||groups.Groups[0].Count!=2||groups.Groups[0].WouldBlock!=2{t.Fatalf("groups %+v %v",groups,err)}
+ groups,err:=s.ReviewGroups24h(ctx);if err!=nil||len(groups.Groups)!=3||groups.Groups[0].Count!=2||groups.Groups[0].WouldBlock!=2||groups.Groups[0].SourceIPs!=1||groups.Groups[0].FirstAtMS<=0||groups.Groups[0].LastAtMS<groups.Groups[0].FirstAtMS{t.Fatalf("groups %+v %v",groups,err)}
  filter:=Filter{GroupID:groups.Groups[0].SampleID,Limit:20,From:groups.From,To:groups.To}
  rows,_,err:=s.Query(ctx,filter);if err!=nil||len(rows)!=2{t.Fatalf("group members %+v %v",rows,err)}
  ids:=[]int64{rows[0].ID,rows[1].ID}
