@@ -31,6 +31,7 @@ type SecurityConfig struct {
  WAFProfileID string `json:"waf_profile_id,omitempty"`
  WAFLargeBodyPaths []string `json:"waf_large_body_paths,omitempty"`
  WAFExceptions []WAFException `json:"waf_exceptions,omitempty"`
+ FrequentAccessThreshold int `json:"frequent_access_threshold,omitempty"`
 	IPBlacklist       []string         `json:"ip_blacklist,omitempty"`
 	IPWhitelist       []string         `json:"ip_whitelist,omitempty"`
  IPWhitelistWAF string `json:"ip_whitelist_waf,omitempty"`
@@ -56,6 +57,7 @@ type SecurityInput struct {
  WAFProfileID *string
  WAFLargeBodyPaths *[]string
  WAFExceptions *[]WAFException
+ FrequentAccessThreshold *int
 	IPBlacklist       []string
 	IPWhitelist       []string
  IPWhitelistWAF *string
@@ -205,6 +207,7 @@ func (c SecurityConfig) WhitelistEnabled() bool {
 
 func MergeSecurity(current SecurityConfig, in SecurityInput) (SecurityConfig, error) {
 	out := current.Normalize()
+ if in.FrequentAccessThreshold!=nil{out.FrequentAccessThreshold=*in.FrequentAccessThreshold}
  if in.WAFMode!=nil{out.WAFMode=*in.WAFMode}
  if in.WAFProfileID!=nil{out.WAFProfileID=*in.WAFProfileID}
  if in.WAFLargeBodyPaths!=nil{out.WAFLargeBodyPaths=append([]string(nil),(*in.WAFLargeBodyPaths)...)}
@@ -293,6 +296,7 @@ func ValidateRequestProtection(cfg SecurityConfig) error {
 
 func ValidateSecurity(cfg SecurityConfig) error {
 	cfg = cfg.Normalize()
+ if n:=cfg.FrequentAccessThreshold;n != -1 && n != 0 && (n<10||n>10000){return fmt.Errorf("高频访问提醒阈值无效（继承、关闭或 10-10000 次）")}
  if cfg.RegionPolicy!=nil {if err:=ValidateRegionPolicy(*cfg.RegionPolicy,true);err!=nil{return err}}
  if err:=ValidateWAFMode(cfg.WAFMode,true);err!=nil{return err}
  if err:=ValidateWAFProfileID(cfg.WAFProfileID);err!=nil{return err}

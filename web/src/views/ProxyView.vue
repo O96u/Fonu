@@ -736,7 +736,7 @@ function syncSecurityExpanded() {
   }
   if (form.basic_auth_enabled) expanded.add('auth')
   if(form.waf_mode!=='inherit'||form.waf_profile_id||form.waf_exceptions.length||form.waf_large_body_paths_text)expanded.add('waf')
-  if (form.rate_limit_enabled || form.conn_limit_enabled) expanded.add('traffic')
+  if (form.rate_limit_enabled || form.conn_limit_enabled || form.frequent_access_threshold!==0) expanded.add('traffic')
   if (form.security_headers || form.safe_headers) expanded.add('headers')
   if (form.block_sensitive_paths || form.max_body_mb>0 || form.allowed_methods.length) expanded.add('request')
   if (form.proxy_ssl_verify_off || form.proxy_host_upstream || form.tls_min_13_only) expanded.add('advanced')

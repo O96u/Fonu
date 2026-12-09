@@ -138,6 +138,13 @@
 
                 <n-collapse-item title="流量控制" name="traffic" v-if="section==='access'">
                   <div class="security-panel">
+                  <n-form-item label="高频访问提醒">
+                    <n-select :value="form.frequent_access_threshold===0?'inherit':form.frequent_access_threshold===-1?'off':'custom'" :options="[{label:'继承全局',value:'inherit'},{label:'关闭此服务提醒',value:'off'},{label:'自定义阈值',value:'custom'}]" @update:value="emit('patch',{frequent_access_threshold:$event==='inherit'?0:$event==='off'?-1:300})" />
+                  </n-form-item>
+                  <n-form-item v-if="form.frequent_access_threshold>0" label="统计窗口内单 IP 请求次数">
+                    <n-input-number :value="form.frequent_access_threshold" :min="10" :max="10000" @update:value="emit('patch',{frequent_access_threshold:$event??300})" />
+                  </n-form-item>
+                  <div class="security-hint">沿用全局提醒开关及统计窗口；自定义时仅统计当前服务。关闭仅影响高频访问提醒，不改变 WAF、扫描、CC、限流或封禁。</div>
                   <div class="security-option">
                     <div class="security-option__text">
                       <div class="security-option__label">请求限流 <FieldHelp title="请求限流" description="按客户端 IP 限制平均请求速率及突发请求。限流独立于 WAF。"/></div>

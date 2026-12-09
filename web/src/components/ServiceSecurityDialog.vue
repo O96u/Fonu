@@ -24,7 +24,7 @@ async function save(){
  saving.value=true;emit('busy',true);error.value=''
  try{
   const p=buildSecurityPayload(form)
-  const security:ProxySecurityPayload=props.section==='waf'?{waf_mode:p.waf_mode,waf_profile_id:p.waf_profile_id,waf_exceptions:p.waf_exceptions,waf_large_body_paths:p.waf_large_body_paths}:{ip_blacklist_text:p.ip_blacklist_text,ip_whitelist_text:p.ip_whitelist_text,ip_whitelist_mode:p.ip_whitelist_mode,ip_whitelist_waf:p.ip_whitelist_waf,china_only:p.china_only,region_policy:p.region_policy,basic_auth:p.basic_auth,rate_limit:p.rate_limit,conn_limit:p.conn_limit}
+  const security:ProxySecurityPayload=props.section==='waf'?{waf_mode:p.waf_mode,waf_profile_id:p.waf_profile_id,waf_exceptions:p.waf_exceptions,waf_large_body_paths:p.waf_large_body_paths}:{ip_blacklist_text:p.ip_blacklist_text,ip_whitelist_text:p.ip_whitelist_text,ip_whitelist_mode:p.ip_whitelist_mode,ip_whitelist_waf:p.ip_whitelist_waf,china_only:p.china_only,region_policy:p.region_policy,basic_auth:p.basic_auth,rate_limit:p.rate_limit,conn_limit:p.conn_limit,frequent_access_threshold:p.frequent_access_threshold}
   const changes=Object.fromEntries(Object.entries(security).filter(([key,value])=>JSON.stringify(value)!==JSON.stringify(original[key as keyof ProxySecurityPayload]))) as ProxySecurityPayload
   if(!Object.keys(changes).length){emit('close');return}
   const updated=await api.updateProxy(props.rule.id,{security:changes})

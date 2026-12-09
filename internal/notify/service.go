@@ -166,21 +166,33 @@ func(s *Service) deliver(sendCtx context.Context,event,title,message,expectedCha
 }
 
 func (s *Service) RecordAccessHit(ctx context.Context, ip string) {
-	if _,ok:=publicAttackIP(ip);!ok{return}
+ s.RecordServiceAccessHit(ctx,ip,0,0)
+}
+
+// Overrides are notification-only and must originate from a compiled service.
+func (s *Service) RecordServiceAccessHit(ctx context.Context, ip string, serviceID int64, override int) {
+ normalized,ok:=publicAttackIP(ip);if !ok{return};ip=normalized
+ scope:=""
+ if serviceID>0 {
+  if override == -1{return}
+  if override>=10&&override<=10000{scope=fmt.Sprintf("service:%d:%d:%s",serviceID,override,ip)}
+ }
 	s.recordThresholdHit(ctx, ip, EventIPFrequentAccess, func(cfg RuntimeConfig) (threshold, windowSec, cooldownSec int, enabled bool) {
 		enabled = s.enabledFor(cfg, EventIPFrequentAccess)
 		threshold = cfg.IPFrequentThreshold
 		if threshold <= 0 {
 			threshold = DefaultIPFrequentThreshold
 		}
+		if scope!=""{threshold=override}
 		windowSec = cfg.IPFrequentWindowSec
 		if windowSec <= 0 {
 			windowSec = DefaultIPFrequentWindowSec
 		}
 		return threshold, windowSec, DefaultIPFrequentAlertCooldown, enabled
 	}, &s.accessMu, s.accessHits, s.accessAlerted, func(ip string, windowSec, count, threshold int) string {
+  if scope!=""{return fmt.Sprintf("服务 #%d：IP %s 在 %d 秒内访问 %d 次（阈值 %d）",serviceID,ip,windowSec,count,threshold)}
 		return fmt.Sprintf("IP %s 在 %d 秒内访问 %d 次（阈值 %d）", ip, windowSec, count, threshold)
-	}, "单 IP 高频访问")
+	}, "单 IP 高频访问", scope)
 }
 
 func (s *Service) RecordLoginFailure(ctx context.Context, ip string) {
@@ -210,6 +222,7 @@ func (s *Service) recordThresholdHit(
 	alerted map[string]time.Time,
 	messageFn func(ip string, windowSec, count, threshold int) string,
 	title string,
+ scope ...string,
 ) {
 	if s == nil || s.store == nil {
 		return
@@ -232,9 +245,10 @@ func (s *Service) recordThresholdHit(
 	now := time.Now()
 	cutoff := now.Add(-window)
 
+ key:=ip;if len(scope)>0&&scope[0]!=""{key=scope[0]}
 	mu.Lock()
- if len(hits)>=4096 {for key,values:=range hits{if len(values)==0||values[len(values)-1].Before(cutoff){delete(hits,key);delete(alerted,key)}};if _,ok:=hits[ip];!ok&&len(hits)>=4096{mu.Unlock();return}}
-	prev := hits[ip]
+ if len(hits)>=4096 {for key,values:=range hits{if len(values)==0||values[len(values)-1].Before(cutoff){delete(hits,key);delete(alerted,key)}};if _,ok:=hits[key];!ok&&len(hits)>=4096{mu.Unlock();return}}
+	prev := hits[key]
 	// Hit timestamps are ordered. Reuse the existing buffer instead of
 	// allocating and copying the entire window on every access.
 	first := 0
@@ -246,14 +260,14 @@ func (s *Service) recordThresholdHit(
 	}
 	pruned := prev[:copy(prev, prev[first:])]
 	pruned = append(pruned, now)
-	hits[ip] = pruned
+	hits[key] = pruned
 
 	count := len(pruned)
-	lastAlert := alerted[ip]
+	lastAlert := alerted[key]
 	cooldown := time.Duration(cooldownSec) * time.Second
 	shouldAlert := count >= threshold && now.Sub(lastAlert) >= cooldown
 	if shouldAlert {
-		alerted[ip] = now
+		alerted[key] = now
 	}
 	mu.Unlock()
 

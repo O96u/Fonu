@@ -2,6 +2,7 @@ import type {WAFMode,WhitelistWAFMode,ProxyRule,ProxySecurityPayload,RegionPolic
 export const defaultSecurityForm = () => ({
   waf_mode: 'inherit' as WAFMode,
   waf_profile_id: '',
+  frequent_access_threshold: 0,
   waf_exceptions: [] as {path:string;rule_id:string;variable?:string;field?:string}[],
   waf_large_body_paths_text: '',
   ip_blacklist_text: '',
@@ -57,6 +58,7 @@ export function loadSecurityDraft(form:ProxySecurityDraft,rule?: ProxyRule | nul
   form.block_sensitive_paths = sec.block_sensitive_paths ?? false
   form.max_body_mb = sec.max_body_mb ?? 0
   form.allowed_methods = [...(sec.allowed_methods ?? [])]
+  form.frequent_access_threshold=sec.frequent_access_threshold??0
   form.waf_mode=sec.waf_mode||'inherit'
   form.waf_profile_id=sec.waf_profile_id||''
   form.waf_large_body_paths_text=(sec.waf_large_body_paths||[]).join('\n')
@@ -80,6 +82,7 @@ export function buildSecurityPayload(form:ProxySecurityDraft) {
     max_body_mb: form.max_body_mb,
     allowed_methods: form.allowed_methods,
     waf_mode:form.waf_mode,
+    frequent_access_threshold:form.frequent_access_threshold,
     waf_profile_id:form.waf_profile_id,
     waf_large_body_paths:form.waf_large_body_paths_text.split('\n').map(s=>s.trim()).filter(Boolean),
     waf_exceptions:form.waf_exceptions.map(e=>({path:e.path.trim(),rule_id:/^\d+$/.test(e.rule_id.trim())?Number(e.rule_id):0,variable:e.variable||undefined,field:e.field?.trim()||undefined})),

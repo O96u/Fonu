@@ -27,6 +27,8 @@ type AccessEntry struct {
  PolicyReason string `json:"policy_reason,omitempty"`
  Gateway *GatewayDiagnostic `json:"gateway,omitempty"`
  RequestID string `json:"-"`
+ NotifyServiceID int64 `json:"-"`
+ NotifyFrequentThreshold int `json:"-"`
  WAFInspected bool `json:"-"`
  WAFHit bool `json:"-"`
  WAFThresholdHit bool `json:"-"`

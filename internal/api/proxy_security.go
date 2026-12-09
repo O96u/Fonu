@@ -9,6 +9,7 @@ type securityRequest struct {
  WAFProfileID *string `json:"waf_profile_id,omitempty"`
  WAFLargeBodyPaths *[]string `json:"waf_large_body_paths,omitempty"`
  WAFExceptions *[]proxy.WAFException `json:"waf_exceptions,omitempty"`
+ FrequentAccessThreshold *int `json:"frequent_access_threshold,omitempty"`
 	IPBlacklist       []string               `json:"ip_blacklist,omitempty"`
 	IPWhitelist       []string               `json:"ip_whitelist,omitempty"`
  IPWhitelistWAF *string `json:"ip_whitelist_waf,omitempty"`
@@ -42,7 +43,7 @@ func (req *proxyRequest) securityInput() proxy.SecurityInput {
 	}
 	s := req.Security
 	in := proxy.SecurityInput{
- WAFMode:s.WAFMode,WAFProfileID:s.WAFProfileID,WAFExceptions:s.WAFExceptions,WAFLargeBodyPaths:s.WAFLargeBodyPaths,
+ FrequentAccessThreshold:s.FrequentAccessThreshold,WAFMode:s.WAFMode,WAFProfileID:s.WAFProfileID,WAFExceptions:s.WAFExceptions,WAFLargeBodyPaths:s.WAFLargeBodyPaths,
 		IPBlacklist:       s.IPBlacklist,
 		IPWhitelist:       s.IPWhitelist,
   IPWhitelistWAF:s.IPWhitelistWAF,

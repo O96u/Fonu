@@ -39,6 +39,7 @@ export interface ProxySecurityConfig {
   waf_profile_id?: string
   waf_large_body_paths?: string[]
   waf_exceptions?: WAFException[]
+  frequent_access_threshold?: number
   ip_blacklist?: string[]
   ip_whitelist?: string[]
   ip_whitelist_mode?: boolean
@@ -105,6 +106,7 @@ export interface ProxySecurityPayload {
   waf_profile_id?: string
   waf_large_body_paths?: string[]
   waf_exceptions?: WAFException[]
+  frequent_access_threshold?: number
   ip_blacklist?: string[]
   ip_whitelist?: string[]
   ip_whitelist_mode?: boolean
