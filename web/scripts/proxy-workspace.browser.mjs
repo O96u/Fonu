@@ -270,6 +270,7 @@ try{
  }
  await page.screenshot({path:'ui-screenshots/proxy-security-detail.png',fullPage:true})
  await page.getByRole('tab',{name:'概览',exact:true}).click()
+ await page.locator('.overview-chart canvas').waitFor()
  await page.locator('.proxy-detail-modal__header').getByRole('button').last().click()
  const authRow=page.locator('.service-row--child').filter({hasText:'s.muxui.com'})
  await authRow.getByRole('button',{name:'编辑规则'}).click()
