@@ -28,8 +28,8 @@
         <p v-if="groupsError" class="filter-note">{{groupsError}}</p>
         <p v-else-if="groups&&!groups.groups.length" class="filter-note">暂无生产事件。</p>
         <div v-for="g in groups?.groups||[]" :key="g.sample_id" class="waf-review-group">
-          <div><strong>{{g.service||g.domain}} · {{g.method}} {{g.path||'—'}}</strong><small>{{g.rule_ids.filter(id=>id!==949110&&id!==949111).join(', ')||'—'}} · {{g.matches?.flatMap(m=>(m.targets||[]).map(t=>t.variable+(t.field?':'+t.field:''))).join(' · ')||'未采集字段'}}</small><small>实际 {{g.action==='block'?'拦截':g.action==='whitelist'?'白名单放行':'仅检测'}} · 预计拒绝 {{g.would_block}} · 待审核 {{g.unreviewed}} · 误报 {{g.false_positive}} · 攻击 {{g.confirmed_attack}}</small></div>
-          <n-button size="small" @click="openGroup(g.sample_id)">{{g.count}} 条 · 查看记录</n-button>
+          <div><strong>{{g.service||g.domain}} · {{g.method}} {{g.path||'—'}}</strong><small>{{g.rule_ids.filter(id=>id!==949110&&id!==949111).join(', ')||'—'}} · {{g.matches?.flatMap(m=>(m.targets||[]).map(t=>t.variable+(t.field?':'+t.field:''))).join(' · ')||'未采集字段'}}</small><small>实际 {{g.action==='block'?'拦截':g.action==='whitelist'?'白名单放行':'仅检测'}} · 预计拒绝 {{g.would_block}} · 待审核 {{g.unreviewed}} · 误报 {{g.false_positive}} · 攻击 {{g.confirmed_attack}}</small><small v-if="g.source_ips!==undefined">{{g.source_ips}} 个来源 IP<span v-if="g.first_at_ms&&g.last_at_ms"> · {{formatLogTime(new Date(g.first_at_ms).toISOString(),{timeZone:logTimeZone})}} — {{formatLogTime(new Date(g.last_at_ms).toISOString(),{timeZone:logTimeZone})}}</span></small></div>
+          <div><n-button size="small" @click="openGroup(g.sample_id)">{{g.count}} 条 · 查看记录</n-button><n-button v-if="g.rule_ids.some(id=>id>=911000&&id<=944999)" size="small" text @click="openSameRule(g.service_id,g.rule_ids)">查看同服务同规则</n-button> </div>
         </div>
         <p v-if="groups?.has_more" class="filter-note">还有其他命中组，请使用下方日志筛选。</p>
       </div>
@@ -79,7 +79,8 @@
       <template v-if="detail">
         <div class="detail-fields" data-testid="log-detail-fields"><div v-for="field in detail.fields" :key="field.label"><span>{{ field.label }}</span><strong>{{ field.value || '—' }}</strong></div></div>
         <template v-if="detail.waf">
-          <p class="detail-waf-note">命中仅表示可疑特征，不代表攻击已确认。评分评估规则不是独立攻击。路径及字段名可能已脱敏，不保存命中值。</p>
+          <p class="detail-waf-note">{{wafReviewGuidance(detail.waf)}}</p>
+           <p class="detail-waf-note">命中仅表示可疑特征，不代表攻击已确认。评分评估规则不是独立攻击。路径及字段名可能已脱敏，不保存命中值。</p>
           <div class="detail-review"><span>人工审核（不改变防护策略）</span><n-select :value="detail.waf.review||'unreviewed'" :options="reviewOptions" :disabled="reviewingWAF" aria-label="WAF 人工审核" @update:value="reviewWAF(detail.waf,$event)"/></div>
           <div v-if="detail.waf.matches?.length" class="waf-match-details"><h4>命中详情</h4><div v-for="(match,i) in detail.waf.matches" :key="i" class="waf-match-row"><strong>{{match.rule_id}} · {{match.name}}</strong><small v-for="(target,j) in match.targets||[]" :key="j">{{target.variable}}{{target.field?' : '+target.field:''}}</small></div></div>
          </template><h4>{{ detail.rawLabel }}</h4><pre ref="detailRawEl" tabindex="0" class="fonu-log-console detail-console">{{ detail.raw }}</pre>
@@ -139,7 +140,7 @@ import { DesktopOutline, GlobeOutline, GitNetworkOutline, CheckmarkCircleOutline
 const props=defineProps<{securityOnly?:boolean}>()
 type LogTab = 'system'|'access'|'frp'|'waf'
 import type { WAFEvent } from '../api/types'
-import {wafCategory,wafReviewLabel,wafEventSummary,wafEventEvidence} from '../utils/wafDisplay'
+import {wafReviewLabel,wafEventSummary,wafEventEvidence,wafEventFinding,wafReviewGuidance} from '../utils/wafDisplay'
 type LogFilter = {groupId:number|null;serviceId:number|null;ruleId:string;requestId:string;review:string|null;keyword:string;service:string;ip:string;kind:string|null;status:number|null;level:string|null;range:string;custom:[number,number]|null}
 const makeFilter=():LogFilter=>({groupId:null,serviceId:null,ruleId:'',requestId:'',review:null,keyword:'',service:'',ip:'',kind:null,status:null,level:null,range:'all',custom:null})
 const filters=reactive<Record<LogTab,LogFilter>>({system:makeFilter(),access:makeFilter(),frp:makeFilter(),waf:makeFilter()})
@@ -544,6 +545,11 @@ async function loadGroups(){
  finally{groupsLoading.value=false}
 }
 function toggleGroups(){groupsOpen.value=!groupsOpen.value;if(groupsOpen.value)void loadGroups()}
+function openSameRule(serviceId:number,ids:number[]){
+ const id=ids.find(id=>id>=911000&&id<=944999)
+ if(!groups.value||!id)return
+ Object.assign(filters.waf,makeFilter(),{serviceId,ruleId:String(id),range:'custom',custom:[Date.parse(groups.value.from),Date.parse(groups.value.to)]})
+}
 function openGroup(id:number){
  if(!groups.value)return
  Object.assign(filters.waf,makeFilter(),{groupId:id,range:'custom',custom:[Date.parse(groups.value.from),Date.parse(groups.value.to)]})
@@ -590,7 +596,7 @@ const wafColumns:DataTableColumns<WAFEvent>=[
  {title:'服务',key:'service',width:130,render:row=>h('span',{title:row.domain},row.service||row.domain)},
  {title:'来源 IP',key:'client_ip',width:160,render:row=>h('div',[h('div',row.client_ip),h('small',{class:'text-muted'},displayGeoLabel(row.geo||''))])},
  {title:'事件说明',key:'event_summary',width:280,render:row=>h('div',{style:'white-space:normal;overflow-wrap:anywhere'},[h('div',wafEventSummary(row)),h('small',{class:'text-muted'},wafEventEvidence(row))])},
- {title:'命中类型',key:'category',width:104,render:row=>wafCategory(row.category)},
+ {title:'命中类型',key:'category',width:104,render:row=>wafEventFinding(row)},
  {title:'规则 ID',key:'rule_ids',width:110,render:row=>row.rule_ids.filter(id=>id!==949110&&id!==949111).join(', ')+(row.partial?' · 部分检测':'')||'—'},
  {title:'结果',key:'action',width:96,render:row=>h(NTag,{size:'small',type:row.action==='block'?'error':row.action==='whitelist'?'success':'warning',bordered:false},()=>row.action==='block'?'已拦截':row.action==='whitelist'?'白名单放行':'仅检测')},
  {title:'拦截评分',key:'score',width:100,render:row=>h('span',{title:row.score<0?'旧记录或本次未取得评分':wafPrediction(row),style:row.threshold_reached?'color:var(--fonu-warning)':''},wafScore(row))},
@@ -614,7 +620,7 @@ function openDetail(kind: LogTab, row: unknown) {
   } else if(kind==='waf'){
     const r=row as WAFEvent
     add('事件说明',wafEventSummary(r));add('命中依据',wafEventEvidence(r));
-    add('时间',formatLogTime(r.time,{timeZone:logTimeZone.value}));add('服务',r.service);add('域名',r.domain);add('端口',r.port);add('来源 IP',r.client_ip);add('归属地',displayGeoLabel(r.geo||''));add('请求方法',r.method);add('请求路径（脱敏）',r.path);add('实际模式',r.effective_mode==='detect'?'仅检测':r.effective_mode==='block'?'检测并拦截':'未记录');add('规则集版本',r.crs_version||'未记录');add('引擎版本',r.coraza_version||'未记录');add('生效规则组',r.profile_name||r.profile_id||'未记录');add('策略指纹',r.policy_revision||'未记录');add('决策原因',({inbound_threshold:'入站评分阈值',body_limit:'请求体超限',request_parser:'请求解析限制',custom_rule:'自定义规则',rule_interruption:'规则拒绝',outbound_threshold:'出站评分阈值',response_rule:'响应规则拒绝'} as Record<string,string>)[r.reason||'']||'未记录');add('决策规则 ID',r.interrupt_rule_id||'未记录');add('响应检测',({complete:'已完成响应体检测（限定范围）',headers_only:'仅响应头 · 未检测响应体',unavailable:'未完成 · 无可用上游响应',failed:'未完成 · 检测失败',pending:'未完成 · 等待响应'} as Record<string,string>)[r.response_state||'']||'未启用或历史记录未标记');if(r.response_state){add('出站异常评分 / 阈值',r.outbound_score===undefined?'未采集':String(r.outbound_score)+' / '+(r.outbound_threshold??'未采集'))}add('命中类型',wafCategory(r.category));add('规则 ID',r.rule_ids.join(', '));add('结果',r.action==='block'?'已拦截':r.action==='whitelist'?'白名单放行':'仅检测');add('拦截异常评分 / 阈值',wafScore(r));add('检测异常评分',r.detection_score??'未采集');if(r.level_scores)r.level_scores.forEach((score,i)=>add('PL'+(i+1)+' 评分',score));add('人工审核',wafReviewLabel(r.review));add('达到评分阈值',r.threshold_reached===undefined?'未确定':r.threshold_reached?'是':'否');add('拦截判断',wafPrediction(r));add('拦截防护等级','PL'+r.paranoia);add('检测防护等级',r.detection_paranoia?'PL'+r.detection_paranoia:'未采集');add('检测耗时',r.duration_ms+' ms');add('请求体检测',r.partial?'部分检测':'未标记超限');ip=r.client_ip;rawLabel='结构化事件（不含原始请求内容）'
+    add('时间',formatLogTime(r.time,{timeZone:logTimeZone.value}));add('服务',r.service);add('域名',r.domain);add('端口',r.port);add('来源 IP',r.client_ip);add('归属地',displayGeoLabel(r.geo||''));add('请求方法',r.method);add('请求路径（脱敏）',r.path);add('实际模式',r.effective_mode==='detect'?'仅检测':r.effective_mode==='block'?'检测并拦截':'未记录');add('规则集版本',r.crs_version||'未记录');add('引擎版本',r.coraza_version||'未记录');add('生效规则组',r.profile_name||r.profile_id||'未记录');add('策略指纹',r.policy_revision||'未记录');add('决策原因',({inbound_threshold:'入站评分阈值',body_limit:'请求体超限',request_parser:'请求解析限制',custom_rule:'自定义规则',rule_interruption:'规则拒绝',outbound_threshold:'出站评分阈值',response_rule:'响应规则拒绝'} as Record<string,string>)[r.reason||'']||'未记录');add('决策规则 ID',r.interrupt_rule_id||'未记录');add('响应检测',({complete:'已完成响应体检测（限定范围）',headers_only:'仅响应头 · 未检测响应体',unavailable:'未完成 · 无可用上游响应',failed:'未完成 · 检测失败',pending:'未完成 · 等待响应'} as Record<string,string>)[r.response_state||'']||'未启用或历史记录未标记');if(r.response_state){add('出站异常评分 / 阈值',r.outbound_score===undefined?'未采集':String(r.outbound_score)+' / '+(r.outbound_threshold??'未采集'))}add('命中类型',wafEventFinding(r));add('规则 ID',r.rule_ids.join(', '));add('结果',r.action==='block'?'已拦截':r.action==='whitelist'?'白名单放行':'仅检测');add('拦截异常评分 / 阈值',wafScore(r));add('检测异常评分',r.detection_score??'未采集');if(r.level_scores)r.level_scores.forEach((score,i)=>add('PL'+(i+1)+' 评分',score));add('人工审核',wafReviewLabel(r.review));add('达到评分阈值',r.threshold_reached===undefined?'未确定':r.threshold_reached?'是':'否');add('拦截判断',wafPrediction(r));add('拦截防护等级','PL'+r.paranoia);add('检测防护等级',r.detection_paranoia?'PL'+r.detection_paranoia:'未采集');add('检测耗时',r.duration_ms+' ms');add('请求体检测',r.partial?'部分检测':'未标记超限');ip=r.client_ip;rawLabel='结构化事件（不含原始请求内容）'
   } else if (kind === 'system') {
     const r = displaySystemLog(row as SystemLogEntry)
     add('时间',formatLogTime(r.time,{timeZone:logTimeZone.value}));add('级别',r.displayLevel);add('模块',r.displayModule);add('消息',r.message)
