@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises'
 import ts from 'typescript'
 const source=await readFile(new URL('../src/utils/proxyServices.ts',import.meta.url),'utf8')
 const {outputText}=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}})
-const {buildServiceBlocks,sumServiceTraffic,moveServiceRules}=await import('data:text/javascript;base64,'+Buffer.from(outputText).toString('base64'))
+const {buildServiceBlocks,sumServiceTraffic,moveServiceRules,serviceIconIndex}=await import('data:text/javascript;base64,'+Buffer.from(outputText).toString('base64'))
 const a={id:1,name:'飞牛影视',upstream:'http://127.0.0.1:8005',enabled:true,security:{china_only:true}}
 const b={...a,id:2,enabled:false,security:{}}
 const c={...a,id:3,upstream:'http://127.0.0.1:8080'}
@@ -28,4 +28,29 @@ test('moving service blocks preserves all IDs and relative internal order',()=>{
  assert.deepEqual(moveServiceRules(input,[1,2],[3]).map(r=>r.id),[3,1,2,4,5])
  assert.deepEqual(moveServiceRules(input,[3],[1,2]).map(r=>r.id),[3,1,2,4,5])
  assert.equal(moveServiceRules(input,[1,2],[2]),input)
+})
+
+test('analytics icons use the same first grouped rule and retain disabled services',()=>{
+ const nas={id:10,name:'飞牛Nas',upstream:'http://192.0.2.10:5666',enabled:false,updated_at:'2026-12-09'}
+ assert.equal(serviceIconIndex([nas,a,b]).get('飞牛Nas'),nas)
+ assert.equal(serviceIconIndex([nas,a,b]).get('飞牛影视'),a)
+ assert.equal(serviceIconIndex([a,c]).has('飞牛影视'),false)
+ assert.equal(serviceIconIndex([{id:12,enabled:true},a]).get('飞牛影视'),a)
+})
+const wafSource=await readFile(new URL('../src/utils/wafDisplay.ts',import.meta.url),'utf8')
+const {outputText:wafJS}=ts.transpileModule(wafSource,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}})
+const {wafEventSummary,wafEventEvidence}=await import('data:text/javascript;base64,'+Buffer.from(wafJS).toString('base64'))
+test('WAF summaries distinguish suspected matches from actual actions and reviews',()=>{
+ const event={service:'飞牛影视',client_ip:'192.0.2.5',method:'GET',path:'/api',category:'sql_injection',action:'detect',rule_ids:[942100,949110],score:5,inbound_threshold:5,would_block:true}
+ const summary=wafEventSummary(event)
+ assert.match(summary,/IP 192\.0\.2\.5 访问 飞牛影视（GET \/api）/)
+ assert.match(summary,/疑似SQL 注入/)
+ assert.match(summary,/仅检测，未由 WAF 拦截/)
+ assert.match(wafEventEvidence(event),/规则 942100 · 拦截评分 5 \/ 5 · 达到预计拦截条件/)
+ assert.doesNotMatch(wafEventEvidence(event),/949110/)
+ assert.match(wafEventSummary({...event,action:'whitelist'}),/白名单放行/)
+ assert.match(wafEventSummary({...event,action:'block'}),/已拦截请求/)
+ assert.match(wafEventSummary({...event,review:'false_positive'}),/已人工确认误报/)
+ assert.match(wafEventSummary({...event,review:'confirmed_attack'}),/已人工确认攻击/)
+ assert.doesNotMatch(wafEventEvidence({...event,score:-1}),/拦截评分/)
 })
