@@ -455,7 +455,8 @@ jobs:
           final_notes="$(mktemp)"
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
           {
-            printf '## 快捷下载 · 飞牛 fnOS\n\n'
+            cat "$notes"
+            printf '\n\n## 快捷下载\n\n### 飞牛 fnOS\n\n'
             printf '| 架构 | 普通签名版 | Root 未签名版 |\n| --- | --- | --- |\n'
             for arch in x86_64 arm64; do
               label="x64 (AMD64 / Intel)"
@@ -463,7 +464,6 @@ jobs:
               printf '| %s | [下载 FPK](%s/fonu_%s_%s.fpk) | [下载 Root FPK](%s/fonu_%s_%s_root_unsigned.fpk) |\n' "$label" "$base" "$VERSION" "$arch" "$base" "$VERSION" "$arch"
             done
             printf '\n普通版与 Root 版二选一。 [SHA256 校验](%s/SHA256SUMS.txt)\n\n' "$base"
-            cat "$notes"
           } > "$final_notes"
           flags+=(--notes-file "$final_notes")
           if gh release view "$tag" >/dev/null 2>&1; then
@@ -522,7 +522,7 @@ jobs:
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
           if ! grep -Fq '<!-- fonu-openwrt-downloads -->' "$notes"; then
             {
-              printf '\n\n<!-- fonu-openwrt-downloads -->\n## 快捷下载 · OpenWrt / ImmortalWrt\n\n'
+              printf '\n\n<!-- fonu-openwrt-downloads -->\n### OpenWrt / ImmortalWrt\n\n'
               printf '| 架构 | opkg (IPK) | apk (APK) |\n| --- | --- | --- |\n'
               for arch in x86_64 aarch64_generic aarch64_cortex-a53; do
                 case "$arch" in
