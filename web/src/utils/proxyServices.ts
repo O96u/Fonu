@@ -32,3 +32,22 @@ export function moveServiceRules(rules:ProxyRule[],source:number[],target:number
   const at=before?first:rest.reduce((last,r,i)=>to.has(r.id)?i+1:last,first)
   return [...rest.slice(0,at),...moving,...rest.slice(at)]
 }
+
+/** Match the summary label to the same first rule used by service cards.
+ * Same-name rules pointing to different upstreams are ambiguous; never guess.
+ * Disabled rules remain valid icon sources for historical analytics.
+ */
+export function serviceIconIndex(rules:ProxyRule[]):Map<string,ProxyRule>{
+  const result=new Map<string,ProxyRule>()
+  const ambiguous=new Set<string>()
+  for(const rule of rules){
+    if(!rule||!Number.isSafeInteger(rule.id)||rule.id<=0)continue
+    const label=[rule.name,rule.domain,rule.upstream].map(v=>typeof v==='string'?v.trim():'').find(Boolean)
+    if(!label)continue
+    const previous=result.get(label)
+    if(!previous)result.set(label,rule)
+    else if(previous.upstream?.trim()!==rule.upstream?.trim())ambiguous.add(label)
+  }
+  for(const label of ambiguous)result.delete(label)
+  return result
+}
