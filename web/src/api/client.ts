@@ -484,7 +484,7 @@ export const api = {
     }),
   getFRPLogs: (limit = 200, signal?: AbortSignal) => request<string[]>(`/api/frp/logs?limit=${limit}`, { signal }),
 
-  getWAFReviewGroups:()=>request<{from:string;to:string;has_more:boolean;groups:{sample_id:number;service_id:number;service:string;domain:string;port:number;method:string;path:string;rule_ids:number[];matches?:{rule_id:number;name:string;targets?:{variable:string;field?:string}[]}[];action:string;policy_revision:string;count:number;unreviewed:number;false_positive:number;confirmed_attack:number;would_block:number}[]}>('/api/logs/waf/groups'),
+  getWAFReviewGroups:()=>request<{from:string;to:string;has_more:boolean;groups:{sample_id:number;service_id:number;service:string;domain:string;port:number;method:string;path:string;rule_ids:number[];matches?:{rule_id:number;name:string;targets?:{variable:string;field?:string}[]}[];action:string;policy_revision:string;count:number;source_ips?:number;first_at_ms?:number;last_at_ms?:number;unreviewed:number;false_positive:number;confirmed_attack:number;would_block:number}[]}>('/api/logs/waf/groups'),
   reviewWAFBatch:(ids:number[],review:string)=>request<{updated:number}>('/api/logs/waf/review-batch',{method:'PATCH',body:JSON.stringify({ids,review})}),
   reviewWAFLog:(id:number,review:string)=>request<{review:string}>('/api/logs/waf/review',{method:'PATCH',body:JSON.stringify({id,review})}),
   clearWAFLogs:()=>request<{deleted:number}>('/api/logs/waf',{method:'DELETE'}),
