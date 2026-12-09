@@ -39,7 +39,7 @@ test('analytics icons use the same first grouped rule and retain disabled servic
 })
 const wafSource=await readFile(new URL('../src/utils/wafDisplay.ts',import.meta.url),'utf8')
 const {outputText:wafJS}=ts.transpileModule(wafSource,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}})
-const {wafEventSummary,wafEventEvidence}=await import('data:text/javascript;base64,'+Buffer.from(wafJS).toString('base64'))
+const {wafEventSummary,wafEventEvidence,wafEventFinding,wafReviewGuidance}=await import('data:text/javascript;base64,'+Buffer.from(wafJS).toString('base64'))
 test('WAF summaries distinguish suspected matches from actual actions and reviews',()=>{
  const event={service:'飞牛影视',client_ip:'192.0.2.5',method:'GET',path:'/api',category:'sql_injection',action:'detect',rule_ids:[942100,949110],score:5,inbound_threshold:5,would_block:true}
  const summary=wafEventSummary(event)
@@ -53,4 +53,15 @@ test('WAF summaries distinguish suspected matches from actual actions and review
  assert.match(wafEventSummary({...event,review:'false_positive'}),/已人工确认误报/)
  assert.match(wafEventSummary({...event,review:'confirmed_attack'}),/已人工确认攻击/)
  assert.doesNotMatch(wafEventEvidence({...event,score:-1}),/拦截评分/)
+})
+
+test('930130 and method-policy findings provide accurate compatibility guidance',()=>{
+ const event={service:'飞牛影视',client_ip:'192.0.2.5',method:'GET',path:'/[已隐藏]/api/v1/[已隐藏]/config',category:'lfi',action:'detect',rule_ids:[930130,949110],score:5}
+ assert.equal(wafEventFinding(event),'受限制文件访问')
+ assert.match(wafEventSummary(event),/疑似受限制文件访问/)
+ assert.match(wafReviewGuidance(event),/REQUEST_FILENAME/)
+ const method={...event,rule_ids:[911100,949110],category:'method_policy'}
+ assert.equal(wafEventFinding(method),'请求方法不符合防护策略')
+ assert.match(wafReviewGuidance(method),/独立规则组/)
+ assert.equal(wafEventFinding({...event,rule_ids:[930130,942100]}),'本地文件包含')
 })
