@@ -27,6 +27,11 @@
         <p class="filter-note">按服务、入口、请求方法、脱敏路径、命中规则及字段和策略归组。仅用于辅助审核，不代表已确认误报；不会自动放行。最多展示 30 组。</p>
         <p v-if="groupsError" class="filter-note">{{groupsError}}</p>
         <p v-else-if="groups&&!groups.groups.length" class="filter-note">暂无生产事件。</p>
+        <div v-if="ruleRollups.length" class="filter-note">
+          <strong>同服务同规则汇总（跨路径）</strong>
+          <p>基于当前返回的命中组；{{groups?.has_more?'仅覆盖部分命中组，':'覆盖本次返回范围，'}}多规则事件可分别计入不同规则，不代表独立攻击数。</p>
+          <div v-for="item in ruleRollups" :key="item.key" class="filter-row"><span>{{item.service}} · 规则 {{item.ruleId}} · {{item.count}} 条 · {{item.groups}} 组</span><n-button size="tiny" text @click="openSameRule(item.serviceId,[item.ruleId])">查看相关事件</n-button></div>
+        </div>
         <div v-for="g in groups?.groups||[]" :key="g.sample_id" class="waf-review-group">
           <div><strong>{{g.service||g.domain}} · {{g.method}} {{g.path||'—'}}</strong><small>{{g.rule_ids.filter(id=>id!==949110&&id!==949111).join(', ')||'—'}} · {{g.matches?.flatMap(m=>(m.targets||[]).map(t=>t.variable+(t.field?':'+t.field:''))).join(' · ')||'未采集字段'}}</small><small>实际 {{g.action==='block'?'拦截':g.action==='whitelist'?'白名单放行':'仅检测'}} · 预计拒绝 {{g.would_block}} · 待审核 {{g.unreviewed}} · 误报 {{g.false_positive}} · 攻击 {{g.confirmed_attack}}</small><small v-if="g.source_ips!==undefined">{{g.source_ips}} 个来源 IP<span v-if="g.first_at_ms&&g.last_at_ms"> · {{formatLogTime(new Date(g.first_at_ms).toISOString(),{timeZone:logTimeZone})}} — {{formatLogTime(new Date(g.last_at_ms).toISOString(),{timeZone:logTimeZone})}}</span></small></div>
           <div><n-button size="small" @click="openGroup(g.sample_id)">{{g.count}} 条 · 查看记录</n-button><n-button v-if="g.rule_ids.some(id=>id>=911000&&id<=944999)" size="small" text @click="openSameRule(g.service_id,g.rule_ids)">查看同服务同规则</n-button> </div>
@@ -537,6 +542,17 @@ function wafPrediction(row:WAFEvent){
 const reviewingWAF=ref(false)
 const groupsOpen=ref(false),groupsLoading=ref(false),groupsError=ref('')
 const groups=ref<Awaited<ReturnType<typeof api.getWAFReviewGroups>>|null>(null)
+const ruleRollups=computed(()=>{
+ const rows=new Map<string,{key:string;service:string;serviceId:number;ruleId:number;count:number;groups:number}>()
+ for(const g of groups.value?.groups||[]){
+  for(const ruleId of new Set(g.rule_ids.filter(id=>id>=911000&&id<=944999))){
+   const key=g.service_id+':'+ruleId
+   const entry=rows.get(key)||{key,service:g.service||g.domain,serviceId:g.service_id,ruleId,count:0,groups:0}
+   entry.count+=g.count;entry.groups++;rows.set(key,entry)
+  }
+ }
+ return [...rows.values()].filter(r=>r.groups>1).sort((a,b)=>b.count-a.count).slice(0,10)
+})
 async function loadGroups(){
  if(groupsLoading.value)return
  groupsLoading.value=true;groupsError.value=''
