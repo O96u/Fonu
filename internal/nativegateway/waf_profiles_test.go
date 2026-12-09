@@ -331,3 +331,25 @@ func TestAppMethodPolicyNarrowCompatibility(t *testing.T){
   d,err:=e.Inspect(r);if err!=nil||d.Status!=tc.want{t.Fatalf("%s %s: %+v %v",tc.method,tc.path,d,err)}
  }
 }
+
+func TestWAFMethodScopedExclusion(t *testing.T){
+ ex:=proxy.WAFException{Path:"/api/sync",Method:"GET",RuleID:942290,Variable:"REQUEST_COOKIES",Field:"session"}
+ e,err:=newProfileEngine(Detect,[]proxy.WAFException{ex},nil,proxy.DefaultWAFProfile());if err!=nil{t.Fatal(err)}
+ for _,tc:=range []struct{method,path,cookie string;hit bool}{
+  {"GET","/api/sync","session=$in",false},
+  {"POST","/api/sync","session=$in",true},
+  {"GET","/api/other","session=$in",true},
+  {"GET","/api/%73ync","session=$in",true},
+  {"GET","/api/sync","other=$in",true},
+ }{
+  r:=httptest.NewRequest(tc.method,"http://example.test"+tc.path,nil)
+  r.Header.Set("Cookie",tc.cookie);r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*")
+  d,err:=e.Inspect(r);if err!=nil{t.Fatal(err)}
+  hit:=false;for _,id:=range d.RuleIDs{if id==942290{hit=true}}
+  if hit!=tc.hit{t.Fatalf("method=%s path=%s hit=%v want=%v decision=%+v",tc.method,tc.path,hit,tc.hit,d)}
+ }
+ for _,method:=range []string{"get","GET POST","GET,POST","*","GET\""}{
+  bad:=ex;bad.Method=method
+  if proxy.ValidateWAFExceptions([]proxy.WAFException{bad})==nil{t.Fatalf("invalid method accepted: %q",method)}
+ }
+}
