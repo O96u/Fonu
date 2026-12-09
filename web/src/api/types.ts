@@ -23,7 +23,7 @@ export interface ConnLimitConfig {
 
 export type WAFMode = 'inherit'|'off'|'detect'|'block'
 export type WhitelistWAFMode = 'inherit'|'detect'|'off'
-export interface WAFException {path:string;rule_id:number;variable?:string;field?:string}
+export interface WAFException {path:string;method?:string;rule_id:number;variable?:string;field?:string}
 export interface CustomWAFRule {name:string;content:string;enabled:boolean}
 export interface WAFProfile {custom_rules?:CustomWAFRule[];id:string;name:string;disabled_files:string[];paranoia:number;detection_paranoia?:number;inbound_threshold:number;body_limit_kib:number;overflow:"reject"|"partial";webdav?:boolean;response_inspection?:boolean;http_policy?:WAFHTTPPolicy;ban_hits:number;ban_window_seconds:number;ban_duration_seconds:number}
 export interface WAFProfiles {default_id:string;profiles:WAFProfile[];crs_version?:string}
