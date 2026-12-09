@@ -451,7 +451,21 @@ jobs:
             printf '%s\n\n' '> **安装包区别：** 普通 x86_64/ARM64 FPK 使用开发者签名，作为飞牛商店送审候选；`_root_unsigned.fpk` 为未签名 Root 版，仅供 GitHub 手动安装，不提交飞牛商店。两种包只选其一，Root 权限风险更高，系统可能拒绝未签名包。' >> "$notes"
             cat "docs/releases/$tag.md" >> "$notes"
           fi
-          flags+=(--notes-file "$notes")
+          # Generate direct links from verified version-specific asset names.
+          final_notes="$(mktemp)"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
+          {
+            printf '## 快捷下载 · 飞牛 fnOS\n\n'
+            printf '| 架构 | 普通签名版 | Root 未签名版 |\n| --- | --- | --- |\n'
+            for arch in x86_64 arm64; do
+              label="x64 (AMD64 / Intel)"
+              if [[ "$arch" == arm64 ]]; then label="ARM64 (AArch64)"; fi
+              printf '| %s | [下载 FPK](%s/fonu_%s_%s.fpk) | [下载 Root FPK](%s/fonu_%s_%s_root_unsigned.fpk) |\n' "$label" "$base" "$VERSION" "$arch" "$base" "$VERSION" "$arch"
+            done
+            printf '\n普通版与 Root 版二选一。 [SHA256 校验](%s/SHA256SUMS.txt)\n\n' "$base"
+            cat "$notes"
+          } > "$final_notes"
+          flags+=(--notes-file "$final_notes")
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "::error::Release $tag already exists; refusing to overwrite its assets"
             exit 1
@@ -502,3 +516,23 @@ jobs:
           done
           sha256sum "${files[@]}" > SHA256SUMS-openwrt.txt
           gh release upload "$TAG" "${files[@]}" SHA256SUMS-openwrt.txt -R "$GITHUB_REPOSITORY"
+          # Expose links only after the OpenWrt packages were uploaded.
+          notes="$(mktemp)"
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json body --jq .body > "$notes"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          if ! grep -Fq '<!-- fonu-openwrt-downloads -->' "$notes"; then
+            {
+              printf '\n\n<!-- fonu-openwrt-downloads -->\n## 快捷下载 · OpenWrt / ImmortalWrt\n\n'
+              printf '| 架构 | opkg (IPK) | apk (APK) |\n| --- | --- | --- |\n'
+              for arch in x86_64 aarch64_generic aarch64_cortex-a53; do
+                case "$arch" in
+                  x86_64) label="x64 (AMD64 / Intel)" ;;
+                  aarch64_generic) label="ARM64 (aarch64_generic)" ;;
+                  aarch64_cortex-a53) label="ARM64 (Cortex-A53)" ;;
+                esac
+                printf '| %s | [下载 IPK](%s/fonu_%s_%s.ipk) | [下载 APK](%s/fonu_%s_%s.apk) |\n' "$label" "$base" "$VERSION" "$arch" "$base" "$VERSION" "$arch"
+              done
+              printf '\n按路由器的架构和包管理器选择，APK 是 OpenWrt 安装包，并非 Android 应用。 [SHA256 校验](%s/SHA256SUMS-openwrt.txt)\n' "$base"
+            } >> "$notes"
+            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file "$notes"
+          fi
