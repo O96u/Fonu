@@ -14,6 +14,16 @@ const rows=computed(()=>[
  {label:'WAF 平均检测耗时',value:metrics.value?.waf_requests? (metrics.value.waf_micros/metrics.value.waf_requests/1000).toFixed(2)+' ms':'—'},
  {label:'部分检测 / 拒绝',value:(status.value?.live_partial??'—')+' / '+(status.value?.live_partial_blocked??'—')},
  {label:'检测容量拒绝',value:metrics.value?.waf_overload??'—'},
+ {label:'当前 WAF / 响应事务',value:(metrics.value?.waf_transactions_active??'—')+' / '+(metrics.value?.waf_response_active??'—')},
+ {label:'当前等待请求',value:metrics.value?.waf_waiting??'—'},
+ {label:'累计排队 / 排队成功',value:(metrics.value?.waf_queued??'—')+' / '+(metrics.value?.waf_queue_admitted??'—')},
+ {label:'队列已满 / 等待超时',value:(metrics.value?.waf_queue_full??'—')+' / '+(metrics.value?.waf_queue_timeout??'—')},
+ {label:'排队取消',value:metrics.value?.waf_queue_canceled??'—'},
+ {label:'平均排队时间（含未准入）',value:metrics.value?.waf_queued&&metrics.value?.waf_queue_micros!==undefined?(metrics.value.waf_queue_micros/metrics.value.waf_queued/1000).toFixed(2)+' ms':'—'},
+ {label:'容量拒绝：服务 / 引擎 / 全局',value:(metrics.value?.waf_capacity_service??'—')+' / '+(metrics.value?.waf_capacity_engine??'—')+' / '+(metrics.value?.waf_capacity_global??'—')},
+ {label:'容量拒绝：响应 / 内存',value:(metrics.value?.waf_capacity_response??'—')+' / '+(metrics.value?.waf_capacity_memory??'—')},
+ {label:'检测执行异常',value:metrics.value?.waf_inspection_errors??'—'},
+ {label:'上游 5xx 响应',value:metrics.value?.upstream_5xx??'—'},
  {label:'IP 白名单命中',value:metrics.value?.whitelist_requests??'—'},
  {label:'白名单检测 / 跳过',value:(metrics.value?.waf_whitelist_detect??'—')+' / '+(metrics.value?.waf_whitelist_skip??'—')},
 ])
@@ -27,7 +37,7 @@ onUnmounted(()=>{disposed=true})
   <div class="engine-head"><n-tag size="small" :type="status?.live?.state==='running'?'success':status?.live?.state==='error'?'error':'default'">{{status?.live?.state==='running'?'网关运行中':status?.live?.state==='error'?'监听异常':status?.live?.state==='stopped'?'网关未运行':'状态未确认'}}</n-tag><n-button size="small" :loading="loading" @click="refresh">刷新状态</n-button></div>
   <n-alert v-if="error" type="error" :bordered="false">{{error}}</n-alert>
   <n-spin :show="loading"><div class="engine-metrics"><div v-for="row in rows" :key="row.label"><span>{{row.label}}</span><strong>{{row.value}}</strong></div></div></n-spin>
-  <p class="engine-hint">运行指标为本进程累计值；引擎配置数不代表防护服务数。</p>
+  <p class="engine-hint">运行指标为本进程累计值（当前事务及等待请求为瞬时值）；容量拒绝不等于攻击命中。引擎配置数不代表防护服务数。</p>
   <details class="engine-self-test"><summary>引擎自检</summary><p class="engine-hint">在内存中验证正常请求、仅检测及拦截，不访问实际服务、不打开监听、不写入攻击日志；不代表生产规则或上游可用。</p><n-button size="small" type="primary" secondary :loading="testing" @click="selfTest">运行自检</n-button>
    <n-alert v-if="testError" type="error" :bordered="false">{{testError}}</n-alert>
    <n-alert v-if="result" :type="result.passed?'success':'error'" :bordered="false" :title="result.passed?'自检通过':'自检未通过'"><div>正常请求 {{result.normal_status}} · 仅检测 {{result.detect_status}} · 拦截 {{result.block_status}}</div><div>检测命中：{{result.detect_rule_ids?.join('、')||'—'}}</div><div>拦截命中：{{result.rule_ids?.join('、')||'—'}}</div></n-alert>

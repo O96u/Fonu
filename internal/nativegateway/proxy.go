@@ -20,12 +20,6 @@ func NewProxy(target *url.URL, engine *Engine, onDecision func(*http.Request,Dec
  return newProxy(target,engine,onDecision,transport,true,false)
 }
 
-// Admission is per service, shared with its whitelist-detection path.
-type wafAdmission struct{ requests, responses chan struct{} }
-func newWAFAdmission()*wafAdmission{return &wafAdmission{make(chan struct{},8),make(chan struct{},2)}}
-func tryWAFSlot(slots chan struct{})(func(),bool){
- select{case slots<-struct{}{}:var once sync.Once;return func(){once.Do(func(){<-slots})},true;default:return func(){},false}
-}
 const wafRequestReadTimeout=30*time.Second
 func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decision),transport http.RoundTripper,upstreamHost,skipTLSVerify bool,admissions ...*wafAdmission) http.Handler {
  var admission *wafAdmission
@@ -71,26 +65,23 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
      ids:=decision.RuleIDs[:0];for _,id:=range decision.RuleIDs{if !evaluation(id){ids=append(ids,id)}};decision.RuleIDs=ids
      matches:=decision.Matches[:0];for _,match:=range decision.Matches{if !evaluation(match.RuleID){matches=append(matches,match)}};decision.Matches=matches
     }
-    if m:=metricsFor(r);m!=nil{m.wafRequests.Add(1);if decision.Partial{m.wafPartial.Add(1)};if errors.Is(err,errWAFCapacity){m.wafOverload.Add(1)};if decision.Status>=400{m.wafBlocked.Add(1)};m.wafMicros.Add(uint64(decision.DurationMS*1000))}
+    if m:=metricsFor(r);m!=nil{m.wafRequests.Add(1);if decision.Partial{m.wafPartial.Add(1)};if errors.Is(err,errWAFCapacity){m.recordWAFCapacity(err)}else if err!=nil&&!errors.Is(err,context.Canceled)&&!errors.Is(err,context.DeadlineExceeded){m.wafInspectionErrors.Add(1)};if decision.Status>=400{m.wafBlocked.Add(1)};m.wafMicros.Add(uint64(decision.DurationMS*1000))}
     if err==nil&&onDecision!=nil{onDecision(r,decision)}
    }
    var state *responseInspection
-   releaseRequest,ok:=tryWAFSlot(admission.requests)
-   if !ok{publish(Decision{},errWAFCapacity);writeGatewayError(w,r,http.StatusServiceUnavailable,"request inspection unavailable");return}
-   defer releaseRequest()
-   releaseResponse:=func(){}
-   if engine.profile.ResponseInspection&&engine.mode!=Off{
-    var admitted bool
-    releaseResponse,admitted=tryWAFSlot(admission.responses)
-    if !admitted{publish(Decision{},errWAFCapacity);writeGatewayError(w,r,http.StatusServiceUnavailable,"response inspection unavailable");return}
-    defer releaseResponse()
-    state=&responseInspection{}
-   }
-   // Time only the inspection prefix, not the streamed upload.
-   decision,err:=inspectWithDeadline(w,r,engine,state,wafRequestReadTimeout)
-   releaseRequest()
+   if engine.profile.ResponseInspection&&engine.mode!=Off{state=&responseInspection{}}
+   // Queue before allocating a transaction or reading the request body.
+   decision,err:=inspectWithDeadline(w,r,engine,state,wafRequestReadTimeout,admission)
    if err!=nil{
     publish(decision,err)
+    if r.Context().Err()!=nil{return}
+    if errors.Is(err,errWAFCapacity){
+     w.Header().Set("Retry-After","1")
+     message:="request inspection unavailable"
+     var capacity *wafCapacityError
+     if errors.As(err,&capacity)&&capacity.resource=="response"{message="response inspection unavailable"}
+     writeGatewayError(w,r,http.StatusServiceUnavailable,message);return
+    }
     var tooLarge *http.MaxBytesError
     if errors.As(err,&tooLarge){http.Error(w,"request body too large",http.StatusRequestEntityTooLarge);return}
     var timeout net.Error
@@ -98,14 +89,11 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
     writeGatewayError(w,r,http.StatusServiceUnavailable,"request inspection unavailable");return
    }
    if state!=nil&&state.tx!=nil{
-    originalRelease:=state.release
-    state.release=func(){defer releaseResponse();originalRelease()}
     state.decision=decision;state.publish=func(d Decision){publish(d,nil)}
     defer state.finish()
      defer func(){if state.cancelUpstream!=nil{state.cancelUpstream()}}()
     proxy.ServeHTTP(w,r.WithContext(context.WithValue(r.Context(),responseInspectionKey{},state)));return
    }
-   releaseResponse()
    publish(decision,nil)
    if decision.Status!=0{writeGatewayError(w,r,decision.Status,http.StatusText(decision.Status));return}
   }
@@ -113,12 +101,12 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
  })
 }
 
-func inspectWithDeadline(w http.ResponseWriter,r *http.Request,engine *Engine,state *responseInspection,timeout time.Duration)(Decision,error){
+func inspectWithDeadline(w http.ResponseWriter,r *http.Request,engine *Engine,state *responseInspection,timeout time.Duration,admission ...*wafAdmission)(Decision,error){
  if engine.mode!=Off&&r.Body!=nil&&r.Body!=http.NoBody{
   controller:=http.NewResponseController(w)
   if controller.SetReadDeadline(time.Now().Add(timeout))==nil{defer controller.SetReadDeadline(time.Time{})}
  }
- return engine.inspect(r,state)
+ return engine.inspect(r,state,admission...)
 }
 
 // Reuse fixed-size copy buffers. ReverseProxy still streams response bodies

@@ -133,28 +133,24 @@ type replayBody struct { io.Reader; original io.Closer }
 func(b *replayBody)Close()error{return b.original.Close()}
 
 func(e *Engine) Inspect(r *http.Request)(Decision,error){return e.inspect(r,nil)}
-func(e *Engine) inspect(r *http.Request,response *responseInspection)(d Decision,err error){
- start:=time.Now()
- defer func(){d.DurationMS=float64(time.Since(start).Microseconds())/1000}()
+func(e *Engine) inspect(r *http.Request,response *responseInspection,admissions ...*wafAdmission)(d Decision,err error){
  if e.mode==Off{return d,nil}
  d.Paranoia=e.profile.Paranoia;d.DetectionParanoia=e.profile.DetectionLevel()
  d.Score=-1;d.Threshold=e.profile.InboundThreshold;d.Mode=e.mode;d.ProfileID=e.profile.ID;d.ProfileName=e.profile.Name
  partialAllowed:=e.profile.Overflow=="partial"||(e.largePaths[r.URL.EscapedPath()]&&(r.Method=="POST"||r.Method=="PUT"||r.Method=="PATCH"))
  if e.mode==Block&&!partialAllowed&&r.ContentLength>int64(e.bodyLimit){d.Status=http.StatusRequestEntityTooLarge;d.Reason="body_limit";d.Partial=true;v:=true;d.WouldBlock=&v;return d,nil}
- retained:=false
- select{case e.slots<-struct{}{}:defer func(){if !retained{<-e.slots}}();default:return d,errWAFCapacity}
- select{case wafSlots<-struct{}{}:defer func(){if !retained{<-wafSlots}}();default:return d,errWAFCapacity}
+ var admission *wafAdmission
+ if len(admissions)>0{admission=admissions[0]}
  reserve:=int64(0)
  if r.Body!=nil&&r.Body!=http.NoBody {reserve=int64(e.bodyLimit)*2+2}
- if response!=nil {
-  reserve+=2*(maxResponseInspectionBytes+1)
-  select{case wafResponseSlots<-struct{}{}:default:return d,errWAFCapacity}
-  defer func(){if !retained{<-wafResponseSlots}}()
-  if !reserveWAFResponse(reserve){return d,errWAFCapacity}
-  defer func(){if !retained{wafResponseBudget.Add(-reserve)}}()
- }
- if !reserveWAFBody(reserve){return d,errWAFCapacity}
- defer func(){if !retained{wafBodyBudget.Add(-reserve)}}()
+ if response!=nil {reserve+=2*(maxResponseInspectionBytes+1)}
+ lease,err:=acquireWAFResources(r.Context(),e,admission,response!=nil,reserve,metricsFor(r))
+ if err!=nil{return d,err}
+ start:=time.Now()
+ defer func(){d.DurationMS=float64(time.Since(start).Microseconds())/1000}()
+ retained:=false
+ defer lease.releaseRequest()
+ defer func(){if !retained{lease.release()}}()
  tx:=e.waf.NewTransaction()
  defer func(){if !retained{tx.ProcessLogging();_ = tx.Close()}}()
  peer,port,_:=net.SplitHostPort(r.RemoteAddr)
@@ -227,7 +223,7 @@ func(e *Engine) inspect(r *http.Request,response *responseInspection)(d Decision
  }
  if d.Partial&&!partialAllowed{v:=true;d.WouldBlock=&v;if d.Reason==""{d.Reason="body_limit"}}
  if response!=nil&&d.Status==0{
-  response.tx=tx;response.release=func(){defer func(){wafBodyBudget.Add(-reserve);wafResponseBudget.Add(-reserve);<-wafResponseSlots;<-wafSlots;<-e.slots}();defer tx.Close();tx.ProcessLogging()};retained=true
+  response.tx=tx;response.release=func(){defer lease.release();defer tx.Close();tx.ProcessLogging()};retained=true
   d.ResponseState="pending"
  }
  return d,nil
