@@ -63,3 +63,17 @@ func TestParseExplicitPolicyReason(t *testing.T){
  line:=`2026-09-12T19:55:18+08:00 example.com 443 GET /api 403 0.001 192.0.2.1 192.168.1.1:8080 0 30 policy=region_policy "test agent"`
  entry,ok:=parseAccess(line);if !ok||entry.PolicyReason!="region_policy"||entry.UserAgent!="test agent"{t.Fatalf("%+v %v",entry,ok)}
 }
+
+func TestGatewayDiagnosticRoundTrip(t *testing.T){
+ id:="0123456789abcdef0123456789abcdef"
+ base:=AccessEntry{Time:"2026-09-12T19:55:18+08:00",Domain:"example.com",ServerPort:443,Method:"GET",Path:"/index.css",Status:503,ClientIP:"192.0.2.1",Upstream:"192.0.2.2:80",UserAgent:"test agent"}
+ base.Gateway=&GatewayDiagnostic{Failure:"waf_queue_timeout",Resource:"service",QueueMicros:500000,RequestID:id}
+ got,ok:=ParseAccess(FormatAccess(NormalizeNativeAccess(base)))
+ if !ok||got.Gateway==nil||*got.Gateway!=*base.Gateway||got.UserAgent!=base.UserAgent{t.Fatalf("round trip: %+v %v",got,ok)}
+ base.Status=200
+ got,ok=ParseAccess(FormatAccess(NormalizeNativeAccess(base)))
+ if !ok||got.Gateway!=nil{t.Fatalf("incompatible status: %+v %v",got,ok)}
+ base.Gateway=&GatewayDiagnostic{QueueMicros:2500,InspectionMicros:1000,RequestID:id}
+ got,ok=ParseAccess(FormatAccess(NormalizeNativeAccess(base)))
+ if !ok||got.Gateway==nil||got.Gateway.QueueMicros!=2500{t.Fatalf("queued success: %+v %v",got,ok)}
+}

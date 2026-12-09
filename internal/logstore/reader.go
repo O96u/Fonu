@@ -25,6 +25,7 @@ type AccessEntry struct {
 	BytesSent     int64   `json:"bytes_sent,omitempty"`
 	UserAgent     string  `json:"user_agent,omitempty"`
  PolicyReason string `json:"policy_reason,omitempty"`
+ Gateway *GatewayDiagnostic `json:"gateway,omitempty"`
  RequestID string `json:"-"`
  WAFInspected bool `json:"-"`
  WAFHit bool `json:"-"`
@@ -32,6 +33,15 @@ type AccessEntry struct {
  WAFWouldBlock bool `json:"-"`
  WAFScoreKnown bool `json:"-"`
  WAFServiceID int64 `json:"-"`
+}
+
+// GatewayDiagnostic is operational metadata, never an attack classification.
+type GatewayDiagnostic struct {
+ Failure string `json:"failure,omitempty"`
+ Resource string `json:"resource,omitempty"`
+ QueueMicros int64 `json:"queue_micros"`
+ InspectionMicros int64 `json:"inspection_micros"`
+ RequestID string `json:"request_id,omitempty"`
 }
 
 type SystemEntry struct {
@@ -129,6 +139,8 @@ func AccessEndpointFilter(endpoints []AccessEndpoint) LineFilter {
 func ValidPolicyReason(reason string)bool{switch reason{case "invalid_ip","ip_blacklist","china_only","region_unknown","region_policy","ip_whitelist":return true};return false}
 func parseAccess(line string) (AccessEntry, bool) {
 	line, ua := peelTrailingQuotedUserAgent(strings.TrimSpace(line))
+ var diag *GatewayDiagnostic
+ if i:=strings.LastIndex(line," diag=");i>=0{diag=parseGatewayDiagnostic(line[i+6:]);line=line[:i]}
  reason:=""
  if i:=strings.LastIndex(line," policy=");i>=0&&ValidPolicyReason(line[i+8:]){reason=line[i+8:];line=line[:i]}
 	entry, ok := parseAccessCore(line)
@@ -137,6 +149,7 @@ func parseAccess(line string) (AccessEntry, bool) {
 	}
 	entry.UserAgent = ua
  if entry.Status==403{entry.PolicyReason=reason}
+ if validGatewayDiagnostic(diag,entry.Status){entry.Gateway=diag}
 	return entry, true
 }
 

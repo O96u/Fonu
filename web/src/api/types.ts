@@ -524,6 +524,7 @@ export interface AccessLogEntry {
   awareness_kind?: AwarenessEventKind | string
   block_reason?: string
   policy_reason?: string
+  gateway?: { failure?: string; resource?: string; queue_micros: number; inspection_micros: number; request_id?: string }
   geo?: string
   user_agent?: string
   request_length?: number

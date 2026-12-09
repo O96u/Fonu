@@ -38,14 +38,10 @@ var wafSlots=make(chan struct{},maxWAFTransactions)
 var wafResponseSlots=make(chan struct{},8)
 var wafResponseBudget atomic.Int64
 const maxWAFResponseBudget int64=64*1024*1024
-func reserveWAFResponse(n int64)bool{for{used:=wafResponseBudget.Load();if n>maxWAFResponseBudget-used{return false};if wafResponseBudget.CompareAndSwap(used,used+n){return true}}}
 // Conservative admission budget for concurrent request inspection buffers.
 // This is not a process-wide heap limit or a limit on streamed uploads.
 const maxWAFBodyBudget int64 = 128 * 1024 * 1024
 var wafBodyBudget atomic.Int64
-func reserveWAFBody(n int64) bool {
- for { used:=wafBodyBudget.Load(); if n>maxWAFBodyBudget-used{return false}; if wafBodyBudget.CompareAndSwap(used,used+n){return true} }
-}
 var errWAFCapacity=errors.New("WAF capacity exceeded")
 
 type Mode string

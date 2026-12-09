@@ -16,6 +16,7 @@ import (
  "time"
 
  "github.com/fonu/fonu/internal/proxy"
+ "github.com/fonu/fonu/internal/logstore"
 )
 
 type failedTransport struct{err error}
@@ -108,8 +109,10 @@ func TestWAFGlobalCapacityFailsClosed(t *testing.T){
  engine:=&Engine{mode:Block,slots:make(chan struct{},16),bodyLimit:BodyLimit,profile:proxy.DefaultWAFProfile()}
  target,_:=url.Parse("http://example.test")
  m:=&gatewayMetrics{}
- h:=m.wrap(NewProxy(target,engine,nil,memoryTransport{}))
+ var entry logstore.AccessEntry
+ h:=m.wrap(accessHandler(NewProxy(target,engine,nil,memoryTransport{}),"example.test",80,"upstream.test",func(*http.Request)netip.Addr{return netip.MustParseAddr("192.0.2.1")},func(e logstore.AccessEntry){entry=e},nil))
  w:=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET","http://example.test/",nil))
+ if w.Header().Get("Retry-After")!="1"||entry.Gateway==nil||entry.Gateway.Failure!="waf_queue_timeout"||entry.Gateway.Resource!="global"||entry.WAFInspected{t.Fatalf("diagnostic: %+v",entry.Gateway)}
  if w.Code!=503||len(engine.slots)!=0{t.Fatalf("WAF overload: %d slots=%d",w.Code,len(engine.slots))}
  if s:=m.status();s.WAFOverload!=1||s.WAFRequests!=1||s.Unavailable!=1{t.Fatalf("%+v",s)}
 }
@@ -151,4 +154,12 @@ func BenchmarkNativeGateway(b *testing.B){
    }
   })
  }
+}
+
+func TestUpstream503Diagnostic(t *testing.T){
+ target,_:=url.Parse("http://upstream.test")
+ var entry logstore.AccessEntry
+ h:=accessHandler(NewProxy(target,nil,nil,statusTransport(503)),"example.test",80,"upstream.test",func(*http.Request)netip.Addr{return netip.MustParseAddr("192.0.2.1")},func(e logstore.AccessEntry){entry=e},nil)
+ w:=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET","http://example.test/",nil))
+ if w.Code!=503||entry.Gateway==nil||entry.Gateway.Failure!="upstream_503"||entry.WAFInspected{t.Fatalf("upstream diagnostic: %+v status=%d",entry.Gateway,w.Code)}
 }

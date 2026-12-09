@@ -127,14 +127,18 @@ func(w *accessResponse)Hijack()(net.Conn,*bufio.ReadWriter,error){
  return &countedSocket{Conn:c,response:w},b,nil
 }
 type wafTraceKey struct{}
-type wafTrace struct{requestID string;inspected,hit,thresholdHit,wouldBlock,scoreKnown bool;serviceID int64}
+type wafTrace struct{requestID string;inspected,hit,thresholdHit,wouldBlock,scoreKnown bool;serviceID int64;failure,resource string;queueMicros,inspectionMicros int64}
+func markGatewayFailure(r *http.Request,failure,resource string){
+ if r==nil{return}
+ if trace,_:=r.Context().Value(wafTraceKey{}).(*wafTrace);trace!=nil{trace.failure=failure;trace.resource=resource}
+}
 func captureWAFTrace(r *http.Request,serviceID int64,d *Decision){
  trace,_:=r.Context().Value(wafTraceKey{}).(*wafTrace);if trace==nil{return}
  trace.inspected=true;trace.serviceID=serviceID
  trace.hit=len(d.RuleIDs)>0||(d.Partial&&d.WouldBlock!=nil&&*d.WouldBlock)
  trace.wouldBlock=d.WouldBlock!=nil&&*d.WouldBlock&&!d.Whitelisted
  trace.scoreKnown=d.ThresholdReached!=nil;trace.thresholdHit=trace.scoreKnown&&*d.ThresholdReached
- if trace.hit{trace.requestID=newCorrelationID();d.RequestID=trace.requestID}
+ if trace.hit{if trace.requestID==""{trace.requestID=newCorrelationID()};d.RequestID=trace.requestID}
 }
 func accessHandler(next http.Handler,host string,port int,upstream string,client func(*http.Request)netip.Addr,sink func(logstore.AccessEntry),observer ByteObserver)http.Handler{
  if sink==nil&&observer==nil{return next}
@@ -153,7 +157,12 @@ func accessHandler(next http.Handler,host string,port int,upstream string,client
    status:=rw.status;if status==0{status=499}
    if sink==nil{return}
    up:=rw.wsUp.Load();if body!=nil{up+=body.n.Load()}
-   sink(logstore.AccessEntry{Time:time.Now().Format(time.RFC3339),Domain:host,ServerPort:port,Method:r.Method,Path:r.URL.EscapedPath(),Status:status,ResponseTime:time.Since(start).Seconds(),ClientIP:ip,Upstream:upstream,RequestLength:up,BytesSent:rw.n.Load(),UserAgent:r.UserAgent(),PolicyReason:rw.policyReason,RequestID:trace.requestID,WAFInspected:trace.inspected,WAFHit:trace.hit,WAFThresholdHit:trace.thresholdHit,WAFWouldBlock:trace.wouldBlock,WAFScoreKnown:trace.scoreKnown,WAFServiceID:trace.serviceID})
+   var gateway *logstore.GatewayDiagnostic
+   if trace.failure!=""||trace.queueMicros>0{
+    if trace.requestID==""{trace.requestID=newCorrelationID()}
+    gateway=&logstore.GatewayDiagnostic{Failure:trace.failure,Resource:trace.resource,QueueMicros:trace.queueMicros,InspectionMicros:trace.inspectionMicros,RequestID:trace.requestID}
+   }
+   sink(logstore.AccessEntry{Gateway:gateway,Time:time.Now().Format(time.RFC3339),Domain:host,ServerPort:port,Method:r.Method,Path:r.URL.EscapedPath(),Status:status,ResponseTime:time.Since(start).Seconds(),ClientIP:ip,Upstream:upstream,RequestLength:up,BytesSent:rw.n.Load(),UserAgent:r.UserAgent(),PolicyReason:rw.policyReason,RequestID:trace.requestID,WAFInspected:trace.inspected,WAFHit:trace.hit,WAFThresholdHit:trace.thresholdHit,WAFWouldBlock:trace.wouldBlock,WAFScoreKnown:trace.scoreKnown,WAFServiceID:trace.serviceID})
   }()
   next.ServeHTTP(rw,r)
  })

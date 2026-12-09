@@ -10,9 +10,9 @@ export type AccessLogEntry = {
 }
 
 const accessLineReWithPort =
-  /^(\S+)\s+(\S+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\d{3})\s+([\d.]+)\s+(\S+)\s+(\S+)(?:\s+(\d+|-)\s+(\d+|-))?(?:\s+"(?:[^"\\]|\\.)*")?$/
+  /^(\S+)\s+(\S+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\d{3})\s+([\d.]+)\s+(\S+)\s+(\S+)(?:\s+(\d+|-)\s+(\d+|-))?(?:\s+policy=[a-z_]+)?(?:\s+diag=[a-z_,0-9-]+)?(?:\s+"(?:[^"\\]|\\.)*")?$/
 const accessLineReLegacy =
-  /^(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\d{3})\s+([\d.]+)\s+(\S+)\s+(\S+)(?:\s+(\d+|-)\s+(\d+|-))?(?:\s+"(?:[^"\\]|\\.)*")?$/
+  /^(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\d{3})\s+([\d.]+)\s+(\S+)\s+(\S+)(?:\s+(\d+|-)\s+(\d+|-))?(?:\s+policy=[a-z_]+)?(?:\s+diag=[a-z_,0-9-]+)?(?:\s+"(?:[^"\\]|\\.)*")?$/
 
 export function parseAccessLog(line: string): AccessLogEntry | null {
   let m = line.match(accessLineReWithPort)

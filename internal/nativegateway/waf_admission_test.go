@@ -103,8 +103,8 @@ func TestWAFConcurrentStaticResources(t *testing.T){
    // Warm the rule engine before measuring concurrent normal traffic.
    warm:=httptest.NewRequest("GET","http://example.test/static/index.css",nil)
    warm.Header.Set("User-Agent","Fonu-regression");warm.Header.Set("Accept","text/css,*/*;q=0.1")
-   h.ServeHTTP(httptest.NewRecorder(),warm)
-   for _,n:=range []int{20,50}{
+   ww:=httptest.NewRecorder();h.ServeHTTP(ww,warm);if ww.Code!=200{t.Fatalf("warmup: %d %s",ww.Code,ww.Body.String())}
+   for _,n:=range []int{20,50,100,200}{
     start:=make(chan struct{})
     var wg sync.WaitGroup
     errs:=make(chan error,n)
@@ -113,12 +113,13 @@ func TestWAFConcurrentStaticResources(t *testing.T){
      r:=httptest.NewRequest("GET","http://example.test/static/index.css",nil)
      r.Header.Set("User-Agent","Fonu-regression");r.Header.Set("Accept","text/css,*/*;q=0.1")
      w:=httptest.NewRecorder();h.ServeHTTP(w,r)
-     if w.Code!=http.StatusOK{errs<-fmt.Errorf("status %d: %s",w.Code,w.Body.String())}
+     if w.Code!=http.StatusOK&&(n<=50||w.Code!=503||w.Header().Get("Retry-After")!="1"){errs<-fmt.Errorf("status %d: %s",w.Code,w.Body.String())}
     }()}
     close(start);wg.Wait();close(errs)
     for err:=range errs{t.Error(err)}
+    if n<=50&&m.wafOverload.Load()!=0{t.Fatalf("normal burst overload: %+v",m.status())}
    }
-   if m.wafOverload.Load()!=0||len(e.slots)!=0||len(wafSlots)!=0{t.Fatalf("capacity or leak: %+v",m.status())}
+   if len(e.slots)!=0||len(wafSlots)!=0||len(wafResponseSlots)!=0||m.wafWaiting.Load()!=0{t.Fatalf("capacity leak: %+v",m.status())}
   })
  }
 }
@@ -136,4 +137,19 @@ func BenchmarkWAFConcurrentAdmission(b *testing.B){
    if w.Code!=http.StatusOK{b.Errorf("status %d",w.Code)}
   }
  })
+}
+
+func TestWAFQueuedAttackStillBlocked(t *testing.T){
+ e,err:=NewEngine(Block);if err!=nil{t.Fatal(err)}
+ a:=newWAFAdmission()
+ var leases []*wafLease
+ for i:=0;i<cap(a.requests);i++{l,err:=acquireWAFResources(context.Background(),e,a,false,0,nil);if err!=nil{t.Fatal(err)};leases=append(leases,l)}
+ defer func(){for _,l:=range leases{l.release()}}()
+ target,_:=url.Parse("http://upstream.test")
+ h:=newProxy(target,e,nil,memoryTransport{},true,false,a)
+ result:=make(chan int,1)
+ go func(){r:=httptest.NewRequest("GET","http://example.test/?q=1%27%20OR%201%3D1--",nil);r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*");w:=httptest.NewRecorder();h.ServeHTTP(w,r);result<-w.Code}()
+ waitForWAFQueued(t,a,1)
+ leases[0].release()
+ if status:=<-result;status!=403{t.Fatalf("queued attack status %d",status)}
 }

@@ -10,3 +10,8 @@ test('parses legacy format and quoted user agent with spaces',()=>{
  assert.equal(parseAccessLog('2026-11-26T14:09:31+08:00 example.com 443 GET / 403 0.001 192.0.2.1 - 123 456 "Mozilla/5.0 (Test browser)"').status,403)
  assert.equal(parseAccessLog('unrecognized line'),null)
 })
+
+test('parses WAF admission diagnostics and explicit policy suffixes',()=>{
+ assert.equal(parseAccessLog('2026-11-26T14:09:31+08:00 example.com 443 GET /index.css 503 0.500 192.0.2.1 - 0 31 diag=waf_queue_timeout,service,500000,0,0123456789abcdef0123456789abcdef "test agent"').status,503)
+ assert.equal(parseAccessLog('2026-11-26T14:09:31+08:00 example.com 443 GET / 403 0.001 192.0.2.1 - 0 10 policy=region_policy "test agent"').status,403)
+})

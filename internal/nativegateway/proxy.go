@@ -31,7 +31,19 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
  proxy:=&httputil.ReverseProxy{
   Transport:transport,
   BufferPool: &proxyBuffers,
-  ModifyResponse:func(resp *http.Response)error{if resp.Request!=nil{if m:=metricsFor(resp.Request);m!=nil&&resp.StatusCode>=500{m.upstream5xx.Add(1)};if state,ok:=resp.Request.Context().Value(responseInspectionKey{}).(*responseInspection);ok{return state.inspect(resp)}};return nil},
+  ModifyResponse:func(resp *http.Response)error{
+   if resp.Request==nil{return nil}
+   if m:=metricsFor(resp.Request);m!=nil&&resp.StatusCode>=500{m.upstream5xx.Add(1)}
+   if state,ok:=resp.Request.Context().Value(responseInspectionKey{}).(*responseInspection);ok{
+    if err:=state.inspect(resp);err!=nil{
+     var blocked *responseBlocked
+     if !errors.As(err,&blocked){markGatewayFailure(resp.Request,"waf_response_inspection_error","");if m:=metricsFor(resp.Request);m!=nil{m.wafInspectionErrors.Add(1)}}
+     return err
+    }
+   }
+   if resp.StatusCode==503{markGatewayFailure(resp.Request,"upstream_503","")}
+   return nil
+  },
   Rewrite:func(pr *httputil.ProxyRequest){
    pr.SetURL(target)
    if state,ok:=pr.In.Context().Value(responseInspectionKey{}).(*responseInspection);ok{ctx,cancel:=context.WithCancel(pr.Out.Context());state.cancelUpstream=cancel;pr.Out=pr.Out.WithContext(ctx)}
@@ -59,6 +71,7 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   if engine!=nil{
    publish:=func(decision Decision,err error){
+    if trace,_:=r.Context().Value(wafTraceKey{}).(*wafTrace);trace!=nil{trace.inspectionMicros=int64(decision.DurationMS*1000)}
     if requestWhitelistMode(r)!=""&&engine.mode==Detect{
      decision.Whitelisted=true
      evaluation:=func(id int)bool{return id>=949000&&id<950000||id>=959000&&id<960000}
@@ -79,13 +92,17 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
      w.Header().Set("Retry-After","1")
      message:="request inspection unavailable"
      var capacity *wafCapacityError
-     if errors.As(err,&capacity)&&capacity.resource=="response"{message="response inspection unavailable"}
+     if errors.As(err,&capacity){
+      markGatewayFailure(r,"waf_"+capacity.kind,capacity.resource)
+      if capacity.resource=="response"||capacity.resource=="response_memory"{message="response inspection unavailable"}
+     }else{markGatewayFailure(r,"waf_capacity","")}
      writeGatewayError(w,r,http.StatusServiceUnavailable,message);return
     }
     var tooLarge *http.MaxBytesError
     if errors.As(err,&tooLarge){http.Error(w,"request body too large",http.StatusRequestEntityTooLarge);return}
     var timeout net.Error
-    if errors.As(err,&timeout)&&timeout.Timeout(){writeGatewayError(w,r,http.StatusRequestTimeout,"request inspection timed out");return}
+    if errors.As(err,&timeout)&&timeout.Timeout(){markGatewayFailure(r,"waf_inspection_timeout","");writeGatewayError(w,r,http.StatusRequestTimeout,"request inspection timed out");return}
+    markGatewayFailure(r,"waf_inspection_error","")
     writeGatewayError(w,r,http.StatusServiceUnavailable,"request inspection unavailable");return
    }
    if state!=nil&&state.tx!=nil{

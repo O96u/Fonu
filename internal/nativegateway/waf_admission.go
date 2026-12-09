@@ -102,7 +102,7 @@ func dispatchWAFWaitersLocked() {
   w:=el.Value.(*wafWaiter)
   if w.ctx.Err()==nil{
    lease,reason:=tryWAFResourcesLocked(w.e,w.a,w.response,w.reserve)
-   w.reason=reason
+   if reason!=""{w.reason=reason}
    if lease!=nil{
     w.lease=lease
     removeWAFWaiterLocked(w)
@@ -116,6 +116,7 @@ func dispatchWAFWaitersLocked() {
 func acquireWAFResources(ctx context.Context,e *Engine,a *wafAdmission,response bool,reserve int64,m *gatewayMetrics)(*wafLease,error) {
  if err:=ctx.Err();err!=nil{return nil,err}
  wafAdmissionMu.Lock()
+ if err:=ctx.Err();err!=nil{wafAdmissionMu.Unlock();return nil,err}
  dispatchWAFWaitersLocked()
  lease,reason:=tryWAFResourcesLocked(e,a,response,reserve)
  if lease!=nil{wafAdmissionMu.Unlock();return lease,nil}
@@ -146,9 +147,11 @@ func acquireWAFResources(ctx context.Context,e *Engine,a *wafAdmission,response 
  }
  dispatchWAFWaitersLocked()
  wafAdmissionMu.Unlock()
+ waited:=time.Since(started).Microseconds()
+ if trace,_:=ctx.Value(wafTraceKey{}).(*wafTrace);trace!=nil{trace.queueMicros=waited}
  if m!=nil{
   m.wafWaiting.Add(-1)
-  m.wafQueueMicros.Add(uint64(time.Since(started).Microseconds()))
+  m.wafQueueMicros.Add(uint64(waited))
   if lease!=nil{m.wafQueueAdmitted.Add(1)}
   if ctx.Err()!=nil{m.wafQueueCanceled.Add(1)}
  }

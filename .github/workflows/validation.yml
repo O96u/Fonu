@@ -265,4 +265,4 @@ jobs:
         run: go test ./internal/analytics -run '^$' -bench '^BenchmarkSeriesRawVsRollup$' -benchtime=3x -benchmem
       - name: Benchmark native gateway and WAF allocations
         if: matrix.suite == 'benchmarks'
-        run: go test ./internal/nativegateway -run '^$' -bench '^(BenchmarkNativeGateway|BenchmarkWAFInspect|BenchmarkWAFBoundedResponse)' -benchtime=1s -benchmem
+        run: go test ./internal/nativegateway -run '^$' -bench '^(BenchmarkNativeGateway|BenchmarkWAFInspect|BenchmarkWAFBoundedResponse|BenchmarkWAFConcurrentAdmission)' -benchtime=1s -benchmem

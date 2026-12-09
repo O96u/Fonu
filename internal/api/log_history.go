@@ -43,7 +43,8 @@ func parseHistoryRecord(source,line string,bindings proxy.BindingIndex) (history
   kind,reason:=awareness.ClassifyAccess(e)
   row:=awareness.EnrichedAccessLog{AccessEntry:e,Service:service,AwarenessKind:string(kind)}
   if kind!=awareness.KindAccess{row.BlockReason=reason}
-  return historyRecord{value:row,at:historyTime(e.Time),search:strings.Join([]string{service,e.Domain,e.Path,e.ClientIP,e.Method,e.Upstream,e.UserAgent,reason,strconv.Itoa(e.Status)}," "),service:service+" "+e.Domain,ip:e.ClientIP,kind:string(kind),status:e.Status},true
+  diagnostic:="";if e.Gateway!=nil{diagnostic=e.Gateway.Failure+" "+e.Gateway.Resource+" "+e.Gateway.RequestID}
+  return historyRecord{value:row,at:historyTime(e.Time),search:strings.Join([]string{service,e.Domain,e.Path,e.ClientIP,e.Method,e.Upstream,e.UserAgent,reason,diagnostic,strconv.Itoa(e.Status)}," "),service:service+" "+e.Domain,ip:e.ClientIP,kind:string(kind),status:e.Status},true
  case "system":
   e,ok:=logstore.ParseHistorySystem(line);if !ok{return historyRecord{},false}
   return historyRecord{value:e,at:historyTime(e.Time),level:historyLevel(e.Level),search:e.Module+" "+e.Message,service:e.Module},true
