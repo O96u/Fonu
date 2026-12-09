@@ -11,6 +11,7 @@ import (
 // anomaly evaluation, blocking or engine controls.
 type WAFException struct {
  Path string `json:"path"`
+ Method string `json:"method,omitempty"` // Empty preserves legacy all-method scope.
  RuleID int `json:"rule_id"`
  Variable string `json:"variable,omitempty"` // Empty preserves whole-rule exclusion.
  Field string `json:"field,omitempty"`
@@ -28,6 +29,7 @@ func ValidateWAFExceptions(exceptions []WAFException)error{
   if !wafPathPattern.MatchString(e.Path)||strings.Contains(e.Path,"//")||path.Clean(e.Path)!=strings.TrimSuffix(e.Path,"/")&&e.Path!="/"{
    return fmt.Errorf("WAF 例外必须是无查询参数、无编码的精确路径")
   }
+  switch e.Method{case "","GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS","PROPFIND","PROPPATCH","MKCOL","COPY","MOVE","LOCK","UNLOCK":default:return fmt.Errorf("WAF 例外请求方法无效")}
   if e.RuleID<911000||e.RuleID>944999{return fmt.Errorf("仅允许排除 CRS 911000–944999 检测规则")}
   switch e.Variable{
   case "":if e.Field!=""{return fmt.Errorf("字段级例外必须指定变量")}
