@@ -6,7 +6,8 @@ import FonuCard from './FonuCard.vue'
 import {formatLogTime} from '../utils/format'
 import {useAppTimezone} from '../composables/useAppTimezone'
 import type { WAFEvent } from '../api/types'
-type RecentEvent=Pick<WAFEvent,'id'|'time'|'service_id'|'service'|'domain'|'client_ip'|'rule_ids'|'action'>
+import {wafEventSummary,wafEventEvidence} from '../utils/wafDisplay'
+type RecentEvent=WAFEvent
 const props=withDefaults(defineProps<{limit?:number;compact?:boolean}>(),{limit:10,compact:false})
 const rows=ref<RecentEvent[]>([]),loading=ref(false),error=ref('')
 const logTimeZone=useAppTimezone()
@@ -26,7 +27,7 @@ onBeforeUnmount(()=>controller?.abort())
   <template #header><div class="recent-actions"><n-button text size="small" :loading="loading" @click="refresh">刷新</n-button><router-link :to="{name:'logs',query:{tab:'waf'}}">查看完整 WAF 日志 →</router-link></div></template>
   <n-alert v-if="error" type="error" :bordered="false">{{error}}</n-alert>
   <n-spin :show="loading">
-   <div v-for="row in rows" :key="row.id" class="event-row"><div><router-link :to="{name:'logs',query:{tab:'waf',service_id:row.service_id>0?String(row.service_id):undefined,ip:row.client_ip||undefined}}">{{row.service||row.domain||'未识别服务'}}</router-link><small>{{row.client_ip||'—'}} · 规则 {{row.rule_ids?.join(', ')||'—'}}</small></div><small>{{formatLogTime(row.time,{timeZone:logTimeZone})}}</small><n-tag size="small" :type="row.action==='block'?'error':row.action==='whitelist'?'success':'warning'" :bordered="false">{{row.action==='block'?'已拦截':row.action==='whitelist'?'白名单放行':'仅检测'}}</n-tag></div>
+   <div v-for="row in rows" :key="row.id" class="event-row"><div><router-link :to="{name:'logs',query:{tab:'waf',service_id:row.service_id>0?String(row.service_id):undefined,ip:row.client_ip||undefined}}">{{row.service||row.domain||'未识别服务'}}</router-link><small>{{wafEventSummary(row)}}</small><small>{{wafEventEvidence(row)}}</small></div><small>{{formatLogTime(row.time,{timeZone:logTimeZone})}}</small><n-tag size="small" :type="row.action==='block'?'error':row.action==='whitelist'?'success':'warning'" :bordered="false">{{row.action==='block'?'已拦截':row.action==='whitelist'?'白名单放行':'仅检测'}}</n-tag></div>
    <p v-if="!loading&&!error&&!rows.length" class="empty-note">暂无安全事件。</p>
   </n-spin>
   <p v-if="!props.compact" class="empty-note">完整筛选、事件详情、导出及服务黑名单操作统一在日志中心处理。</p>
