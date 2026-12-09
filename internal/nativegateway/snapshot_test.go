@@ -1,6 +1,7 @@
 package nativegateway
 
 import (
+ "github.com/fonu/fonu/internal/logstore"
  "net/http"
  "net/http/httptest"
  "testing"
@@ -71,4 +72,21 @@ func TestRegionControlIndependentOfWAFMode(t *testing.T){
    }
   })
  }
+}
+
+func TestServiceFrequencyPolicyFromCompiledRoute(t *testing.T){
+ a:=routeRule();a.Security=proxy.SecurityConfig{FrequentAccessThreshold:300}
+ b:=a;b.ID=2;b.Domain="other.test";b.Security.FrequentAccessThreshold=-1
+ c:=a;c.ID=3;c.Domain="inherit.test";c.Security.FrequentAccessThreshold=0
+ var entries []logstore.AccessEntry
+ snap,report:=Compile([]proxy.Rule{a,b,c},CompileOptions{WAFDefaultMode:"off",Transport:memoryTransport{},OnAccess:func(e logstore.AccessEntry){entries=append(entries,e)}})
+ if !report.Ready||snap==nil{t.Fatalf("%+v",report)}
+ defer snap.Discard()
+ h:=snap.Handler(ListenerKey{"tcp4",18080})
+ for _,host:=range []string{a.Domain,b.Domain,c.Domain}{
+  req:=httptest.NewRequest("GET","http://"+host+"/index.html",nil)
+  req.RemoteAddr="192.0.2.1:1000";req.Header.Set("User-Agent","Fonu-test");req.Header.Set("Accept","*/*")
+  w:=httptest.NewRecorder();h.ServeHTTP(w,req);if w.Code!=200{t.Fatalf("%s: %d",host,w.Code)}
+ }
+ if len(entries)!=3||entries[0].NotifyServiceID!=a.ID||entries[0].NotifyFrequentThreshold!=300||entries[1].NotifyServiceID!=b.ID||entries[1].NotifyFrequentThreshold!=-1||entries[2].NotifyFrequentThreshold!=0{t.Fatalf("unexpected route notification metadata: %+v",entries)}
 }

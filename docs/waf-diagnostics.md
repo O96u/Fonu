@@ -88,3 +88,12 @@ WAF 防护概览集中显示 Coraza/CRS 版本、运行中的引擎配置、检�
 ### 服务级高频访问提醒
 
 服务访问控制 → 流量控制可继承全局、关闭此服务的高频访问提醒或设置独立次数阈值（10–10000）。独立计数与冷却按服务及来源 IP 隔离；全局通知开关及统计窗口保持有效。保留已有全局阈值，正常高频业务可先尝试每 60 秒 300 次并按实测调整。此设置不改 WAF、扫描、CC、限流或封禁；历史日志不回放该运行时策略。
+
+## 应用兼容及性能验收
+
+- 飞牛 NAS/影视：930130 的 REQUEST_FILENAME 命中必须核对原始业务路径；不要对全部静态资源或媒体路径设置通配排除。
+- Umami：检查 `/api/send` 的结构化 JSON 字段及查询参数 url/path（932235、932260、931100）；Twikoo：核查 POST 的具体字段（932260）。未知字段需从可信应用核对，不从脱敏内容猜测例外。
+- Vaultwarden：911100 的 PUT 属于请求方法兼容调查。核对合法请求后可为单独服务绑定独立规则组，在 HTTP 策略仅增加所需 PUT，不必启用整个 WebDAV 兼容组。其他方法及检测规则仍生效。以上为人工验证指导，不是预置放行规则。
+- 测试环境下 Go 基准（WAF off/detect/block 同一合成请求）执行 `go test ./internal/nativegateway -run '^$' -bench '^BenchmarkNativeGateway$' -benchmem -count=5`。对比两个版本时固定 CPU、Go 版本和请求；此基准不是整机 RSS 或真实应用测试。
+- 独立测试机进行 30 分钟合成 HTTP soak：`FONU_GATEWAY_SOAK_SECONDS=1800 go test -v ./internal/nativegateway -run '^TestConcurrentGatewaySoak$' -count=1 -timeout=35m`。正常流量、上传及 Range 测试结果不代表实际视频、WebSocket 或 OpenWrt 长期稳定性。
+- 真机升级先备份并使用检测模式；复现真实应用请求、检查 20/50 正常并发、P95/P99、503/403、队列、RSS、堆、FD、Goroutine 和日志完整性，连续记录 24–72 小时。在低内存 OpenWrt 分别确认 opkg/IPK 与 apk/APK；Docker 用同版镜像测试。没有对照和实际采样前不宣称内存下降或误报归零。

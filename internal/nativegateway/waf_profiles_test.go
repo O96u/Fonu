@@ -319,3 +319,15 @@ func TestLegacyHTTPPolicyNormalization(t *testing.T){
  if got.WebDAV||got.HTTPPolicy==nil||strings.Join(got.HTTPPolicy.Methods,",")!=strings.Join(want.Methods,",")||strings.Join(got.HTTPPolicy.Headers,",")!=strings.Join(want.Headers,",")||strings.Join(got.HTTPPolicy.ContentTypes,",")!=strings.Join(want.ContentTypes,","){t.Fatalf("normalization changed allowances: %+v",got)}
  if err:=ValidateWAFProfiles(s);err!=nil{t.Fatal(err)}
 }
+
+func TestAppMethodPolicyNarrowCompatibility(t *testing.T){
+ p:=proxy.DefaultWAFProfile();p.HTTPPolicy=&proxy.WAFHTTPPolicy{Methods:[]string{"PUT"}}
+ e,err:=newProfileEngine(Block,nil,nil,p);if err!=nil{t.Fatal(err)}
+ // Synthetic fixtures, not captured private requests.
+ for _,tc:=range []struct{method,path string;want int}{
+  {"GET","/static/index.css",0},{"GET","/api/accounts/revision-date",0},{"PUT","/api/sync",0},{"PROPFIND","/api/sync",403},
+ }{
+  r:=httptest.NewRequest(tc.method,"http://example.test"+tc.path,nil);r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*")
+  d,err:=e.Inspect(r);if err!=nil||d.Status!=tc.want{t.Fatalf("%s %s: %+v %v",tc.method,tc.path,d,err)}
+ }
+}

@@ -3,7 +3,7 @@ package notify
 import ("context";"testing";"time")
 
 func TestServiceFrequencyIsolationAndCooldown(t *testing.T){
- s:= &Service{store:&Store{},accessConfig:RuntimeConfig{OnIPFrequentAccess:true,IPFrequentThreshold:100,IPFrequentWindowSec:60},accessConfigUntil:time.Now().Add(time.Hour),accessHits:map[string][]time.Time{},accessAlerted:map[string]time.Time{}}
+ s:= &Service{store:&Store{},accessConfig:RuntimeConfig{Config:Config{OnIPFrequentAccess:true,IPFrequentThreshold:100,IPFrequentWindowSec:60}},accessConfigUntil:time.Now().Add(time.Hour),accessHits:map[string][]time.Time{},accessAlerted:map[string]time.Time{}}
  ctx:=context.Background();ip:="8.8.8.8"
  for i:=0;i<10;i++{s.RecordServiceAccessHit(ctx,ip,7,10)}
  k:="service:7:10:"+ip
