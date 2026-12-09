@@ -137,6 +137,7 @@ try {
  await page.getByPlaceholder('规则 ID',{exact:true}).fill('942100')
  await page.waitForFunction(()=>document.querySelectorAll('.log-table tbody tr').length===1)
  await page.locator('.log-table tbody tr').filter({hasText:'942100'}).getByText('5 / 5',{exact:true}).waitFor()
+ await page.locator('.log-table tbody tr').filter({hasText:'942100'}).getByText('IP 192.0.2.2 访问 Media（GET /api/sync），疑似SQL 注入（规则命中，尚未确认）；已拦截请求。',{exact:true}).waitFor()
  await page.locator('.log-table tbody tr').filter({hasText:'942100'}).click()
  await page.getByTestId('log-detail-fields').getByText('PL1',{exact:true}).waitFor()
  await page.getByTestId('log-detail-fields').getByText('命中类型',{exact:true}).waitFor()
