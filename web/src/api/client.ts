@@ -238,7 +238,7 @@ export const api = {
   reorderProxies: (ids: number[]) =>
     request<void>('/api/proxies/reorder', { method: 'PUT', body: JSON.stringify({ ids }) }),
   getProxyTraffic: () => request<ProxyTraffic[]>('/api/proxies/traffic'),
-  getProxyTrafficSnapshot: () => request<import('./types').ProxyTrafficSnapshot>('/api/proxies/traffic/snapshot'),
+  getProxyTrafficSnapshot: (historyRuleId?:number) => request<import('./types').ProxyTrafficSnapshot>('/api/proxies/traffic/snapshot'+(historyRuleId?'?history_rule_id='+encodeURIComponent(String(historyRuleId)):'')),
   getProxyDiagnostics: (id:number,signal?:AbortSignal) => request<import('./types').ProxyDiagnostic[]>(`/api/proxies/${id}/diagnostics`,{signal}),
   runProxyDiagnostic: (id:number,signal?:AbortSignal) => request<import('./types').ProxyDiagnostic>(`/api/proxies/${id}/diagnostics`,{method:'POST',signal}),
   getProxyClients: (id: number,signal?:AbortSignal) => request<ProxyClientConn[]>(`/api/proxies/${id}/clients`,{signal}),
