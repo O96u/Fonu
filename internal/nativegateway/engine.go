@@ -247,6 +247,13 @@ func exceptionDirectives(exceptions []proxy.WAFException)string{
   literal:=strings.ReplaceAll(e.Path,".","[.]")
   action:=fmt.Sprintf("ruleRemoveById=%d",e.RuleID)
   if e.Variable!=""{action=fmt.Sprintf("ruleRemoveTargetById=%d;%s",e.RuleID,e.Variable);if e.Field!=""{action+=":"+e.Field}}
+  if e.Method!=""{
+   // The ctl is on the last rule, so it is executed only when both
+   // the exact method and raw path match.
+   fmt.Fprintf(&b,"SecRule REQUEST_METHOD \"@streq %s\" \"id:%d,phase:1,pass,nolog,t:none,chain\"\n",e.Method,10000+i)
+   fmt.Fprintf(&b,"SecRule REQUEST_URI_RAW \"@rx ^%s(?:[?]|$)\" \"t:none,ctl:%s\"\n",literal,action)
+   continue
+  }
   fmt.Fprintf(&b,"SecRule REQUEST_URI_RAW \"@rx ^%s(?:[?]|$)\" \"id:%d,phase:1,pass,nolog,t:none,ctl:%s\"\n",literal,10000+i,action)
  }
  return b.String()
