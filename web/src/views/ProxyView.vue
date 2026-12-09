@@ -573,9 +573,6 @@ const trafficSnapshot=ref<ProxyTrafficSnapshot|null>(null)
 const trafficError=ref('')
 const trafficSampledAt=computed(()=>trafficSnapshot.value?.sampled_at??'')
 let viewAlive=true
-type RatePoint = { at: number; upload: number; download: number }
-const rateHistory = ref<RatePoint[]>([])
-const RATE_HISTORY_MS = 5 * 60 * 1000
 const trafficPoll = createProxyPoll(refreshTraffic, 2000)
 const clientsPoll = createProxyPoll(loadClients, 5000)
 
@@ -771,24 +768,13 @@ const selectedSecurityFeatures = computed(() =>
 )
 
 const trafficChart = computed(() => {
-  const now = Date.now()
-  const labels: string[] = []
-  const upload: (number|null)[] = []
-  const download: (number|null)[] = []
-  for (let i = 29; i >= 0; i--) {
-    const bucketEnd = now - i * 10 * 1000
-    const bucketStart = bucketEnd - 10 * 1000
-    const points = rateHistory.value.filter((p) => p.at > bucketStart && p.at <= bucketEnd)
-    const avg = (key: 'upload' | 'download') =>
-      points.length ? points.reduce((sum, p) => sum + p[key], 0) / points.length : null
-    upload.push(avg('upload'))
-    download.push(avg('download'))
-    const d = new Date(bucketEnd)
-    labels.push(
-      `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
-    )
+  const history=trafficSnapshot.value?.history
+  const points=history?.rule_id===selectedRuleId.value?history.points:[]
+  return {
+    labels:points.map(p=>new Date(p.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})),
+    upload:points.map(p=>p.upload_rate),
+    download:points.map(p=>p.download_rate),
   }
-  return { labels, upload, download }
 })
 
 function openCreateWithEntry(listen: ProxyEntryListen, entryId?: number) {
@@ -1087,23 +1073,6 @@ watch(entryGroups, (groups) => {
   expandedEntryKeys.value = new Set([...expandedEntryKeys.value].filter((key) => validKeys.has(key)))
 })
 
-function clearRateHistory() {
-  rateHistory.value = []
-}
-
-function recordRateSample(ruleId: number) {
-  const stats = trafficByRule.value[ruleId]
-  if (!stats) return
-  const now = Date.now()
-  rateHistory.value.push({
-    at: now,
-    upload: stats.upload_rate,
-    download: stats.download_rate,
-  })
-  const cutoff = now - RATE_HISTORY_MS
-  rateHistory.value = rateHistory.value.filter((p) => p.at >= cutoff)
-}
-
 watch(filteredRules, (list) => {
   if (list.length === 0) {
     selectedRuleId.value = null
@@ -1120,7 +1089,6 @@ function openDetail(rule: ProxyRule, tab: 'overview' | 'diagnostics' | 'security
   selectedRuleId.value = rule.id
   detailTab.value = tab
   showDetailPanel.value = true
-  clearRateHistory()
 }
 function switchDetailTab(tab: 'overview' | 'diagnostics' | 'security' | 'logs') {
   if (tab !== detailTab.value) detailTab.value = tab
@@ -1139,12 +1107,7 @@ function closeDetail() {
   logFullscreen.value = false
   showDetailPanel.value = false
   detailTab.value = 'overview'
-  clearRateHistory()
 }
-
-watch(selectedRuleId, (id, prev) => {
-  if (id !== prev) clearRateHistory()
-})
 
 function ruleHosts(rule: ProxyRule): string[] {
   const hosts = asList(rule.hosts)
@@ -1567,7 +1530,8 @@ async function refreshTraffic() {
   if (document.hidden || trafficPending) return
   trafficPending = true
   try {
-    const snapshot=await api.getProxyTrafficSnapshot()
+    const historyRuleId=showDetailPanel.value&&detailTab.value==='overview'?selectedRuleId.value??undefined:undefined
+    const snapshot=await api.getProxyTrafficSnapshot(historyRuleId)
     if(!viewAlive)return
     const rows = asList(snapshot.rules)
     const next: Record<number, ProxyTraffic> = {}
@@ -1577,9 +1541,6 @@ async function refreshTraffic() {
     trafficByRule.value = next
     trafficSnapshot.value=snapshot
     trafficError.value=''
-    if (showDetailPanel.value && selectedRuleId.value) {
-      recordRateSample(selectedRuleId.value)
-    }
   } catch(error) {
     if(viewAlive)trafficError.value=error instanceof Error?error.message:'流量采集请求失败'
   } finally {
@@ -1615,7 +1576,7 @@ function stopClientsPoll(){clientsPoll.stop();++clientsGeneration;clientsControl
 watch([showDetailPanel,selectedRuleId,detailTab],([visible,id,tab],[,previousId])=>{
  stopClientsPoll()
  if(!visible||id!==previousId){clientRows.value=[];clientsError.value=''}
- if(visible&&id&&tab==='overview')startClientsPoll()
+ if(visible&&id&&tab==='overview'){startClientsPoll();void refreshTraffic()}
 })
 
 async function loadDefaults() {
