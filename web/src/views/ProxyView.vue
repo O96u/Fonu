@@ -769,7 +769,7 @@ const selectedSecurityFeatures = computed(() =>
 
 const trafficChart = computed(() => {
   const history=trafficSnapshot.value?.history
-  const points=history?.rule_id===selectedRuleId.value?history.points:[]
+  const points=history&&history.rule_id===selectedRuleId.value?history.points:[]
   return {
     labels:points.map(p=>new Date(p.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})),
     upload:points.map(p=>p.upload_rate),
