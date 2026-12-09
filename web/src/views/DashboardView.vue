@@ -43,7 +43,7 @@
       </FonuCard>
       <FonuCard title="服务排行" class="rank-card" data-testid="dashboard-service-rank">
         <template #header><button class="text-link" @click="selectTab('access')">查看全部 →</button></template>
-        <div v-for="r in servicePreview" :key="r.service" class="rank-row service-rank"><span class="service-name"><ServiceFavicon :rule-id="serviceIconRules.get(r.service)" /><span :title="r.service">{{ r.service }}</span></span><div class="rank-track"><i :style="{width:rankPercent(r.requests,servicePreview[0]?.requests)}"/></div><strong>{{ r.requests.toLocaleString() }}</strong></div>
+        <div v-for="r in servicePreview" :key="r.service" class="rank-row service-rank"><span class="service-name"><ServiceFavicon :rule-id="serviceIconRules.get(r.service)?.id" :revision="serviceIconRules.get(r.service)?.updated_at" /><span :title="r.service">{{ r.service }}</span></span><div class="rank-track"><i :style="{width:rankPercent(r.requests,servicePreview[0]?.requests)}"/></div><strong>{{ r.requests.toLocaleString() }}</strong></div>
         <p v-if="!servicePreview.length" class="rank-empty-label">{{ awarenessLoading ? '正在统计…' : '暂无已识别服务' }}</p>
       </FonuCard>
     </div>
@@ -105,6 +105,7 @@ import type {
 } from '../api/types'
 import EmptyState from '../components/EmptyState.vue'
 import ServiceFavicon from '../components/ServiceFavicon.vue'
+import { serviceIconIndex } from '../utils/proxyServices'
 import RuntimePanel from '../components/RuntimePanel.vue'
 import type { ProxyRule } from '../api/types'
 const WAFSummaryPanel = defineAsyncComponent(() => import('../components/WAFSummaryPanel.vue'))
@@ -261,23 +262,7 @@ watch([awarenessRange,activeTab], ([,tab],[,previousTab]) => {
 const awarenessEvents = computed(() => analyticsOverview.value?.recent_events ?? [])
 const iconRules = shallowRef<ProxyRule[]>([])
 let iconRulesLoaded = false
-const serviceIconRules = computed(() => {
-  const result = new Map<string, number>()
-  const duplicates = new Set<string>()
-  for (const rule of iconRules.value) {
-    if (!rule?.enabled || !Number.isSafeInteger(rule.id) || rule.id <= 0) continue
-    // Icon enrichment must not break analytics rendering if an older or
-    // incomplete API response omits a descriptive field.
-    const label = [rule.name, rule.domain, rule.upstream]
-      .map(value => typeof value === 'string' ? value.trim() : '')
-      .find(Boolean)
-    if (!label) continue
-    if (result.has(label)) duplicates.add(label)
-    else result.set(label, rule.id)
-  }
-  for (const label of duplicates) result.delete(label)
-  return result
-})
+const serviceIconRules = computed(() => serviceIconIndex(iconRules.value))
 watch(activeTab, async tab => {
   if (tab === 'security' || iconRulesLoaded) return
   iconRulesLoaded = true
@@ -371,7 +356,7 @@ const awarenessEventColumns: DataTableColumns<AwarenessEvent> = [
 ]
 
 const awarenessServiceColumns: DataTableColumns<AwarenessServiceRow> = [
-  { title: '服务', key: 'service', width: 210, render: r => h('div',{class:'service-table-name',title:r.service},[h(ServiceFavicon,{ruleId:serviceIconRules.value.get(r.service)}),h('span',r.service)]) },
+  { title: '服务', key: 'service', width: 210, render: r => h('div',{class:'service-table-name',title:r.service},[h(ServiceFavicon,{ruleId:serviceIconRules.value.get(r.service)?.id,revision:serviceIconRules.value.get(r.service)?.updated_at}),h('span',r.service)]) },
   {
     title: '请求',
     key: 'requests',
