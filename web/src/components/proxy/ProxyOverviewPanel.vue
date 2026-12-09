@@ -57,8 +57,9 @@
                     下载 {{ selectedTraffic?formatRate(selectedTraffic.download_rate):"—" }}
                   </span>
                 </div>
-                <small class="overview-card__sub">仅显示本次详情打开后的采样；空白表示未采样，速率来自已完成访问日志。</small>
-                <MiniTrafficChart
+                <small class="overview-card__sub">最近 5 分钟，每 10 秒平均速率；空白表示未采集。历史保存在网关内存中，重启后重新累计。</small>
+                <p v-if="!trafficChart.labels.length" class="overview-empty overview-chart">{{trafficError?'读取流量历史失败':'正在读取流量历史…'}}</p>
+                <MiniTrafficChart v-else
                   class="overview-chart"
                   :labels="trafficChart.labels"
                   :upload="trafficChart.upload"
