@@ -3,7 +3,7 @@ export const defaultSecurityForm = () => ({
   waf_mode: 'inherit' as WAFMode,
   waf_profile_id: '',
   frequent_access_threshold: 0,
-  waf_exceptions: [] as {path:string;rule_id:string;variable?:string;field?:string}[],
+  waf_exceptions: [] as {path:string;method?:string;rule_id:string;variable?:string;field?:string}[],
   waf_large_body_paths_text: '',
   ip_blacklist_text: '',
   ip_blacklist_mode: false,
@@ -62,7 +62,7 @@ export function loadSecurityDraft(form:ProxySecurityDraft,rule?: ProxyRule | nul
   form.waf_mode=sec.waf_mode||'inherit'
   form.waf_profile_id=sec.waf_profile_id||''
   form.waf_large_body_paths_text=(sec.waf_large_body_paths||[]).join('\n')
-  form.waf_exceptions=(sec.waf_exceptions||[]).map(e=>({path:e.path,rule_id:String(e.rule_id),variable:e.variable||'',field:e.field||''}))
+  form.waf_exceptions=(sec.waf_exceptions||[]).map(e=>({path:e.path,method:e.method||'',rule_id:String(e.rule_id),variable:e.variable||'',field:e.field||''}))
 }
 
 export function buildSecurityPayload(form:ProxySecurityDraft) {
@@ -85,7 +85,7 @@ export function buildSecurityPayload(form:ProxySecurityDraft) {
     frequent_access_threshold:form.frequent_access_threshold,
     waf_profile_id:form.waf_profile_id,
     waf_large_body_paths:form.waf_large_body_paths_text.split('\n').map(s=>s.trim()).filter(Boolean),
-    waf_exceptions:form.waf_exceptions.map(e=>({path:e.path.trim(),rule_id:/^\d+$/.test(e.rule_id.trim())?Number(e.rule_id):0,variable:e.variable||undefined,field:e.field?.trim()||undefined})),
+    waf_exceptions:form.waf_exceptions.map(e=>({path:e.path.trim(),method:e.method||undefined,rule_id:/^\d+$/.test(e.rule_id.trim())?Number(e.rule_id):0,variable:e.variable||undefined,field:e.field?.trim()||undefined})),
     basic_auth: {
       enabled: form.basic_auth_enabled,
       username: form.basic_auth_username.trim(),
