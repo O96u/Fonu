@@ -57,7 +57,7 @@ const option = computed(() => {
       data: props.labels,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: textColor, fontSize: 11, hideOverlap:true },
+      axisLabel: { color: textColor, fontSize: 11, hideOverlap:true, interval: Math.max(0,Math.ceil(props.labels.length/6)-1) },
     },
     yAxis: {
       type: 'value',
