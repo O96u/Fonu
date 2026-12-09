@@ -110,6 +110,10 @@ func (h *ProxyHandler) Traffic(w http.ResponseWriter, r *http.Request) {
 func (h *ProxyHandler) TrafficSnapshot(w http.ResponseWriter,r *http.Request){
  if h.traffic==nil{writeError(r,w,http.StatusServiceUnavailable,"流量采集器未启用");return}
  rules,err:=h.svc.ListTrafficRules(r.Context());if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取反向代理规则失败");return}
+ if raw:=r.URL.Query().Get("history_rule_id");raw!=""{
+  id,err:=parseID(raw);if err!=nil||id<=0{writeError(r,w,http.StatusBadRequest,"无效的流量历史规则 ID");return}
+  writeJSON(w,http.StatusOK,h.traffic.SnapshotWithHistory(rules,id));return
+ }
  writeJSON(w,http.StatusOK,h.traffic.SnapshotAll(rules))
 }
 
