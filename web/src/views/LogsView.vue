@@ -83,7 +83,7 @@
           <div class="detail-review"><span>人工审核（不改变防护策略）</span><n-select :value="detail.waf.review||'unreviewed'" :options="reviewOptions" :disabled="reviewingWAF" aria-label="WAF 人工审核" @update:value="reviewWAF(detail.waf,$event)"/></div>
           <div v-if="detail.waf.matches?.length" class="waf-match-details"><h4>命中详情</h4><div v-for="(match,i) in detail.waf.matches" :key="i" class="waf-match-row"><strong>{{match.rule_id}} · {{match.name}}</strong><small v-for="(target,j) in match.targets||[]" :key="j">{{target.variable}}{{target.field?' : '+target.field:''}}</small></div></div>
          </template><h4>{{ detail.rawLabel }}</h4><pre ref="detailRawEl" tabindex="0" class="fonu-log-console detail-console">{{ detail.raw }}</pre>
-        <div class="detail-actions"><n-button size="small" @click="copyDetail">复制记录</n-button><n-button size="small" @click="selectDetail">选择记录</n-button><n-button v-if="detail.ip" size="small" type="primary" secondary @click="filterDetailIP">筛选此 IP</n-button><n-button v-if="detail.access" size="small" type="warning" secondary :loading="blacklistBusy" :disabled="!detail.access.client_ip" @click="manageBlacklist(detail.access)">{{blacklistLabel(detail.access, true)}}</n-button><n-button v-if="detail.waf?.request_id" size="small" @click="openRelatedAccess(detail.waf.request_id)">关联访问日志</n-button><template v-if="detail.waf&&detail.waf.service_id>0"><n-button size="small" type="warning" secondary :loading="blacklistBusy" @click="manageWAFBlacklist(detail.waf)">当前服务黑名单</n-button><n-button size="small" @click="editWAFEvent(detail.waf)">处理误拦截</n-button></template></div>
+        <div class="detail-actions"><n-button size="small" @click="copyDetail">复制记录</n-button><n-button size="small" @click="selectDetail">选择记录</n-button><n-button v-if="detail.ip" size="small" type="primary" secondary @click="filterDetailIP">筛选此 IP</n-button><n-button v-if="detail.access" size="small" type="warning" secondary :loading="blacklistBusy" :disabled="!detail.access.client_ip" @click="manageBlacklist(detail.access)">{{blacklistLabel(detail.access, true)}}</n-button><n-button v-if="detail.waf?.request_id" size="small" @click="openRelatedAccess(detail.waf.request_id)">关联访问日志</n-button><template v-if="detail.waf&&detail.waf.service_id>0"><n-button size="small" type="warning" secondary :loading="blacklistBusy" @click="manageWAFBlacklist(detail.waf)">当前服务黑名单</n-button><n-button size="small" @click="editWAFEvent(detail.waf)">排查误报 / 配置例外</n-button></template></div>
       </template>
     </n-drawer-content>
   </n-drawer>
@@ -652,7 +652,7 @@ function filterDetailIP() {
 
 function editWAFEvent(row:WAFEvent){
  showDetail.value=false
- void router.push({name:'proxies',query:{edit:String(row.service_id),section:'waf',event_rules:row.rule_ids.filter(id=>id>=911000&&id<=944999).slice(0,16).join(',')}})
+ void router.push({name:'proxies',query:{edit:String(row.service_id),section:'waf',event_method:row.method,event_rules:row.rule_ids.filter(id=>id>=911000&&id<=944999).slice(0,16).join(',')}})
 }
 async function manageWAFBlacklist(row:WAFEvent){
  if(blacklistBusy.value||row.service_id<1)return
