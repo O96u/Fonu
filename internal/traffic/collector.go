@@ -21,6 +21,8 @@ const (
 	activeWindow     = 65 * time.Second
 	persistInterval  = 10 * time.Second
 	sampleBucket = 250 * time.Millisecond
+ historyBucket = 10 * time.Second
+ historyBuckets = 30
 )
 
 type RuleTraffic struct {
@@ -44,6 +46,7 @@ type Collector struct {
 	mu    sync.RWMutex
 	hosts map[string]*hostState
  nativeLive bool
+ historySince time.Time
  startOnce sync.Once
  startErr error
  persistMu sync.Mutex
@@ -59,6 +62,7 @@ type hostState struct {
 	downloadTotal int64
 	clients       map[string]time.Time
 	samples       []sample
+ history       []sample
 }
 
 type sample struct {
@@ -73,6 +77,7 @@ func NewCollector(db *sql.DB, _ string, notifySvc *notify.Service) *Collector {
 		notify: notifySvc,
 		hosts:  map[string]*hostState{},
  done:make(chan struct{}),
+ historySince:time.Now(),
 	}
 }
 
@@ -216,6 +221,9 @@ func (c *Collector) ingestEntry(entry logstore.AccessEntry, trackLive bool) {
 
 func(c *Collector) addSample(st *hostState,now time.Time,up,down int64){
  if up==0&&down==0{return}
+ historyAt:=now.Truncate(historyBucket)
+ h:=len(st.history)
+ if h>0&&st.history[h-1].at.Equal(historyAt){st.history[h-1].up+=up;st.history[h-1].down+=down}else{st.history=append(st.history,sample{at:historyAt,up:up,down:down})}
  bucket:=now.Truncate(sampleBucket)
  n:=len(st.samples)
  if n>0&&st.samples[n-1].at.Equal(bucket){st.samples[n-1].up+=up;st.samples[n-1].down+=down}else{st.samples=append(st.samples,sample{at:bucket,up:up,down:down})}
@@ -235,6 +243,11 @@ func (c *Collector) pruneHost(st *hostState, now time.Time) {
 	i:=0
 	for i<len(st.samples)&&!st.samples[i].at.Add(sampleBucket).After(cutoff){i++}
 	if i>0{st.samples=st.samples[i:]}
+ historyCutoff:=now.Truncate(historyBucket).Add(-historyBuckets*historyBucket)
+ j:=0
+ for j<len(st.history)&&st.history[j].at.Before(historyCutoff){j++}
+ if j>0{st.history=st.history[j:]}
+ if len(st.history)==0{st.history=nil}
 	activeCutoff := now.Add(-activeWindow)
 	for ip, seen := range st.clients {
 		if seen.Before(activeCutoff) {
@@ -323,8 +336,11 @@ type Snapshot struct {
  ActiveWindowSeconds int `json:"active_window_seconds"`
  RateWindowSeconds int `json:"rate_window_seconds"`
  PersistenceFailed bool `json:"persistence_failed,omitempty"`
+ History *RuleHistory `json:"history,omitempty"`
 }
-func (c *Collector) SnapshotAll(rules []proxy.Rule) Snapshot {
+func (c *Collector) SnapshotAll(rules []proxy.Rule) Snapshot {return c.SnapshotWithHistory(rules,0)}
+
+func (c *Collector) SnapshotWithHistory(rules []proxy.Rule, historyRuleID int64) Snapshot {
  c.mu.RLock()
  defer c.mu.RUnlock()
  now:=time.Now()
@@ -333,12 +349,52 @@ func (c *Collector) SnapshotAll(rules []proxy.Rule) Snapshot {
  for _,r:=range rules{
   eps:=r.Endpoints()
   endpoints=append(endpoints,eps...)
+  if historyRuleID>0&&r.ID==historyRuleID{out.History=c.historyLocked(r.ID,eps,now)}
   up,down,ur,dr,n:=c.aggregateLocked(eps,now)
   out.Rules=append(out.Rules,RuleTraffic{RuleID:r.ID,UploadTotal:up,DownloadTotal:down,UploadRate:ur,DownloadRate:dr,Connections:n})
  }
  up,down,ur,dr,n:=c.aggregateLocked(endpoints,now)
  out.Total=RuleTraffic{UploadTotal:up,DownloadTotal:down,UploadRate:ur,DownloadRate:dr,Connections:n}
  return out
+}
+
+// Ten-second completed byte buckets are retained in memory only. No
+// historical rates are reconstructed from totals or completion logs.
+type HistoryPoint struct {
+ At string `json:"at"`
+ UploadRate *float64 `json:"upload_rate"`
+ DownloadRate *float64 `json:"download_rate"`
+}
+type RuleHistory struct {
+ RuleID int64 `json:"rule_id"`
+ Points []HistoryPoint `json:"points"`
+}
+func (c *Collector) historyLocked(id int64,endpoints []proxy.Endpoint,now time.Time)*RuleHistory{
+ end:=now.Truncate(historyBucket)
+ start:=end.Add(-historyBuckets*historyBucket)
+ var up,down [historyBuckets]int64
+ seen:=map[string]bool{}
+ for _,ep:=range endpoints{
+  key:=EndpointKey(ep.Hostname,ep.Port)
+  if seen[key]{continue};seen[key]=true
+  st:=c.hosts[key];if st==nil{continue}
+  for _,s:=range st.history{
+   if s.at.Before(start)||!s.at.Before(end){continue}
+   i:=int(s.at.Sub(start)/historyBucket)
+   up[i]+=s.up;down[i]+=s.down
+  }
+ }
+ result:=&RuleHistory{RuleID:id,Points:make([]HistoryPoint,0,historyBuckets)}
+ for i:=0;i<historyBuckets;i++{
+  at:=start.Add(time.Duration(i)*historyBucket)
+  p:=HistoryPoint{At:at.Add(historyBucket).UTC().Format(time.RFC3339)}
+  if !at.Before(c.historySince){
+   u,d:=float64(up[i])/historyBucket.Seconds(),float64(down[i])/historyBucket.Seconds()
+   p.UploadRate=&u;p.DownloadRate=&d
+  }
+  result.Points=append(result.Points,p)
+ }
+ return result
 }
 
 func (c *Collector) ClientsForRule(rule proxy.Rule) []ClientConn {
