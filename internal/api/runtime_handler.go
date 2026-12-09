@@ -9,6 +9,8 @@ import (
  "github.com/fonu/fonu/internal/version"
  "os"
  "runtime"
+ "runtime/pprof"
+ "runtime/debug"
  "strconv"
  "strings"
  "time"
@@ -18,7 +20,11 @@ import (
 func (h *StatusHandler) Runtime(w http.ResponseWriter, r *http.Request) {
  var mem runtime.MemStats
  runtime.ReadMemStats(&mem)
- out := map[string]any{"heap_bytes":mem.HeapAlloc,"goroutines":runtime.NumGoroutine()}
+ out := map[string]any{"heap_bytes":mem.HeapAlloc,"goroutines":runtime.NumGoroutine(),"memory_detail":map[string]any{
+ "heap_inuse_bytes":mem.HeapInuse,"heap_idle_bytes":mem.HeapIdle,"heap_released_bytes":mem.HeapReleased,
+ "stack_inuse_bytes":mem.StackInuse,"go_sys_bytes":mem.Sys,"go_objects":mem.HeapObjects,
+ "gc_count":mem.NumGC,"gc_pause_total_ns":mem.PauseTotalNs,"go_memory_limit_bytes":debug.SetMemoryLimit(-1),
+ },"heap_profile_enabled":os.Getenv("FONU_ENABLE_HEAP_PROFILE")=="1"}
  started,err:=time.Parse(time.RFC3339,h.startedAt)
  if err==nil {out["uptime_seconds"]=int64(time.Since(started).Seconds())}
  if data,err:=os.ReadFile("/proc/self/status");err==nil {
@@ -127,4 +133,19 @@ func(h *StatusHandler) versions(ctx context.Context)map[string]string{
  if h.runtimeVersions!=nil&&time.Since(h.runtimeVersionAt)<10*time.Minute{return h.runtimeVersions}
  out:=map[string]string{"fonu":version.Version,"go":runtime.Version(),"frpc":readBinaryVersion(ctx,h.cfg.FrpcBin,"--version")}
  h.runtimeVersions=out;h.runtimeVersionAt=time.Now();return out
+}
+
+var heapProfileGate=make(chan struct{},1)
+// Explicit environment opt-in, authenticated route only; never opens a
+// debug listener or registers the unrestricted net/http/pprof handlers.
+func(h *StatusHandler) HeapProfile(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
+ if os.Getenv("FONU_ENABLE_HEAP_PROFILE")!="1"{http.NotFound(w,r);return}
+ select{case heapProfileGate<-struct{}{}:defer func(){<-heapProfileGate}();default:writeError(r,w,http.StatusServiceUnavailable,"内存诊断繁忙");return}
+ if r.Context().Err()!=nil{return}
+ w.Header().Set("Content-Type","application/octet-stream")
+ w.Header().Set("X-Content-Type-Options","nosniff")
+ w.Header().Set("Content-Disposition","attachment; filename=fonu-heap.pprof")
+ // No forced GC, no raw heap dump, no request contents.
+ _=pprof.Lookup("heap").WriteTo(w,0)
 }

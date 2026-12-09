@@ -171,7 +171,9 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
   ruleID:=0
   if raw:=q.Get("rule_id");raw!=""{var e error;ruleID,e=strconv.Atoi(raw);if e!=nil||ruleID<1{writeError(r,w,http.StatusBadRequest,"无效规则 ID");return}}
   review:=q.Get("review");if review!=""&&review!="unreviewed"&&review!="false_positive"&&review!="confirmed_attack"{writeError(r,w,http.StatusBadRequest,"无效审核状态");return}
-  filter:=waflog.Filter{Review:review,RuleID:ruleID,ServiceID:serviceID,From:from,To:to,Snapshot:snapshot,Keyword:kw,Service:svc,IP:ip,Action:kind,Offset:offset,Limit:limit}
+  var groupID int64
+  if raw:=q.Get("group_id");raw!=""{var e error;groupID,e=strconv.ParseInt(raw,10,64);if e!=nil||groupID<1{writeError(r,w,http.StatusBadRequest,"无效事件组");return}}
+  filter:=waflog.Filter{GroupID:groupID,Review:review,RuleID:ruleID,ServiceID:serviceID,From:from,To:to,Snapshot:snapshot,Keyword:kw,Service:svc,IP:ip,Action:kind,Offset:offset,Limit:limit}
   rows,more,err:=h.waf.Query(ctx,filter)
   if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取 WAF 日志失败");return}
   result:=historyPage{Rows:make([]any,0,len(rows)),HasMore:more,Offset:offset,Limit:limit}

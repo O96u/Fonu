@@ -189,7 +189,7 @@ export const api = {
 
   getStatus: (localOnly=false) => request<DashboardStatus>('/api/status'+(localOnly?'?local=1':'')),
   getPublicIP: (refresh=false, signal?:AbortSignal) => request<{public_ipv4:string;public_ipv6:string;checked_at:string}>(`/api/public-ip${refresh?'?refresh=1':''}`,{signal}),
-  getRuntime: (signal?:AbortSignal) => request<{proxy_engine?:string;native_live?:NativeLiveStatus;access_completed?:number;access_failed?:number;uptime_seconds:number;rss_bytes?:number;heap_bytes:number;goroutines:number;host_cpu_total?:number;host_cpu_idle?:number;host_memory_total?:number;host_memory_available?:number;versions?:Record<string,string>;processes?:Record<string,{running:boolean;rss_bytes:number;processes:{pid:number;start:number;ticks:number;rss_bytes:number;fd_count?:number}[]}>}>('/api/runtime',{signal}),
+  getRuntime: (signal?:AbortSignal) => request<{proxy_engine?:string;native_live?:NativeLiveStatus;access_completed?:number;access_failed?:number;uptime_seconds:number;rss_bytes?:number;heap_bytes:number;goroutines:number;memory_detail?:{heap_inuse_bytes:number;heap_idle_bytes:number;heap_released_bytes:number;stack_inuse_bytes:number;go_sys_bytes:number;go_objects:number;gc_count:number;gc_pause_total_ns:number;go_memory_limit_bytes:number};heap_profile_enabled?:boolean;host_cpu_total?:number;host_cpu_idle?:number;host_memory_total?:number;host_memory_available?:number;versions?:Record<string,string>;processes?:Record<string,{running:boolean;rss_bytes:number;processes:{pid:number;start:number;ticks:number;rss_bytes:number;fd_count?:number}[]}>}>('/api/runtime',{signal}),
   getNotifications: (before=0,filter:"all"|"unread"="all",category="",limit=20,offset=0) => request<{rows:import("./types").NotificationNotice[];unread:number;total:number;next_before?:number}>(`/api/notifications?${new URLSearchParams({before:String(before),filter,category,limit:String(limit),offset:String(offset)})}`),
   readAllNotifications: () => request<{unread:number}>("/api/notifications/read-all",{method:"POST"}),
   clearReadNotifications: () => request<{unread:number}>("/api/notifications/read",{method:"DELETE"}),
@@ -484,6 +484,8 @@ export const api = {
     }),
   getFRPLogs: (limit = 200, signal?: AbortSignal) => request<string[]>(`/api/frp/logs?limit=${limit}`, { signal }),
 
+  getWAFReviewGroups:()=>request<{from:string;to:string;has_more:boolean;groups:{sample_id:number;service_id:number;service:string;domain:string;port:number;method:string;path:string;rule_ids:number[];matches?:{rule_id:number;name:string;targets?:{variable:string;field?:string}[]}[];action:string;policy_revision:string;count:number;unreviewed:number;false_positive:number;confirmed_attack:number;would_block:number}[]}>('/api/logs/waf/groups'),
+  reviewWAFBatch:(ids:number[],review:string)=>request<{updated:number}>('/api/logs/waf/review-batch',{method:'PATCH',body:JSON.stringify({ids,review})}),
   reviewWAFLog:(id:number,review:string)=>request<{review:string}>('/api/logs/waf/review',{method:'PATCH',body:JSON.stringify({id,review})}),
   clearWAFLogs:()=>request<{deleted:number}>('/api/logs/waf',{method:'DELETE'}),
   getLogSummary: (signal?: AbortSignal, force=false) => request<{sources:Record<string,{count:number;error?:string;counted_at?:string}>;updated_at:string}>('/api/logs/summary'+(force?'?force=1':''),{signal}),

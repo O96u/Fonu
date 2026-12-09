@@ -16,10 +16,22 @@
       <div class="log-workspace-head">
         <div><strong>{{ sourceCards.find(item => item.key === tab)?.label }}</strong><small>{{ sourceDescriptions[tab] }}</small></div>
         <div class="log-head-actions">
+          <n-button v-if="tab==='waf'" size="small" secondary @click="toggleGroups">{{ groupsOpen?'收起命中分析':'命中分析' }}</n-button>
           <n-button v-if="tab==='waf'" size="small" type="error" secondary :loading="clearingWAF" @click="confirmClearWAF">清空 WAF 日志</n-button>
           <n-button size="small" :loading="exporting" :disabled="loading || !activeRows.length" @click="exportHistory">导出筛选结果</n-button>
           <n-button size="small" :type="autoRefresh ? 'primary' : 'default'" secondary @click="autoRefresh = !autoRefresh">{{ autoRefresh ? '自动刷新已开启' : '自动刷新' }}</n-button>
         </div>
+      </div>
+      <div v-if="tab==='waf'&&groupsOpen" class="waf-review-groups">
+        <div class="filter-row"><strong>最近 24 小时 · 高频命中组</strong><n-button size="small" :loading="groupsLoading" @click="loadGroups">刷新分析</n-button></div>
+        <p class="filter-note">按服务、入口、请求方法、脱敏路径、命中规则及字段和策略归组。仅用于辅助审核，不代表已确认误报；不会自动放行。最多展示 30 组。</p>
+        <p v-if="groupsError" class="filter-note">{{groupsError}}</p>
+        <p v-else-if="groups&&!groups.groups.length" class="filter-note">暂无生产事件。</p>
+        <div v-for="g in groups?.groups||[]" :key="g.sample_id" class="waf-review-group">
+          <div><strong>{{g.service||g.domain}} · {{g.method}} {{g.path||'—'}}</strong><small>{{g.rule_ids.filter(id=>id!==949110&&id!==949111).join(', ')||'—'}} · {{g.matches?.flatMap(m=>(m.targets||[]).map(t=>t.variable+(t.field?':'+t.field:''))).join(' · ')||'未采集字段'}}</small><small>实际 {{g.action==='block'?'拦截':g.action==='whitelist'?'白名单放行':'仅检测'}} · 预计拒绝 {{g.would_block}} · 待审核 {{g.unreviewed}} · 误报 {{g.false_positive}} · 攻击 {{g.confirmed_attack}}</small></div>
+          <n-button size="small" @click="openGroup(g.sample_id)">{{g.count}} 条 · 查看记录</n-button>
+        </div>
+        <p v-if="groups?.has_more" class="filter-note">还有其他命中组，请使用下方日志筛选。</p>
       </div>
       <div class="history-filters">
         <div class="filter-row compact-filters" :class="{ 'compact-filters--access': tab==='access', 'compact-filters--waf': tab==='waf' }" data-testid="log-filters">
@@ -40,17 +52,19 @@
           <n-date-picker v-model:value="current.custom" type="datetimerange" start-placeholder="开始日期和时间" end-placeholder="结束日期和时间" clearable data-testid="log-custom-range"/>
         </div>
         <p v-if="tab==='access' && current.requestId" class="filter-note">正在查看 WAF 关联请求（仅匹配同一请求，未完成或已清理的访问日志可能暂不可见）。<n-button text size="small" @click="resetFilters">清除关联筛选</n-button></p>
+         <p v-if="tab==='waf'&&current.groupId" class="filter-note">正在查看同一脱敏命中组的原始事件。<n-button text size="small" @click="resetFilters">清除分组筛选</n-button></p>
          <p v-if="tab==='waf' && current.serviceId" class="filter-note">当前仅查看独立规则 #{{current.serviceId}} 的事件。<n-button text size="small" @click="resetFilters">清除服务筛选</n-button></p>
          <p v-if="tab==='access' && current.kind" class="filter-note">拦截及扫描类型由日志字段推断，不代表已确认命中的具体规则。</p>
         <p v-if="current.range==='custom'" class="filter-note">自定义时间按当前浏览器时区输入，列表按 Fonu 设置的时区显示。</p>
       </div>
       <p v-if="tab==='waf'" class="filter-note">仅 Go 原生网关执行 WAF。独立测试监听的真实命中标记为「原生网关测试」；自检不写入日志。</p>
+      <div v-if="tab==='waf'&&selectedWAF.length" class="filter-row waf-batch"><span>已选择 {{selectedWAF.length}} 条当前页记录</span><n-button size="small" :disabled="reviewingWAF" @click="batchReview('false_positive')">确认误报</n-button><n-button size="small" :disabled="reviewingWAF" @click="batchReview('confirmed_attack')">确认攻击</n-button><n-button size="small" text @click="selectedWAF=[]">取消选择</n-button></div>
       <div v-if="error" class="log-error"><span>{{ error }}</span><n-button size="small" @click="loadHistory()">重试</n-button></div>
       <div v-if="loading && !activeRows.length" class="log-loading"><n-spin size="small" /> 正在读取日志…</div>
       <template v-if="activeRows.length">
         <n-data-table v-if="tab==='system'" class="log-table" :columns="systemColumns" :data="systemLogs" :loading="loading" :bordered="false" :scroll-x="650" :row-class-name="systemRowClassName" :row-props="row => detailRowProps('system',row)"/>
         <n-data-table v-else-if="tab==='access'" class="log-table" :columns="accessColumns" :data="accessLogs" :loading="loading" :bordered="false" :scroll-x="showAccessBlockReason?1280:1080" :row-class-name="accessRowClassName" :row-props="row => detailRowProps('access',row)"/>
-        <n-data-table v-else-if="tab==='waf'" class="log-table" :columns="wafColumns" :data="wafLogs" :loading="loading" :bordered="false" :scroll-x="1190" :row-props="row => detailRowProps('waf',row)"/>
+        <n-data-table v-else-if="tab==='waf'" class="log-table" :columns="wafColumns" :data="wafLogs" :row-key="wafRowKey" :checked-row-keys="selectedWAF" @update:checked-row-keys="selectWAFRows" :loading="loading" :bordered="false" :scroll-x="1190" :row-props="row => detailRowProps('waf',row)"/>
         <n-data-table v-else class="log-table" :columns="frpColumns" :data="frpLogs" :loading="loading" :bordered="false" :scroll-x="720" :row-class-name="frpRowClassName" :row-props="row => detailRowProps('frp',row)"/>
       </template>
       <EmptyState v-else-if="!loading && !error" :title="awaitingCustomRange ? '请选择时间范围' : hasFilters ? '没有匹配的日志' : '暂无日志'" :description="awaitingCustomRange ? '选择开始与结束时间并确认后自动查询。' : hasFilters ? '请调整时间范围或筛选条件。' : '当前日志文件及归档中暂无记录。'"/>
@@ -126,8 +140,8 @@ const props=defineProps<{securityOnly?:boolean}>()
 type LogTab = 'system'|'access'|'frp'|'waf'
 import type { WAFEvent } from '../api/types'
 import {wafCategory,wafReviewLabel} from '../utils/wafDisplay'
-type LogFilter = {serviceId:number|null;ruleId:string;requestId:string;review:string|null;keyword:string;service:string;ip:string;kind:string|null;status:number|null;level:string|null;range:string;custom:[number,number]|null}
-const makeFilter=():LogFilter=>({serviceId:null,ruleId:'',requestId:'',review:null,keyword:'',service:'',ip:'',kind:null,status:null,level:null,range:'all',custom:null})
+type LogFilter = {groupId:number|null;serviceId:number|null;ruleId:string;requestId:string;review:string|null;keyword:string;service:string;ip:string;kind:string|null;status:number|null;level:string|null;range:string;custom:[number,number]|null}
+const makeFilter=():LogFilter=>({groupId:null,serviceId:null,ruleId:'',requestId:'',review:null,keyword:'',service:'',ip:'',kind:null,status:null,level:null,range:'all',custom:null})
 const filters=reactive<Record<LogTab,LogFilter>>({system:makeFilter(),access:makeFilter(),frp:makeFilter(),waf:makeFilter()})
 const route=useRoute(),router=useRouter(),message=useMessage(),dialog=useDialog(),logTimeZone=useAppTimezone()
 const blacklistBusy=ref(false)
@@ -153,6 +167,9 @@ const summary=ref<Record<string,{count:number;error?:string;counted_at?:string}>
 const loading=ref(false),error=ref(''),exporting=ref(false),autoRefresh=ref(true)
 const offset=ref(0),pageSize=ref(20),historyTotal=ref<number|undefined>(undefined)
 const wafLogs=ref<WAFEvent[]>([])
+const selectedWAF=ref<number[]>([])
+const wafRowKey=(row:WAFEvent)=>row.id
+function selectWAFRows(keys:Array<string|number>){selectedWAF.value=keys.filter((key):key is number=>typeof key==='number'&&wafLogs.value.some(row=>row.id===key))}
 const accessLogs=ref<AccessLogEntry[]>([]),systemLogs=ref<SystemLogEntry[]>([]),frpLogs=ref<ParsedFrpLog[]>([])
 type LogBlacklistStatus = Awaited<ReturnType<typeof api.logBlacklistStatus>>[number]
 const blacklistStatuses=ref<Record<string,LogBlacklistStatus>>({})
@@ -197,7 +214,7 @@ function updateBlacklistStatuses(row:AccessLogEntry,result:Awaited<ReturnType<ty
 const activeRows=computed(()=>({access:accessLogs.value,system:systemLogs.value,frp:frpLogs.value,waf:wafLogs.value})[tab.value])
 const proxyBindingIndex=ref(buildProxyBindingIndex([]))
 const showAccessBlockReason=computed(()=>Boolean(current.value.kind)||accessLogs.value.some(row=>Boolean(row.block_reason)))
-const hasFilters=computed(()=>{const c=current.value;return Boolean(c.serviceId||c.ruleId.trim()||c.requestId||c.review||c.keyword||c.service||c.ip||c.kind||c.status||c.level||c.range!=='all')})
+const hasFilters=computed(()=>{const c=current.value;return Boolean(c.groupId||c.serviceId||c.ruleId.trim()||c.requestId||c.review||c.keyword||c.service||c.ip||c.kind||c.status||c.level||c.range!=='all')})
 function queryParams(){
  const c=current.value
  let from:string|undefined,to:string|undefined
@@ -206,7 +223,7 @@ function queryParams(){
   const hours=c.range==='24h'?24:c.range==='7d'?168:720
   from=new Date(Date.now()-hours*3600000).toISOString()
  }
- return {source:tab.value,review:tab.value==='waf'?c.review||undefined:undefined,rule_id:tab.value==='waf'?c.ruleId.trim()||undefined:undefined,request_id:tab.value==='access'?c.requestId||undefined:undefined,service_id:tab.value==='waf'?c.serviceId??undefined:undefined,keyword:c.keyword.trim(),service:c.service.trim(),ip:tab.value==='access'||tab.value==='waf'?c.ip.trim():undefined,kind:tab.value==='access'||tab.value==='waf'?c.kind||undefined:undefined,status:tab.value==='access'?c.status??undefined:undefined,level:tab.value!=='access'&&tab.value!=='waf'?c.level||undefined:undefined,from,to}
+ return {source:tab.value,group_id:tab.value==='waf'?c.groupId??undefined:undefined,review:tab.value==='waf'?c.review||undefined:undefined,rule_id:tab.value==='waf'?c.ruleId.trim()||undefined:undefined,request_id:tab.value==='access'?c.requestId||undefined:undefined,service_id:tab.value==='waf'?c.serviceId??undefined:undefined,keyword:c.keyword.trim(),service:c.service.trim(),ip:tab.value==='access'||tab.value==='waf'?c.ip.trim():undefined,kind:tab.value==='access'||tab.value==='waf'?c.kind||undefined:undefined,status:tab.value==='access'?c.status??undefined:undefined,level:tab.value!=='access'&&tab.value!=='waf'?c.level||undefined:undefined,from,to}
 }
 let disposed=false,generation=0,historyController:AbortController|undefined,summaryController:AbortController|undefined,exportController:AbortController|undefined
 let debounce:ReturnType<typeof setTimeout>|undefined,timer:ReturnType<typeof setInterval>|undefined
@@ -214,7 +231,7 @@ let nextSummaryAt=0
 let pageSnapshot=''
 let snapshotParams:ReturnType<typeof queryParams>|undefined
 let nextHistoryRefreshAt=0
-function clearRows(){blacklistStatusGeneration++;blacklistStatusController?.abort();blacklistStatuses.value={};accessLogs.value=[];systemLogs.value=[];frpLogs.value=[];wafLogs.value=[];historyTotal.value=undefined}
+function clearRows(){selectedWAF.value=[];blacklistStatusGeneration++;blacklistStatusController?.abort();blacklistStatuses.value={};accessLogs.value=[];systemLogs.value=[];frpLogs.value=[];wafLogs.value=[];historyTotal.value=undefined}
 async function loadSummary(force=false){
  if(disposed||summaryLoading.value)return
  summaryLoading.value=true;summaryError.value=''
@@ -254,7 +271,7 @@ async function loadHistory(target=offset.value,navigation=false){
   offset.value=target
   if(source==='access'){accessLogs.value=r.rows as AccessLogEntry[];void loadBlacklistStatuses()}
   else if(source==='system')systemLogs.value=r.rows as SystemLogEntry[]
-  else if(source==='waf')wafLogs.value=r.rows as WAFEvent[]
+  else if(source==='waf'){wafLogs.value=r.rows as WAFEvent[];selectedWAF.value=[]}
   else frpLogs.value=(r.rows as string[]).map(parseFrpLogLine)
 
  }catch(e){if(!disposed&&id===generation)error.value=e instanceof Error?e.message:'读取历史日志失败'}
@@ -322,7 +339,7 @@ onMounted(()=>{
  timer=setInterval(()=>{
   if(disposed||document.hidden||(props.securityOnly?route.name!=='security'||route.query.tab!=='events':route.name!=='logs'))return
   if(Date.now()>=nextSummaryAt)void loadSummary()
-  if(autoRefresh.value&&offset.value===0&&!loading.value&&!awaitingCustomRange.value&&Date.now()>=nextHistoryRefreshAt)void loadHistory()
+  if(autoRefresh.value&&!selectedWAF.value.length&&offset.value===0&&!loading.value&&!awaitingCustomRange.value&&Date.now()>=nextHistoryRefreshAt)void loadHistory()
  },10000)
 })
 onUnmounted(()=>{disposed=true;generation++;blacklistStatusController?.abort();historyController?.abort();summaryController?.abort();exportController?.abort();clearTimeout(debounce);if(timer)clearInterval(timer)})
@@ -517,6 +534,30 @@ function wafPrediction(row:WAFEvent){
  return '未确定'
 }
 const reviewingWAF=ref(false)
+const groupsOpen=ref(false),groupsLoading=ref(false),groupsError=ref('')
+const groups=ref<Awaited<ReturnType<typeof api.getWAFReviewGroups>>|null>(null)
+async function loadGroups(){
+ if(groupsLoading.value)return
+ groupsLoading.value=true;groupsError.value=''
+ try{groups.value=await api.getWAFReviewGroups()}
+ catch(e){groupsError.value=e instanceof Error?e.message:'读取命中分析失败'}
+ finally{groupsLoading.value=false}
+}
+function toggleGroups(){groupsOpen.value=!groupsOpen.value;if(groupsOpen.value)void loadGroups()}
+function openGroup(id:number){
+ if(!groups.value)return
+ Object.assign(filters.waf,makeFilter(),{groupId:id,range:'custom',custom:[Date.parse(groups.value.from),Date.parse(groups.value.to)]})
+}
+function batchReview(review:string){
+ const ids=selectedWAF.value.filter(id=>wafLogs.value.some(row=>row.id===id))
+ if(reviewingWAF.value||!ids.length)return
+ dialog.warning({title:'确认批量人工审核？',content:'仅将所选 '+ids.length+' 条事件标记为「'+wafReviewLabel(review)+'」，可能覆盖已有审核。请逐条核实；不会修改防护规则、封禁或访问控制。',positiveText:'确认',negativeText:'取消',onPositiveClick:async()=>{
+  reviewingWAF.value=true
+  try{const result=await api.reviewWAFBatch(ids,review);selectedWAF.value=[];await loadHistory();if(groupsOpen.value)void loadGroups();message.success('已审核 '+result.updated+' 条');return true}
+  catch(e){message.error(e instanceof Error?e.message:'批量审核失败');return false}
+  finally{reviewingWAF.value=false}
+ }})
+}
 function reviewWAF(row:WAFEvent,value:string){
  if(reviewingWAF.value)return
  const review=value==='unreviewed'?'':value
@@ -544,6 +585,7 @@ function openRelatedAccess(id:string){
  void router.push({name:'logs',query:{tab:'access',request_id:id}})
 }
 const wafColumns:DataTableColumns<WAFEvent>=[
+ {type:'selection'},
  {title:'时间',key:'time',width:158,render:row=>logTimeCell(row.time)},
  {title:'服务',key:'service',width:130,render:row=>h('span',{title:row.domain},row.service||row.domain)},
  {title:'来源 IP',key:'client_ip',width:160,render:row=>h('div',[h('div',row.client_ip),h('small',{class:'text-muted'},displayGeoLabel(row.geo||''))])},
@@ -559,7 +601,7 @@ const detailRawEl=ref<HTMLElement|null>(null)
 const detail = ref<{ fields: {label:string;value:string}[]; raw:string; rawLabel:string; ip?:string; access?:AccessLogEntry; waf?:WAFEvent } | null>(null)
 function detailRowProps(kind: LogTab, row: unknown) {
   const open = () => openDetail(kind, row)
-  return { tabindex:0, style:'cursor:pointer', onClick:open, onKeydown:(event:KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault();open() } } }
+  return { tabindex:0, style:'cursor:pointer', onClick:(event:MouseEvent)=>{if(!(event.target as HTMLElement)?.closest?.('button,input,[role=checkbox],.n-checkbox'))open()}, onKeydown:(event:KeyboardEvent) => { if (event.target===event.currentTarget&&(event.key === 'Enter' || event.key === ' ')) { event.preventDefault();open() } } }
 }
 function openDetail(kind: LogTab, row: unknown) {
   const fields: { label:string;value:string }[] = []
@@ -885,6 +927,7 @@ async function manageBlacklist(row:AccessLogEntry){
 @container(max-width:680px) { .log-source-grid {grid-template-columns:repeat(2,minmax(0,1fr))} .log-source{padding:10px} .logs-card :deep(.n-tabs-nav){padding-inline:12px} }
 
 .log-workspace { gap:10px; }
+.waf-review-groups{display:grid;gap:8px;padding:12px 16px;border-bottom:1px solid var(--fonu-border);max-height:420px;overflow:auto}.waf-review-group{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--fonu-border);padding:6px 0}.waf-review-group>div{min-width:0;flex:1 1 220px;overflow-wrap:anywhere}.waf-review-group small{display:block;color:var(--fonu-text-secondary);font-size:12px;line-height:1.5}.waf-batch{padding:8px 16px}
 .log-source-grid { gap:10px; }
 .log-source { padding:12px; }
 .summary-caption { display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:11px; color:var(--fonu-text-secondary); }

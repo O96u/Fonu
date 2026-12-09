@@ -80,7 +80,9 @@ func eventGuidance(event string) (status, action string) {
 		return "续签成功", "确认需要部署的服务已使用新证书。"
 	case EventCertRenewFailure:
 		return "需要处理", "前往证书管理查看失败原因，检查 DNS 凭证及验证记录。"
-	case EventScan, EventCC, EventIPFrequentAccess:
+	case EventIPFrequentAccess:
+        return "流量提醒（非攻击判定）","正常影视播放、后台轮询及共享公网出口也会产生高频访问。请先核对业务流量；只有独立证据表明异常时才考虑限流或封禁。可按实际业务调高访问次数阈值。"
+ case EventScan, EventCC:
 		return "疑似异常", "前往日志中心的访问日志，按入口及来源 IP 核对流量；确认真实客户端 IP 后，可从访问记录管理黑名单：匹配服务时仅限制该规则，未匹配服务时才提供全局封禁确认。分布式高频访问建议结合限流与 CDN 防护。"
 	case EventLoginFailure:
 		return "登录异常", "核查登录日志；如非本人操作，请检查账号安全。"

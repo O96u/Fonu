@@ -62,8 +62,8 @@ export const NOTIFY_EVENT_GROUPS: NotifyEventGroup[] = [
       {
         key: 'on_ip_frequent_access',
         label: '单 IP 高频访问',
-        hint: '流量异常提醒，独立于 WAF 攻击检测（默认关闭）',
-        detail: '同一 IP 在设定的统计窗口内达到访问次数阈值时告警；仅提醒，不自动封禁。',
+        hint: '普通流量提醒，不代表攻击（默认关闭）',
+        detail: '同一公网 IP 跨服务累计达到阈值时提醒。影视切片、后台轮询、共享出口也可触发；已有 15 分钟同 IP 冷却，不自动封禁。建议按业务量调整阈值。',
         hasThreshold: true,
         thresholdKey: 'ip_frequent',
       },

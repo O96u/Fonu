@@ -124,3 +124,13 @@ func TestSummaryUsesConfiguredRenewalThresholdAndDeploymentState(t *testing.T){
  rec.Export.SSH.Enabled=false
  if status,_,_,_:=summarizeCertificates([]certstore.Record{rec});status!="expiring"{t.Fatal(status)}
 }
+
+func TestHeapProfileDisabledByDefault(t *testing.T){
+ t.Setenv("FONU_ENABLE_HEAP_PROFILE","")
+ h:=NewStatusHandler(config.Config{DataDir:t.TempDir()},nil,nil,nil,nil,time.Now().UTC().Format(time.RFC3339))
+ w:=httptest.NewRecorder();h.HeapProfile(w,httptest.NewRequest("GET","/api/runtime/heap-profile",nil))
+ if w.Code!=404{t.Fatalf("disabled profile: %d",w.Code)}
+ t.Setenv("FONU_ENABLE_HEAP_PROFILE","1")
+ w=httptest.NewRecorder();h.HeapProfile(w,httptest.NewRequest("GET","/api/runtime/heap-profile",nil))
+ if w.Code!=200||w.Header().Get("Cache-Control")!="no-store"||w.Body.Len()<2||w.Body.Bytes()[0]!=0x1f||w.Body.Bytes()[1]!=0x8b{t.Fatalf("invalid heap profile: %d",w.Code)}
+}

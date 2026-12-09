@@ -64,6 +64,7 @@ func NewRouter(deps Deps) http.Handler {
  protect("PUT /api/ddns/network", r.ddnsHandler.SaveNetwork)
  protect("POST /api/ddns/network/test", r.ddnsHandler.TestNetwork)
 	protect("GET /api/runtime", r.statusHandler.Runtime)
+ protect("GET /api/runtime/heap-profile", r.statusHandler.HeapProfile)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Header().Set("Cache-Control", "no-store"); w.WriteHeader(http.StatusOK); _, _ = w.Write([]byte("ok\n")) })
 	if deps.Analytics != nil {
 		awarenessHandler := NewAwarenessHandler(deps.Analytics, deps.IPLocate)
@@ -224,6 +225,8 @@ func NewRouter(deps Deps) http.Handler {
  protect("GET /api/logs/history", r.logsHandler.History)
  protect("DELETE /api/logs/waf", r.logsHandler.ClearWAF)
  protect("PATCH /api/logs/waf/review", r.logsHandler.ReviewWAF)
+ protect("GET /api/logs/waf/groups", r.logsHandler.WAFReviewGroups)
+ protect("PATCH /api/logs/waf/review-batch", r.logsHandler.ReviewWAFBatch)
  protect("GET /api/logs/access", r.logsHandler.Access)
 	protect("GET /api/logs/system", r.logsHandler.System)
 	protect("GET /api/logs/stream", r.logsHandler.Stream)

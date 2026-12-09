@@ -36,3 +36,5 @@ DDNS beta.2 concurrent probes and independent operational alert regression
 Normalize public x86_64 package and artifact names; retire completed beta.3 recovery workflow
 
 log-summary-independent-timeouts-stale-counts-and-compact-waf-engine
+
+waf-review-groups-batch-and-memory-diagnostics

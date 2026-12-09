@@ -141,7 +141,7 @@ func(s *Store) Run(ctx context.Context){
  prune:=time.NewTicker(time.Hour);defer prune.Stop()
  _=s.prune(ctx)
  batch:=make([]Event,0,128)
- flush:=func(ctx context.Context){if err:=s.flush(ctx,batch);err!=nil{s.dropped.Add(uint64(len(batch)))};batch=batch[:0]}
+ flush:=func(ctx context.Context){if err:=s.flush(ctx,batch);err!=nil{s.dropped.Add(uint64(len(batch)))};clear(batch);batch=batch[:0]}
  for{
   select{
   case <-ctx.Done():
@@ -172,6 +172,7 @@ type Filter struct{
  From,To,Snapshot time.Time
  Keyword,Service,IP,Action,Review string
  ServiceID int64
+ GroupID int64
  RuleID int
  Offset,Limit int
 }
@@ -191,6 +192,7 @@ func(s *Store) filterWhere(ctx context.Context,f Filter)(string,[]any,error){
  if f.Action=="whitelist"{clauses=append(clauses,"whitelisted=1")}else if f.Action!=""{add("action=?",f.Action);clauses=append(clauses,"whitelisted=0")}
  if f.Review=="unreviewed"{add("review=?","")}else if f.Review!=""{if f.Review!="false_positive"&&f.Review!="confirmed_attack"{return "",nil,fmt.Errorf("invalid review")};add("review=?",f.Review)}
  if f.ServiceID>0{add("service_id=?",f.ServiceID)}
+ if f.GroupID>0{add("(service_id,domain,port,method,path,rule_ids,matches,action,whitelisted,policy_revision,COALESCE(would_block,-1))=(SELECT service_id,domain,port,method,path,rule_ids,matches,action,whitelisted,policy_revision,COALESCE(would_block,-1) FROM waf_events WHERE id=? AND service_id>0)",f.GroupID)}
  if f.RuleID>0{add("EXISTS (SELECT 1 FROM json_each(rule_ids) WHERE value=?)",f.RuleID)}
  if f.Service!=""{add("instr(lower(service || ' ' || domain),lower(?))>0",f.Service)}
  if f.Keyword!=""{add("instr(lower(service || ' ' || domain || ' ' || client_ip || ' ' || rule_ids || ' ' || category || ' ' || method || ' ' || path),lower(?))>0",f.Keyword)}

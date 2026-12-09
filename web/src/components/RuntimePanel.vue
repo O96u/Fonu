@@ -53,6 +53,14 @@ const uptime=computed(()=>{const n=sample.value?.uptime_seconds;if(n==null)retur
  <div class="runtime-pair"><span>运行时间</span><strong>{{uptime}}</strong></div>
  <div class="runtime-pair"><span>进程内存 RSS</span><strong>{{mb(sample?.rss_bytes)}}</strong></div>
  <div class="runtime-pair"><span>Go 堆内存</span><strong>{{mb(sample?.heap_bytes)}}</strong></div>
+ <details v-if="sample?.memory_detail" class="runtime-memory-detail"><summary>内存诊断</summary>
+  <div class="runtime-pair"><span>堆使用 / 空闲</span><strong>{{mb(sample.memory_detail.heap_inuse_bytes)}} / {{mb(sample.memory_detail.heap_idle_bytes)}}</strong></div>
+  <div class="runtime-pair"><span>堆已归还 / 栈占用</span><strong>{{mb(sample.memory_detail.heap_released_bytes)}} / {{mb(sample.memory_detail.stack_inuse_bytes)}}</strong></div>
+  <div class="runtime-pair"><span>Go 运行时 Sys</span><strong>{{mb(sample.memory_detail.go_sys_bytes)}}</strong></div>
+  <div class="runtime-pair"><span>堆对象 / GC 次数</span><strong>{{sample.memory_detail.go_objects}} / {{sample.memory_detail.gc_count}}</strong></div>
+  <small class="runtime-note">Go Sys、HeapInuse 等并非可相加的 RSS 分项。内存软限制不是进程 RSS 上限。</small>
+  <p v-if="sample.heap_profile_enabled"><a href="/api/runtime/heap-profile" download>下载堆分配诊断（pprof）</a><small class="runtime-note">仅在受信任环境分析，不公开诊断文件。</small></p>
+ </details>
  <div class="runtime-pair"><span>Fonu / Go 版本</span><strong>{{sample?.versions?.fonu || "—"}} / {{sample?.versions?.go || "—"}}</strong></div>
  <div class="runtime-pair"><span>Fonu CPU · 整机占比</span><strong>{{percent(processCPU.fonu??null)}}</strong></div>
  <div class="runtime-pair"><span>Goroutine / FD</span><strong>{{sample?.goroutines??"—"}} / {{sample?.processes?.fonu?.processes[0]?.fd_count??"—"}}</strong></div>

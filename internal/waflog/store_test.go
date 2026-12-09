@@ -123,3 +123,22 @@ func TestReviewAndDualScoreRoundTrip(t *testing.T){
  if ok,err:=s.SetReview(ctx,got.ID,"");err!=nil||!ok{t.Fatalf("reset %v %v",ok,err)}
  if CategoryForRules([]int{949110,942290})!="sql_injection"||CategoryForRules([]int{200009})!="parser"||CategoryForRules([]int{100123})!="custom"{t.Fatal("incorrect categories")}
 }
+
+func TestReviewGroupsAndAtomicBatch(t *testing.T){
+ ctx:=context.Background()
+ conn,err:=db.Open(filepath.Join(t.TempDir(),"groups.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
+ s:=New(conn,nil);yes:=true
+ event:=Event{ServiceID:7,Service:"Media",Domain:"example.test",Port:443,ClientIP:"192.0.2.1",Method:"GET",Path:"/api/[已隐藏]",RuleIDs:[]int{930130,949110},Matches:[]Match{{RuleID:930130,Name:"Restricted file access",Targets:[]Target{{Variable:"REQUEST_FILENAME"}}}},Action:"detect",WouldBlock:&yes,PolicyRevision:"v1"}
+ for i:=0;i<4;i++{e:=event;if i==2{e.PolicyRevision="v2"};if i==3{e.ServiceID=8};if !s.Record(e){t.Fatal("record")}}
+ if err=s.flush(ctx,[]Event{<-s.queue,<-s.queue,<-s.queue,<-s.queue});err!=nil{t.Fatal(err)}
+ groups,err:=s.ReviewGroups24h(ctx);if err!=nil||len(groups.Groups)!=3||groups.Groups[0].Count!=2||groups.Groups[0].WouldBlock!=2{t.Fatalf("groups %+v %v",groups,err)}
+ filter:=Filter{GroupID:groups.Groups[0].SampleID,Limit:20,From:groups.From,To:groups.To}
+ rows,_,err:=s.Query(ctx,filter);if err!=nil||len(rows)!=2{t.Fatalf("group members %+v %v",rows,err)}
+ ids:=[]int64{rows[0].ID,rows[1].ID}
+ if _,err=s.SetReviews(ctx,[]int64{ids[0],999999},"false_positive");err==nil{t.Fatal("partial update accepted")}
+ rows,_,err=s.Query(ctx,filter);if err!=nil||rows[0].Review!=""{t.Fatal("batch was not atomic")}
+ if n,err:=s.SetReviews(ctx,ids,"false_positive");err!=nil||n!=2{t.Fatalf("batch: %d %v",n,err)}
+ groups,err=s.ReviewGroups24h(ctx);if err!=nil||groups.Groups[0].FalsePositive!=2||groups.Groups[0].Unreviewed!=0{t.Fatalf("reviewed groups %+v %v",groups,err)}
+ if n,err:=s.CountFiltered(ctx,Filter{Review:"unreviewed"});err!=nil||n!=2{t.Fatalf("unrelated events changed %d %v",n,err)}
+}
