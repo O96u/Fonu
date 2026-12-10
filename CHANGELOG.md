@@ -1,5 +1,11 @@
 # Changelog
 
+## [v3.0.3-beta.1]
+
+- [完整发布说明](docs/releases/v3.0.3-beta.1.md)
+- OpenWrt / ImmortalWrt 原生安装包备份恢复安全预留由 64 MiB 降至 16 MiB，保留上传及解压空间检查（[#57](https://github.com/O96u/Fonu/issues/57)）。
+- 其他 Linux 构建保持 64 MiB；完善错误提示、边界测试及安装文档。
+
 ## [v3.0.2]
 
 - [完整发布说明](docs/releases/v3.0.2.md)
