@@ -35,4 +35,4 @@
 
 ## 历史记录
 
-v3.0.0 之前的 Beta、RC、开发阶段及 v1/v2 更新记录，详见 [完整历史 CHANGELOG](https://github.com/O96u/Fonu/blob/cd92fee54f195fe2a370b9bcf25536c5fed04cd1/CHANGELOG.md)。旧版文档与截图仍可在 [对应 Git 历史](https://github.com/O96u/Fonu/tree/cd92fee54f195fe2a370b9bcf25536c5fed04cd1/docs) 查阅；v2 维护记录见 [v2 分支](https://github.com/O96u/Fonu/blob/v2/CHANGELOG.md)。
+v3.0.0 之前的 Beta、RC、开发阶段及 v1/v2 更新记录，详见 [完整历史 CHANGELOG](https://github.com/O96u/Fonu/blob/cd92fee54f195fe2a370b9bcf25536c5fed04cd1/CHANGELOG.md)。旧版文档与截图仍可在 [对应 Git 历史](https://github.com/O96u/Fonu/tree/cd92fee54f195fe2a370b9bcf25536c5fed04cd1/docs) 查阅；v1 / v2 已停止维护，历史记录见 [v1 分支](https://github.com/O96u/Fonu/blob/v1/CHANGELOG.md) 与 [v2 分支](https://github.com/O96u/Fonu/blob/v2/CHANGELOG.md)；后续仅维护 v3。

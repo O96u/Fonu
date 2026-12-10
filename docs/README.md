@@ -1,6 +1,6 @@
 # Fonu 使用文档
 
-本目录面向当前 v3 正式版，安装包以 [GitHub 最新正式版](https://github.com/O96u/Fonu/releases/latest) 为准。v2 独立维护，旧版文档请查看对应分支或 Git 历史。
+本目录面向当前 v3 正式版，安装包以 [GitHub 最新正式版](https://github.com/O96u/Fonu/releases/latest) 为准。v1 / v2 已停止维护，不再提供功能更新、缺陷修复或安全更新；v3 是唯一维护主线。 旧版文档仅供历史查阅及迁移参考。
 
 ## 安装、升级与维护
 
@@ -30,7 +30,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [CI 与发布流程](ci-workflow.md) | 验证、构建与真实设备验收 |
-| [双版本维护](maintenance-branches.md) | 分支与发布策略 |
+| [版本维护策略](maintenance-branches.md) | v3 主线、旧版停止维护与发布策略 |
 | [UI 界面规范](ui-guidelines.md) | 界面与交互规范 |
 | [正式版发布说明](releases/) | 各正式版本变更 |
 | [CHANGELOG](../CHANGELOG.md) | 主线更新与历史记录 |

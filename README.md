@@ -27,7 +27,8 @@
   </strong>
 </p>
 
-<p align="center">v3 为当前正式版主线，v2 继续在 <a href="https://github.com/O96u/Fonu/tree/v2">维护分支</a> 独立维护。</p>
+<p align="center"><strong>v3 为唯一维护主线，v1 / v2 已停止维护。</strong> 旧版仅供历史查阅，建议备份后迁移至 v3。</p>
+<p align="center"><a href="docs/maintenance-branches.md">版本维护策略</a> · <a href="docs/v3-upgrade.md">旧版迁移指南</a></p>
 
 <h2 align="center">功能特性</h2>
 
@@ -111,7 +112,7 @@
 
 ### Docker 部署
 
-> 正式版 Docker 镜像统一使用 `muxui/fonu:latest`，自动匹配 x86_64 / ARM64；也可固定具体正式版本号。若需继续使用 v2，请在拉取镜像前改为 `muxui/fonu:v2.0` 或具体 v2 版本。跨大版本升级前请先备份并阅读升级指南。
+> 正式版 Docker 镜像统一使用 `muxui/fonu:latest`，自动匹配 x86_64 / ARM64；也可固定具体 v3 正式版本号。v1 / v2 已停止维护；旧镜像标签仅供历史恢复，不建议继续用于生产环境。跨大版本升级前请先备份并阅读 [升级指南](docs/v3-upgrade.md)，不要直接拉取 latest 覆盖旧实例。
 
 #### Docker Compose（推荐）
 
