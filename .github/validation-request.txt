@@ -1,1 +1,1 @@
-Validate ACME job status route and updated WAF REST / collapsed editor regression tests
+Validate admin access settings browser flow and account layout

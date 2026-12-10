@@ -25,6 +25,8 @@ try {
  let fail=false
  let accountName='admin',accountFail=true
  const accountWrites=[]
+ let adminAccess={lan_only:false,allowed:[],trusted_proxies:[]}
+ const adminAccessWrites=[]
  let geoData={ipv4:{ready:true,size:1000000,source:'official',format:'open',district:false},ipv6:{ready:true,size:2000000,source:'official',format:'open',district:false},updating:false}
  let xdbData=structuredClone(geoData)
  let geoProviderFailure=true
@@ -44,6 +46,13 @@ try {
    const body=route.request().postDataJSON();accountWrites.push(body)
    if(accountFail)return route.fulfill({status:400,json:{error:'当前密码不正确'}})
    accountName=body.new_username||accountName;data={username:accountName,relogin:!!body.new_password}
+  }
+  else if(url.pathname==='/api/settings/admin-access'){
+   if(route.request().method()==='PUT'){
+    const body=route.request().postDataJSON();adminAccessWrites.push(body)
+    adminAccess=structuredClone(body)
+   }
+   data={config:adminAccess,peer:'192.168.1.10',client:'192.168.1.10'}
   }
   else if(url.pathname==='/api/version')data={version:'2.0.0-beta.42'}
    else if(url.pathname==='/api/credentials/status')data={items:[{module:'frp',label:'FRP 认证 Token',state:'invalid'},{module:'notify',label:'Telegram Token',state:'valid'}],valid:1,invalid:1}
@@ -464,7 +473,29 @@ try {
  const account=page.getByTestId('account-workspace')
  const username=account.getByRole('textbox',{name:'登录用户名',exact:true})
  await page.waitForFunction(()=>document.querySelector('[aria-label="登录用户名"]')?.placeholder==='admin')
- assert.equal(await account.locator('.fonu-card').count(),1)
+ assert.equal(await account.locator('.fonu-card').count(),2)
+ const adminCard=account.locator('.fonu-card').filter({has:page.getByText('后台访问控制',{exact:true})})
+ const lanOnly=adminCard.getByTestId('admin-access-lan-only')
+ const adminSave=adminCard.getByRole('button',{name:'保存访问控制',exact:true})
+ await lanOnly.waitFor()
+ assert.equal(await lanOnly.getAttribute('aria-checked'),'false')
+ assert.equal(await adminSave.isDisabled(),true)
+ await lanOnly.click()
+ const allowed=adminCard.getByPlaceholder('每行一个地址，例如 100.64.0.0/10',{exact:true})
+ await allowed.fill('100.64.0.0/10')
+ await adminCard.getByRole('button',{name:'取消修改',exact:true}).click()
+ assert.equal(await lanOnly.getAttribute('aria-checked'),'false')
+ await lanOnly.click()
+ await allowed.fill('100.64.0.0/10')
+ await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/settings/admin-access'&&r.request().method()==='PUT'&&r.status()===200),adminSave.click()])
+ assert.deepEqual(adminAccessWrites.at(-1),{lan_only:true,allowed:['100.64.0.0/10'],trusted_proxies:[]})
+ await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent?.trim()==='保存访问控制'&&b.disabled))
+ assert.equal(await lanOnly.getAttribute('aria-checked'),'true')
+ await page.reload()
+ await lanOnly.waitFor()
+ assert.equal(await lanOnly.getAttribute('aria-checked'),'true')
+ assert.equal(await allowed.inputValue(),'100.64.0.0/10')
+ await page.waitForFunction(()=>document.querySelector('[aria-label="登录用户名"]')?.placeholder==='admin')
  assert.equal(await username.inputValue(),'')
  await username.fill('new-admin')
  assert.equal(await save.isDisabled(),true)
