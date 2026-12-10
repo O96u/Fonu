@@ -4,6 +4,10 @@
 
 <h1 align="center">Fonu</h1>
 
+> **停止维护（EOL）：** 本分支为 v1 历史版本，不再提供功能更新、缺陷修复或安全更新。v3 是唯一维护主线。以下内容仅供历史查阅与数据恢复，不建议新安装或继续公网部署。请先备份，再参考 [v3 升级指南](https://github.com/O96u/Fonu/blob/v3/docs/v3-upgrade.md)；v1 直升 v3 尚未充分验证。
+>
+> [当前主线](https://github.com/O96u/Fonu/tree/v3) · [最新正式版](https://github.com/O96u/Fonu/releases/latest)
+
 <p align="center"><strong>让 NAS 访问更简单</strong></p>
 
 <p align="center">
@@ -12,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/O96u/Fonu/releases/latest"><img src="https://img.shields.io/github/v/release/O96u/Fonu?style=flat-square&label=release" alt="Latest release" /></a>
+  <img src="https://img.shields.io/badge/v1-EOL-lightgrey" alt="v1 已停止维护" />
   <a href="https://hub.docker.com/r/muxui/fonu"><img src="https://img.shields.io/docker/v/muxui/fonu?sort=semver&style=flat-square&logo=docker&logoColor=white" alt="Docker Hub" /></a>
   <img src="https://img.shields.io/badge/目标平台-飞牛_fnOS-22c55e?style=flat-square" alt="飞牛 fnOS" />
   <img src="https://img.shields.io/badge/其他环境-未测试-94a3b8?style=flat-square" alt="其他环境未测试" />
@@ -132,7 +136,7 @@
 
 ## 部署
 
-当前稳定版见 [GitHub Releases](https://github.com/O96u/Fonu/releases)（含 **v1.3.11** 的 amd64 / arm64 `.fpk` 与 Docker 镜像）。变更说明见 [CHANGELOG.md](CHANGELOG.md)。
+历史版本见 [GitHub Releases](https://github.com/O96u/Fonu/releases)（含 **v1.3.11** 的 amd64 / arm64 `.fpk` 与 Docker 镜像）。变更说明见 [CHANGELOG.md](CHANGELOG.md)。
 
 Docker 镜像：[hub.docker.com/r/muxui/fonu](https://hub.docker.com/r/muxui/fonu)
 
@@ -156,7 +160,9 @@ Docker 镜像：[hub.docker.com/r/muxui/fonu](https://hub.docker.com/r/muxui/fon
 - 证书 **目录映射** 若要在文件管理器可见：目标填 **应用文件 / fonu/certs** 对应的 Linux 绝对路径，或在应用设置 **访问权限** 中添加文件夹；勿填 `/etc/...` 或飞牛系统证书目录
 - 更完整的 FPK 说明、Docker 迁移、证书映射步骤：[packaging/fonu-fpk/README.md](packaging/fonu-fpk/README.md)
 
-### 快速部署 · Docker · Host 模式
+### 历史部署参考 · Docker · Host 模式
+
+`latest` 已指向 v3，旧版恢复请核对原镜像的固定版本标签，不要直接使用 latest。以下以历史 v1.3.11 为例。
 
 飞牛系统已占用 **80/443**，使用 **host 网络** + **高位反代端口**，避免与系统 Nginx 冲突。
 
@@ -166,7 +172,7 @@ docker run -d \
   --net=host \
   -v ./data:/data \
   --restart unless-stopped \
-  muxui/fonu:latest
+  muxui/fonu:1.3.11
 ```
 
 | 入口               | 地址                    |
@@ -179,7 +185,9 @@ docker run -d \
 - 飞牛系统已占用 80/443，容器默认反代端口为 `18080`、`9443`，可通过环境变量修改
 
 <details>
-<summary>Docker Compose（host 模式，与快速部署一致）</summary>
+<summary>Docker Compose（历史恢复参考）</summary>
+
+执行前请检查 Compose 镜像配置并固定为备份对应的历史版本，不要使用 latest。
 
 ```bash
 FONU_SESSION_SECRET=your-secret docker compose up -d
@@ -206,7 +214,7 @@ docker run -d \
   -e FONU_TLS_CERT_FILE=/console-tls/fullchain.pem \
   -e FONU_TLS_KEY_FILE=/console-tls/privkey.pem \
   --restart unless-stopped \
-  muxui/fonu:latest
+  muxui/fonu:1.3.11
 ```
 
 使用 Compose 时，在原有 `volumes` 列表中增加 `./console-tls:/console-tls:ro`，并在 `.env` 中设置：
