@@ -24,6 +24,7 @@ type CustomWAFRule struct {
 type WAFProfile struct {
 	ID string `json:"id"`
 	Name string `json:"name"`
+ Scene string `json:"scene,omitempty"` // UI scenario metadata, never an enforcement input.
 	DisabledFiles []string `json:"disabled_files"`
  DetectOnlyRules []int `json:"detect_only_rules,omitempty"` // Explicitly audited CRS score-only overrides.
 	CustomRules []CustomWAFRule `json:"custom_rules,omitempty"`
@@ -72,6 +73,7 @@ func (s WAFProfiles) Validate() error {
         if err:=p.HTTPPolicy.Validate();err!=nil{return err}
 		if p.ID==""||ValidateWAFProfileID(p.ID)!=nil||seen[p.ID] {return fmt.Errorf("规则组 ID 无效或重复")}
 		seen[p.ID]=true
+		switch p.Scene {case "", "web","nas","api","upload","webdav","custom": default:return fmt.Errorf("无效应用场景")}
 		if strings.TrimSpace(p.Name)==""||len([]rune(p.Name))>60 {return fmt.Errorf("规则组名称必须为 1–60 字符")}
 		if p.Paranoia<1||p.Paranoia>4||p.InboundThreshold<1||p.InboundThreshold>20 {return fmt.Errorf("防护等级或入站阈值超出范围")}
 		if p.DetectionLevel()<p.Paranoia||p.DetectionLevel()>4{return fmt.Errorf("检测防护等级不得低于拦截防护等级，且最多 PL4")}
