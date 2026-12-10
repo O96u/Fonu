@@ -80,6 +80,9 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	}
 	cfg.SessionSecret = key
 	
+	// An absent database is a fresh installation; upgrades retain their access behavior.
+ _,statErr:=os.Stat(cfg.DBPath())
+ freshDatabase:=os.IsNotExist(statErr)
 	conn, err := db.Open(cfg.DBPath())
 	if err != nil {
 		return nil, err
@@ -108,6 +111,9 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	}
 	proxyStore := proxy.NewStore(conn)
 	settingsStore := settings.NewStore(conn)
+ if freshDatabase{
+  if err:=settingsStore.Set(context.Background(),settings.KeyAdminAccess,`{"lan_only":true,"allowed":[],"trusted_proxies":[]}`);err!=nil{conn.Close();return nil,fmt.Errorf("initialize admin access: %w",err)}
+ }
 	ddnsStore := ddns.NewStore(conn)
 	certStore := certificate.NewStore(conn, secretBox)
 	if err := certStore.MigrateExportSecrets(context.Background()); err != nil {

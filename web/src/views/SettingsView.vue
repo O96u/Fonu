@@ -79,6 +79,25 @@
             <p v-if="passwordMismatch" class="account-error" role="alert">两次输入的新密码不一致</p>
             <p class="field-hint">用户名和新密码留空则保持原值；修改密码后需重新登录。</p>
           </FonuCard>
+          <FonuCard title="后台访问控制" subtitle="仅限制管理后台及管理 API，不影响对外反代服务">
+            <n-spin :show="adminAccessLoading">
+              <n-alert v-if="adminAccessError" type="error" :bordered="false">{{adminAccessError}} <n-button text @click="loadAdminAccess">重试读取</n-button></n-alert>
+              <template v-else-if="adminAccessLoaded">
+                <div class="form-switch-row">
+                  <div><div class="form-switch-row__label">禁止外网访问后台</div><div class="form-switch-row__hint">允许本机、IPv4 私有网段、IPv6 ULA 及额外指定地址。</div></div>
+                  <n-switch v-model:value="adminAccessLANOnly" :disabled="adminAccessSaving" aria-label="禁止外网访问后台" data-testid="admin-access-lan-only"/>
+                </div>
+                <div v-if="adminAccessLANOnly" class="settings-fields">
+                  <div class="settings-field"><div class="settings-field__label">额外允许的 IP / CIDR</div><n-input v-model:value="adminAccessAllowed" type="textarea" :rows="3" placeholder="每行一个地址，例如 100.64.0.0/10" :disabled="adminAccessSaving"/><p class="field-hint">用于 VPN、Tailscale 或指定公网管理地址。仅填写你信任的管理来源。</p></div>
+                  <div class="settings-field"><div class="settings-field__label">可信反向代理 IP（可选）</div><n-input v-model:value="adminAccessProxies" type="textarea" :rows="2" placeholder="每行一个代理 IP，例如 192.168.1.2" :disabled="adminAccessSaving"/><p class="field-hint">仅填写实际连接后台的代理 IP，不支持 CIDR。代理必须正确覆盖或追加 X-Forwarded-For，并限制绕过代理的访问。直接访问无需填写。</p></div>
+                </div>
+                <n-alert v-if="adminAccessLANOnly" type="warning" :bordered="false">通过反代、容器端口映射或 NAT 访问时，必须确认真实来源可辨识。转发设备若隐藏来源地址，Fonu 无法区分公网与内网，请同时使用防火墙限制管理端口。</n-alert>
+                <p class="field-hint">当前连接地址：{{adminAccessPeer||'未知'}}；识别的客户端：{{adminAccessClient||'未知'}}。{{adminAccessSourceWarning}}</p>
+                <p class="field-hint">保存前将检查当前连接是否仍被允许。误锁时可在本机停止服务，用相同数据目录运行 fonu --reset-admin-access 恢复，再重新启动。</p>
+                <div class="admin-access-actions"><n-button :disabled="!adminAccessDirty||adminAccessSaving" @click="resetAdminAccessDraft">取消修改</n-button><n-button type="primary" :loading="adminAccessSaving" :disabled="!adminAccessDirty||saving||restoring" @click="saveAdminAccess">保存访问控制</n-button></div>
+              </template>
+            </n-spin>
+          </FonuCard>
         </div>
         <div v-else-if="settingsTab==='notify'" class="settings-grid settings-grid--single notify-workspace">
           <nav class="notify-subnav" aria-label="通知管理分类"><button v-for="item in notifySections" :key="item.key" type="button" :data-testid="'notify-section-'+item.key" :aria-current="notifySection===item.key?'page':undefined" :class="{'is-active':notifySection===item.key}" :disabled="notifyTesting||saving" @click="switchNotifySection(item.key)"><span class="notify-subnav-label">{{item.label}}</span><span v-if="item.key==='push'&&dirtyGroups.notify" class="notify-subnav-dirty" role="img" aria-label="未保存修改" title="未保存修改"/></button></nav>
@@ -666,7 +685,7 @@ const route = useRoute()
 
 const categories = [
  {key:'general',label:'常规设置',icon:SettingsOutline,description:'界面外观、时区与自动任务'},
- {key:'account',label:'账户安全',icon:ShieldCheckmarkOutline,description:'管理员用户名与密码'},
+ {key:'account',label:'账户安全',icon:ShieldCheckmarkOutline,description:'管理员账号与后台访问控制'},
  {key:'notify',label:'通知管理',icon:NotificationsOutline,description:'站内消息、推送设置与发送结果'},
  {key:'acme',label:'ACME 证书',icon:LockClosedOutline,description:'自动续签、DNS 验证及 CA 凭据'},
  {key:'logs',label:'数据管理',icon:StatsChartOutline,description:'数据保留、访问统计与 IP 数据'},
@@ -685,6 +704,24 @@ const saving = ref(false)
 const loading = ref(false)
 const pageError = ref('')
 const adminUsername = ref('')
+const adminAccessLANOnly=ref(false)
+const adminAccessAllowed=ref('')
+const adminAccessProxies=ref('')
+const adminAccessPeer=ref('')
+const adminAccessClient=ref('')
+const adminAccessSourceWarning=ref('')
+const adminAccessLoaded=ref(false)
+const adminAccessLoading=ref(false)
+const adminAccessSaving=ref(false)
+const adminAccessError=ref('')
+const adminAccessBaseline=ref('')
+function adminAccessDraft(){const split=(v:string)=>v.split(/[\n,，]+/).map(x=>x.trim()).filter(Boolean);return {lan_only:adminAccessLANOnly.value,allowed:split(adminAccessAllowed.value),trusted_proxies:split(adminAccessProxies.value)}}
+const adminAccessDirty=computed(()=>adminAccessLoaded.value&&JSON.stringify(adminAccessDraft())!==adminAccessBaseline.value)
+function applyAdminAccessConfig(cfg:import('../api/client').AdminAccessConfig){adminAccessLANOnly.value=cfg.lan_only;adminAccessAllowed.value=(cfg.allowed||[]).join('\n');adminAccessProxies.value=(cfg.trusted_proxies||[]).join('\n')}
+function applyAdminAccessInfo(info:import('../api/client').AdminAccessInfo){applyAdminAccessConfig(info.config);adminAccessPeer.value=info.peer;adminAccessClient.value=info.client;adminAccessSourceWarning.value=info.source_warning||'';adminAccessBaseline.value=JSON.stringify(adminAccessDraft());adminAccessLoaded.value=true}
+function resetAdminAccessDraft(){if(adminAccessBaseline.value)applyAdminAccessConfig(JSON.parse(adminAccessBaseline.value))}
+async function loadAdminAccess(){if(adminAccessLoading.value||adminAccessSaving.value)return;adminAccessLoading.value=true;adminAccessError.value='';try{applyAdminAccessInfo(await api.getAdminAccess())}catch(error){adminAccessError.value=error instanceof Error?error.message:'读取后台访问策略失败'}finally{adminAccessLoading.value=false}}
+async function saveAdminAccess(){if(!adminAccessDirty.value||adminAccessSaving.value||saving.value)return;adminAccessSaving.value=true;try{applyAdminAccessInfo(await api.saveAdminAccess(adminAccessDraft()));message.success('后台访问控制已保存')}catch(error){message.error(error instanceof Error?error.message:'保存失败')}finally{adminAccessSaving.value=false}}
 const accountForm = reactive({new_username:'',current_password:'',new_password:'',confirm_password:''})
 const usernameChanged=computed(()=>!!accountForm.new_username.trim()&&accountForm.new_username.trim()!==adminUsername.value)
 const passwordMismatch=computed(()=>!!accountForm.confirm_password&&accountForm.new_password!==accountForm.confirm_password)
@@ -718,7 +755,7 @@ const categoryDescription=computed(()=>categories.find(c=>c.key===settingsTab.va
 const currentCanSave=computed(()=>settingsTab.value==='account'||(settingsTab.value==='notify'?notifySection.value==='push':saveGroups.includes(settingsTab.value as SettingsGroup)))
 const dirtyGroups=computed<Record<string,boolean>>(()=>({...Object.fromEntries(saveGroups.map(group=>[group,initialized.value && JSON.stringify(groupPayload(group))!==JSON.stringify(baseline.value[group]) ])),account:initialized.value&&accountDirty.value}))
 const currentDirty=computed(()=>Boolean(dirtyGroups.value[settingsTab.value]))
-const anyDirty=computed(()=>Object.values(dirtyGroups.value).some(Boolean))
+const anyDirty=computed(()=>Object.values(dirtyGroups.value).some(Boolean)||adminAccessDirty.value)
 function switchTab(tab:string){if(saving.value||restoring.value||geoProviderBusy.value)return;settingsTab.value=tab;if(tab==='notify')notifySection.value='inbox';void router.replace({name:'settings',query:{tab,...(tab==='notify'?{section:'inbox'}:{})}})}
 const notifyType = ref<NotifyType>('')
 const selectedNotifyType=ref<NotifyType>('webhook')
@@ -1514,6 +1551,7 @@ let adminLoaded=false,adminLoading=false,disposed=false
 async function loadCategory(tab:string){
  if(disposed||!initialized.value)return
  if(tab==='logs')void loadGeoDB()
+ if(tab==='account'&&!adminAccessLoaded.value)void loadAdminAccess()
  if(tab==='account'&&!adminLoaded&&!adminLoading){
   adminLoading=true
   try{await loadAdminUsername();adminLoaded=true}
@@ -1524,7 +1562,7 @@ async function loadCategory(tab:string){
 watch(settingsTab,tab=>{void loadCategory(tab)})
 watch(() => route.query.tab, applySettingsTab)
 watch(() => [route.query.tab,route.query.section],applyNotifySection)
-onBeforeRouteLeave(()=>{if(saving.value||restoring.value||geoProviderBusy.value)return false;if(!initialized.value||(!anyDirty.value&&!providerDirty.value))return true;return new Promise<boolean>(resolve=>dialog.warning({title:'离开系统设置？',content:'尚有未保存的设置，离开后将丢失草稿。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>{if(dirtyGroups.value.general)setThemeMode(savedSettings.value.theme||'system');resolve(true)},onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))})
+onBeforeRouteLeave(()=>{if(saving.value||restoring.value||geoProviderBusy.value||adminAccessSaving.value)return false;if(!initialized.value||(!anyDirty.value&&!providerDirty.value))return true;return new Promise<boolean>(resolve=>dialog.warning({title:'离开系统设置？',content:'尚有未保存的设置，离开后将丢失草稿。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>{if(dirtyGroups.value.general)setThemeMode(savedSettings.value.theme||'system');resolve(true)},onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))})
 
 onMounted(() => {
   applySettingsTab(route.query.tab)
@@ -1535,7 +1573,7 @@ onMounted(() => {
 
 <style scoped src="./settingsWorkspace.css"/>
 <style scoped>
-.account-workspace{width:100%;min-width:0;container-type:inline-size}
+.account-workspace{width:100%;min-width:0;container-type:inline-size;display:grid;gap:16px}.admin-access-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px}
 .account-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;min-width:0;max-width:820px}
 .account-error{color:var(--fonu-error);font-size:12px;margin:8px 0 0}
 @container(max-width:480px){.account-fields{grid-template-columns:minmax(0,1fr)}}

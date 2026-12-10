@@ -47,7 +47,12 @@ func NewRouter(deps Deps) http.Handler {
 		mux.Handle(pattern, RequireAuth(deps.Auth)(http.HandlerFunc(handler)))
 	}
 
-	protect("POST /api/auth/password", r.authHandler.ChangePassword)
+	if deps.Settings!=nil{
+  adminAccess:=newAdminAccessHandler(deps.Settings)
+  protect("GET /api/settings/admin-access",adminAccess.Get)
+  protect("PUT /api/settings/admin-access",adminAccess.Put)
+ }
+ protect("POST /api/auth/password", r.authHandler.ChangePassword)
 	protect("POST /api/auth/username", r.authHandler.ChangeUsername)
 	protect("PUT /api/auth/account", r.authHandler.UpdateAccount)
 	protect("GET /api/status", r.statusHandler.Get)
@@ -266,7 +271,7 @@ func NewRouter(deps Deps) http.Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return loggingMiddleware(logger, protectRequests(SessionMiddleware(deps.Auth)(mux)))
+	return loggingMiddleware(logger, restrictAdminAccess(deps.Settings, protectRequests(SessionMiddleware(deps.Auth)(mux))))
 }
 
 type Router struct {

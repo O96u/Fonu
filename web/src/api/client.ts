@@ -106,6 +106,9 @@ async function requestWithSignal<T>(path: string, init?: RequestInit, signal?: A
   return (await response.json()) as T
 }
 
+export interface AdminAccessConfig {lan_only:boolean;allowed:string[];trusted_proxies:string[]}
+export interface AdminAccessInfo {config:AdminAccessConfig;peer:string;client:string;source_warning?:string}
+
 export interface DDNSNetworkConfig {
   ipv4_method?: 'auto' | 'nic' | 'http'
   ipv6_method?: 'auto' | 'nic' | 'http'
@@ -463,6 +466,8 @@ export const api = {
     ),
 
   getSettings: () => request<SettingsMap>('/api/settings'),
+  getAdminAccess:()=>request<AdminAccessInfo>('/api/settings/admin-access'),
+  saveAdminAccess:(config:AdminAccessConfig)=>request<AdminAccessInfo>('/api/settings/admin-access',{method:'PUT',body:JSON.stringify(config)}),
   saveSettings: (payload: SettingsMap) =>
     request<SettingsMap>('/api/settings', { method: 'PUT', body: JSON.stringify(payload) }),
   getGeoPolicyStatus: () => request<GeoPolicyStatus>('/api/settings/geo/policy'),

@@ -14,6 +14,8 @@ import (
 
 	"github.com/fonu/fonu/internal/app"
 	"github.com/fonu/fonu/internal/config"
+ "github.com/fonu/fonu/internal/db"
+ "github.com/fonu/fonu/internal/settings"
 )
 
 //go:embed all:web/dist
@@ -21,6 +23,14 @@ var webDist embed.FS
 
 func main() {
 	cfg := config.Load()
+ if len(os.Args)==2&&os.Args[1]=="--reset-admin-access"{
+  if _,err:=os.Stat(cfg.DBPath());err!=nil{log.Fatalf("locate existing database: %v",err)}
+  conn,err:=db.Open(cfg.DBPath());if err!=nil{log.Fatalf("open database: %v",err)}
+  defer conn.Close()
+  if err:=settings.NewStore(conn).Set(context.Background(),settings.KeyAdminAccess,`{"lan_only":false,"allowed":[],"trusted_proxies":[]}`);err!=nil{log.Fatalf("reset admin access: %v",err)}
+  log.Print("后台访问限制已重置，仍需管理员登录；请先隔离公网入口并尽快重新启用限制")
+  return
+ }
 	migrationsDir, err := app.ResolveMigrationsDir()
 	if err != nil {
 		log.Fatalf("resolve migrations: %v", err)

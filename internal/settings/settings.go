@@ -8,6 +8,7 @@ import (
 )
 
 const (
+	KeyAdminAccess = "admin_access_json"
 	KeyTheme                        = "theme"
 	KeyTimezone                     = "timezone"
 	KeyLogRetentionDays             = "log_retention_days"

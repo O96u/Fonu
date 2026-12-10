@@ -1,1 +1,1 @@
-Validate certificate task recovery and context-aware DNS propagation
+Validate management listener LAN-only policy, proxy trust and lockout prevention
