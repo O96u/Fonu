@@ -2,6 +2,7 @@ package acme
 
 import (
 	"context"
+	"time"
 	"fmt"
 
 	"github.com/go-acme/lego/v4/challenge"
@@ -11,11 +12,12 @@ import (
 )
 
 type alidnsDNS struct {
+	ctx context.Context
 	provider *ddns.AliDNS
 	cred     ddns.Credentials
 }
 
-func newAliDNSDNSProvider(cred ddns.Credentials) (challenge.Provider, error) {
+func newAliDNSDNSProvider(cred ddns.Credentials, contexts ...context.Context) (challenge.Provider, error) {
 	if err := cred.Validate("alidns"); err != nil {
 		return nil, err
 	}
@@ -23,6 +25,7 @@ func newAliDNSDNSProvider(cred ddns.Credentials) (challenge.Provider, error) {
 		return nil, fmt.Errorf("请先在 DDNS 页面配置阿里云 AccessKey")
 	}
 	return &alidnsDNS{
+		ctx: dnsJobContext(contexts),
 		provider: ddns.NewAliDNS(),
 		cred:     cred,
 	}, nil
@@ -31,11 +34,16 @@ func newAliDNSDNSProvider(cred ddns.Credentials) (challenge.Provider, error) {
 func (p *alidnsDNS) Present(domain, _ string, keyAuth string) error {
 	info := dns01.GetChallengeInfo(domain, keyAuth)
 	fqdn := dns01.UnFqdn(info.EffectiveFQDN)
-	return p.provider.UpsertTXTRecord(context.Background(), p.cred, fqdn, info.Value)
+	ctx, cancel := context.WithTimeout(p.ctx, 30*time.Second)
+	defer cancel()
+	return p.provider.UpsertTXTRecord(ctx, p.cred, fqdn, info.Value)
 }
 
 func (p *alidnsDNS) CleanUp(domain, _ string, keyAuth string) error {
 	info := dns01.GetChallengeInfo(domain, keyAuth)
 	fqdn := dns01.UnFqdn(info.EffectiveFQDN)
-	return p.provider.DeleteTXTRecord(context.Background(), p.cred, fqdn, info.Value)
+	// Cleanup must still run after cancellation, with its own bounded deadline.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return p.provider.DeleteTXTRecord(ctx, p.cred, fqdn, info.Value)
 }

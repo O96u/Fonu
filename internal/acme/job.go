@@ -30,7 +30,15 @@ type JobDonePayload struct {
 	ExpiresAt string `json:"expires_at,omitempty"`
 }
 
+type JobSnapshot struct {
+ ID string `json:"id"`
+ StartedAt time.Time `json:"started_at"`
+ Done bool `json:"done"`
+ Events []JobEvent `json:"events"`
+}
+
 type Job struct {
+ startedAt time.Time
 	id     string
 	mu     sync.Mutex
 	events []JobEvent
@@ -51,6 +59,7 @@ func NewJobManager() *JobManager {
 func (m *JobManager) Create() *Job {
 	job := &Job{
 		id:      fmt.Sprintf("%d", time.Now().UnixNano()),
+ startedAt: time.Now().UTC(),
 		waiters: map[chan JobEvent]struct{}{},
 	}
 	m.mu.Lock()
@@ -84,6 +93,10 @@ func (m *JobManager) Get(id string) *Job {
 	}
 	m.mu.Unlock()
 	return job
+}
+
+func (j *Job) Snapshot() JobSnapshot {
+ j.mu.Lock();defer j.mu.Unlock();return JobSnapshot{ID:j.id,StartedAt:j.startedAt,Done:j.done,Events:append([]JobEvent{},j.events...)}
 }
 
 func (j *Job) ID() string {
@@ -152,8 +165,11 @@ func (m *JobManager) Stream(ctx context.Context, w http.ResponseWriter, id strin
 		}
 	}
 
+	 heartbeat:=time.NewTicker(15*time.Second);defer heartbeat.Stop()
 	for {
 		select {
+  case <-heartbeat.C:
+   if _,err:=io.WriteString(w,": heartbeat\n\n");err!=nil{return err};if err:=flush();err!=nil{return err}
 		case <-ctx.Done():
 			return ctx.Err()
 		case ev, ok := <-ch:

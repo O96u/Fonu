@@ -54,6 +54,7 @@ func (h *CertHandler) Options(w http.ResponseWriter, r *http.Request) {
 
 func (h *CertHandler) Apply(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+ ReplaceDomain string `json:"replace_domain"`
 		AutoRenew *bool `json:"auto_renew"`
 		Domain         string                 `json:"domain"`
 		DNSZone        string                 `json:"dns_zone"`
@@ -77,6 +78,7 @@ func (h *CertHandler) Apply(w http.ResponseWriter, r *http.Request) {
 	}
 	jobID, err := h.svc.StartApply(r.Context(), domains, req.CA, req.Email, acme.ApplyOptions{
 		AutoRenew: req.AutoRenew,
+ ReplaceDomain:strings.TrimSpace(req.ReplaceDomain),
 		DDNSConfigID:   req.DDNSConfigID,
 		InlineDNS:      req.DNS,
 		SaveDNSProfile: req.SaveDNSProfile,
@@ -90,6 +92,17 @@ func (h *CertHandler) Apply(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, map[string]string{"job_id": jobID})
 }
 
+func (h *CertHandler) ActiveApplyJob(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store");writeJSON(w,200,map[string]string{"job_id":h.svc.ActiveApplyJob()})
+}
+func (h *CertHandler) ApplyJobStatus(w http.ResponseWriter,r *http.Request){
+ status,ok:=h.svc.ApplyJobStatus(r.PathValue("id"));if !ok{writeError(r,w,404,"任务不存在或已过期");return}
+ w.Header().Set("Cache-Control","no-store");writeJSON(w,200,status)
+}
+func (h *CertHandler) CancelApplyJob(w http.ResponseWriter,r *http.Request){
+ if !h.svc.CancelApplyJob(r.PathValue("id")){writeError(r,w,409,"任务已结束或不存在，请刷新状态");return}
+ writeJSON(w,200,map[string]bool{"ok":true})
+}
 func (h *CertHandler) ApplyJobStream(w http.ResponseWriter, r *http.Request) {
 	jobID := strings.TrimSpace(r.PathValue("id"))
 	if jobID == "" {

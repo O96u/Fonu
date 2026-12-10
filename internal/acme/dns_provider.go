@@ -2,6 +2,7 @@ package acme
 
 import (
 	"fmt"
+	"context"
 	"strings"
 	"time"
 
@@ -12,24 +13,28 @@ import (
 	"github.com/fonu/fonu/internal/ddns"
 )
 
-func newDNS01Provider(provider string, cred ddns.Credentials) (challenge.Provider, error) {
+func dnsJobContext(contexts []context.Context) context.Context {
+	if len(contexts)>0 && contexts[0]!=nil { return contexts[0] }; return context.Background()
+}
+
+func newDNS01Provider(provider string, cred ddns.Credentials, contexts ...context.Context) (challenge.Provider, error) {
 	switch provider {
 	case "dnspod":
-		return newDNSPodDNSProvider(cred)
+		return newDNSPodDNSProvider(cred, contexts...)
 	case "alidns":
-		return newAliDNSDNSProvider(cred)
+		return newAliDNSDNSProvider(cred, contexts...)
 	case "tencentcloud":
-		return newTencentCloudDNSProvider(cred)
+		return newTencentCloudDNSProvider(cred, contexts...)
 	case "volcengine":
-		return newVolcengineDNSProvider(cred)
+		return newVolcengineDNSProvider(cred, contexts...)
 	case "huaweicloud":
-		return newHuaweiCloudDNSProvider(cred)
+		return newHuaweiCloudDNSProvider(cred, contexts...)
 	case "baiducloud":
-		return newBaiduCloudDNSProvider(cred)
+		return newBaiduCloudDNSProvider(cred, contexts...)
 	case "dnshe":
-		return newDNSHEDNSProvider(cred)
+		return newDNSHEDNSProvider(cred, contexts...)
 	default:
-		return newCloudflareDNSProvider(cred)
+		return newCloudflareDNSProvider(cred, contexts...)
 	}
 }
 

@@ -9,6 +9,8 @@ import (
  "crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
+	"net"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -50,6 +52,8 @@ type Service struct {
  applyClosed bool
  applyCancel context.CancelFunc
  applyDone chan struct{}
+ applyJobID string
+ applyCooldown map[string]time.Time
 
 }
 
@@ -82,6 +86,7 @@ func (s *Service) Get(ctx context.Context, domain string) (certstore.Record, err
 }
 
 type ApplyOptions struct {
+ ReplaceDomain string
 	AutoRenew *bool
 	DDNSConfigID   int64
 	InlineDNS      InlineDNS
@@ -108,7 +113,7 @@ func (s *Service) StartApply(ctx context.Context, domains []string, ca, email st
  done:=make(chan struct{})
  s.applyCancel,s.applyDone=cancel,done
  s.applyMu.Unlock()
- finish:=func(){cancel();s.applyMu.Lock();s.applyCancel=nil;s.applyDone=nil;close(done);s.operationMu.Unlock();s.applyMu.Unlock()}
+ finish:=func(){cancel();s.applyMu.Lock();s.applyCancel=nil;s.applyDone=nil;s.applyJobID="";close(done);s.operationMu.Unlock();s.applyMu.Unlock()}
  launched:=false
  defer func(){if !launched{finish()}}()
  // Request cancellation applies to preparation only; the accepted job survives navigation.
@@ -120,8 +125,23 @@ func (s *Service) StartApply(ctx context.Context, domains []string, ca, email st
 	if err != nil {
 		return "", err
 	}
- if err=s.store.CheckApplyConflict(ctx,primary,domains);err!=nil{return "",err}
- opts.Export,err=s.store.ValidateDeployment(ctx,opts.Export,s.cfg.CertsDir());if err!=nil{return "",err}
+ if opts.ReplaceDomain!="" {
+  if primary!=opts.ReplaceDomain{return "",fmt.Errorf("重新申请必须保留原主域名；其他域名可调整")}
+  old,e:=s.store.GetForRenewal(ctx,primary);if e!=nil{return "",e}
+  if old.ACMECA=="imported"||old.CertPath==""||old.Renewal.Pending(){return "",fmt.Errorf("请选择已签发且部署完成的 ACME 证书")}
+  if old.Renewal.RateLimitedUntil!=nil&&old.Renewal.RateLimitedUntil.After(time.Now()){return "",fmt.Errorf("CA 限流，请在 %s 后重试",old.Renewal.RateLimitedUntil.Local().Format("2006-01-02 15:04"))}
+  if old.ExportCredentialError!=""{return "",fmt.Errorf("请先修复证书部署凭据")}
+  if err=s.store.CheckStorageConflict(ctx,primary,domains,true);err!=nil{return "",err}
+  // Keep existing deployment credentials and targets; edit these independently.
+  opts.Export=old.Export
+  // Do not remove storage names still potentially referenced by existing services.
+  for _,n:=range certstore.RecordStorageNames(old){if !storageNameInList(n,certstore.StorageNames(domains)){return "",fmt.Errorf("为保护现有反代与部署，重新申请暂不允许移除原有域名；可新增域名或更换 CA")}}
+ }else{
+  if err=s.store.CheckApplyConflict(ctx,primary,domains);err!=nil{return "",err}
+  opts.Export,err=s.store.ValidateDeployment(ctx,opts.Export,s.cfg.CertsDir());if err!=nil{return "",err}
+ }
+ s.applyMu.Lock();until:=s.applyCooldown[ca];s.applyMu.Unlock()
+ if until.After(time.Now()){return "",fmt.Errorf("CA 限流，请在 %s 后重试",until.Local().Format("2006-01-02 15:04"))}
 	if opts.DDNSConfigID <= 0 && !opts.InlineDNS.HasValues() {
 		if cfg, _, _, err := s.ddnsSvc.CredentialsForCertDomains(ctx, domains); err == nil { opts.DDNSConfigID = cfg.ID }
 	}
@@ -129,8 +149,9 @@ func (s *Service) StartApply(ctx context.Context, domains []string, ca, email st
  if !stopRequest(){return "",context.Canceled}
  job:=s.jobs.Create()
  if job==nil{return "",fmt.Errorf("证书任务记录已满，请稍后重试")}
+ s.applyMu.Lock();s.applyJobID=job.ID();s.applyMu.Unlock()
  launched=true
- go func(){defer finish();s.runApplyJob(jobCtx,job,dnsZone,domains,ca,email,primary,provider,cred,name,opts.Export,opts.AutoRenew,opts.DDNSConfigID)}()
+ go func(){defer finish();s.runApplyJob(jobCtx,job,dnsZone,domains,ca,email,primary,provider,cred,name,opts.Export,opts.AutoRenew,opts.DDNSConfigID,opts.ReplaceDomain!="")}()
  return job.ID(),nil
 }
 
@@ -271,32 +292,46 @@ func (s *Service) prepareApplyWithConfig(ctx context.Context, domains []string, 
 }
 
 
-func (s *Service) runApplyJob(ctx context.Context, job *Job, dnsZone string, domains []string, ca, email, primary, provider string, cred ddns.Credentials, name string, export certstore.ExportConfig, autoRenew *bool, dnsConfigID int64) {
+func (s *Service) runApplyJob(ctx context.Context, job *Job, dnsZone string, domains []string, ca, email, primary, provider string, cred ddns.Credentials, name string, export certstore.ExportConfig, autoRenew *bool, dnsConfigID int64, replacing ...bool) {
  if ctx.Err()!=nil{job.Finish(JobDonePayload{OK:false,Error:ctx.Err().Error(),Domain:primary});return}
 	job.Info("开始申请证书…")
 	job.Info(fmt.Sprintf("主域名: %s", primary))
 	job.Info(fmt.Sprintf("覆盖域名: %s", formatApplyDomains(domains)))
 	job.Info(fmt.Sprintf("DNS 凭证: %s (%s)", dnsZone, provider))
 
-	rec, err := s.obtain(ctx, job, ca, email, provider, cred, primary, domains,false,export)
+ replaceExisting:=len(replacing)>0&&replacing[0]
+ var rec certstore.Record
+ var err error
+ for attempt:=0;attempt<3;attempt++{
+  if attempt>0{delay:=30*time.Second;if attempt==2{delay=120*time.Second};job.Info(fmt.Sprintf("网络异常，%s 后进行第 %d 次重试",delay,attempt));timer:=time.NewTimer(delay);select{case <-ctx.Done():timer.Stop();err=ctx.Err();case <-timer.C:};if ctx.Err()!=nil{break}}
+  rec,err=s.obtain(ctx,job,ca,email,provider,cred,primary,domains,replaceExisting,export)
+  if err==nil{break}
+  var limited *caRetryError
+  if errors.As(err,&limited)||isRateLimited(err){
+   until:=time.Now().Add(6*time.Hour);if limited!=nil{until=limited.until}
+   s.applyMu.Lock();if s.applyCooldown==nil{s.applyCooldown=map[string]time.Time{}};s.applyCooldown[ca]=until;s.applyMu.Unlock()
+   job.Warn(fmt.Sprintf("CA 限流，请在 %s 后重试",until.Local().Format("2006-01-02 15:04")));break
+  }
+  if ctx.Err()!=nil||!retryableApplyError(err){break}
+ }
 	if err != nil {
   if ctx.Err()!=nil{job.Finish(JobDonePayload{OK:false,Error:ctx.Err().Error(),Domain:primary});return}
-		s.markCertError(ctx, primary, domains, ca, err)
-		s.setCertName(ctx, primary, name)
+  if !replaceExisting{s.markCertError(ctx,primary,domains,ca,err);s.setCertName(ctx,primary,name)}
 		job.Error(err.Error())
 		job.Finish(JobDonePayload{OK: false, Error: err.Error(), Domain: primary})
 		return
 	}
-	s.setCertName(ctx, primary, name)
+	metaCtx,metaCancel:=context.WithTimeout(context.WithoutCancel(ctx),5*time.Second);defer metaCancel()
+	s.setCertName(metaCtx, primary, name)
 	if autoRenew != nil {
-		if err := s.store.SetAutoRenew(ctx, primary, *autoRenew); err != nil {
+		if err := s.store.SetAutoRenew(metaCtx, primary, *autoRenew); err != nil {
 			job.Error("证书已签发，但保存自动续签策略失败：" + err.Error())
 			job.Finish(JobDonePayload{OK: false, Error: "证书已签发，但自动续签策略保存失败", Domain: primary})
 			return
 		}
 	}
-	if dnsConfigID > 0 { if err := s.store.SetDNSConfig(ctx, primary, dnsConfigID); err != nil { job.Warn("保存 DNS 凭证关联失败：" + err.Error()) } }
- 	if err := s.settings.Set(ctx, settings.KeyACMECA, ca); err != nil {
+	if dnsConfigID > 0 { if err := s.store.SetDNSConfig(metaCtx, primary, dnsConfigID); err != nil { job.Warn("保存 DNS 凭证关联失败：" + err.Error()) } }
+ 	if err := s.settings.Set(metaCtx, settings.KeyACMECA, ca); err != nil {
 		job.Warn("保存 ACME 颁发机构设置失败: " + err.Error())
 	}
 	if updated,err:=s.store.GetForRenewal(ctx,primary);err==nil{rec=updated}
@@ -767,7 +802,7 @@ func (s *Service) obtain(ctx context.Context, job *Job, ca, email, provider stri
 		return certstore.Record{}, err
 	}
 
-	dnsProvider, err := newDNS01Provider(provider, cred)
+	dnsProvider, err := newDNS01Provider(provider, cred, ctx)
 	if err != nil {
 		return certstore.Record{}, fmt.Errorf("初始化 DNS Provider 失败：%w", err)
 	}
@@ -820,6 +855,26 @@ func (s *Service) obtain(ctx context.Context, job *Job, ca, email, provider stri
 	if err := finishFiles(true); err != nil { return certstore.Record{}, err }
 	s.logger.Info("certificate obtained", "domain", rootDomain, "ca", ca, "expires_at", expiresAt.Format(time.RFC3339))
 	return rec, nil
+}
+
+// Only retry explicitly transient transport errors, never validation or CA errors.
+func retryableApplyError(err error) bool {
+ var n net.Error
+ return !errors.Is(err,context.Canceled)&&errors.As(err,&n)&&n.Timeout()
+}
+
+func (s *Service) ApplyJobStatus(id string) (JobSnapshot,bool) {
+ j:=s.jobs.Get(id);if j==nil{return JobSnapshot{},false};return j.Snapshot(),true
+}
+
+func (s *Service) CancelApplyJob(id string) bool {
+ s.applyMu.Lock();defer s.applyMu.Unlock()
+ if id==""||s.applyJobID!=id||s.applyCancel==nil{return false}
+ s.applyCancel();return true
+}
+
+func (s *Service) ActiveApplyJob() string {
+ s.applyMu.Lock();defer s.applyMu.Unlock();return s.applyJobID
 }
 
 func (s *Service) resolveACMEEmail(ctx context.Context, email string) (string, error) {

@@ -111,11 +111,11 @@
     :style="{ width: applyModalWidth, maxHeight: 'calc(100dvh - 32px)', display: 'flex', flexDirection: 'column' }"
     :segmented="{ content: true, footer: 'soft' }"
     :content-style="applyModalContentStyle"
-    @after-leave="resetApplyWizard"
+    @after-leave="afterApplyLeave"
   >
     <template #header>
       <div class="modal-header">
-        <div class="modal-header__title">申请证书</div>
+        <div class="modal-header__title">{{ applyReplaceDomain ? "修改申请配置并重新签发" : "申请证书" }}</div>
         <div class="modal-header__desc">通过 DNS-01 验证自动申请证书，证书归属于域名而非 DNS 服务商</div>
       </div>
     </template>
@@ -334,7 +334,8 @@
 
     <div v-else-if="applyStep === 3" class="deployment-step">
       <div class="apply-auto-renew"><div><div class="apply-auto-renew__title">自动续签 <FieldHelp title="自动续签" description="根据系统设置的续签阈值检查证书，符合条件时自动续签。不影响手动续签。"/></div><div class="apply-auto-renew__sub">证书临近到期时自动续签。</div></div><n-switch v-model:value="applyAutoRenew" size="small" /></div>
-      <CertExportFields v-model:form="applyExportForm" v-bind="certExportFieldProps" />
+      <n-alert v-if="applyReplaceDomain" type="info">保留现有证书和部署配置，签发成功后替换。请保留主域名及原有域名，可新增域名或更换 CA。</n-alert>
+      <CertExportFields v-else v-model:form="applyExportForm" v-bind="certExportFieldProps" />
       <n-alert v-if="applyError" type="error" :bordered="false" class="form-alert" :title="applyError" />
     </div>
     <div v-else class="apply-done-step">
@@ -342,6 +343,7 @@
         DNS 验证与证书签发可能需要 1～3 分钟，请保持窗口打开
       </p>
 
+      <p v-if="applyJobId && !applyFinished" class="apply-done-step__hint">已运行 {{applyElapsed}} 秒 · {{applyStatusHint || "任务执行中"}} · 总时限 30 分钟</p>
       <div class="apply-log-box" :class="{ paused: !applyStreaming }">
         <div
           v-for="(line, i) in applyLogLines"
@@ -392,8 +394,15 @@
         <n-button type="primary" :loading="applying" :disabled="!canSubmitApply" @click="submitApply">开始申请</n-button>
       </n-space>
       <n-space v-else-if="applyStep === 4" :key="4" justify="end">
-        <n-button v-if="!applyFinished" :loading="true" disabled>申请进行中…</n-button>
-        <n-button v-else type="primary" @click="showApply = false">完成</n-button>
+        <template v-if="!applyFinished">
+          <n-button @click="showApply=false">后台运行</n-button>
+          <n-button type="error" :loading="applyCancelBusy" :disabled="applyCancelRequested" @click="cancelApplyJob">{{applyCancelRequested?'正在取消…':'取消申请'}}</n-button>
+        </template>
+        <template v-else>
+          <n-button v-if="!applyResult?.ok && !applyRestored" @click="applyStep=1;applyError=''">修改配置</n-button>
+          <n-button v-if="!applyResult?.ok && !applyRestored" type="primary" :loading="applying" @click="submitApply">重新申请</n-button>
+          <n-button @click="showApply = false">完成</n-button>
+        </template>
       </n-space>
     </template>
   </n-modal>
@@ -525,6 +534,7 @@
         <h3>基本信息</h3>
         <div class="renewal-detail-row"><span>关联域名</span><strong>{{ (renewalDetail.domains?.length ? renewalDetail.domains : [renewalDetail.domain]).join("、") }}</strong></div>
         <div class="renewal-detail-row"><span>颁发机构 / 来源</span><strong>{{ caLabel(renewalDetail.acme_ca) }}</strong></div>
+        <n-button v-if="!editCertImported && renewalDetail.cert_path" size="small" :disabled="editDirty || pendingRenewal(renewalDetail)" @click="openReapply(renewalDetail)">修改申请配置 / 重新签发</n-button>
         <div class="renewal-detail-row"><span>到期时间</span><strong>{{ renewalTime(renewalDetail.expires_at) }}</strong></div>
         <div class="renewal-detail-row"><span>剩余有效期</span><strong>{{ remainingTime(renewalDetail) }}</strong></div>
       </section>
@@ -868,6 +878,18 @@ const applyResult = ref<CertificateJobDone | null>(null)
 const applyFinished = ref(false)
 const applyStreaming = ref(false)
 let applyEventSource: EventSource | null = null
+const applyJobId=ref('')
+const applyReplaceDomain=ref('')
+const applyCancelBusy=ref(false)
+const applyCancelRequested=ref(false)
+const applyRestored=ref(false)
+const applyElapsed=ref(0)
+const applyStatusHint=ref('')
+let applyStatusTimer: ReturnType<typeof setTimeout>|undefined
+let applyStatusGeneration=0
+const applySessionKey='fonu.certificate.activeJob'
+function rememberApplyJob(id:string){try{if(id)sessionStorage.setItem(applySessionKey,id);else sessionStorage.removeItem(applySessionKey)}catch{/* storage unavailable */}}
+function savedApplyJob(){try{return sessionStorage.getItem(applySessionKey)||''}catch{return ''}}
 const ddnsConfigs = ref<DDNSConfig[]>([])
 const applyDdnsConfigs = computed(() => ddnsConfigs.value)
 const applyProviderOptions = computed(() =>
@@ -1545,6 +1567,7 @@ function selectVerificationChannel(cfg: DDNSConfig) {
 }
 
 function resetApplyWizard() {
+  applyReplaceDomain.value='';applyRestored.value=false;applyJobId.value='';applyCancelRequested.value=false;applyStatusHint.value='';applyElapsed.value=0
   applyAutoRenew.value = true
   applyStep.value = 1
   applyCertName.value = ''
@@ -1651,6 +1674,8 @@ async function loadExportPathHints() {
 }
 
 async function openApply() {
+  if(applyJobId.value&&!applyFinished.value){showApply.value=true;return}
+  try{const active=await api.activeCertificateJob();if(active.job_id){resumeApplyJob(active.job_id);return}}catch{/* show the normal form if lookup fails */}
   resetApplyWizard()
   try {
     await loadCAOptions()
@@ -1661,7 +1686,24 @@ async function openApply() {
   showApply.value = true
 }
 
+function afterApplyLeave(){if(!applyJobId.value||applyFinished.value)resetApplyWizard()}
+
+async function openReapply(row:CertificateRecord){
+  if(applyJobId.value&&!applyFinished.value){message.warning('请先完成当前证书申请');return}
+  await openApply();if(applyJobId.value&&!applyFinished.value)return
+  if(!showApply.value)return
+  showCertEdit.value=false
+  applyReplaceDomain.value=row.domain
+  applyCertName.value=row.name||certDisplayName(row.domain)
+  applyDomainsText.value=(row.domains?.length?row.domains:[row.domain]).join('\n')
+  applyCA.value=row.acme_ca||'letsencrypt'
+  applyEmail.value=savedAcmeEmail.value
+  applyAutoRenew.value=row.auto_renew
+  if(row.dns_config_id){applyDnsMode.value='saved';applyDdnsConfigId.value=row.dns_config_id}
+}
+
 function stopApplyStream() {
+  applyStatusGeneration++;if(applyStatusTimer)clearTimeout(applyStatusTimer);applyStatusTimer=undefined
   applyEventSource?.close()
   applyEventSource = null
   applyStreaming.value = false
@@ -1682,6 +1724,7 @@ function handleApplyJobEvent(ev: CertificateJobEvent) {
   if (ev.type === 'done' && ev.result) {
     applyResult.value = ev.result
     applyFinished.value = true
+    rememberApplyJob('');applyCancelRequested.value=false
     stopApplyStream()
     if (ev.result.ok) {
       const appliedEmail = applyEmail.value.trim()
@@ -1714,7 +1757,38 @@ function startApplyStream(jobId: string) {
   }
   applyEventSource.addEventListener('log', onEvent)
   applyEventSource.addEventListener('done', onEvent)
+  applyEventSource.onerror=()=>{applyStreaming.value=false;applyStatusHint.value='日志连接异常，正在查询任务状态'}
+  applyEventSource.onopen=()=>{applyStreaming.value=true;applyStatusHint.value=''}
   applyStreaming.value = true
+  const generation=applyStatusGeneration
+  const poll=async()=>{
+    if(generation!==applyStatusGeneration)return
+    try{
+      const status=await api.certificateJobStatus(jobId)
+      if(generation!==applyStatusGeneration)return
+      applyElapsed.value=Math.max(0,Math.floor((Date.now()-Date.parse(status.started_at))/1000))
+      applyLogLines.value=status.events.filter(e=>e.type==='log'&&e.message).slice(-300).map(e=>({level:e.level||'info',text:e.message!}))
+      const done=status.events.find(e=>e.type==='done')
+      if(done){handleApplyJobEvent(done);return}
+      if(status.done){handleApplyJobEvent({type:'done',result:{ok:false,error:'任务已结束，请刷新证书列表确认结果'}});return}
+    }catch(error){
+      if(generation!==applyStatusGeneration)return
+      const detail=error instanceof Error?error.message:''
+      if(detail.includes('任务不存在或已过期')){handleApplyJobEvent({type:'done',result:{ok:false,error:'任务已中断或记录过期，请检查证书列表后重新申请'}});return}
+      applyStatusHint.value='暂时无法获取任务状态，正在重连'
+    }
+    if(generation===applyStatusGeneration)applyStatusTimer=setTimeout(poll,3000)
+  }
+  void poll()
+}
+
+function resumeApplyJob(id:string){resetApplyWizard();applyStep.value=4;applyRestored.value=true;applyJobId.value=id;rememberApplyJob(id);showApply.value=true;startApplyStream(id)}
+async function cancelApplyJob(){
+  if(!applyJobId.value||applyCancelBusy.value)return
+  applyCancelBusy.value=true
+  try{await api.cancelCertificateJob(applyJobId.value);if(!applyFinished.value){applyCancelRequested.value=true;applyStatusHint.value='正在取消并清理 DNS 验证记录'}}
+  catch(error){message.warning(error instanceof Error?error.message:'取消申请失败')}
+  finally{applyCancelBusy.value=false}
 }
 
 function resetApplyProgress() {
@@ -1782,9 +1856,10 @@ async function submitApply() {
             auto_renew: applyAutoRenew.value,
             export: exportPayload(applyExportForm),
           }
-    const { job_id } = await api.applyCertificate(payload)
+    const { job_id } = await api.applyCertificate({...payload,replace_domain:applyReplaceDomain.value||undefined})
     applyStep.value = 4
     resetApplyProgress()
+    applyJobId.value=job_id;applyCancelRequested.value=false;rememberApplyJob(job_id)
     startApplyStream(job_id)
   } catch (error) {
     const text = error instanceof Error ? error.message : '申请失败'
@@ -1901,7 +1976,7 @@ function applyNoticeCertificate(){
  openAssociatedCertificate(noticeRoute.query.certificate)
 }
 watch(()=>noticeRoute.fullPath,applyNoticeCertificate)
-onMounted(async()=>{await load();applyNoticeCertificate()})
+onMounted(async()=>{await load();applyNoticeCertificate();const saved=savedApplyJob();if(saved){resumeApplyJob(saved);return}try{const active=await api.activeCertificateJob();if(active.job_id)resumeApplyJob(active.job_id)}catch{/* normal page remains usable */}})
 onUnmounted(stopApplyStream)
 </script>
 

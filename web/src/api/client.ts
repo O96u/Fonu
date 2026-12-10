@@ -355,6 +355,7 @@ export const api = {
   listCertificateDeploymentTargets:(domain:string)=>request<{channel:string;target:string;ok:boolean;detail:string;updated_at:string}[]>(`/api/certificates/${encodeURIComponent(domain)}/deployment-targets`),
   listCertificateDeployments: (domain: string) => request<{id:number;domain:string;channel:string;operation:string;ok:boolean;created_at:string;detail?:string}[]>(`/api/certificates/${encodeURIComponent(domain)}/deployment-history`),
   applyCertificate: (payload: {
+    replace_domain?: string
     auto_renew?: boolean
     dns_zone?: string
     ddns_config_id?: number
@@ -375,6 +376,7 @@ export const api = {
     request<{ job_id: string }>('/api/certificates/apply', {
       method: 'POST',
       body: JSON.stringify({
+        replace_domain: payload.replace_domain ?? '',
         auto_renew: payload.auto_renew,
         dns_zone: payload.dns_zone ?? '',
         ddns_config_id: payload.ddns_config_id ?? 0,
@@ -388,6 +390,9 @@ export const api = {
         export: payload.export,
       }),
     }),
+  activeCertificateJob:()=>request<{job_id:string}>('/api/certificates/jobs/active'),
+  certificateJobStatus:(id:string)=>request<{id:string;started_at:string;done:boolean;events:import('./types').CertificateJobEvent[]}>(`/api/certificates/jobs/${encodeURIComponent(id)}`),
+  cancelCertificateJob:(id:string)=>request<{ok:boolean}>(`/api/certificates/jobs/${encodeURIComponent(id)}/cancel`,{method:'POST'}),
   certificateApplyStreamURL: (jobId: string) => `/api/certificates/jobs/${encodeURIComponent(jobId)}/stream`,
   updateCertificate: (
     domain: string,
