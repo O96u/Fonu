@@ -7,6 +7,7 @@ type RuleInfo struct {
  Message string `json:"message,omitempty"`
  Severity string `json:"severity,omitempty"`
  Control bool `json:"control,omitempty"`
+ ScoreOnlyCompatible bool `json:"score_only_compatible,omitempty"`
  Targets []string `json:"targets,omitempty"`
 }
 var rulePhaseAction=regexp.MustCompile(`(?:^|[",[:space:]])phase:([1-5])(?:[,[:space:]"]|$)`)
@@ -41,6 +42,8 @@ func parseRuleMetadata(text string,group int)[]RuleInfo{
    if v:=ruleSeverityAction.FindStringSubmatch(directive);len(v)==2{rule.Severity=v[1]}
    // Only mark explicit flow-control rules; dynamic msg templates remain unknown.
    rule.Control=rule.Message==""&&strings.Contains(directive,"skipAfter:")
+   // Refuse score overrides if a later CRS changes the original rule's action shape.
+   rule.ScoreOnlyCompatible=rule.Paranoia==1&&!rule.Control&&!strings.Contains(directive,"chain,")&&!strings.Contains(directive,"chain\"")&&strings.Count(directive,"setvar:'tx.inbound_anomaly_score_pl1=+%{tx.critical_anomaly_score}'")==1&&strings.Count(directive,"setvar:'tx.inbound_anomaly_score_")==1
    byID[id]=rule
   }
  }

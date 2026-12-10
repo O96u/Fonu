@@ -34,7 +34,9 @@ func TestOfficialCRSRequestFixtures(t *testing.T){
    }
   }
  }
- e,err:=newProfileEngine(Detect,nil,nil,proxy.DefaultWAFProfile());if err!=nil{t.Fatal(err)}
+ // Official fixtures exercise the unmodified upstream HTTP method policy.
+ p:=proxy.DefaultWAFProfile();p.HTTPPolicy=nil
+ e,err:=newProfileEngine(Detect,nil,nil,p);if err!=nil{t.Fatal(err)}
  for _,name:=range []string{"911100","942290","901370"}{
   data,err:=os.ReadFile(filepath.Join("testdata","crs-4.31.0",name+".yaml"));if err!=nil{t.Fatal(err)}
   var f fixture;if err=yaml.Unmarshal(data,&f);err!=nil{t.Fatal(err)}

@@ -7,7 +7,7 @@ import ProxyEditorFrame from './proxy/ProxyEditorFrame.vue'
 import {ArrowDownOutline,ShieldOutline} from '@vicons/ionicons5'
 import type {ProxyRule} from '../api/types'
 import {api} from '../api/client'
-import type { WAFProfile,WAFProfiles,WAFProfileState,WAFHTTPPolicy } from '../api/types'
+import type { WAFProfile,WAFProfiles,WAFProfileState,WAFHTTPPolicy,WAFEvent } from '../api/types'
 const emit=defineEmits<{dirty:[value:boolean];busy:[value:boolean]}>()
 const state=ref<WAFProfileState|null>(null),draft=ref<WAFProfiles|null>(null),activeId=ref(''),loading=ref(false),saving=ref(false),error=ref('')
 const dialog=useDialog(),message=useMessage()
@@ -166,6 +166,17 @@ function toggleDetectOnly(id:number,on:boolean){
  if(!on){next.delete(id);p.detect_only_rules=[...next].sort((a,b)=>a-b);return}
  dialog.warning({title:'将规则改为仅检测？',content:'该规则仍记录命中，但不再贡献拦截评分。可能放过只命中此规则的攻击；建议仅用于已经验证的独立业务规则组。其他规则继续拦截。',positiveText:'确认',negativeText:'取消',onPositiveClick:()=>{next.add(id);p.detect_only_rules=[...next].sort((a,b)=>a-b)}})
 }
+const previewRows=ref<WAFEvent[]>([]),previewLoading=ref(false),previewError=ref(''),previewLoaded=ref(false)
+async function loadScorePreview(){
+ if(previewLoading.value)return
+ previewLoading.value=true;previewError.value='';previewLoaded.value=false
+ try{const result=await api.getLogHistory({source:'waf',limit:100});previewRows.value=result.rows as WAFEvent[];previewLoaded.value=true}catch(error){previewError.value=error instanceof Error?error.message:'读取历史评分失败'}finally{previewLoading.value=false}
+}
+const scorePreview=computed(()=>{
+ const p=active.value;if(!p)return {sample:0,before:0,after:0}
+ const rows=previewRows.value.filter(r=>r.profile_id===p.id&&!r.partial&&r.reason==='inbound_threshold'&&Number.isFinite(r.score)&&r.score>=0&&typeof r.inbound_threshold==='number'&&r.inbound_threshold>0)
+ return {sample:rows.length,before:rows.filter(r=>r.score>=(r.inbound_threshold||5)).length,after:rows.filter(r=>r.score>=p.inbound_threshold).length}
+})
 const reviewCounts=ref<Record<number,number>>({})
 async function loadRecentRuleCounts(){try{const result=await api.getWAFReviewGroups();const counts:Record<number,number>={};for(const g of result.groups){for(const id of new Set(g.rule_ids)){if(id!==949110&&id!==949111)counts[id]=(counts[id]||0)+g.count}}reviewCounts.value=counts}catch{reviewCounts.value={}}}
 function confirmSave(rollback=false){
@@ -192,7 +203,7 @@ onMounted(()=>{void load();void loadRecentRuleCounts()})
     <div class="profile-row"><span>拦截防护等级 <FieldHelp title="拦截防护等级（Blocking Paranoia Level）" description="OWASP CRS 只有 PL1–PL4。等级越高规则越严格，误报风险也越高；建议先仅检测，再逐步启用拦截。"><div v-for="level in levels" :key="level.value" class="level-help"><strong>{{level.label}}</strong><p>{{level.desc}}</p></div><a href="https://coreruleset.org/docs/2-how-crs-works/2-2-paranoia_levels/" target="_blank" rel="noopener noreferrer">CRS 官方说明</a></FieldHelp></span><n-select :value="active.paranoia" @update:value="changeBlockingLevel" :options="levelOptions" class="profile-select"/></div>
     <div class="profile-row"><span>检测防护等级 <FieldHelp title="检测防护等级（Detection Paranoia Level）" description="检测等级可高于拦截等级；超出拦截等级的规则仅增加检测异常评分，不参与 CRS 拦截阈值判断。网关及自定义直接拒绝规则仍独立生效。"/></span><n-select :value="active.detection_paranoia||active.paranoia" @update:value="active.detection_paranoia=$event" :options="levelOptions.filter(l=>l.value>=(active?.paranoia||1))" aria-label="检测防护等级" class="profile-select"/></div>
     <div class="profile-row"><span>入站异常评分阈值 <FieldHelp title="入站异常评分阈值" description="参与拦截的 CRS 规则累计异常分达到阈值时，拦截模式拒绝请求。较高检测等级的额外评分不计入拦截分。默认 5；提高阈值会降低防护，不建议用它长期绕过误报。"/></span><n-input-number :value="active.inbound_threshold" @update:value="numberField('inbound_threshold',$event)" :min="1" :max="20" class="profile-select"/></div>
-    </section></div><n-button size="small" secondary @click="advancedOpen=!advancedOpen">{{advancedOpen?'收起高级防护设置':'展开高级防护设置'}}</n-button><div v-show="advancedOpen" class="profile-sections"><section class="profile-section"><h4>请求体与上传</h4><div class="profile-row"><span>WAF 请求体检测上限 <FieldHelp title="WAF 请求体检测上限" description="最多检测 16 MiB，默认 128 KiB。提高上限会增加内存消耗。这不是上传大小限制；网关请求体大小上限在反代服务的请求防护中设置。10 MiB 单文件可使用 11 MiB 检测上限以容纳表单附加数据。"/></span><div class="body-size-control"><n-input-number :value="bodyValue" @update:value="updateBody" :min="bodyUnit==='MiB'?16/1024:16" :max="bodyUnit==='MiB'?16:bodyMax" :step="bodyUnit==='MiB'?1/1024:1"/><n-select v-model:value="bodyUnit" :options="[{label:'KiB',value:'KiB'},{label:'MiB',value:'MiB'}]" aria-label="检测上限单位"/></div></div>
+    </section></div><details class="core-details"><summary>历史评分影响预览</summary><p class="profile-hint">仅比较最近 100 条 WAF 日志中当前组已达到入站评分阈值的完整记录。沿用历史分数，不模拟规则、等级、例外、请求体或 HTTP 政策变化；不等于安全评估或误报率。</p><n-button size="small" :loading="previewLoading" @click="loadScorePreview">读取历史样本</n-button><p v-if="previewError" class="profile-hint" role="alert">{{previewError}}</p><p v-if="previewLoaded" class="profile-hint">符合条件 {{scorePreview.sample}} 条 · 原阈值达到 {{scorePreview.before}} 条 · 草稿阈值达到 {{scorePreview.after}} 条</p></details><n-button size="small" secondary @click="advancedOpen=!advancedOpen">{{advancedOpen?'收起高级防护设置':'展开高级防护设置'}}</n-button><div v-show="advancedOpen" class="profile-sections"><section class="profile-section"><h4>请求体与上传</h4><div class="profile-row"><span>WAF 请求体检测上限 <FieldHelp title="WAF 请求体检测上限" description="最多检测 16 MiB，默认 128 KiB。提高上限会增加内存消耗。这不是上传大小限制；网关请求体大小上限在反代服务的请求防护中设置。10 MiB 单文件可使用 11 MiB 检测上限以容纳表单附加数据。"/></span><div class="body-size-control"><n-input-number :value="bodyValue" @update:value="updateBody" :min="bodyUnit==='MiB'?16/1024:16" :max="bodyUnit==='MiB'?16:bodyMax" :step="bodyUnit==='MiB'?1/1024:1"/><n-select v-model:value="bodyUnit" :options="[{label:'KiB',value:'KiB'},{label:'MiB',value:'MiB'}]" aria-label="检测上限单位"/></div></div>
     <p class="profile-hint">网关上传限制独立配置；提高检测上限会增加内存消耗。</p>
     <div class="profile-row"><span>超出上限时 <FieldHelp title="超出上限时" description="拒绝请求：拦截模式下拒绝超限请求。仅检测前面部分：允许后续内容通过，未检测部分可能存在攻击。仅检测模式不会因 WAF 超限直接拦截，独立网关限制仍生效。"/></span><n-select v-model:value="active.overflow" :options="overflowOptions" class="profile-select"/></div>
     

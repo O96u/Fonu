@@ -208,7 +208,7 @@ func TestCRSMongoDBCookieFalsePositive(t *testing.T){
 
 func TestCRSHTTPPolicyMethodCompatibility(t *testing.T){
  for _,compat:=range []bool{false,true}{
-  p:=proxy.DefaultWAFProfile();p.WebDAV=compat
+  p:=proxy.DefaultWAFProfile();p.HTTPPolicy=nil;p.WebDAV=compat
   e,err:=newProfileEngine(Block,nil,nil,p);if err!=nil{t.Fatal(err)}
   for _,tc:=range []struct{method string;want bool}{{"GET",false},{"POST",false},{"PUT",!compat},{"PROPFIND",!compat},{"ET",true}}{
    r:=httptest.NewRequest(tc.method,"http://example.test/api/sync",nil)

@@ -102,7 +102,7 @@ func ValidateWAFProfiles(s proxy.WAFProfiles) error {
 			seen[name]=true
 		}
 		if len(seen)>=len(allowed){return fmt.Errorf("至少保留一个请求检测规则文件")}
-  for _,id:=range p.DetectOnlyRules{info,ok:=catalogRuleInfo(id);if !ok||info.Control||info.Paranoia!=1{return fmt.Errorf("CRS %s：仅检测规则 %d 不兼容",CRSVersion,id)};for _,f:=range catalog{if f.Group==id/1000&&seen[f.Name]{return fmt.Errorf("仅检测规则 %d 所属文件已停用",id)}}}
+  for _,id:=range p.DetectOnlyRules{info,ok:=catalogRuleInfo(id);if !ok||!info.ScoreOnlyCompatible{return fmt.Errorf("CRS %s：仅检测规则 %d 不兼容",CRSVersion,id)};for _,f:=range catalog{if f.Group==id/1000&&seen[f.Name]{return fmt.Errorf("仅检测规则 %d 所属文件已停用",id)}}}
 		if _,err:=customProfileDirectives(p,catalog,true);err!=nil{return err}
 	}
 	return nil

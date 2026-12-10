@@ -1,1 +1,1 @@
-Validate WAF REST compatibility, scoped score-only actions, diagnostics and presets
+Validate WAF tuning, upstream fixtures, compatibility drafts and historical score preview
