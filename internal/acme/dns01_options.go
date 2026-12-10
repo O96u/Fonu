@@ -49,13 +49,25 @@ func (s *Service) loadDNS01Options(ctx context.Context) dns01Options {
 	return opts
 }
 
-func applyDNS01Options(opts dns01Options) []dns01.ChallengeOption {
+func applyDNS01Options(opts dns01Options, contexts ...context.Context) []dns01.ChallengeOption {
 	out := []dns01.ChallengeOption{dns01.AddRecursiveNameservers(opts.RecursiveNS)}
 	if opts.DisableAuthNS {
 		out = append(out, dns01.DisableAuthoritativeNssPropagationRequirement())
 	}
-	if opts.SkipPropagation {
-		out = append(out, dns01.PropagationWait(0, true))
-	}
+	ctx := dnsJobContext(contexts)
+	// Lego's wait.For exits when the callback returns stop=true, including on error.
+	// Check before and after its bounded DNS lookup instead of waiting for the
+	// entire configured propagation timeout after cancellation.
+	out = append(out, dns01.WrapPreCheck(func(domain, fqdn, value string, check dns01.PreCheckFunc) (bool, error) {
+		return checkDNSPropagationContext(ctx, opts.SkipPropagation, fqdn, value, check)
+	}))
 	return out
+}
+
+func checkDNSPropagationContext(ctx context.Context, skip bool, fqdn, value string, check dns01.PreCheckFunc) (bool,error) {
+	if err:=ctx.Err();err!=nil{return true,err}
+	if skip{return true,nil}
+	ok,err:=check(fqdn,value)
+	if canceled:=ctx.Err();canceled!=nil{return true,canceled}
+	return ok,err
 }

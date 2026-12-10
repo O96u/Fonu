@@ -28,3 +28,15 @@ func TestDNSJobContextCancellation(t *testing.T){
  ctx2,cancel2:=context.WithTimeout(context.Background(),time.Nanosecond);defer cancel2();<-ctx2.Done()
  if !retryableApplyError(ctx2.Err()){t.Fatal("timeout not recognized")}
 }
+
+func TestDNSPropagationCanceledBeforeAndAfterLookup(t *testing.T){
+ ctx,cancel:=context.WithCancel(context.Background());cancel()
+ called:=false
+ stop,err:=checkDNSPropagationContext(ctx,false,"example.com.","token",func(string,string)(bool,error){called=true;return true,nil})
+ if !stop||err!=context.Canceled||called{t.Fatal("canceled propagation did not exit",stop,err,called)}
+ ctx2,cancel2:=context.WithCancel(context.Background());defer cancel2()
+ stop,err=checkDNSPropagationContext(ctx2,false,"example.com.","token",func(string,string)(bool,error){cancel2();return false,nil})
+ if !stop||err!=context.Canceled{t.Fatal("canceled lookup did not exit",stop,err)}
+ stop,err=checkDNSPropagationContext(context.Background(),true,"example.com.","token",func(string,string)(bool,error){t.Fatal("skip unexpectedly checked DNS");return false,nil})
+ if !stop||err!=nil{t.Fatal("skip failed",stop,err)}
+}

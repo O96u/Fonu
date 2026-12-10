@@ -1,1 +1,1 @@
-Validate certificate application cancellation, recovery and safe reissue
+Validate certificate task recovery and context-aware DNS propagation

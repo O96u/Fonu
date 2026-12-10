@@ -1615,7 +1615,9 @@ function goApplyStep2() {
     applyError.value = caError
     return
   }
-  if (applyDdnsConfigs.value.length === 1) {
+  if (applyDnsMode.value==='saved' && applyDdnsConfigs.value.some(c=>c.id===applyDdnsConfigId.value)) {
+    // Keep the user's existing DNS binding when editing or going back.
+  } else if (applyDdnsConfigs.value.length === 1) {
     applyDdnsConfigId.value = applyDdnsConfigs.value[0].id
     applyDnsMode.value = 'saved'
   } else {
@@ -1721,7 +1723,7 @@ function handleApplyJobEvent(ev: CertificateJobEvent) {
     appendApplyLog(ev.level || 'info', ev.message)
     return
   }
-  if (ev.type === 'done' && ev.result) {
+  if (ev.type === 'done' && ev.result && !applyFinished.value) {
     applyResult.value = ev.result
     applyFinished.value = true
     rememberApplyJob('');applyCancelRequested.value=false
@@ -1747,7 +1749,9 @@ function handleApplyJobEvent(ev: CertificateJobEvent) {
 function startApplyStream(jobId: string) {
   stopApplyStream()
   applyEventSource = new EventSource(api.certificateApplyStreamURL(jobId), { withCredentials: true })
+  const generation=applyStatusGeneration
   const onEvent = (event: Event) => {
+    if(generation!==applyStatusGeneration)return
     try {
       const ev = JSON.parse((event as MessageEvent).data) as CertificateJobEvent
       handleApplyJobEvent(ev)
@@ -1757,10 +1761,9 @@ function startApplyStream(jobId: string) {
   }
   applyEventSource.addEventListener('log', onEvent)
   applyEventSource.addEventListener('done', onEvent)
-  applyEventSource.onerror=()=>{applyStreaming.value=false;applyStatusHint.value='日志连接异常，正在查询任务状态'}
-  applyEventSource.onopen=()=>{applyStreaming.value=true;applyStatusHint.value=''}
+  applyEventSource.onerror=()=>{if(generation!==applyStatusGeneration)return;applyStreaming.value=false;applyStatusHint.value='日志连接异常，正在查询任务状态'}
+  applyEventSource.onopen=()=>{if(generation!==applyStatusGeneration)return;applyStreaming.value=true;applyStatusHint.value=''}
   applyStreaming.value = true
-  const generation=applyStatusGeneration
   const poll=async()=>{
     if(generation!==applyStatusGeneration)return
     try{
@@ -1800,15 +1803,15 @@ function resetApplyProgress() {
 
 async function submitApply() {
   applyError.value = ''
-  if (applyAutoRenew.value && applyDnsMode.value === 'inline' && !applySaveDnsProfile.value) { applyError.value = '自动续签需要保存 DNS 凭证，请返回 DNS 验证步骤勾选保存，或关闭自动续签。'; return }
+  if (applyAutoRenew.value && applyDnsMode.value === 'inline' && !applySaveDnsProfile.value) { applyStep.value=2; applyError.value = '自动续签需要保存 DNS 凭证，请返回 DNS 验证步骤勾选保存，或关闭自动续签。'; return }
   if (applyDnsMode.value === 'saved') {
     const cfg = applyDdnsConfigs.value.find((c) => c.id === applyDdnsConfigId.value)
     if (!cfg) {
-      applyError.value = '请选择 DNS 凭证'
+      applyStep.value=2;applyError.value = '请选择 DNS 凭证'
       return
     }
   } else if (!canSubmitApply.value) {
-    applyError.value = '请完整填写 DNS API 凭证'
+    applyStep.value=2;applyError.value = '请完整填写 DNS API 凭证'
     return
   }
   const domains = parseDomainsInput(applyDomainsText.value)
@@ -1865,6 +1868,7 @@ async function submitApply() {
     const text = error instanceof Error ? error.message : '申请失败'
     applyStep.value = 4
     resetApplyProgress()
+    applyJobId.value=''
     applyFinished.value = true
     applyResult.value = {
       ok: false,

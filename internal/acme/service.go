@@ -135,7 +135,9 @@ func (s *Service) StartApply(ctx context.Context, domains []string, ca, email st
   // Keep existing deployment credentials and targets; edit these independently.
   opts.Export=old.Export
   // Do not remove storage names still potentially referenced by existing services.
-  for _,n:=range certstore.RecordStorageNames(old){if !storageNameInList(n,certstore.StorageNames(domains)){return "",fmt.Errorf("为保护现有反代与部署，重新申请暂不允许移除原有域名；可新增域名或更换 CA")}}
+  oldDomains:=old.Domains
+  if len(oldDomains)==0{oldDomains=LegacyCertDomains(old.Domain,old.Wildcard)}
+  for _,n:=range oldDomains{if !storageNameInList(n,domains){return "",fmt.Errorf("为保护现有反代与部署，重新申请暂不允许移除原有域名；可新增域名或更换 CA")}}
  }else{
   if err=s.store.CheckApplyConflict(ctx,primary,domains);err!=nil{return "",err}
   opts.Export,err=s.store.ValidateDeployment(ctx,opts.Export,s.cfg.CertsDir());if err!=nil{return "",err}
@@ -293,7 +295,7 @@ func (s *Service) prepareApplyWithConfig(ctx context.Context, domains []string, 
 
 
 func (s *Service) runApplyJob(ctx context.Context, job *Job, dnsZone string, domains []string, ca, email, primary, provider string, cred ddns.Credentials, name string, export certstore.ExportConfig, autoRenew *bool, dnsConfigID int64, replacing ...bool) {
- if ctx.Err()!=nil{job.Finish(JobDonePayload{OK:false,Error:ctx.Err().Error(),Domain:primary});return}
+ if ctx.Err()!=nil{job.Finish(JobDonePayload{OK:false,Error:applyContextMessage(ctx.Err()),Domain:primary});return}
 	job.Info("开始申请证书…")
 	job.Info(fmt.Sprintf("主域名: %s", primary))
 	job.Info(fmt.Sprintf("覆盖域名: %s", formatApplyDomains(domains)))
@@ -310,12 +312,12 @@ func (s *Service) runApplyJob(ctx context.Context, job *Job, dnsZone string, dom
   if errors.As(err,&limited)||isRateLimited(err){
    until:=time.Now().Add(6*time.Hour);if limited!=nil{until=limited.until}
    s.applyMu.Lock();if s.applyCooldown==nil{s.applyCooldown=map[string]time.Time{}};s.applyCooldown[ca]=until;s.applyMu.Unlock()
-   job.Warn(fmt.Sprintf("CA 限流，请在 %s 后重试",until.Local().Format("2006-01-02 15:04")));break
+   err=fmt.Errorf("CA 限流，请在 %s 后重试：%w",until.Local().Format("2006-01-02 15:04"),err);job.Warn(err.Error());break
   }
   if ctx.Err()!=nil||!retryableApplyError(err){break}
  }
 	if err != nil {
-  if ctx.Err()!=nil{job.Finish(JobDonePayload{OK:false,Error:ctx.Err().Error(),Domain:primary});return}
+  if ctx.Err()!=nil{job.Finish(JobDonePayload{OK:false,Error:applyContextMessage(ctx.Err()),Domain:primary});return}
   if !replaceExisting{s.markCertError(ctx,primary,domains,ca,err);s.setCertName(ctx,primary,name)}
 		job.Error(err.Error())
 		job.Finish(JobDonePayload{OK: false, Error: err.Error(), Domain: primary})
@@ -330,7 +332,7 @@ func (s *Service) runApplyJob(ctx context.Context, job *Job, dnsZone string, dom
 			return
 		}
 	}
-	if dnsConfigID > 0 { if err := s.store.SetDNSConfig(metaCtx, primary, dnsConfigID); err != nil { job.Warn("保存 DNS 凭证关联失败：" + err.Error()) } }
+	if dnsConfigID > 0 || replaceExisting { if err := s.store.SetDNSConfig(metaCtx, primary, dnsConfigID); err != nil { job.Warn("保存 DNS 凭证关联失败：" + err.Error()) } }
  	if err := s.settings.Set(metaCtx, settings.KeyACMECA, ca); err != nil {
 		job.Warn("保存 ACME 颁发机构设置失败: " + err.Error())
 	}
@@ -810,7 +812,7 @@ func (s *Service) obtain(ctx context.Context, job *Job, ca, email, provider stri
 	dnsOpts := s.loadDNS01Options(ctx)
 	logStep(fmt.Sprintf("DNS 传播等待: %s；权威 DNS 检查: %t；跳过传播检查: %t；递归解析器: %s", dnsOpts.PropagationTimeout,!dnsOpts.DisableAuthNS,dnsOpts.SkipPropagation,strings.Join(dnsOpts.RecursiveNS,", ")))
 	dnsProvider = wrapDNSProviderTimeout(dnsProvider, dnsOpts.PropagationTimeout)
-	challengeOpts := applyDNS01Options(dnsOpts)
+	challengeOpts := applyDNS01Options(dnsOpts, ctx)
 	if err := client.Challenge.SetDNS01Provider(dnsProvider, challengeOpts...); err != nil {
 		return certstore.Record{}, err
 	}
@@ -855,6 +857,12 @@ func (s *Service) obtain(ctx context.Context, job *Job, ca, email, provider stri
 	if err := finishFiles(true); err != nil { return certstore.Record{}, err }
 	s.logger.Info("certificate obtained", "domain", rootDomain, "ca", ca, "expires_at", expiresAt.Format(time.RFC3339))
 	return rec, nil
+}
+
+func applyContextMessage(err error) string {
+ if errors.Is(err,context.DeadlineExceeded){return "证书申请超时，请检查 DNS 验证、CA 及网络后重试"}
+ if errors.Is(err,context.Canceled){return "证书申请已取消"}
+ return err.Error()
 }
 
 // Only retry explicitly transient transport errors, never validation or CA errors.
