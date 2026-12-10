@@ -102,8 +102,8 @@ func(b *wafBanState)clearWhitelist(p whitelistPolicy){
 }
 
 // Count attack-signature CRS interruptions only, never protocol policy or outbound leakage.
-func shouldCountWAFBan(d Decision)bool{
+func shouldCountWAFBan(d Decision,detectOnly ...int)bool{
  if d.Whitelisted||d.Status!=http.StatusForbidden||(d.Reason!="inbound_threshold"&&d.Reason!="rule_interruption"){return false}
- for _,id:=range d.RuleIDs{switch id/1000{case 913,921,922,930,931,932,933,934,941,942,943,944:return true}}
+ for _,id:=range d.RuleIDs{ignored:=false;for _,v:=range detectOnly{if v==id{ignored=true;break}};if ignored{continue};switch id/1000{case 913,921,922,930,931,932,933,934,941,942,943,944:return true}}
  return false
 }

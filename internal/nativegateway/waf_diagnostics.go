@@ -28,7 +28,10 @@ var staticRuleMessage=regexp.MustCompile(`msg:'([^']{1,200})'`)
 
 func collectDiagnostics(tx types.Transaction,d *Decision){
  if score,ok:=transactionInt(tx,"blocking_inbound_anomaly_score");ok{d.Score=score}
- if score,ok:=transactionInt(tx,"detection_inbound_anomaly_score");ok{d.DetectionScore=&score}
+ if score,ok:=transactionInt(tx,"detection_inbound_anomaly_score");ok{
+  if observed,valid:=transactionInt(tx,"fonu_observed_score");valid{score+=observed}
+  d.DetectionScore=&score
+ }
  var scores [4]int;complete:=true
  for i:=range scores{n,ok:=transactionInt(tx,"inbound_anomaly_score_pl"+strconv.Itoa(i+1));if !ok{complete=false;break};scores[i]=n};if complete{d.LevelScores=&scores}
  if threshold,ok:=transactionInt(tx,"inbound_anomaly_score_threshold");ok&&threshold>0{d.Threshold=threshold}

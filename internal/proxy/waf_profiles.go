@@ -25,6 +25,7 @@ type WAFProfile struct {
 	ID string `json:"id"`
 	Name string `json:"name"`
 	DisabledFiles []string `json:"disabled_files"`
+ DetectOnlyRules []int `json:"detect_only_rules,omitempty"` // Explicitly audited CRS score-only overrides.
 	CustomRules []CustomWAFRule `json:"custom_rules,omitempty"`
 	Paranoia int `json:"paranoia"` // Blocking paranoia level; retain legacy key.
  DetectionParanoia int `json:"detection_paranoia,omitempty"` // Zero inherits blocking level.
@@ -44,8 +45,12 @@ type WAFProfiles struct {
 	Profiles []WAFProfile `json:"profiles"`
 }
 func(p WAFProfile) DetectionLevel() int {if p.DetectionParanoia==0{return p.Paranoia};return p.DetectionParanoia}
+// Only pinned, unchained PL1 rules with a single critical anomaly increment.
+func WAFRuleSupportsDetectOnly(id int) bool {
+ switch id {case 930130,931100,932235,932260:return true};return false
+}
 func DefaultWAFProfile() WAFProfile {
-	return WAFProfile{ID:"default",Name:"默认防护",DisabledFiles:[]string{},Paranoia:1,InboundThreshold:5,BodyLimitKiB:128,Overflow:"reject",BanWindowSeconds:120,BanDurationSeconds:3600}
+	return WAFProfile{ID:"default",Name:"默认防护",DisabledFiles:[]string{},Paranoia:1,InboundThreshold:5,BodyLimitKiB:128,Overflow:"reject",HTTPPolicy:&WAFHTTPPolicy{Methods:[]string{"DELETE","PATCH","PUT"}},BanWindowSeconds:120,BanDurationSeconds:3600}
 }
 func DefaultWAFProfiles() WAFProfiles {
 	return WAFProfiles{DefaultID:"default",Profiles:[]WAFProfile{DefaultWAFProfile()}}
@@ -79,6 +84,7 @@ func (s WAFProfiles) Validate() error {
 			if totalCustom>MaxCustomWAFTotalBytes{return fmt.Errorf("所有规则组自定义文件合计不得超过 64 KiB")}
 		}
 		if len(p.DisabledFiles)>32 {return fmt.Errorf("规则文件数量超限")}
+ seenRules:=map[int]bool{};for _,id:=range p.DetectOnlyRules{if !WAFRuleSupportsDetectOnly(id)||seenRules[id]{return fmt.Errorf("不支持仅检测或重复的规则：%d",id)};seenRules[id]=true}
 		if p.BanHits<0||p.BanHits>100||p.BanHits==1||p.BanWindowSeconds<10||p.BanWindowSeconds>3600||p.BanDurationSeconds<60||p.BanDurationSeconds>86400 {return fmt.Errorf("自动封禁配置无效")}
 	}
 	if !seen[s.DefaultID] {return fmt.Errorf("全局默认规则组不存在")}

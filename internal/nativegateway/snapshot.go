@@ -267,7 +267,7 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
   }
   skipVerify:=!r.Security.ProxySSLVerifyConfigured||r.Security.ProxySSLVerifyOff
   policyHash:=fmt.Sprintf("%x",sha256.Sum256([]byte(wafEngineKey(Block,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,profile))))
-  onDecision:=func(req *http.Request,d Decision){d.ProfileID=profile.ID;d.ProfileName=profile.Name;d.PolicyRevision=policyHash;captureWAFTrace(req,rr.ID,&d);if bans!=nil&&shouldCountWAFBan(d){d.AutoBanned=bans.record(req,time.Now())};if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}}
+  onDecision:=func(req *http.Request,d Decision){d.ProfileID=profile.ID;d.ProfileName=profile.Name;d.PolicyRevision=policyHash;captureWAFTrace(req,rr.ID,&d);if bans!=nil&&shouldCountWAFBan(d,profile.DetectOnlyRules...){d.AutoBanned=bans.record(req,time.Now())};if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}}
   transport:=snap.transport(opts.Transport,skipVerify)
   // Preserve in-flight admission counters across configuration publication.
   var admission *wafAdmission

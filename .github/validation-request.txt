@@ -1,1 +1,1 @@
-Validate management listener LAN-only policy, proxy trust and lockout prevention
+Validate WAF REST compatibility, scoped score-only actions, diagnostics and presets

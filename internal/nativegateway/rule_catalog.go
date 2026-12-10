@@ -102,6 +102,7 @@ func ValidateWAFProfiles(s proxy.WAFProfiles) error {
 			seen[name]=true
 		}
 		if len(seen)>=len(allowed){return fmt.Errorf("至少保留一个请求检测规则文件")}
+  for _,id:=range p.DetectOnlyRules{info,ok:=catalogRuleInfo(id);if !ok||info.Control||info.Paranoia!=1{return fmt.Errorf("CRS %s：仅检测规则 %d 不兼容",CRSVersion,id)};for _,f:=range catalog{if f.Group==id/1000&&seen[f.Name]{return fmt.Errorf("仅检测规则 %d 所属文件已停用",id)}}}
 		if _,err:=customProfileDirectives(p,catalog,true);err!=nil{return err}
 	}
 	return nil
@@ -147,7 +148,13 @@ func profileDirectives(p proxy.WAFProfile)(string,error){
 	for _,f:=range catalog{
 		if disabled[f.Name]{fmt.Fprintf(&b,"SecRuleRemoveById %d-%d\n",f.Group*1000,f.Group*1000+999)}
 	}
-	custom,err:=customProfileDirectives(p,catalog,false);if err!=nil{return "",err}
+	// Coraza 3.8.1 appends non-disruptive actions to the same rule match.
+ // Offset exactly the original PL1 increment; retain the raw detection total separately.
+ // Never alter evaluation rules, parser rules, or arbitrary custom rules.
+ for _,id:=range p.DetectOnlyRules{
+  fmt.Fprintf(&b,"SecRuleUpdateActionById %d \"setvar:'tx.inbound_anomaly_score_pl1=-%%{tx.critical_anomaly_score}',setvar:'tx.fonu_observed_score=+%%{tx.critical_anomaly_score}'\"\n",id)
+ }
+ custom,err:=customProfileDirectives(p,catalog,false);if err!=nil{return "",err}
 	b.WriteString(custom)
 	return b.String(),nil
 }
