@@ -27,9 +27,6 @@
   </strong>
 </p>
 
-<p align="center"><strong>v3 为唯一维护主线，v1 / v2 已停止维护。</strong> 旧版仅供历史查阅，建议备份后迁移至 v3。</p>
-<p align="center"><a href="docs/maintenance-branches.md">版本维护策略</a> · <a href="docs/v3-upgrade.md">旧版迁移指南</a></p>
-
 <h2 align="center">功能特性</h2>
 
 <div align="center">
