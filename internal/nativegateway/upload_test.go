@@ -3,7 +3,7 @@ import("io";"strings";"net/http/httptest";"testing";"github.com/fonu/fonu/intern
 func TestExplicitLargeBodyPath(t *testing.T){
  e,err:=newConfiguredEngine(Block,nil,[]string{"/upload"});if err!=nil{t.Fatal(err)}
  body:="field="+strings.Repeat("a",BodyLimit+20)
- for _,tc:=range []struct{method,path string;status int}{{"POST","/upload",0},{"PUT","/upload",403},{"POST","/upload/other",413},{"POST","/%75pload",413},{"GET","/upload",413}}{
+ for _,tc:=range []struct{method,path string;status int}{{"POST","/upload",0},{"PUT","/upload",0},{"PATCH","/upload",0},{"DELETE","/upload",413},{"POST","/upload/other",413},{"POST","/%75pload",413},{"GET","/upload",413}}{
   r:=httptest.NewRequest(tc.method,"http://example.test"+tc.path,strings.NewReader(body))
   r.Header.Set("Content-Type","application/x-www-form-urlencoded");r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*")
   d,err:=e.Inspect(r);if err!=nil||d.Status!=tc.status||!d.Partial{t.Fatalf("%+v: %+v %v",tc,d,err)}
@@ -14,7 +14,8 @@ func TestExplicitLargeBodyPath(t *testing.T){
 }
 
 func TestExplicitDAVMethodException(t *testing.T){
- e,err:=newConfiguredEngine(Block,[]proxy.WAFException{{Path:"/dav",RuleID:911100}},[]string{"/dav"});if err!=nil{t.Fatal(err)}
+ p:=proxy.DefaultWAFProfile();p.HTTPPolicy=nil
+ e,err:=newProfileEngine(Block,[]proxy.WAFException{{Path:"/dav",RuleID:911100}},[]string{"/dav"},p);if err!=nil{t.Fatal(err)}
  body:="field="+strings.Repeat("a",BodyLimit+20)
  for _,tc:=range []struct{path,contentType string;status int}{{"/dav","application/x-www-form-urlencoded",0},{"/dav","application/octet-stream",403},{"/other","application/x-www-form-urlencoded",413}}{
   r:=httptest.NewRequest("PUT","http://example.test"+tc.path,strings.NewReader(body));r.Header.Set("Content-Type",tc.contentType);r.Header.Set("User-Agent","Fonu-test");r.Header.Set("Accept","*/*")
@@ -25,7 +26,8 @@ func TestExplicitDAVMethodException(t *testing.T){
 
 // A binary DAV upload requires its own explicitly scoped media-type exception.
 func TestExplicitDAVBinaryUpload(t *testing.T) {
- e,err:=newConfiguredEngine(Block,[]proxy.WAFException{{Path:"/dav",RuleID:911100},{Path:"/dav",RuleID:920420}},[]string{"/dav"})
+ p:=proxy.DefaultWAFProfile();p.HTTPPolicy=nil
+ e,err:=newProfileEngine(Block,[]proxy.WAFException{{Path:"/dav",RuleID:911100},{Path:"/dav",RuleID:920420}},[]string{"/dav"},p)
  if err!=nil{t.Fatal(err)}
  for _,tc:=range []struct{path string;status int}{{"/dav",0},{"/other",403}}{
   r:=httptest.NewRequest("PUT","http://example.test"+tc.path,strings.NewReader("binary body"))

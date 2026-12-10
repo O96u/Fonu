@@ -394,7 +394,7 @@ export const api = {
       }),
     }),
   activeCertificateJob:()=>request<{job_id:string}>('/api/certificates/jobs/active'),
-  certificateJobStatus:(id:string)=>request<{id:string;started_at:string;done:boolean;events:import('./types').CertificateJobEvent[]}>(`/api/certificates/jobs/${encodeURIComponent(id)}`),
+  certificateJobStatus:(id:string)=>request<{id:string;started_at:string;done:boolean;events:import('./types').CertificateJobEvent[]}>(`/api/certificates/jobs/${encodeURIComponent(id)}/status`),
   cancelCertificateJob:(id:string)=>request<{ok:boolean}>(`/api/certificates/jobs/${encodeURIComponent(id)}/cancel`,{method:'POST'}),
   certificateApplyStreamURL: (jobId: string) => `/api/certificates/jobs/${encodeURIComponent(jobId)}/stream`,
   updateCertificate: (

@@ -148,7 +148,7 @@ func NewRouter(deps Deps) http.Handler {
 	protect("POST /api/certificates/apply", r.certHandler.Apply)
 	protect("GET /api/certificates/jobs/{id}/stream", r.certHandler.ApplyJobStream)
  protect("GET /api/certificates/jobs/active",r.certHandler.ActiveApplyJob)
- protect("GET /api/certificates/jobs/{id}",r.certHandler.ApplyJobStatus)
+ protect("GET /api/certificates/jobs/{id}/status",r.certHandler.ApplyJobStatus)
  protect("POST /api/certificates/jobs/{id}/cancel",r.certHandler.CancelApplyJob)
 	protect("POST /api/certificates/import/preview",r.certHandler.PreviewImport)
  protect("POST /api/certificates/import/bundle-preview",r.certHandler.PreviewImportBundle)
