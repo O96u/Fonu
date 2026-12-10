@@ -64,6 +64,7 @@ jobs:
           bash -n packaging/fonu-fpk/scripts/migrate-package-id.sh
           bash packaging/fonu-fpk/scripts/test-package-migration.sh
           bash packaging/fonu-fpk/scripts/test-fpk-version.sh
+          python3 packaging/fonu-fpk/scripts/test-manifest-metadata.py
           bash -n packaging/fonu-fpk/scripts/check-signing-material.sh
           bash packaging/fonu-fpk/scripts/test-signing-material.sh
           for f in packaging/fonu-fpk/cmd/*; do bash -n "$f"; done

@@ -30,6 +30,13 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 
 公开发行包从 Release **Assets** 下载；手动试包从对应 Actions **Artifacts** 下载并解压，实际安装文件为 `.fpk`。
 
+### 应用商店元数据
+
+- 应用介绍统一维护在 [`description.md`](description.md)，使用简短段落和 Markdown 列表；打包时转换为飞牛支持的单行 HTML 富文本 `desc`。
+- 更新说明取自 `docs/releases/v<version>.md` 的首个正文段落（标题之后、详细章节之前），自动去除 Markdown 链接及常用强调标记，写入 `changelog`。发布时保持该段落简洁，说明当前版本面向用户的主要变化；不直接复制完整 Release Notes。
+- 普通版、Root 版和两个架构均在 fnpack 签名前写入元数据，解包后校验两个字段与打包前一致。正式发布仍要求对应版本 Release Notes 存在；无对应文档的本地试包显示开发测试说明，不借用其他版本的日志。
+- 商店实际富文本样式及更新说明展示需通过真实 fnOS 和上架流程确认。
+
 ## 普通包和 root 包
 
 两个权限包使用相同应用包名 `fonu` 和原安装目录 `/var/apps/fonu`。**只安装其中一个。** 切换权限变体前请备份、停止应用并检查权限和签名安装限制。

@@ -248,6 +248,9 @@ echo "==> Updating manifest (app=${VERSION}, fpk=${FPK_VERSION}, platform=${MANI
 MANIFEST="${STAGING}/manifest"
 sed_inplace "s/@VERSION@/${FPK_VERSION}/g" "${MANIFEST}"
 sed_inplace "s/@PLATFORM@/${MANIFEST_PLATFORM}/g" "${MANIFEST}"
+python3 "${SCRIPT_DIR}/manifest-metadata.py" "${MANIFEST}" "${PACK_DIR}/description.md" "${REPO_ROOT}/docs/releases/v${VERSION}.md"
+EXPECTED_DESC="$(sed -n 's/^desc=//p' "${MANIFEST}")"
+EXPECTED_CHANGELOG="$(sed -n 's/^changelog=//p' "${MANIFEST}")"
 
 chmod +x "${STAGING}/cmd/"* "${STAGING}/app/fonu" "${STAGING}/app/frpc"
 find "${STAGING}/config" "${STAGING}/wizard" "${STAGING}/app/ui" -type f -exec chmod 644 {} +
@@ -366,9 +369,9 @@ pack_variant() {
   fi
   mv "${generated}" "${DIST_DIR}/${fpk_name}"
 
-  python3 - "${DIST_DIR}/${fpk_name}" "${MANIFEST_PLATFORM}" "${FPK_VERSION}" "${run_as}" "${display_name}" "${GOARCH}" "${STAGING}/app" <<'PYVERIFY'
+  python3 - "${DIST_DIR}/${fpk_name}" "${MANIFEST_PLATFORM}" "${FPK_VERSION}" "${run_as}" "${display_name}" "${GOARCH}" "${STAGING}/app" "$EXPECTED_DESC" "$EXPECTED_CHANGELOG" <<'PYVERIFY'
 import hashlib, io, json, pathlib, struct, tarfile, sys
-fpk, platform, version, run_as, display_name, arch, staged_app = sys.argv[1:]
+fpk, platform, version, run_as, display_name, arch, staged_app, expected_desc, expected_changelog = sys.argv[1:]
 with tarfile.open(fpk, 'r:gz') as outer:
     members = {m.name.lstrip('./'): m for m in outer.getmembers()}
     needed = ['manifest','app.tgz','ICON.PNG','ICON_256.PNG',
@@ -382,6 +385,8 @@ with tarfile.open(fpk, 'r:gz') as outer:
     assert fields.get('platform') == platform, fields
     assert fields.get('version') == version, fields
     assert fields.get('display_name') == display_name, fields
+    assert expected_desc and fields.get('desc') == expected_desc, 'FPK description mismatch'
+    assert expected_changelog and fields.get('changelog') == expected_changelog, 'FPK changelog mismatch'
     assert fields.get('desktop_applaunchname') == 'fonu.Application', fields
     resource = json.loads(outer.extractfile(members['config/resource']).read().decode('utf-8'))
     assert resource == {}, 'Fonu must not declare unused shared resources'
