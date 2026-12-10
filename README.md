@@ -1,10 +1,14 @@
 <p align="center"><img src="web/src/assets/brand/logo.png" alt="Fonu" width="96" /></p>
 <h1 align="center">Fonu</h1>
+
+> **停止维护（EOL）：** 本分支为 v2 历史版本，不再提供功能更新、缺陷修复或安全更新。v3 是唯一维护主线。以下内容仅供历史查阅与数据恢复，不建议新安装或继续公网部署。请先完整备份，再参考 [v3 升级指南](https://github.com/O96u/Fonu/blob/v3/docs/v3-upgrade.md)。
+>
+> [当前主线](https://github.com/O96u/Fonu/tree/v3) · [最新正式版](https://github.com/O96u/Fonu/releases/latest)
 <p align="center"><strong>让 NAS 访问更简单</strong></p>
 <p align="center">面向飞牛 fnOS 的 Nginx 反向代理与 FRP 内网穿透管理工具</p>
 
 <p align="center">
-  <a href="https://github.com/O96u/Fonu/releases"><img src="https://img.shields.io/github/v/release/O96u/Fonu?include_prereleases&style=flat-square&label=Release" alt="Release" /></a>
+  <img src="https://img.shields.io/badge/v2-EOL-lightgrey" alt="v2 已停止维护" />
   <a href="https://hub.docker.com/r/muxui/fonu"><img src="https://img.shields.io/badge/Docker%20Hub-muxui%2Ffonu-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Hub" /></a>
   <img src="https://img.shields.io/badge/平台-fnOS-10b981?style=flat-square" alt="fnOS" />
   <img src="https://img.shields.io/badge/架构-amd64%20%7C%20arm64-64748b?style=flat-square" alt="amd64 arm64" />
@@ -13,7 +17,7 @@
 
 Fonu 是一款面向飞牛 fnOS 的轻量级 Nginx 反向代理管理应用，支持 FRP 内网穿透。通过可视化配置，将 NAS、影音服务、容器及其他内网应用映射至自有域名，实现便捷的 HTTP/HTTPS 访问。内置独立 Nginx，不修改飞牛系统 Nginx。 同时集成 DDNS、HTTPS 证书管理、访问与安全分析、消息通知及备份恢复。
 
-> **版本提醒：本分支为 v2 维护线。v3 为 Go 原生反向代理正式版主线，安装请查看 [v3 发布说明](https://github.com/O96u/Fonu/blob/v3/docs/releases/v3.0.0.md)。跨大版本升级前务必完整备份。**
+
 
 ## 功能特性
 
@@ -81,7 +85,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级 Nginx 反向代理管理应用，�
 
 ### Docker 部署
 
-v2 维护线固定使用 `muxui/fonu:v2.0` 或具体 v2 版本；`muxui/fonu:latest` 随主线 v3 正式版更新。
+v2 已停止维护，`muxui/fonu:v2.0` 或具体 v2 版本仅供历史数据恢复，不再更新；`muxui/fonu:latest` 随主线 v3 正式版更新，不可直接用于旧版数据。
 
 #### Docker Compose（推荐）
 
