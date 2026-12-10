@@ -102,14 +102,12 @@
 
 ### OpenWrt / ImmortalWrt（测试阶段）
 
-原生 IPK（23.05 / 24.10）和 APK（25.12）安装包支持 `x86_64`、`aarch64_generic`、`aarch64_cortex-a53` 三种包架构。从 v3.0.2-beta.4 起，首次安装自动启动并开机自启，无需 SSH；刷新 LuCI 后进入「服务 → Fonu反代」，即可管理服务并打开完整 Web 后台。若未出现菜单，退出并重新登录即可尝试解决。升级保留已有配置与数据，不自动修改防火墙。
+原生 IPK（23.05 / 24.10）和 APK（25.12）安装包支持 `x86_64`、`aarch64_generic`、`aarch64_cortex-a53` 三种包架构。安装后进入LuCI 「服务 → Fonu反代」，即可管理服务并打开完整 Web 后台。若未出现菜单，退出并重新登录即可尝试解决。升级保留已有配置与数据，不自动修改防火墙。
 
 - [下载安装包](https://github.com/O96u/Fonu/releases)
 - [OpenWrt / ImmortalWrt 网页安装与服务管理文档](packaging/fonu-openwrt/README.md)
 
 ### Docker 部署
-
-> 正式版 Docker 镜像统一使用 `muxui/fonu:latest`，自动匹配 x86_64 / ARM64；也可固定具体 v3 正式版本号。v1 / v2 已停止维护；旧镜像标签仅供历史恢复，不建议继续用于生产环境。跨大版本升级前请先备份并阅读 [升级指南](docs/v3-upgrade.md)，不要直接拉取 latest 覆盖旧实例。
 
 #### Docker Compose（推荐）
 
@@ -188,32 +186,7 @@ mkdir -p cmd/fonu/web/dist
 cp -a web/dist/. cmd/fonu/web/dist/
 ```
 
-终端一：在仓库根目录启动后端，使用独立开发数据目录和非特权端口。
-
-```bash
-FONU_DATA_DIR="$PWD/.data-dev" FONU_LISTEN=127.0.0.1:6893 \
-  go run ./cmd/fonu
-```
-
-终端二：启动前端热更新。
-
-```bash
-cd web
-pnpm run dev -- --host 127.0.0.1
-```
-
-访问 http://localhost:5173 开发界面，API 由 Vite 转发至 6893。后端代码修改后重启 Go 进程；前端无需反复打包。仅测试整合部署时重新执行前端 build 并复制 dist，再访问 http://127.0.0.1:6893。
-
-```bash
-go test ./...
-```
-
-日常提交不触发发布。需要测试包或发版时使用 Actions 中的 Release 手动入口，或显式更新 `.github/release-request.txt`。
 
 ## 开源协议
 
 [GPL-3.0](LICENSE)
-
-> 从 v2 迁移：Docker/独立部署须先停止旧反代，按 [升级说明](docs/v3-upgrade.md) 处理旧配置，并在 v2 正常完成未提交的配置发布、转换手写配置后备份升级。新备份仅包含原生运行数据；历史目录不自动删除，详见 [升级说明](docs/v3-upgrade.md)。
-
-> FPK 正式版 Manifest 与应用版本号一致，不带额外修订后缀。Beta/RC 覆盖升级排序尚未在所有 fnOS 环境确认，请先备份并保留原安装包。
