@@ -18,7 +18,7 @@ rm -rf cmd/fonu/web/dist
 mkdir -p cmd/fonu/web/dist
 cp -a web/dist/. cmd/fonu/web/dist/
 rm -f cmd/fonu/web/dist/.fonu-ci-build
-CGO_ENABLED=0 GOOS=linux GOARCH="$arch" GOAMD64=v1 GOARM64=v8.0 go build \
+CGO_ENABLED=0 GOOS=linux GOARCH="$arch" GOAMD64=v1 GOARM64=v8.0 go build -tags fonu_openwrt \
   -trimpath -ldflags "-s -w -X github.com/fonu/fonu/internal/version.Version=$version" \
   -o "$out/fonu" ./cmd/fonu
 tmp="$(mktemp -d)"

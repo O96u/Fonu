@@ -95,6 +95,11 @@ jobs:
         with:
           name: openwrt-web-dist
           path: web/dist
+      - name: Test restore space policies
+        if: matrix.arch == 'x86_64'
+        run: |
+          go test ./internal/backup -run '^TestRestoreSpace' -count=1
+          go test -tags fonu_openwrt ./internal/backup -run '^TestRestoreSpace' -count=1
       - name: Build static Linux payload
         run: bash packaging/fonu-openwrt/scripts/build-payload.sh "${{ matrix.go_arch }}" "$VERSION" "$RUNNER_TEMP/payload"
       - name: Verify application startup on x86_64
