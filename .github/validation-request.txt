@@ -1,1 +1,1 @@
-Validate security updates: Go 1.27.5, go-jose 4.1.6, sftp 1.13.13, x/net 0.64.0 and required Go modules
+Validate WAF notice full-width placement and basic settings before defense categories

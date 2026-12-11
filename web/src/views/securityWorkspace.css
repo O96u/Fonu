@@ -28,5 +28,5 @@
 @container(max-width:560px){.waf-ip-card .ip-policy-grid,.ip-policy-mode{grid-template-columns:minmax(0,1fr)}.ip-policy-mode{gap:6px}}
 
 /* Advisory only: visible on every WAF tab, no changes to saved protection modes. */
-.waf-beta-notice{max-width:min(600px,100%);font-size:12px;line-height:1.65;min-width:0}.waf-beta-notice a{color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px}.waf-beta-notice a:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:2px}.waf-beta-notice strong{font-weight:650}
-@media(max-width:760px){.waf-beta-notice{max-width:100%;width:100%}}
+.waf-beta-notice{width:100%;max-width:100%;box-sizing:border-box;font-size:13px;line-height:1.65;min-width:0;overflow-wrap:anywhere}.waf-beta-notice a{color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px}.waf-beta-notice a:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:2px}.waf-beta-notice strong{font-weight:650}
+@media(max-width:760px){.waf-beta-notice{font-size:12px}}

@@ -7,6 +7,9 @@
     <div v-if="$slots.actions" class="page-header__actions">
       <slot name="actions" />
     </div>
+    <div v-if="$slots.below" class="page-header__below">
+      <slot name="below" />
+    </div>
   </div>
 </template>
 
@@ -52,5 +55,6 @@ defineProps<{
   flex-wrap: wrap;
 }
 .page-header__main { min-width: 0; flex: 1 1 220px; }
+.page-header__below { flex: 1 1 100%; min-width: 0; }
 @media (max-width: 760px) { .page-header__title { font-size: 24px; } .page-header__desc { font-size: 13px; } .page-header { gap: 12px; } }
 </style>
