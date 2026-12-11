@@ -1,1 +1,1 @@
-Validate compact WAF workspace P0-P2 UI refinements
+Validate persistent WAF beta advisory and feedback link

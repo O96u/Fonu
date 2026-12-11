@@ -1,5 +1,10 @@
 <template>
   <PageHeader :title="'WAF 防护'" :description="'统一管理网关防护策略与安全事件'">
+    <template #actions>
+      <n-alert type="warning" :bordered="false" class="waf-beta-notice" data-testid="waf-beta-notice" role="note">
+        <strong>WAF 测试阶段</strong><span> · 建议暂时使用「仅检测」，暂不启用拦截，以免影响正常业务。遇到误报或其他问题，欢迎前往 <a href="https://github.com/O96u/Fonu/issues" target="_blank" rel="noopener noreferrer">GitHub 反馈</a>。</span>
+      </n-alert>
+    </template>
   </PageHeader>
   <LoadError v-if="pageError" :message="pageError" @retry="load" />
   <n-spin v-else :show="loading">
@@ -102,7 +107,7 @@
 <script setup lang="ts">
 import {computed,onMounted,ref,watch} from 'vue'
 import {onBeforeRouteLeave,onBeforeRouteUpdate,useRoute,useRouter} from 'vue-router'
-import {NButton,NIcon,NInput,NInputNumber,NSelect,NSpin,NSwitch,useDialog,useMessage} from 'naive-ui'
+import {NAlert,NButton,NIcon,NInput,NInputNumber,NSelect,NSpin,NSwitch,useDialog,useMessage} from 'naive-ui'
 import {ShieldOutline,ShieldCheckmarkOutline,LockClosedOutline,CodeSlashOutline,StatsChartOutline} from '@vicons/ionicons5'
 import {api} from '../api/client'
 import type {RegionPolicy} from '../api/types'

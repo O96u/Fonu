@@ -26,3 +26,7 @@
 .waf-ip-card .ip-policy-field__input :deep(.n-input__textarea-el){height:112px;min-height:112px;max-height:112px}
 .ip-policy-footer{grid-column:1/-1;border-top:1px solid var(--fonu-border);padding-top:12px;display:grid;gap:6px;min-width:0}.ip-policy-mode{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,230px);align-items:center;gap:12px}.ip-policy-mode .settings-field__label{margin:0}.ip-policy-footer .field-hint{margin:0}.ip-policy-warning{color:var(--fonu-warning)}
 @container(max-width:560px){.waf-ip-card .ip-policy-grid,.ip-policy-mode{grid-template-columns:minmax(0,1fr)}.ip-policy-mode{gap:6px}}
+
+/* Advisory only: visible on every WAF tab, no changes to saved protection modes. */
+.waf-beta-notice{max-width:min(600px,100%);font-size:12px;line-height:1.65;min-width:0}.waf-beta-notice a{color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px}.waf-beta-notice a:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:2px}.waf-beta-notice strong{font-weight:650}
+@media(max-width:760px){.waf-beta-notice{max-width:100%;width:100%}}
