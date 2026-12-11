@@ -81,3 +81,6 @@ func (r *RealtimeRing) pruneLocked(now time.Time) {
 		if at < cutoff || at > now.Unix() { delete(r.samples,at) }
 	}
 }
+
+// Reset only the in-memory access analytics window; unrelated runtime state remains.
+func(r *RealtimeRing) Reset(){r.mu.Lock();defer r.mu.Unlock();clear(r.samples);r.lastSweep=0}

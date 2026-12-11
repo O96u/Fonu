@@ -42,6 +42,8 @@ type Service struct {
  startOnce sync.Once
  done chan struct{}
  directMu sync.Mutex
+ legacyMu sync.Mutex
+ rawClearAt,statsClearAt time.Time
  accessMu sync.Mutex
  accessSubscribers map[chan []AccessEvent]struct{}
 }
@@ -97,7 +99,7 @@ func (s *Service) Start(ctx context.Context) {
   s.refreshBindings(ctx)
   var wg sync.WaitGroup
   jobs:=[]func(context.Context){s.bindingLoop,s.geoLoop,s.retentionLoop}
-  jobs=append(jobs,func(ctx context.Context){defer close(s.backfillDone);s.importLegacyAccess(ctx)})
+  jobs=append(jobs,func(ctx context.Context){s.importLegacyAccess(ctx);close(s.backfillDone);s.purgeRetention(ctx)})
   for _,job:=range jobs{wg.Add(1);go func(run func(context.Context)){defer wg.Done();run(ctx)}(job)}
   go func(){wg.Wait();close(s.done)}()
  })
@@ -372,17 +374,22 @@ func (s *Service) retentionLoop(ctx context.Context) {
 }
 
 func (s *Service) purgeRetention(ctx context.Context) {
-	if s.settings==nil{return}
+ if s.settings==nil{return}
+ if err:=s.MaintainRetention(ctx);err!=nil{s.logger.Warn("access retention failed","error",err)}
+}
+func (s *Service) MaintainRetention(ctx context.Context) error {
+ if s.settings==nil{return nil}
  days, err := s.settings.GetInt(ctx, settings.KeyAnalyticsRetentionDays)
 	if err != nil || days <= 0 {
 		days = 30
 	}
 	cutoff := time.Now().UTC().AddDate(0, 0, -days)
  logDays,err:=s.settings.GetInt(ctx,settings.KeyLogRetentionDays);if err!=nil||logDays<1||logDays>365{logDays=30}
- if err:=s.store.PurgeAccessEvents(ctx,time.Now().UTC().AddDate(0,0,-logDays));err!=nil{s.logger.Warn("purge raw access events failed","error",err.Error())}
-	if n, err := s.store.PurgeBefore(ctx, cutoff); err == nil && n > 0 {
-		s.logger.Info("purged access analytics rows", "count", n, "before", cutoff.Format(time.RFC3339))
-	}
+ rawCutoff:=time.Now().UTC().AddDate(0,0,-logDays)
+ if err:=s.store.PurgeAccessEvents(ctx,rawCutoff);err!=nil{return err}
+ n,err:=s.store.PurgeBefore(ctx,cutoff);if err!=nil{return err}
+ if n>0{s.logger.Info("purged access analytics rows","count",n,"before",cutoff.Format(time.RFC3339))}
+ return s.MaintainLegacy(ctx,rawCutoff,false)
 }
 
 func (s *Service) seekEOF(ctx context.Context) {

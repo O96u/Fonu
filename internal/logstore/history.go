@@ -12,6 +12,7 @@ import (
  "regexp"
  "sort"
  "strings"
+ "sync"
  "time"
 )
 
@@ -44,12 +45,15 @@ func HistoryFiles(path string) ([]string,error) {
 
 // VisitHistory visits newest records first, holding at most a chunk and a line
 // for regular files. Compressed archives are capped at 64 MiB decompressed.
+var historyFileMu sync.RWMutex
+
 func VisitHistory(ctx context.Context,path string,visit func(string)bool)error{
+ historyFileMu.RLock();defer historyFileMu.RUnlock()
  files,err:=HistoryFiles(path);if err!=nil{return err}
  for _,name:=range files {
   if err:=ctx.Err();err!=nil{return err}
   stop,err:=visitHistoryFile(ctx,name,visit)
-  if err!=nil{return err};if stop{return nil}
+  if os.IsNotExist(err){continue};if err!=nil{return err};if stop{return nil}
  }
  return nil
 }

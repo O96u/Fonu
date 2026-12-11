@@ -47,8 +47,8 @@ func(s *Service) WriteAccessBatch(entries []logstore.AccessEntry)error{
  parsed:=make([]ParsedLine,0,len(entries))
  for _,entry:=range entries{
   at,ok:=logstore.ParseAccessTime(entry.Time);if !ok{at=time.Now()}
-  events=append(events,AccessEvent{At:at,ClientIP:entry.ClientIP,Status:entry.Status,Line:logstore.FormatAccess(entry),RequestID:entry.RequestID,WAFInspected:entry.WAFInspected,WAFHit:entry.WAFHit,WAFThresholdHit:entry.WAFThresholdHit,WAFWouldBlock:entry.WAFWouldBlock,WAFScoreKnown:entry.WAFScoreKnown,WAFServiceID:entry.WAFServiceID})
-  if row,ok:=s.entryToFact(entry,bindings);ok{facts=append(facts,row);parsed=append(parsed,ParsedLine{Entry:entry,At:row.TS})}
+  if s.rawClearAt.IsZero()||!at.Before(s.rawClearAt){events=append(events,AccessEvent{At:at,ClientIP:entry.ClientIP,Status:entry.Status,Line:logstore.FormatAccess(entry),RequestID:entry.RequestID,WAFInspected:entry.WAFInspected,WAFHit:entry.WAFHit,WAFThresholdHit:entry.WAFThresholdHit,WAFWouldBlock:entry.WAFWouldBlock,WAFScoreKnown:entry.WAFScoreKnown,WAFServiceID:entry.WAFServiceID})}
+  if row,ok:=s.entryToFact(entry,bindings);ok&&(s.statsClearAt.IsZero()||!row.TS.Before(s.statsClearAt)){facts=append(facts,row);parsed=append(parsed,ParsedLine{Entry:entry,At:row.TS})}
  }
  if err:=db.RetryBusy(ctx,func(ctx context.Context)error{return s.store.insertBatch(ctx,facts,"",nil,events)});err!=nil{s.logger.Error("native access batch failed","error",err.Error(),"count",len(entries));return err}
  s.publishAccess(events)
@@ -61,10 +61,13 @@ func(s *Service) WriteAccessBatch(entries []logstore.AccessEntry)error{
 // Old archives remain available to the history API, but never become a live
 // producer again. The legacy file is not deleted or rewritten.
 func(s *Service) importLegacyAccess(ctx context.Context){
+ s.legacyMu.Lock();defer s.legacyMu.Unlock()
+ complete,err:=s.store.LoadState(ctx,s.path+"#native-complete");if err!=nil{s.logger.Warn("legacy migration marker unavailable","error",err);return};if complete.Offset==1{return}
+ markComplete:=func(){if err:=s.store.SaveState(ctx,s.path+"#native-complete",IngestState{Offset:1});err!=nil{s.logger.Warn("legacy migration marker save failed","error",err)}}
  st,err:=s.store.LoadState(ctx,s.path);if err!=nil{s.logger.Warn("legacy access migration state unavailable","error",err.Error());return}
- info,err:=os.Stat(s.path);if os.IsNotExist(err){return};if err!=nil{s.logger.Warn("legacy access file unavailable","error",err.Error());return}
+ info,err:=os.Stat(s.path);if os.IsNotExist(err){markComplete();return};if err!=nil{s.logger.Warn("legacy access file unavailable","error",err.Error());return}
  offset:=st.Offset
- if offset==0&&s.settings!=nil{skip,_:=s.settings.GetBool(ctx,settings.KeyAnalyticsSkipHistoryBackfill);if skip{s.seekEOF(ctx);return}}
+ if offset==0&&s.settings!=nil{skip,_:=s.settings.GetBool(ctx,settings.KeyAnalyticsSkipHistoryBackfill);if skip{if err:=s.store.SaveState(ctx,s.path,IngestState{Offset:info.Size(),FileSize:info.Size(),MtimeNs:info.ModTime().UnixNano()});err!=nil{s.logger.Warn("legacy skip marker failed","error",err);return};markComplete();return}}
  if offset>info.Size(){offset=0}
  for offset<info.Size(){
   if ctx.Err()!=nil{return}
@@ -76,6 +79,7 @@ func(s *Service) importLegacyAccess(ctx context.Context){
   }
   offset=next
  }
+ markComplete()
  s.logger.Info("legacy access migration complete","offset",offset)
 }
 
@@ -89,6 +93,10 @@ func(s *Store) PurgeAccessEvents(ctx context.Context,cutoff time.Time)error{
 
 func(s *Service) CountAccessEvents(ctx context.Context)(int,error){
  var n int;err:=s.store.db.QueryRowContext(ctx,"SELECT count(*) FROM access_events").Scan(&n);return n,err
+}
+func(s *Service) CountRetainedAccessEvents(ctx context.Context,cutoff time.Time)(int,error){
+ if cutoff.IsZero(){return s.CountAccessEvents(ctx)}
+ var n int;err:=s.store.db.QueryRowContext(ctx,"SELECT count(*) FROM access_events WHERE ts>=?",cutoff.UTC().Format(time.RFC3339)).Scan(&n);return n,err
 }
 
 // VisitAccessHistory reads the database first and then pre-cutover files.

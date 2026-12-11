@@ -285,3 +285,6 @@ func(s *Store) Summary24hForService(ctx context.Context,serviceID int64)(Summary
  if err=s.db.QueryRowContext(ctx,totals,totalArgs...).Scan(&result.Inspected,&result.InspectedHits,&result.ThresholdHits,&result.WouldBlockHits,&result.ScoreKnown);err!=nil{return result,err}
  return result,nil
 }
+
+// Apply the current retention policy on demand as well as on the scheduled tick.
+func(s *Store) MaintainRetention(ctx context.Context)error{s.writeMu.Lock();defer s.writeMu.Unlock();return s.prune(ctx)}

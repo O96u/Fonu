@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/fonu/fonu/internal/config"
+ "github.com/fonu/fonu/internal/logstore"
 	"github.com/fonu/fonu/internal/processutil"
 )
 
@@ -536,4 +537,13 @@ func terminateProcess(pid int, sig syscall.Signal) error {
 		return err
 	}
 	return proc.Signal(sig)
+}
+
+// The frpc child owns its active rotating file. Never rename or truncate it
+// while running. History queries still enforce the record-level cutoff.
+func(m *Manager) MaintainLogs(ctx context.Context,cutoff time.Time,clearAll bool)error{
+ m.mu.Lock();defer m.mu.Unlock()
+ running,err:=m.isRunning();if err!=nil{return err}
+ if running&&clearAll{return fmt.Errorf("FRP 正在运行，停止后才能安全清空日志；不会自动中断穿透服务")}
+ return logstore.MaintainHistory(ctx,m.cfg.FrpLogPath(),"frp",cutoff,!running,clearAll)
 }

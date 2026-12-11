@@ -24,6 +24,7 @@ type Service struct {
  overviewGate chan struct{}
 	overviewCache  map[overviewKey]overviewCacheItem
 	overviewFlight map[overviewKey]*overviewCall
+ overviewRevision uint64
 	eventGeo       func([]awareness.Event)
 }
 
@@ -32,6 +33,7 @@ type overviewKey struct {
  rangeKey, timezone string
  excludePrivate, compact bool
  retention int
+ revision uint64
 }
 const maxOverviewCacheEntries=32
 type overviewCacheItem struct {
@@ -177,6 +179,7 @@ func (s *Service) OverviewFor(ctx context.Context,rangeKey string,compact bool)(
 	retention := s.retentionDays(ctx)
 	cacheKey := overviewKey{rangeKey:rangeKey,timezone:tz,excludePrivate:excludePrivate,compact:compact,retention:retention}
 	s.overviewMu.Lock()
+ cacheKey.revision=s.overviewRevision
 	for key, item := range s.overviewCache { if time.Since(item.at) >= rangeCacheTTL(key.rangeKey) { delete(s.overviewCache, key) } }
 	if item, ok := s.overviewCache[cacheKey]; ok && time.Since(item.at) < rangeCacheTTL(rangeKey) {
 		s.overviewMu.Unlock()
@@ -208,7 +211,7 @@ func (s *Service) OverviewFor(ctx context.Context,rangeKey string,compact bool)(
  }
 
 	s.overviewMu.Lock()
-	if err == nil {
+	if err == nil && cacheKey.revision==s.overviewRevision {
   s.storeOverviewLocked(cacheKey,overviewCacheItem{at:time.Now(),ov:ov})
 	}
 	call.ov, call.err = ov, err
@@ -489,3 +492,7 @@ func (s *Service) queryKPI(ctx context.Context, start, end, ipFilter string) (KP
 	)
 	return kpi, funnel, err
 }
+
+// Invalidate snapshots after explicit analytics deletion. An older in-flight
+// query cannot populate the new generation's cache.
+func(s *Service) InvalidateAccessOverview(){s.overviewMu.Lock();defer s.overviewMu.Unlock();s.overviewRevision++;clear(s.overviewCache)}

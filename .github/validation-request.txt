@@ -1,1 +1,1 @@
-Validate original WAF advisory wording and preserve five navigation icons
+Validate record-level history retention and safe log maintenance primitives
