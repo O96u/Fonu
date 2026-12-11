@@ -418,7 +418,7 @@ func (m *Manager) runFrpcStart(ctx context.Context, args []string, prefix string
 	if err := os.MkdirAll(filepath.Dir(m.cfg.FrpLogPath()), 0o755); err != nil { return err }
 	logFile, err := os.OpenFile(m.cfg.FrpLogPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil { return err }
-	_, err = fmt.Fprintln(logFile, sessionMarker)
+	_, err = fmt.Fprintln(logFile, time.Now().Format("2006-01-02 15:04:05"), sessionMarker)
 	_ = logFile.Close()
 	if err != nil { return err }
 	cmd := exec.Command(m.cfg.FrpcBin, args...)

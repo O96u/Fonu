@@ -35,5 +35,7 @@ func(h *LogsHandler) ClearSource(w http.ResponseWriter,r *http.Request){
  // Even a partial file failure changes the actual count.
  h.invalidateLogSummary()
  if err!=nil{writeError(r,w,http.StatusConflict,"清空日志未完成："+err.Error());return}
- writeJSON(w,http.StatusOK,map[string]any{"deleted":deleted,"statistics_cleared":clearStats})
+ result:=map[string]any{"cleared":true,"statistics_cleared":clearStats}
+ if source=="access"{result["deleted"]=deleted} // SQLite rows only; legacy files are also cleared.
+ writeJSON(w,http.StatusOK,result)
 }

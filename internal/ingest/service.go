@@ -393,14 +393,4 @@ func (s *Service) MaintainRetention(ctx context.Context) error {
  return s.MaintainLegacy(ctx,rawCutoff,false)
 }
 
-func (s *Service) seekEOF(ctx context.Context) {
-	info, err := os.Stat(s.path)
-	if err != nil {
-		return
-	}
-	_ = s.store.SaveState(ctx, s.path, IngestState{
-		Offset:   info.Size(),
-		FileSize: info.Size(),
-		MtimeNs:  info.ModTime().UnixNano(),
-	})
-}
+

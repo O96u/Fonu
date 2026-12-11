@@ -63,9 +63,24 @@ func compactHistoryFile(ctx context.Context,name,source string,cutoff time.Time)
  if !info.Mode().IsRegular(){return fmt.Errorf("unsafe log file")}
  f,err:=os.Open(name);if err!=nil{return err};defer f.Close()
  actual,err:=f.Stat();if err!=nil||!os.SameFile(info,actual){return fmt.Errorf("log file changed")}
- var reader io.Reader=f
  compressed:=strings.HasSuffix(name,".gz")
- if compressed{gz,e:=gzip.NewReader(f);if e!=nil{return e};defer gz.Close();reader=gz}
+ scanLines:=func(visit func(string)error)error{
+  if _,err:=f.Seek(0,io.SeekStart);err!=nil{return err}
+  var reader io.Reader=f
+  if compressed{gz,e:=gzip.NewReader(f);if e!=nil{return e};defer gz.Close();reader=gz}
+  scan:=bufio.NewScanner(reader);scan.Buffer(make([]byte,64*1024),historyLineLimit)
+  var total int64
+  for scan.Scan(){
+   if err:=ctx.Err();err!=nil{return err}
+   line:=scan.Text();total+=int64(len(line)+1)
+   if compressed&&total>historyArchiveLimit{return fmt.Errorf("log archive exceeds size limit")}
+   if err:=visit(line);err!=nil{return err}
+  }
+  return scan.Err()
+ }
+ expired:=false
+ if err=scanLines(func(line string)error{if !RetainedLine(source,line,cutoff){expired=true};return nil});err!=nil{return err}
+ if !expired{return nil}
  tmp,err:=os.CreateTemp(filepath.Dir(name),".fonu-log-maintenance-*");if err!=nil{return err}
  defer os.Remove(tmp.Name());defer tmp.Close()
  if err=tmp.Chmod(info.Mode().Perm());err!=nil{return err}
@@ -73,19 +88,12 @@ func compactHistoryFile(ctx context.Context,name,source string,cutoff time.Time)
  var gzipOut *gzip.Writer
  if compressed{gzipOut=gzip.NewWriter(tmp);output=gzipOut}
  buf:=bufio.NewWriterSize(output,64*1024)
- scan:=bufio.NewScanner(reader);scan.Buffer(make([]byte,64*1024),historyLineLimit)
- changed,kept:=false,false
- var total int64
- for scan.Scan(){
-  if err:=ctx.Err();err!=nil{return err}
-  line:=scan.Text();total+=int64(len(line)+1)
-  if compressed&&total>historyArchiveLimit{return fmt.Errorf("log archive exceeds size limit")}
-  if !RetainedLine(source,line,cutoff){changed=true;continue}
+ kept:=false
+ if err=scanLines(func(line string)error{
+  if !RetainedLine(source,line,cutoff){return nil}
   kept=true
-  if _,err=buf.WriteString(line+"\n");err!=nil{return err}
- }
- if err=scan.Err();err!=nil{return err}
- if !changed{return nil}
+  _,e:=buf.WriteString(line+"\n");return e
+ });err!=nil{return err}
  if err=buf.Flush();err!=nil{return err}
  if gzipOut!=nil{if err=gzipOut.Close();err!=nil{return err}}
  if err=tmp.Sync();err!=nil{return err}

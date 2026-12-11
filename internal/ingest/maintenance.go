@@ -23,7 +23,9 @@ func(s *Service) ClearAccess(ctx context.Context,clearStats bool)(int64,error){
  if s.BackfillActive(){return 0,fmt.Errorf("历史访问日志正在迁移，请稍后重试")}
  s.directMu.Lock();defer s.directMu.Unlock()
  if err:=s.MaintainLegacy(ctx,time.Time{},true);err!=nil{return 0,err}
- cutoff:=time.Now().UTC().Truncate(time.Second)
+ // Legacy access timestamps have second precision. Discard queued records
+ // at or before the clear second; fresh later records remain visible.
+ cutoff:=time.Now().UTC().Truncate(time.Second).Add(time.Second)
  tx,err:=s.store.db.BeginTx(ctx,nil);if err!=nil{return 0,err};defer tx.Rollback()
  res,err:=tx.ExecContext(ctx,"DELETE FROM access_events");if err!=nil{return 0,err}
  if clearStats{

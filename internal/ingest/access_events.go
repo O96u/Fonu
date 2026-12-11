@@ -51,7 +51,7 @@ func(s *Service) WriteAccessBatch(entries []logstore.AccessEntry)error{
   if row,ok:=s.entryToFact(entry,bindings);ok&&(s.statsClearAt.IsZero()||!row.TS.Before(s.statsClearAt)){facts=append(facts,row);parsed=append(parsed,ParsedLine{Entry:entry,At:row.TS})}
  }
  if err:=db.RetryBusy(ctx,func(ctx context.Context)error{return s.store.insertBatch(ctx,facts,"",nil,events)});err!=nil{s.logger.Error("native access batch failed","error",err.Error(),"count",len(entries));return err}
- s.publishAccess(events)
+ if len(events)>0{s.publishAccess(events)}
  for _,row:=range facts{s.realtime.Add(row)}
  for _,event:=range parsed{for _,handler:=range handlers{if handler!=nil{handler(event)}}}
  return nil
@@ -59,7 +59,8 @@ func(s *Service) WriteAccessBatch(entries []logstore.AccessEntry)error{
 
 // Historic current-file statistics resume at their transactional offset.
 // Old archives remain available to the history API, but never become a live
-// producer again. The legacy file is not deleted or rewritten.
+// producer again. Maintenance may rewrite legacy files only after the
+// durable completion marker has been committed.
 func(s *Service) importLegacyAccess(ctx context.Context){
  s.legacyMu.Lock();defer s.legacyMu.Unlock()
  complete,err:=s.store.LoadState(ctx,s.path+"#native-complete");if err!=nil{s.logger.Warn("legacy migration marker unavailable","error",err);return};if complete.Offset==1{return}

@@ -364,7 +364,7 @@
             </div>
             <n-switch v-model:value="analyticsExcludePrivate" />
           </div>
-          <p class="field-hint">旧版本访问日志仅用于历史查询和升级迁移；新访问事件直接批量写入 SQLite。</p>
+          <p class="field-hint">旧版访问日志完成升级迁移后按日志保留期清理；新访问事件直接批量写入 SQLite。访问统计使用独立保留期。</p>
         </div>
       </FonuCard>
       <div class="geo-workspace" data-testid="geo-workspace">

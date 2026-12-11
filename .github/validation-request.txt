@@ -1,1 +1,1 @@
-Validate per-source clear UI, account save separation, and WAF layout assertions
+Validate retention boundaries, concurrent file writes, independent analytics clear and restart migration guard
