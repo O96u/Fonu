@@ -228,7 +228,7 @@
       </n-tabs>
     </template>
     <ProxyBasicEditor v-show="formTab==='basic'" :certificates="editorCertificates" :certificates-loading="editorCertificatesLoading" :certificates-error="editorCertificatesError" :form="form" :business-group="draftBusinessGroup" :business-options="editorBusinessOptions" :copy-source="copySource" :ddns-hosts-loading="ddnsHostsLoading" :host-select-options="hostSelectOptions" :filter-ddns-host-option="filterDdnsHostOption" @patch="patchBasicDraft" @business="draftBusinessGroup=$event" @load-hosts="loadDdnsHostOptions"/>
-    <ProxySecurityEditor v-if="formTab!=='basic'" :event-rule-ids="wafEventRules" :event-method="wafEventMethod" :section="formTab" :global-mode="globalWAFMode" :key="editorSession" :form="form" :active-security-features="activeSecurityFeatures" v-model:security-expanded="securityExpanded" :has-password="!!editing?.security?.basic_auth?.has_password" @patch="Object.assign(form,$event)" @preset="applySecurityPreset" />
+    <ProxySecurityEditor v-if="formTab!=='basic'" :event-rule-ids="wafEventRules" :event-method="wafEventMethod" :event-targets="wafEventTargets" :section="formTab" :global-mode="globalWAFMode" :key="editorSession" :form="form" :active-security-features="activeSecurityFeatures" v-model:security-expanded="securityExpanded" :has-password="!!editing?.security?.basic_auth?.has_password" @patch="Object.assign(form,$event)" @preset="applySecurityPreset" />
     <n-alert v-if="saveError" type="error" :bordered="false" class="editor-save-error">{{saveError}}</n-alert>
     <template #footer>
       <span class="editor-footer-info">{{ruleDraftDirty?'有未保存的配置':'配置保存后自动发布'}}</span>
@@ -362,6 +362,13 @@ const router=useRouter()
 const route=useRoute()
 const wafEventRules=ref<number[]>([])
 const wafEventMethod=ref('')
+const wafEventTargetQuery=ref('')
+const wafEventTargets=computed(()=>Object.fromEntries(
+ wafEventTargetQuery.value.split(',').slice(0,16).flatMap(entry=>{
+  const match=/^(\d+):([A-Z_]+)$/.exec(entry)
+  return match&&wafEventRules.value.includes(Number(match[1]))?[[match[1],match[2]]]:[]
+ })
+))
 const showGatewayDiagnostics=ref(route.query.diagnostics==='1')
 watch(()=>route.fullPath,()=>{if(route.name==='proxies'&&route.query.diagnostics==='1')showGatewayDiagnostics.value=true})
 function closeGatewayDiagnostics(){showGatewayDiagnostics.value=false;if(route.query.diagnostics==='1'){const query={...route.query};delete query.diagnostics;void router.replace({name:'proxies',query})}}
@@ -685,7 +692,7 @@ function toggleAllEntries() {
 }
 function clearFilters() { search.value='';statusFilter.value=null;httpsFilter.value=null }
 function openQuickCreate() {
-  wafEventRules.value=[];wafEventMethod.value=''
+  wafEventRules.value=[];wafEventMethod.value='';wafEventTargetQuery.value=''
   openCreateWithEntry({listen_port:gatewayHttpsPort.value,https_enabled:true,http_redirect:true,listen_ipv4:true,listen_ipv6:false})
 }
 
@@ -1697,7 +1704,7 @@ function findEntryGroupForRule(rule: ProxyRule): ProxyEntryGroup | undefined {
 }
 
 function openDuplicate(rule: ProxyRule) {
-  wafEventRules.value=[];wafEventMethod.value=''
+  wafEventRules.value=[];wafEventMethod.value='';wafEventTargetQuery.value=''
   copySource.value=rule
   draftBusinessGroup.value=ruleBusinessGroup(rule.id)
   closeDetail()
@@ -1734,7 +1741,7 @@ function openDuplicate(rule: ProxyRule) {
 }
 
 function openEdit(rule: ProxyRule, tab: EditorTab = 'basic') {
-  wafEventRules.value=[];wafEventMethod.value=''
+  wafEventRules.value=[];wafEventMethod.value='';wafEventTargetQuery.value=''
   copySource.value=null
   draftBusinessGroup.value=ruleBusinessGroup(rule.id)
   closeDetail()
@@ -2061,7 +2068,20 @@ onMounted(async () => {
   const editId=typeof route.query.edit==='string'?Number(route.query.edit):0
   if(editId>0&&!loadError.value){
     const target=rules.value.find(r=>r.id===editId)
-    if(target){const section=route.query.section==='waf'?'waf':'access';openEdit(target,section);if(section==='waf'&&typeof route.query.event_rules==='string')wafEventRules.value=[...new Set(route.query.event_rules.split(',').map(Number).filter(id=>Number.isInteger(id)&&id>=911000&&id<=944999))].slice(0,16);if(section==='waf'&&typeof route.query.event_method==='string')wafEventMethod.value=route.query.event_method;securityExpanded.value=section==='waf'?['waf']:['ip']}else message.warning('对应服务已不存在，请刷新服务列表')
+    if(target){
+      const section=route.query.section==='waf'?'waf':'access'
+      openEdit(target,section)
+      if(section==='waf'){
+        const {event_rules,event_method,event_targets}=route.query
+        if(typeof event_rules==='string'){
+          wafEventRules.value=[...new Set(event_rules.split(',').map(Number)
+            .filter(id=>Number.isInteger(id)&&id>=911000&&id<=944999))].slice(0,16)
+        }
+        if(typeof event_method==='string')wafEventMethod.value=event_method
+        if(typeof event_targets==='string')wafEventTargetQuery.value=event_targets
+      }
+      securityExpanded.value=section==='waf'?['waf']:['ip']
+    }else message.warning('对应服务已不存在，请刷新服务列表')
     void router.replace({name:'proxies',query:{}})
   }
   await refreshTraffic()

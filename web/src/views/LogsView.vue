@@ -34,7 +34,7 @@
         </div>
         <div v-for="g in groups?.groups||[]" :key="g.sample_id" class="waf-review-group">
           <div><strong>{{g.service||g.domain}} · {{g.method}} {{g.path||'—'}}</strong><small>{{g.rule_ids.filter(id=>id!==949110&&id!==949111).join(', ')||'—'}} · {{g.matches?.flatMap(m=>(m.targets||[]).map(t=>t.variable+(t.field?':'+t.field:''))).join(' · ')||'未采集字段'}}</small><small>实际 {{g.action==='block'?'拦截':g.action==='whitelist'?'白名单放行':'仅检测'}} · 预计拒绝 {{g.would_block}} · 待审核 {{g.unreviewed}} · 误报 {{g.false_positive}} · 攻击 {{g.confirmed_attack}}</small><small v-if="g.source_ips!==undefined">{{g.source_ips}} 个来源 IP<span v-if="g.first_at_ms&&g.last_at_ms"> · {{formatLogTime(new Date(g.first_at_ms).toISOString(),{timeZone:logTimeZone})}} — {{formatLogTime(new Date(g.last_at_ms).toISOString(),{timeZone:logTimeZone})}}</span></small></div>
-          <div><n-button size="small" @click="openGroup(g.sample_id)">{{g.count}} 条 · 查看记录</n-button><n-button v-if="g.rule_ids.some(id=>id>=911000&&id<=944999)" size="small" text @click="openSameRule(g.service_id,g.rule_ids)">查看同服务同规则</n-button> </div>
+          <div><n-button size="small" @click="openGroup(g.sample_id)">{{g.count}} 条 · 查看记录</n-button><n-button v-if="g.rule_ids.some(id=>id>=911000&&id<=944999)" size="small" text @click="openSameRule(g.service_id,g.rule_ids)">查看同服务同规则</n-button><n-button v-if="g.service_id>0&&g.rule_ids.some(isExceptionRule)" size="small" text @click="editWAFEvent(g)">按命中生成例外草稿</n-button></div>
         </div>
         <p v-if="groups?.has_more" class="filter-note">还有其他命中组，请使用下方日志筛选。</p>
       </div>
@@ -87,7 +87,7 @@
           <p class="detail-waf-note">{{wafReviewGuidance(detail.waf)}}</p>
            <p class="detail-waf-note">命中仅表示可疑特征，不代表攻击已确认。评分评估规则不是独立攻击。路径及字段名可能已脱敏，不保存命中值。</p>
           <div class="detail-review"><span>人工审核（不改变防护策略）</span><n-select :value="detail.waf.review||'unreviewed'" :options="reviewOptions" :disabled="reviewingWAF" aria-label="WAF 人工审核" @update:value="reviewWAF(detail.waf,$event)"/></div>
-          <div v-if="detail.waf.matches?.length" class="waf-match-details"><h4>命中详情</h4><div v-for="(match,i) in detail.waf.matches" :key="i" class="waf-match-row"><strong>{{match.rule_id}} · {{match.name}}</strong><small v-for="(target,j) in match.targets||[]" :key="j">{{target.variable}}{{target.field?' : '+target.field:''}}</small></div></div>
+          <div v-if="detail.waf.matches?.length" class="waf-match-details"><h4>命中详情</h4><div v-for="(match,i) in detail.waf.matches" :key="i" class="waf-match-row"><strong>{{match.rule_id===949110||match.rule_id===949111?'入站评分达到阈值 · '+match.rule_id:match.rule_id+' · '+match.name}}</strong><small v-for="(target,j) in match.targets||[]" :key="j">{{target.variable}}{{target.field?' : '+target.field:''}}</small></div></div>
          </template><h4>{{ detail.rawLabel }}</h4><pre ref="detailRawEl" tabindex="0" class="fonu-log-console detail-console">{{ detail.raw }}</pre>
         <div class="detail-actions"><n-button size="small" @click="copyDetail">复制记录</n-button><n-button size="small" @click="selectDetail">选择记录</n-button><n-button v-if="detail.ip" size="small" type="primary" secondary @click="filterDetailIP">筛选此 IP</n-button><n-button v-if="detail.access" size="small" type="warning" secondary :loading="blacklistBusy" :disabled="!detail.access.client_ip" @click="manageBlacklist(detail.access)">{{blacklistLabel(detail.access, true)}}</n-button><n-button v-if="detail.waf?.request_id" size="small" @click="openRelatedAccess(detail.waf.request_id)">关联访问日志</n-button><template v-if="detail.waf&&detail.waf.service_id>0"><n-button size="small" type="warning" secondary :loading="blacklistBusy" @click="manageWAFBlacklist(detail.waf)">当前服务黑名单</n-button><n-button size="small" @click="editWAFEvent(detail.waf)">排查误报 / 配置例外</n-button></template></div>
       </template>
@@ -672,9 +672,21 @@ function filterDetailIP() {
   void router.replace({name:props.securityOnly?'security':'logs',query:{tab:props.securityOnly?'events':source,ip:detail.value.ip,...(source==='waf'&&filters.waf.serviceId?{service_id:String(filters.waf.serviceId)}:{})}})
 }
 
-function editWAFEvent(row:WAFEvent){
+function isExceptionRule(id:number){
+ return id>=911000&&id<=944999
+}
+
+function editWAFEvent(row:Pick<WAFEvent,'service_id'|'method'|'rule_ids'|'matches'>){
+ const rules=[...new Set(row.rule_ids.filter(isExceptionRule))].slice(0,16)
+ const targets=rules.flatMap(id=>{
+  const variables=[...new Set(row.matches?.find(match=>match.rule_id===id)?.targets?.map(target=>target.variable))]
+  return variables.length===1&&/^[A-Z_]+$/.test(variables[0])?[id+':'+variables[0]]:[]
+ })
  showDetail.value=false
- void router.push({name:'proxies',query:{edit:String(row.service_id),section:'waf',event_method:row.method,event_rules:row.rule_ids.filter(id=>id>=911000&&id<=944999).slice(0,16).join(',')}})
+ void router.push({name:'proxies',query:{
+  edit:String(row.service_id),section:'waf',event_method:row.method,
+  event_rules:rules.join(','),event_targets:targets.join(',')
+ }})
 }
 async function manageWAFBlacklist(row:WAFEvent){
  if(blacklistBusy.value||row.service_id<1)return
