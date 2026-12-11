@@ -78,6 +78,7 @@
             </div>
             <p v-if="passwordMismatch" class="account-error" role="alert">两次输入的新密码不一致</p>
             <p class="field-hint">用户名和新密码留空则保持原值；修改密码后需重新登录。</p>
+            <div class="admin-access-actions"><n-button :disabled="!accountDirty||saving||adminAccessSaving" @click="resetAccountForm">取消修改</n-button><n-button type="primary" :loading="saving" :disabled="!accountReady||saving||adminAccessSaving||loading||restoring" @click="saveAccount">保存账户</n-button></div>
           </FonuCard>
           <FonuCard title="后台访问控制" subtitle="仅限制管理后台及管理 API，不影响对外反代服务">
             <n-spin :show="adminAccessLoading">
@@ -343,10 +344,10 @@
           </FonuCard></div>
         <div v-else-if="settingsTab==='logs'" class="settings-grid settings-grid--single"><FonuCard title="日志保留" subtitle="访问日志及系统日志保留策略"><div class="settings-fields">          <div class="settings-field">
             <div class="settings-field__row">
-              <span class="settings-field__label">日志保留天数 <FieldHelp title="日志保留天数" description="按天清理 SQLite 访问日志及已轮转的系统、FRP 日志归档；系统日志最多保留 10 份归档。WAF 日志单独配置。延长保留期会增加磁盘占用。"/></span>
+              <span class="settings-field__label">日志保留天数 <FieldHelp title="日志保留天数" description="按记录时间清理系统、访问及 FRP 日志；系统日志最多保留 10 份归档。运行中的 FRP 活动文件由 frpc 管理，过期记录不会参与历史查询，停止后清理文件。WAF 与访问统计保留期独立。延长保留期会增加磁盘占用。"/></span>
               <n-input-number v-model:value="logRetention" :min="1" :max="365" class="settings-field__input" />
             </div>
-            <p class="field-hint">超过保留期的日志自动清理。</p>
+            <p class="field-hint">保存后触发清理，运行期间定期执行。过期记录不会计入留存日志数量。</p>
           </div></div></FonuCard><FonuCard title="访问统计" subtitle="SQLite 入库与仪表盘口径">
         <div class="settings-fields">
           <div class="settings-field">
@@ -472,7 +473,7 @@
       </FonuCard><LocalBackups :disabled="restoring||exporting" @restore="restoreLocal"/></div>
         <div v-else class="settings-grid settings-grid--single"><SettingsVersionCard /></div>
       </fieldset>
-      <div v-if="currentCanSave" class="save-bar" data-testid="settings-save-bar">
+      <div v-if="currentCanSave&&settingsTab!=='account'" class="save-bar" data-testid="settings-save-bar">
         <div><strong>{{ currentDirty?'当前分类有未保存修改':'当前配置已保存' }}</strong><small>仅保存当前分类，其他分类草稿保持不变。</small></div>
         <div class="save-bar-actions"><n-button :disabled="!currentDirty || saving" @click="discardCurrent">取消修改</n-button><n-button type="primary" :loading="saving" :disabled="!currentDirty || saving || loading || (settingsTab==='account'&&!accountReady)" @click="save">保存设置</n-button></div>
       </div>
@@ -753,7 +754,7 @@ function switchNotifySection(section:NotifySection){if(saving.value||notifyTesti
 const categoryTitle=computed(()=>categories.find(c=>c.key===settingsTab.value)?.label || '关于 Fonu')
 const categoryDescription=computed(()=>categories.find(c=>c.key===settingsTab.value)?.description || '版本信息与更新日志')
 const currentCanSave=computed(()=>settingsTab.value==='account'||(settingsTab.value==='notify'?notifySection.value==='push':saveGroups.includes(settingsTab.value as SettingsGroup)))
-const dirtyGroups=computed<Record<string,boolean>>(()=>({...Object.fromEntries(saveGroups.map(group=>[group,initialized.value && JSON.stringify(groupPayload(group))!==JSON.stringify(baseline.value[group]) ])),account:initialized.value&&accountDirty.value}))
+const dirtyGroups=computed<Record<string,boolean>>(()=>({...Object.fromEntries(saveGroups.map(group=>[group,initialized.value && JSON.stringify(groupPayload(group))!==JSON.stringify(baseline.value[group]) ])),account:initialized.value&&(accountDirty.value||adminAccessDirty.value)}))
 const currentDirty=computed(()=>Boolean(dirtyGroups.value[settingsTab.value]))
 const anyDirty=computed(()=>Object.values(dirtyGroups.value).some(Boolean)||adminAccessDirty.value)
 function switchTab(tab:string){if(saving.value||restoring.value||geoProviderBusy.value)return;settingsTab.value=tab;if(tab==='notify')notifySection.value='inbox';void router.replace({name:'settings',query:{tab,...(tab==='notify'?{section:'inbox'}:{})}})}
@@ -1411,7 +1412,7 @@ async function save(){
 }
 
 async function saveAccount(){
- if(saving.value||!accountReady.value)return
+ if(saving.value||adminAccessSaving.value||!accountReady.value)return
  saving.value=true
  try{
   const result=await api.updateAccount({current_password:accountForm.current_password,...(usernameChanged.value?{new_username:accountForm.new_username.trim()}:{}),...(accountForm.new_password?{new_password:accountForm.new_password}:{})})

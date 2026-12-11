@@ -17,7 +17,7 @@
         <div><strong>{{ sourceCards.find(item => item.key === tab)?.label }}</strong><small>{{ sourceDescriptions[tab] }}</small></div>
         <div class="log-head-actions">
           <n-button v-if="tab==='waf'" size="small" secondary @click="toggleGroups">{{ groupsOpen?'收起命中分析':'命中分析' }}</n-button>
-          <n-button v-if="tab==='waf'" size="small" type="error" secondary :loading="clearingWAF" @click="confirmClearWAF">清空 WAF 日志</n-button>
+          <n-button size="small" type="error" secondary :loading="clearingLogs" :disabled="exporting" @click="confirmClearLogs">清空{{tab==='waf'?' WAF 日志':sourceCards.find(item=>item.key===tab)?.label}}</n-button>
           <n-button size="small" :loading="exporting" :disabled="loading || !activeRows.length" @click="exportHistory">导出筛选结果</n-button>
           <n-button size="small" :type="autoRefresh ? 'primary' : 'default'" secondary @click="autoRefresh = !autoRefresh">{{ autoRefresh ? '自动刷新已开启' : '自动刷新' }}</n-button>
         </div>
@@ -100,6 +100,7 @@ import { computed, h, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   NButton,
+  NCheckbox,
   NDataTable,
   NDrawer,
   NDrawerContent,
@@ -240,20 +241,21 @@ let snapshotParams:ReturnType<typeof queryParams>|undefined
 let nextHistoryRefreshAt=0
 function clearRows(){selectedWAF.value=[];blacklistStatusGeneration++;blacklistStatusController?.abort();blacklistStatuses.value={};accessLogs.value=[];systemLogs.value=[];frpLogs.value=[];wafLogs.value=[];historyTotal.value=undefined}
 async function loadSummary(force=false){
- if(disposed||summaryLoading.value)return
+ if(disposed||(!force&&summaryLoading.value))return
+ summaryController?.abort()
+ const ctl=new AbortController();summaryController=ctl
  summaryLoading.value=true;summaryError.value=''
- summaryController=new AbortController()
  try{
-  const r=await api.getLogSummary(summaryController.signal,force)
-  if(!disposed){
+  const r=await api.getLogSummary(ctl.signal,force)
+  if(!disposed&&summaryController===ctl){
    summary.value=r.sources;summaryAt.value=r.updated_at
    const partial=Object.values(r.sources).some(s=>!!s.error)
    nextSummaryAt=Date.now()+(partial?5000:30000)
    if(partial)summaryError.value='部分日志统计暂不可用，已保留可用的上次成功统计'
   }
  }
- catch(e){if(!disposed){summaryError.value=(e instanceof Error?e.message:'统计失败')+' · 保留上次显示结果';nextSummaryAt=Date.now()+10000}}
- finally{summaryLoading.value=false}
+ catch(e){if(!disposed&&summaryController===ctl&&!ctl.signal.aborted){summaryError.value=(e instanceof Error?e.message:'统计失败')+' · 保留上次显示结果';nextSummaryAt=Date.now()+10000}}
+ finally{if(summaryController===ctl)summaryLoading.value=false}
 }
 async function loadHistory(target=offset.value,navigation=false){
  if(disposed)return
@@ -345,6 +347,7 @@ onMounted(()=>{
  refreshAll()
  timer=setInterval(()=>{
   if(disposed||document.hidden||(props.securityOnly?route.name!=='security'||route.query.tab!=='events':route.name!=='logs'))return
+  if(clearingLogs.value)return
   if(Date.now()>=nextSummaryAt)void loadSummary()
   if(autoRefresh.value&&!selectedWAF.value.length&&offset.value===0&&!loading.value&&!awaitingCustomRange.value&&Date.now()>=nextHistoryRefreshAt)void loadHistory()
  },10000)
@@ -592,14 +595,31 @@ function reviewWAF(row:WAFEvent,value:string){
   finally{reviewingWAF.value=false}
  }})
 }
-const clearingWAF=ref(false)
-function confirmClearWAF(){
- if(clearingWAF.value)return
- dialog.warning({title:'清空全部 WAF 日志？',content:'将删除所有历史 WAF 事件（不限当前筛选）。建议先导出备份。不会删除访问日志、修改防护策略或解除封禁；新的命中仍会记录。',positiveText:'确认清空',negativeText:'取消',onPositiveClick:async()=>{
-  clearingWAF.value=true
-  try{await api.clearWAFLogs();offset.value=0;clearRows();await loadHistory();void loadSummary(true);message.success('WAF 日志已清空');return true}
-  catch(e){message.error(e instanceof Error?e.message:'清空失败');return false}
-  finally{clearingWAF.value=false}
+const clearingLogs=ref(false)
+function confirmClearLogs(){
+ if(clearingLogs.value)return
+ const source=tab.value
+ const label=sourceCards.find(item=>item.key===source)?.label||'日志'
+ const clearStats=ref(false)
+ const notes={system:'仅删除系统历史日志，不修改设置或运行状态。新的系统事件仍会记录。',access:'删除旧版文件及 SQLite 中的访问明细。默认保留仪表盘访问统计。',waf:'删除 WAF 事件及审核记录，不删除访问日志、修改防护策略或解除封禁。新的命中仍会记录。',frp:'仅删除 FRP 历史日志，不修改配置。运行中的 frpc 持有日志文件，请先停止 FRP 后再清空；不会自动中断穿透。'}
+ dialog.warning({title:'清空全部 '+label+'？',content:()=>h('div',{class:'clear-log-dialog'},[
+  h('p','将清空该类型全部历史记录，不限当前筛选。此操作不可撤销，建议先导出需要保留的记录。'),
+  h('p',notes[source]),
+  source==='access'?h(NCheckbox,{checked:clearStats.value,'onUpdate:checked':(value:boolean)=>clearStats.value=value},{default:()=> '同时清空访问统计数据'}):null,
+  source==='access'&&clearStats.value?h('p',{class:'clear-log-warning'},'历史 PV、UV、访问趋势及聚合统计将被清除，独立运行状态与流量计数不受影响。'):null
+ ]),positiveText:'确认清空',negativeText:'取消',onPositiveClick:async()=>{
+  clearingLogs.value=true
+  try{
+   if(source==='waf')await api.clearWAFLogs();else await api.clearLogs(source,clearStats.value)
+   historyController?.abort();generation++;showDetail.value=false;detail.value=null
+   if(source==='waf'){groups.value=null;groupsOpen.value=false;groupsError.value=''}
+   offset.value=0;pageSnapshot='';snapshotParams=undefined;clearRows()
+   // Invalidate in-flight summary requests before recounting.
+   summaryController?.abort();summary.value={...summary.value,[source]:{count:0}}
+   await loadHistory();await loadSummary(true)
+   message.success(label+'已清空');return true
+  }catch(e){message.error(e instanceof Error?e.message:'清空失败');void loadHistory();void loadSummary(true);return false}
+  finally{clearingLogs.value=false}
  }})
 }
 function openRelatedAccess(id:string){
@@ -997,3 +1017,7 @@ async function manageBlacklist(row:AccessLogEntry){
 @container(max-width:550px) { .history-filters,.history-footer {padding:10px} .compact-filters > .n-select {flex:1 1 120px;width:auto} .compact-filters > .keyword {flex-basis:100%} }
 </style>
 
+
+<style>
+.clear-log-dialog{display:grid;gap:10px;line-height:1.65}.clear-log-dialog p{margin:0}.clear-log-warning{color:var(--fonu-error)}
+</style>

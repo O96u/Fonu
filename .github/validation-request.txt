@@ -1,1 +1,1 @@
-Validate retention API, settings maintenance trigger and authenticated per-source clear
+Validate per-source clear UI, account save separation, and WAF layout assertions

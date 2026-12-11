@@ -16,7 +16,7 @@ try {
  await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:base})
  const errors=[]
  page.on('pageerror',err=>errors.push(err.message))
- const blocked={global:false,rule:false};const changes=[];let wafCleared=false;let summaryFailure=false;let reviewState="";const correlation="0123456789abcdef0123456789abcdef"
+ const blocked={global:false,rule:false};const changes=[];let wafCleared=false;const clearedSources=new Set();const clearRequests=[];let summaryFailure=false;let reviewState="";const correlation="0123456789abcdef0123456789abcdef"
  const rows=[{time:'2026-11-26T14:09:31+08:00',domain:'203.0.113.10',method:'GET',path:'/login',status:403,response_time:0.002,client_ip:'192.0.2.1',upstream:'-',geo:'海外'},{time:'2026-11-26T14:09:32+08:00',domain:'media.example.com',server_port:443,method:'GET',path:'/',status:200,response_time:0.01,client_ip:'192.0.2.2',upstream:'127.0.0.1:80'}]
  rows.push(...Array.from({length:184},(_,i)=>({...rows[1],path:'/history/'+i})))
  await page.route('**/*',async route=>{
@@ -36,12 +36,13 @@ try {
  }
  else if(url.pathname==='/api/logs/waf/review'&&route.request().method()==='PATCH'){reviewState=route.request().postDataJSON().review;data={review:reviewState}}
  else if(url.pathname==='/api/logs/waf'&&route.request().method()==='DELETE'){wafCleared=true;data={deleted:2}}
- else if(url.pathname==='/api/logs/summary')data={sources:{system:{count:42},access:{count:1286,...(summaryFailure?{error:'统计超时',counted_at:rows[0].time}:{})},frp:{count:86},waf:{count:wafCleared?0:2,...(summaryFailure?{error:'统计超时',counted_at:rows[0].time}:{})}},updated_at:rows[0].time}
+ else if(['/api/logs/system','/api/logs/access','/api/logs/frp'].includes(url.pathname)&&route.request().method()==='DELETE'){const source=url.pathname.split('/').at(-1);clearedSources.add(source);clearRequests.push([source,url.searchParams.get('clear_stats')]);data={deleted:1,statistics_cleared:url.searchParams.get('clear_stats')==='1'}}
+ else if(url.pathname==='/api/logs/summary')data={sources:{system:{count:clearedSources.has('system')?0:42},access:{count:clearedSources.has('access')?0:1286,...(summaryFailure?{error:'统计超时',counted_at:rows[0].time}:{})},frp:{count:clearedSources.has('frp')?0:86},waf:{count:wafCleared?0:2,...(summaryFailure?{error:'统计超时',counted_at:rows[0].time}:{})}},updated_at:rows[0].time}
  else if(url.pathname==='/api/logs/history'){
   const source=url.searchParams.get('source'),offset=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||20)
   let matching=source==='waf'?[{id:1,time:rows[0].time,service_id:7,service:'Media',domain:'media.example.com',port:443,client_ip:'192.0.2.2',method:'GET',rule_ids:[942100,949110],category:'sql_injection',action:'block',score:5,inbound_threshold:5,threshold_reached:true,would_block:true,effective_mode:'block',path:'/api/sync',request_id:correlation,matches:[{rule_id:942100,name:'SQL injection',targets:[{variable:'ARGS',field:'q'}]}],paranoia:1,duration_ms:1.2},{id:2,time:rows[0].time,service_id:7,service:'Media',domain:'media.example.com',port:443,client_ip:'192.0.2.3',method:'GET',rule_ids:[942290],category:'sql_injection',action:'whitelist',score:-1,paranoia:1,duration_ms:1.2}]:source==='access'?rows.filter(r=>!url.searchParams.get('ip')||r.client_ip===url.searchParams.get('ip')):source==='system'?[{time:rows[0].time,level:'INFO',module:'SYSTEM',message:'Fonu started'}]:['2026-11-26 14:09:31 [I] [client] login success']
   if(source==='waf'){matching=matching.map(r=>({...r,review:r.rule_ids.includes(942100)?reviewState:''}));if(url.searchParams.get('review'))matching=matching.filter(r=>r.review===(url.searchParams.get('review')==='unreviewed'?'':url.searchParams.get('review')))}
-  if(source==='waf'&&wafCleared)matching=[]
+  if((source==='waf'&&wafCleared)||clearedSources.has(source))matching=[]
   if(source==='waf'&&url.searchParams.get('rule_id'))matching=matching.filter(r=>r.rule_ids.includes(Number(url.searchParams.get('rule_id'))))
   if(source==='access'&&url.searchParams.get('request_id'))matching=url.searchParams.get('request_id')===correlation?[rows[1]]:[]
   if(source==='waf'&&url.searchParams.get('kind'))matching=matching.filter(r=>r.action===url.searchParams.get('kind'))
@@ -198,6 +199,22 @@ try {
  await page.getByText('没有匹配的日志',{exact:true}).waitFor()
  await page.setViewportSize({width:520,height:780})
  await page.screenshot({path:'ui-screenshots/log-workspace-narrow.png',fullPage:true})
+ await page.setViewportSize({width:1440,height:980})
+ await page.getByRole('button',{name:'清除筛选',exact:true}).click()
+ for(const [source,label] of [['system','系统日志'],['frp','FRP 日志'],['access','访问日志']]){
+  await page.getByTestId('log-source-'+source).click()
+  await page.getByRole('button',{name:'清空'+label,exact:true}).click()
+  if(source==='access'){
+   const checkbox=page.getByRole('checkbox',{name:'同时清空访问统计数据',exact:true})
+   assert.equal(await checkbox.getAttribute('aria-checked'),'false')
+   await checkbox.click();assert.equal(await checkbox.getAttribute('aria-checked'),'true')
+  }
+  await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/logs/'+source&&r.request().method()==='DELETE'&&r.status()===200),page.getByRole('button',{name:'确认清空',exact:true}).click()])
+  await page.getByText(label+'已清空',{exact:true}).waitFor()
+  await page.getByTestId('log-source-'+source).getByText('0',{exact:true}).waitFor()
+ }
+ assert.deepEqual(clearRequests,[['system','0'],['frp','0'],['access','1']])
+ clearedSources.clear()
  // Verify that a real log event carries only the safe path, method and rule target.
  await page.setViewportSize({width:1440,height:980})
  wafCleared=false
