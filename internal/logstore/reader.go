@@ -257,9 +257,6 @@ func isNoiseSystemEntry(entry SystemEntry) bool {
 	return entry.Module == "HTTP" && strings.EqualFold(entry.Level, "INFO")
 }
 
-func ReadSystem(path string, limit int, level string, keyword string) ([]SystemEntry, error) {
- return ReadSystemRetained(path,limit,level,keyword,time.Time{})
-}
 func ReadSystemRetained(path string,limit int,level,keyword string,cutoff time.Time)([]SystemEntry,error){
  lines, err := tailLines(path, limit*20)
 	if err != nil {
