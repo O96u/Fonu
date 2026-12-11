@@ -1,1 +1,1 @@
-Validate record-level history retention and safe log maintenance primitives
+Validate retention API, settings maintenance trigger and authenticated per-source clear

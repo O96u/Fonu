@@ -23,6 +23,7 @@ type SettingsHandler struct {
 	store  *settings.Store
 	proxy  *service.ProxyService
 	notify *notify.Service
+ onRetentionChanged func()
 }
 
 func NewSettingsHandler(store *settings.Store, proxySvc *service.ProxyService, notifySvc *notify.Service) *SettingsHandler {
@@ -159,6 +160,7 @@ func (h *SettingsHandler) Put(w http.ResponseWriter, r *http.Request) {
 		return
 	}
  if hasNotify{h.notify.InvalidateConfig()}
+ if h.onRetentionChanged!=nil{for _,key:=range []string{settings.KeyLogRetentionDays,settings.KeyAnalyticsRetentionDays,settings.KeyWAFRetentionDays}{if _,ok:=filtered[key];ok{h.onRetentionChanged();break}}}
 	values, err := h.store.List(r.Context())
 	if err != nil {
 		writeError(r, w, http.StatusInternalServerError, "读取设置失败", err)

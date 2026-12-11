@@ -13,6 +13,9 @@ import (
 	"github.com/fonu/fonu/internal/config"
 	"github.com/fonu/fonu/internal/iplocate"
  "github.com/fonu/fonu/internal/ingest"
+ "github.com/fonu/fonu/internal/analytics"
+ "github.com/fonu/fonu/internal/frp"
+ "github.com/fonu/fonu/internal/settings"
 	"github.com/fonu/fonu/internal/logstore"
 	"github.com/fonu/fonu/internal/proxy"
 	"github.com/fonu/fonu/internal/service"
@@ -25,6 +28,11 @@ type LogsHandler struct {
 	geo      *iplocate.Service
  waf *waflog.Store
  ingest *ingest.Service
+ settings *settings.Store
+ appWriter *logstore.AppLogWriter
+ frp *frp.Manager
+ analytics *analytics.Service
+ maintenanceMu sync.Mutex
  historyGate chan struct{}
  summaryGate chan struct{}
  streamGate chan struct{}

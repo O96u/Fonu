@@ -16,6 +16,7 @@ import (
  "github.com/fonu/fonu/internal/ingest"
  "github.com/fonu/fonu/internal/proxy"
  "github.com/fonu/fonu/internal/waflog"
+ "github.com/fonu/fonu/internal/settings"
 )
 
 var historySources=[]string{"waf","access","system","frp"}
@@ -91,19 +92,26 @@ func logSummaryFresh(s historySummary)bool{
  for _,c:=range s.Sources{if c.Error!=""{ttl=5*time.Second;break}}
  return time.Since(s.UpdatedAt)<ttl
 }
+func (h *LogsHandler) retentionCutoff(ctx context.Context)time.Time{
+ if h.settings==nil{return time.Time{}}
+ days,err:=h.settings.GetInt(ctx,settings.KeyLogRetentionDays);if err!=nil||days<1||days>365{days=30}
+ return time.Now().UTC().AddDate(0,0,-days)
+}
+func (h *LogsHandler) invalidateLogSummary(){h.historyMu.Lock();h.historySummary=historySummary{};h.historySummaryRevision++;h.historyMu.Unlock()}
 func (h *LogsHandler) countLogSource(ctx context.Context,source string)(int,error){
  if source=="waf"{
   if h.waf==nil{return 0,errors.New("WAF store unavailable")}
   return h.waf.Count(ctx)
  }
+ cutoff:=h.retentionCutoff(ctx)
  count:=0
  if source=="access"&&h.ingest!=nil{
   var err error
-  count,err=h.ingest.CountAccessEvents(ctx)
+  count,err=h.ingest.CountRetainedAccessEvents(ctx,cutoff)
   if err!=nil{return 0,err}
  }
  err:=logstore.VisitHistory(ctx,h.historyPath(source),func(line string)bool{
-  if source=="access"{if _,ok:=logstore.ParseAccess(line);ok{count++}}else if source=="system"{if _,ok:=logstore.ParseHistorySystem(line);ok{count++}}else{count++};return true
+  if !logstore.RetainedLine(source,line,cutoff){return true};if source=="access"{if _,ok:=logstore.ParseAccess(line);ok{count++}}else if source=="system"{if _,ok:=logstore.ParseHistorySystem(line);ok{count++}}else{count++};return true
  })
  return count,err
 }
@@ -135,7 +143,7 @@ func (h *LogsHandler) Summary(w http.ResponseWriter,r *http.Request){
 func (h *LogsHandler) ClearWAF(w http.ResponseWriter,r *http.Request){
  if h.waf==nil{writeError(r,w,http.StatusServiceUnavailable,"WAF 日志存储未初始化");return}
  n,err:=h.waf.Clear(r.Context());if err!=nil{writeError(r,w,http.StatusInternalServerError,"清空 WAF 日志失败");return}
- h.historyMu.Lock();h.historySummary=historySummary{};h.historySummaryRevision++;h.historyMu.Unlock()
+ h.invalidateLogSummary()
  writeJSON(w,http.StatusOK,map[string]int64{"deleted":n})
 }
 func (h *LogsHandler) ReviewWAF(w http.ResponseWriter,r *http.Request){
@@ -184,6 +192,7 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
  }
  requestID:=q.Get("request_id")
  if requestID!=""{raw,e:=hex.DecodeString(requestID);if e!=nil||len(raw)!=16||source!="access"||h.ingest==nil{writeError(r,w,http.StatusBadRequest,"无效关联请求 ID");return}}
+ cutoff:=h.retentionCutoff(ctx)
  var bindings proxy.BindingIndex
  if source=="access"&&h.proxySvc!=nil{if rules,err:=h.proxySvc.List(ctx);err==nil{bindings=proxy.BuildBindingIndex(rules)}}
  result:=historyPage{Rows:make([]any,0,limit),Offset:offset,Limit:limit}
@@ -191,6 +200,7 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
  resultBytes:=0
  oversized:=false
  visit:=func(line string)bool{
+  if !logstore.RetainedLine(source,line,cutoff){return true}
   row,ok:=parseHistoryRecord(source,line,bindings);if !ok{return true}
   if !snapshot.IsZero()&&!row.at.IsZero()&&row.at.After(snapshot){return true}
   if (!from.IsZero()||!to.IsZero())&&row.at.IsZero(){return true}
@@ -210,7 +220,8 @@ func (h *LogsHandler) History(w http.ResponseWriter,r *http.Request){
  }
  var err error
  if source=="access"&&h.ingest!=nil{
-  err=h.ingest.VisitAccessHistory(ctx,ingest.AccessQuery{From:from,To:to,Snapshot:snapshot,IP:ip,Status:status,RequestID:requestID},visit)
+  rawFrom:=from;if rawFrom.Before(cutoff){rawFrom=cutoff}
+  err=h.ingest.VisitAccessHistory(ctx,ingest.AccessQuery{From:rawFrom,To:to,Snapshot:snapshot,IP:ip,Status:status,RequestID:requestID},visit)
  }else{err=logstore.VisitHistory(ctx,path,visit)}
  if err!=nil{writeError(r,w,http.StatusInternalServerError,"读取历史日志失败或超时，请缩小范围后重试");return}
  if oversized{writeError(r,w,http.StatusRequestEntityTooLarge,"日志结果过大，请缩小时间范围或减少每页条数");return}

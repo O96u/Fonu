@@ -20,6 +20,10 @@ func NewRouter(deps Deps) http.Handler {
 	logsHandler := NewLogsHandler(deps.Config, deps.Proxy, deps.IPLocate)
  logsHandler.waf=deps.WAFLogs
  logsHandler.ingest=deps.Ingest
+ logsHandler.settings=deps.Settings
+ logsHandler.appWriter=deps.AppLogWriter
+ logsHandler.frp=deps.FRP
+ logsHandler.analytics=deps.Analytics
 	r := &Router{
 		authHandler:      NewAuthHandler(deps.Auth, deps.Notify),
 		proxyHandler:     NewProxyHandler(deps.Config, deps.Proxy, logsHandler, deps.Traffic),
@@ -35,6 +39,7 @@ func NewRouter(deps Deps) http.Handler {
 	}
 
 	r.ddnsHandler.onNetworkChanged = r.statusHandler.InvalidatePublicIP
+ r.settingsHandler.onRetentionChanged=func(){logsHandler.invalidateLogSummary();if deps.RetentionChanged!=nil{deps.RetentionChanged()}}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /api/version", Version(deps.Config))
@@ -232,6 +237,7 @@ func NewRouter(deps Deps) http.Handler {
 	protect("GET /api/logs/summary", r.logsHandler.Summary)
  protect("GET /api/logs/history", r.logsHandler.History)
  protect("DELETE /api/logs/waf", r.logsHandler.ClearWAF)
+ protect("DELETE /api/logs/{source}", r.logsHandler.ClearSource)
  protect("PATCH /api/logs/waf/review", r.logsHandler.ReviewWAF)
  protect("GET /api/logs/waf/groups", r.logsHandler.WAFReviewGroups)
  protect("PATCH /api/logs/waf/review-batch", r.logsHandler.ReviewWAFBatch)

@@ -7,6 +7,7 @@ import (
 	"github.com/fonu/fonu/internal/acme"
 	"github.com/fonu/fonu/internal/analytics"
 	"github.com/fonu/fonu/internal/ingest"
+ "github.com/fonu/fonu/internal/logstore"
 	"github.com/fonu/fonu/internal/auth"
 	"github.com/fonu/fonu/internal/certexport"
 	"github.com/fonu/fonu/internal/backup"
@@ -40,6 +41,8 @@ type Deps struct {
 	Traffic    *traffic.Collector
 	Analytics  *analytics.Service
 	Ingest     *ingest.Service
+ AppLogWriter *logstore.AppLogWriter
+ RetentionChanged func()
  WAFLogs *waflog.Store
  NativeGateway *nativegateway.Preview
 	IPLocate   *iplocate.Service

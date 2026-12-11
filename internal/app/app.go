@@ -163,6 +163,13 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
  serverGeo.Warm()
  trafficCollector.SetNativeLive()
  proxySvc.SetNativeByteObserver(trafficCollector.ObserveNativeBytes)
+ retentionRequested:=make(chan struct{},1)
+ requestRetention:=func(){select{case retentionRequested<-struct{}{}:default:}}
+ maintainFileLogs:=func(ctx context.Context)error{
+  days,err:=settingsStore.GetInt(ctx,settings.KeyLogRetentionDays);if err!=nil{return err};if days<1||days>365{return fmt.Errorf("invalid log retention days")}
+  cutoff:=time.Now().UTC().AddDate(0,0,-days)
+  return errors.Join(appLogWriter.Maintain(ctx,cutoff,false),frpMgr.MaintainLogs(ctx,cutoff,false))
+ }
  handler := api.NewRouter(api.Deps{
 		Config:     cfg,
 		Logger:     logger,
@@ -180,6 +187,8 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		Traffic:    trafficCollector,
 		Analytics:  analyticsSvc,
 		Ingest:     ingestSvc,
+ AppLogWriter:appLogWriter,
+ RetentionChanged:requestRetention,
  WAFLogs: wafLogs,
  NativeGateway: native,
 		IPLocate:   ipLocateSvc,
@@ -222,11 +231,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
         scheduler.Job{Name:"notification_outbox",Interval:5*time.Second,Timeout:45*time.Second,RunErr:notifySvc.DrainOutbox},
         scheduler.Job{Name:"notification_inbox_cleanup",Interval:24*time.Hour,Timeout:30*time.Second,RunErr:notifySvc.CleanupInbox},
 		scheduler.Job{Name: "session_cleanup", Interval: time.Hour, Timeout: 30*time.Second, Run: authSvc.CleanupSessions},
-        scheduler.Job{Name:"log_archive_retention",Interval:time.Hour,Timeout:30*time.Second,RunErr:func(ctx context.Context)error{
-          days,err:=settingsStore.GetInt(ctx,settings.KeyLogRetentionDays);if err!=nil{return err};if days<1||days>365{return fmt.Errorf("invalid log retention days")}
-          paths:=[]string{filepath.Join(cfg.LogsDir(),"app.log"),filepath.Join(cfg.LogsDir(),"access.log"),cfg.FrpLogPath()}
-          return logstore.PruneHistoryArchives(ctx,paths,time.Now().AddDate(0,0,-days))
-        }},
+        scheduler.Job{Name:"log_archive_retention",Interval:time.Hour,Timeout:30*time.Second,RunErr:maintainFileLogs},
         scheduler.Job{Name:"public_ip_probe",Interval:time.Duration(intervalMinutes)*time.Minute,Timeout:90*time.Second,IntervalOf:func(ctx context.Context)time.Duration{m,_:=settingsStore.GetInt(ctx,settings.KeyDDNSCheckInterval);if m<=0{m=5};return time.Duration(m)*time.Minute},RunErr:func(ctx context.Context)error{_,_,err:=ddnsSvc.DetectPublicIP(ctx);return err}},
 		scheduler.Job{
 			Name:     "ddns",
@@ -271,7 +276,16 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
  sched.Start(ctx)
  ingestSvc.Start(ctx)
  workers:=&sync.WaitGroup{}
- workers.Add(4)
+ workers.Add(5)
+ go func(){
+  defer workers.Done()
+  for{select{case <-ctx.Done():return;case <-retentionRequested:
+   work,cancel:=context.WithTimeout(ctx,2*time.Minute)
+   err:=errors.Join(maintainFileLogs(work),ingestSvc.MaintainRetention(work),wafLogs.MaintainRetention(work))
+   cancel();analyticsSvc.InvalidateAccessOverview()
+   if err!=nil{logger.Warn("log retention cleanup incomplete","error",err)}
+  }}
+ }()
  go func(){
   defer workers.Done()
   checkCtx,cancel:=context.WithTimeout(ctx,5*time.Second);defer cancel()

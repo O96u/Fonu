@@ -389,6 +389,7 @@ func (s *Service) MaintainRetention(ctx context.Context) error {
  if err:=s.store.PurgeAccessEvents(ctx,rawCutoff);err!=nil{return err}
  n,err:=s.store.PurgeBefore(ctx,cutoff);if err!=nil{return err}
  if n>0{s.logger.Info("purged access analytics rows","count",n,"before",cutoff.Format(time.RFC3339))}
+ if s.BackfillActive(){return nil}
  return s.MaintainLegacy(ctx,rawCutoff,false)
 }
 
