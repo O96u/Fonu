@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/fonu/fonu/internal/config"
+ "github.com/fonu/fonu/internal/logstore"
 )
 
 type Status struct {
@@ -132,7 +133,10 @@ func sessionStatus(lines []string) (bool, string, map[string]string) {
 	connected, current := false, false
 	hint := ""
 	for _, raw := range lines {
-		if strings.TrimSpace(raw) == sessionMarker {
+		trimmed:=strings.TrimSpace(raw)
+  marker:=trimmed==sessionMarker
+  if !marker&&strings.HasSuffix(trimmed," "+sessionMarker){_,marker=logstore.RecordTime("frp",trimmed)}
+  if marker {
 			current, connected, hint = true, false, ""
 			clear(states)
 			continue

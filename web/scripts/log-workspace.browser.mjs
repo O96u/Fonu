@@ -213,7 +213,12 @@ try {
   await page.getByText(label+'已清空',{exact:true}).waitFor()
   await page.getByTestId('log-source-'+source).getByText('0',{exact:true}).waitFor()
  }
- assert.deepEqual(clearRequests,[['system','0'],['frp','0'],['access','1']])
+ await page.getByRole('button',{name:'清空访问日志',exact:true}).click()
+ const defaultStats=page.getByRole('checkbox',{name:'同时清空访问统计数据',exact:true})
+ assert.equal(await defaultStats.getAttribute('aria-checked'),'false')
+ await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/logs/access'&&r.request().method()==='DELETE'&&r.status()===200),page.getByRole('button',{name:'确认清空',exact:true}).click()])
+ await page.getByText('访问日志已清空',{exact:true}).last().waitFor()
+ assert.deepEqual(clearRequests,[['system','0'],['frp','0'],['access','1'],['access','0']])
  clearedSources.clear()
  // Verify that a real log event carries only the safe path, method and rule target.
  await page.setViewportSize({width:1440,height:980})

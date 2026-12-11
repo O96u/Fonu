@@ -545,6 +545,7 @@ function wafPrediction(row:WAFEvent){
 }
 const reviewingWAF=ref(false)
 const groupsOpen=ref(false),groupsLoading=ref(false),groupsError=ref('')
+let groupsGeneration=0
 const groups=ref<Awaited<ReturnType<typeof api.getWAFReviewGroups>>|null>(null)
 const ruleRollups=computed(()=>{
  const rows=new Map<string,{key:string;service:string;serviceId:number;ruleId:number;count:number;groups:number}>()
@@ -559,10 +560,11 @@ const ruleRollups=computed(()=>{
 })
 async function loadGroups(){
  if(groupsLoading.value)return
+ const id=++groupsGeneration
  groupsLoading.value=true;groupsError.value=''
- try{groups.value=await api.getWAFReviewGroups()}
- catch(e){groupsError.value=e instanceof Error?e.message:'读取命中分析失败'}
- finally{groupsLoading.value=false}
+ try{const result=await api.getWAFReviewGroups();if(id===groupsGeneration)groups.value=result}
+ catch(e){if(id===groupsGeneration)groupsError.value=e instanceof Error?e.message:'读取命中分析失败'}
+ finally{if(id===groupsGeneration)groupsLoading.value=false}
 }
 function toggleGroups(){groupsOpen.value=!groupsOpen.value;if(groupsOpen.value)void loadGroups()}
 function openSameRule(serviceId:number,ids:number[]){
@@ -612,7 +614,7 @@ function confirmClearLogs(){
   try{
    if(source==='waf')await api.clearWAFLogs();else await api.clearLogs(source,clearStats.value)
    historyController?.abort();generation++;showDetail.value=false;detail.value=null
-   if(source==='waf'){groups.value=null;groupsOpen.value=false;groupsError.value=''}
+   if(source==='waf'){groupsGeneration++;groupsLoading.value=false;groups.value=null;groupsOpen.value=false;groupsError.value=''}
    offset.value=0;pageSnapshot='';snapshotParams=undefined;clearRows()
    // Invalidate in-flight summary requests before recounting.
    summaryController?.abort();summary.value={...summary.value,[source]:{count:0}}

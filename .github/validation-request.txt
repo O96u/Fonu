@@ -1,1 +1,1 @@
-Validate retention boundaries, concurrent file writes, independent analytics clear and restart migration guard
+Verify retention across history, tails and streams, plus dated FRP session compatibility

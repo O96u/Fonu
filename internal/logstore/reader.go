@@ -258,13 +258,17 @@ func isNoiseSystemEntry(entry SystemEntry) bool {
 }
 
 func ReadSystem(path string, limit int, level string, keyword string) ([]SystemEntry, error) {
-	lines, err := tailLines(path, limit*20)
+ return ReadSystemRetained(path,limit,level,keyword,time.Time{})
+}
+func ReadSystemRetained(path string,limit int,level,keyword string,cutoff time.Time)([]SystemEntry,error){
+ lines, err := tailLines(path, limit*20)
 	if err != nil {
 		return nil, err
 	}
 	var out []SystemEntry
 	for i := len(lines) - 1; i >= 0 && len(out) < limit; i-- {
-		entry, ok := parseSystem(lines[i])
+		if !RetainedLine("system",lines[i],cutoff){continue}
+  entry, ok := parseSystem(lines[i])
 		if !ok {
 			continue
 		}
@@ -433,4 +437,9 @@ func asString(v any) string {
 	default:
 		return ""
 	}
+}
+
+func FilterRetainedLines(source string,lines []string,cutoff time.Time)[]string{
+ if cutoff.IsZero(){return lines}
+ out:=lines[:0];for _,line:=range lines{if RetainedLine(source,line,cutoff){out=append(out,line)}};return out
 }

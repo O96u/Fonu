@@ -48,7 +48,10 @@ func(s *Service) WriteAccessBatch(entries []logstore.AccessEntry)error{
  for _,entry:=range entries{
   at,ok:=logstore.ParseAccessTime(entry.Time);if !ok{at=time.Now()}
   if s.rawClearAt.IsZero()||!at.Before(s.rawClearAt){events=append(events,AccessEvent{At:at,ClientIP:entry.ClientIP,Status:entry.Status,Line:logstore.FormatAccess(entry),RequestID:entry.RequestID,WAFInspected:entry.WAFInspected,WAFHit:entry.WAFHit,WAFThresholdHit:entry.WAFThresholdHit,WAFWouldBlock:entry.WAFWouldBlock,WAFScoreKnown:entry.WAFScoreKnown,WAFServiceID:entry.WAFServiceID})}
-  if row,ok:=s.entryToFact(entry,bindings);ok&&(s.statsClearAt.IsZero()||!row.TS.Before(s.statsClearAt)){facts=append(facts,row);parsed=append(parsed,ParsedLine{Entry:entry,At:row.TS})}
+  if row,ok:=s.entryToFact(entry,bindings);ok{
+   if s.statsClearAt.IsZero()||!row.TS.Before(s.statsClearAt){facts=append(facts,row)}
+   parsed=append(parsed,ParsedLine{Entry:entry,At:row.TS})
+  }
  }
  if err:=db.RetryBusy(ctx,func(ctx context.Context)error{return s.store.insertBatch(ctx,facts,"",nil,events)});err!=nil{s.logger.Error("native access batch failed","error",err.Error(),"count",len(entries));return err}
  if len(events)>0{s.publishAccess(events)}

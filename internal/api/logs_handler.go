@@ -73,6 +73,7 @@ func (h *LogsHandler) enrichFilteredRows(entries []awareness.EnrichedAccessLog) 
 }
 
 func (h *LogsHandler) Access(w http.ResponseWriter, r *http.Request) {
+ cutoff:=h.retentionCutoff(r.Context())
 	limit := queryInt(r, "limit", 100)
  if limit<1{limit=100};if limit>1000{limit=1000}
 	keyword := r.URL.Query().Get("keyword")
@@ -94,13 +95,14 @@ func (h *LogsHandler) Access(w http.ResponseWriter, r *http.Request) {
   if h.ingest!=nil{
    var lines []string
    lines,err=h.ingest.TailAccessLines(r.Context(),awareness.AccessScanLimit(filter))
-   if err==nil{entries=awareness.FilterAccessLines(lines,filter,bindings)}
+   if err==nil{entries=awareness.FilterAccessLines(logstore.FilterRetainedLines("access",lines,cutoff),filter,bindings)}
   }else{entries,err=awareness.FilterAccessLog(path,filter,bindings)}
 		if err != nil {
 			writeError(r, w, http.StatusInternalServerError, "读取访问日志失败")
 			return
 		}
-		h.enrichFilteredRows(entries)
+		entries=filterAccessRows(entries,cutoff)
+  h.enrichFilteredRows(entries)
 		writeJSON(w, http.StatusOK, entries)
 		return
 	}
@@ -110,20 +112,22 @@ func (h *LogsHandler) Access(w http.ResponseWriter, r *http.Request) {
  if h.ingest!=nil{
   var lines []string
   lines,err=h.ingest.TailAccessLines(r.Context(),limit*4)
-  if err==nil{entries=logstore.ReadAccessLines(lines,limit,keyword,status)}
+  if err==nil{entries=logstore.ReadAccessLines(logstore.FilterRetainedLines("access",lines,cutoff),limit,keyword,status)}
  }else{entries,err=logstore.ReadAccess(path,limit,keyword,status)}
 	if err != nil {
 		writeError(r, w, http.StatusInternalServerError, "读取访问日志失败")
 		return
 	}
-	writeJSON(w, http.StatusOK, h.enrichAccessRows(entries))
+	kept:=entries[:0];for _,entry:=range entries{if at,ok:=logstore.ParseAccessTime(entry.Time);!ok||cutoff.IsZero()||!at.Before(cutoff){kept=append(kept,entry)}}
+ writeJSON(w,http.StatusOK,h.enrichAccessRows(kept))
 }
 
 func (h *LogsHandler) System(w http.ResponseWriter, r *http.Request) {
 	limit := queryInt(r, "limit", 100)
 	level := r.URL.Query().Get("level")
 	keyword := r.URL.Query().Get("keyword")
-	entries, err := logstore.ReadSystem(filepath.Join(h.cfg.LogsDir(), "app.log"), limit, level, keyword)
+	if limit<1{limit=100};if limit>1000{limit=1000}
+ entries, err := logstore.ReadSystemRetained(filepath.Join(h.cfg.LogsDir(), "app.log"), limit, level, keyword,h.retentionCutoff(r.Context()))
 	if err != nil {
 		writeError(r, w, http.StatusInternalServerError, "读取系统日志失败")
 		return
@@ -155,9 +159,8 @@ func (h *LogsHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	defer controller.SetWriteDeadline(time.Time{})
 	tail := queryInt(r, "tail", 100)
 	var filter logstore.LineFilter
-	if kind == "access" {
-		filter = logstore.AccessHostFilter(r.URL.Query()["host"])
-	}
+	if kind=="access"{filter=logstore.AccessHostFilter(r.URL.Query()["host"])}
+ filter=retainedStreamFilter(filter,h.retentionCutoff(r.Context()))
  out:=deadlineWriter{w:w,controller:controller}
  flush:=func()error{err:=controller.Flush();_ = controller.SetWriteDeadline(time.Time{});return err}
  if h.ingest!=nil{_ = h.ingest.StreamAccess(r.Context(),out,flush,tail,filter);return}
@@ -176,7 +179,7 @@ func (h *LogsHandler) StreamAccessForEndpoints(w http.ResponseWriter, r *http.Re
 	defer controller.SetWriteDeadline(time.Time{})
 	path := filepath.Join(h.cfg.LogsDir(), "access.log")
 	tail := queryInt(r, "tail", 100)
-	filter := logstore.AccessEndpointFilter(endpoints)
+	filter := retainedStreamFilter(logstore.AccessEndpointFilter(endpoints),h.retentionCutoff(r.Context()))
  out:=deadlineWriter{w:w,controller:controller}
  flush:=func()error{err:=controller.Flush();_ = controller.SetWriteDeadline(time.Time{});return err}
  if h.ingest!=nil{_ = h.ingest.StreamAccess(r.Context(),out,flush,tail,filter);return}
@@ -211,4 +214,11 @@ type deadlineWriter struct{w http.ResponseWriter;controller *http.ResponseContro
 func (d deadlineWriter) Write(p []byte)(int,error){
  if err:=d.controller.SetWriteDeadline(time.Now().Add(10*time.Second));err!=nil&&!errors.Is(err,http.ErrNotSupported){return 0,err}
  return d.w.Write(p)
+}
+
+func filterAccessRows(rows []awareness.EnrichedAccessLog,cutoff time.Time)[]awareness.EnrichedAccessLog{
+ out:=rows[:0];for _,row:=range rows{if at,ok:=logstore.ParseAccessTime(row.Time);!ok||cutoff.IsZero()||!at.Before(cutoff){out=append(out,row)}};return out
+}
+func retainedStreamFilter(filter logstore.LineFilter,cutoff time.Time)logstore.LineFilter{
+ return func(line string)bool{return logstore.RetainedLine("access",line,cutoff)&&(filter==nil||filter(line))}
 }
