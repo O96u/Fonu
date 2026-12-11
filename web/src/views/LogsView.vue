@@ -34,7 +34,7 @@
         </div>
         <div v-for="g in groups?.groups||[]" :key="g.sample_id" class="waf-review-group">
           <div><strong>{{g.service||g.domain}} · {{g.method}} {{g.path||'—'}}</strong><small>{{g.rule_ids.filter(id=>id!==949110&&id!==949111).join(', ')||'—'}} · {{g.matches?.flatMap(m=>(m.targets||[]).map(t=>t.variable+(t.field?':'+t.field:''))).join(' · ')||'未采集字段'}}</small><small>实际 {{g.action==='block'?'拦截':g.action==='whitelist'?'白名单放行':'仅检测'}} · 预计拒绝 {{g.would_block}} · 待审核 {{g.unreviewed}} · 误报 {{g.false_positive}} · 攻击 {{g.confirmed_attack}}</small><small v-if="g.source_ips!==undefined">{{g.source_ips}} 个来源 IP<span v-if="g.first_at_ms&&g.last_at_ms"> · {{formatLogTime(new Date(g.first_at_ms).toISOString(),{timeZone:logTimeZone})}} — {{formatLogTime(new Date(g.last_at_ms).toISOString(),{timeZone:logTimeZone})}}</span></small></div>
-          <div><n-button size="small" @click="openGroup(g.sample_id)">{{g.count}} 条 · 查看记录</n-button><n-button v-if="g.rule_ids.some(id=>id>=911000&&id<=944999)" size="small" text @click="openSameRule(g.service_id,g.rule_ids)">查看同服务同规则</n-button><n-button v-if="g.service_id>0&&g.rule_ids.some(isExceptionRule)" size="small" text @click="editWAFEvent(g)">按命中生成例外草稿</n-button></div>
+          <div><n-button size="small" @click="openGroup(g.sample_id)">{{g.count}} 条 · 查看记录</n-button><n-button v-if="g.rule_ids.some(id=>id>=911000&&id<=944999)" size="small" text @click="openSameRule(g.service_id,g.rule_ids)">查看同服务同规则</n-button><n-button v-if="g.service_id>0&&g.confirmed_attack===0&&g.rule_ids.some(isExceptionRule)" size="small" text @click="editWAFEvent(g)">排查 / 生成例外草稿</n-button></div>
         </div>
         <p v-if="groups?.has_more" class="filter-note">还有其他命中组，请使用下方日志筛选。</p>
       </div>
@@ -145,6 +145,7 @@ import { DesktopOutline, GlobeOutline, GitNetworkOutline, CheckmarkCircleOutline
 const props=defineProps<{securityOnly?:boolean}>()
 type LogTab = 'system'|'access'|'frp'|'waf'
 import type { WAFEvent } from '../api/types'
+import {safeEventPath,safeEventField,safeEventVariable} from '../composables/proxy/wafEventDraft'
 import {wafReviewLabel,wafEventSummary,wafEventEvidence,wafEventFinding,wafReviewGuidance} from '../utils/wafDisplay'
 type LogFilter = {groupId:number|null;serviceId:number|null;ruleId:string;requestId:string;review:string|null;keyword:string;service:string;ip:string;kind:string|null;status:number|null;level:string|null;range:string;custom:[number,number]|null}
 const makeFilter=():LogFilter=>({groupId:null,serviceId:null,ruleId:'',requestId:'',review:null,keyword:'',service:'',ip:'',kind:null,status:null,level:null,range:'all',custom:null})
@@ -676,16 +677,21 @@ function isExceptionRule(id:number){
  return id>=911000&&id<=944999
 }
 
-function editWAFEvent(row:Pick<WAFEvent,'service_id'|'method'|'rule_ids'|'matches'>){
+function editWAFEvent(row:Pick<WAFEvent,'service_id'|'method'|'rule_ids'|'matches'|'path'>){
  const rules=[...new Set(row.rule_ids.filter(isExceptionRule))].slice(0,16)
  const targets=rules.flatMap(id=>{
-  const variables=[...new Set(row.matches?.find(match=>match.rule_id===id)?.targets?.map(target=>target.variable))]
-  return variables.length===1&&/^[A-Z_]+$/.test(variables[0])?[id+':'+variables[0]]:[]
+  const matches=(row.matches||[]).filter(match=>match.rule_id===id).flatMap(match=>match.targets||[])
+  const variables=[...new Set(matches.map(target=>target.variable))]
+  const variable=variables.length===1?safeEventVariable(variables[0]):''
+  if(!variable)return []
+  const fields=[...new Set(matches.map(target=>target.field||''))]
+  const field=fields.length===1?safeEventField(variable,fields[0]):''
+  return [id+':'+variable+(field?':'+field:'')]
  })
  showDetail.value=false
  void router.push({name:'proxies',query:{
   edit:String(row.service_id),section:'waf',event_method:row.method,
-  event_rules:rules.join(','),event_targets:targets.join(',')
+  event_rules:rules.join(','),event_targets:targets.join(','),event_path:safeEventPath(row.path)
  }})
 }
 async function manageWAFBlacklist(row:WAFEvent){

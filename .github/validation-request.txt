@@ -1,1 +1,1 @@
-Validate five-tab WAF editor, separate scene creation and actual preset state
+Validate WAF event draft scope, safe metadata and explicit broad exclusion confirmation

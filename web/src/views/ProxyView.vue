@@ -228,12 +228,12 @@
       </n-tabs>
     </template>
     <ProxyBasicEditor v-show="formTab==='basic'" :certificates="editorCertificates" :certificates-loading="editorCertificatesLoading" :certificates-error="editorCertificatesError" :form="form" :business-group="draftBusinessGroup" :business-options="editorBusinessOptions" :copy-source="copySource" :ddns-hosts-loading="ddnsHostsLoading" :host-select-options="hostSelectOptions" :filter-ddns-host-option="filterDdnsHostOption" @patch="patchBasicDraft" @business="draftBusinessGroup=$event" @load-hosts="loadDdnsHostOptions"/>
-    <ProxySecurityEditor v-if="formTab!=='basic'" :event-rule-ids="wafEventRules" :event-method="wafEventMethod" :event-targets="wafEventTargets" :section="formTab" :global-mode="globalWAFMode" :key="editorSession" :form="form" :active-security-features="activeSecurityFeatures" v-model:security-expanded="securityExpanded" :has-password="!!editing?.security?.basic_auth?.has_password" @patch="Object.assign(form,$event)" @preset="applySecurityPreset" />
+    <ProxySecurityEditor v-if="formTab!=='basic'" :event-rule-ids="wafEventRules" :event-method="wafEventMethod" :event-targets="wafEventTargets" :event-path="wafEventPath" :section="formTab" :global-mode="globalWAFMode" :key="editorSession" :form="form" :active-security-features="activeSecurityFeatures" v-model:security-expanded="securityExpanded" :has-password="!!editing?.security?.basic_auth?.has_password" @patch="Object.assign(form,$event)" @preset="applySecurityPreset" />
     <n-alert v-if="saveError" type="error" :bordered="false" class="editor-save-error">{{saveError}}</n-alert>
     <template #footer>
       <span class="editor-footer-info">{{ruleDraftDirty?'有未保存的配置':'配置保存后自动发布'}}</span>
       <n-button :disabled="saving" @click="closeModal">取消</n-button>
-      <n-button type="primary" :loading="saving" @click="save">{{editing?'保存配置':copySource?'创建副本':'创建代理'}}</n-button>
+      <n-button type="primary" :loading="saving" @click="save()">{{editing?'保存配置':copySource?'创建副本':'创建代理'}}</n-button>
     </template>
   </ProxyEditorFrame>
 
@@ -342,6 +342,7 @@ import {isCardDragControl,setCardDragImage} from '../utils/proxyCardDrag'
 import ProxyRuleTable from '../components/proxy/ProxyRuleTable.vue'
 import ServiceSecurityDetail from '../components/ServiceSecurityDetail.vue'
 import { defaultSecurityForm,loadSecurityDraft,buildSecurityPayload,resolveWAFMode,wafModeLabel } from '../composables/proxy/securityDraft'
+import {safeEventPath,safeEventField,safeEventVariable,eventFieldVariables} from '../composables/proxy/wafEventDraft'
 import StatusBadge from '../components/StatusBadge.vue'
 import { copyToClipboard } from '../utils/clipboard'
 import {
@@ -362,13 +363,15 @@ const router=useRouter()
 const route=useRoute()
 const wafEventRules=ref<number[]>([])
 const wafEventMethod=ref('')
-const wafEventTargetQuery=ref('')
-const wafEventTargets=computed(()=>Object.fromEntries(
+const wafEventTargetQuery=ref(''),wafEventPath=ref('')
+const wafEventTargets=computed<Record<string,{variable:string;field:string}>>(()=>Object.fromEntries(
  wafEventTargetQuery.value.split(',').slice(0,16).flatMap(entry=>{
-  const match=/^(\d+):([A-Z_]+)$/.exec(entry)
-  return match&&wafEventRules.value.includes(Number(match[1]))?[[match[1],match[2]]]:[]
+  const match=/^(\d+):([A-Z_]+)(?::([A-Za-z0-9_.$-]{1,48}))?$/.exec(entry)
+  const variable=match?safeEventVariable(match[2]):''
+  return match&&variable&&wafEventRules.value.includes(Number(match[1]))?[[match[1],{variable,field:safeEventField(variable,match[3])}] as const]:[]
  })
 ))
+function clearWAFEvent(){wafEventRules.value=[];wafEventMethod.value='';wafEventTargetQuery.value='';wafEventPath.value=''}
 const showGatewayDiagnostics=ref(route.query.diagnostics==='1')
 watch(()=>route.fullPath,()=>{if(route.name==='proxies'&&route.query.diagnostics==='1')showGatewayDiagnostics.value=true})
 function closeGatewayDiagnostics(){showGatewayDiagnostics.value=false;if(route.query.diagnostics==='1'){const query={...route.query};delete query.diagnostics;void router.replace({name:'proxies',query})}}
@@ -692,7 +695,7 @@ function toggleAllEntries() {
 }
 function clearFilters() { search.value='';statusFilter.value=null;httpsFilter.value=null }
 function openQuickCreate() {
-  wafEventRules.value=[];wafEventMethod.value='';wafEventTargetQuery.value=''
+  clearWAFEvent()
   openCreateWithEntry({listen_port:gatewayHttpsPort.value,https_enabled:true,http_redirect:true,listen_ipv4:true,listen_ipv6:false})
 }
 
@@ -786,6 +789,7 @@ const trafficChart = computed(() => {
 })
 
 function openCreateWithEntry(listen: ProxyEntryListen, entryId?: number) {
+  clearWAFEvent()
   copySource.value=null
   draftBusinessGroup.value=presentation.value==='service'?Math.max(0,activeBusinessGroup.value):0
   editingEntryId.value = null
@@ -1704,7 +1708,7 @@ function findEntryGroupForRule(rule: ProxyRule): ProxyEntryGroup | undefined {
 }
 
 function openDuplicate(rule: ProxyRule) {
-  wafEventRules.value=[];wafEventMethod.value='';wafEventTargetQuery.value=''
+  clearWAFEvent()
   copySource.value=rule
   draftBusinessGroup.value=ruleBusinessGroup(rule.id)
   closeDetail()
@@ -1741,7 +1745,7 @@ function openDuplicate(rule: ProxyRule) {
 }
 
 function openEdit(rule: ProxyRule, tab: EditorTab = 'basic') {
-  wafEventRules.value=[];wafEventMethod.value='';wafEventTargetQuery.value=''
+  clearWAFEvent()
   copySource.value=null
   draftBusinessGroup.value=ruleBusinessGroup(rule.id)
   closeDetail()
@@ -1986,10 +1990,23 @@ function payloadForSingleHost(base: ProxySavePayload, host: string): ProxySavePa
   }
 }
 
-async function save() {
+async function save(confirmedScope?:string) {
   if(saving.value)return
   saveError.value=''
-  if(saving.value)return
+  const exceptions=form.waf_exceptions
+  if(exceptions.some(e=>!e.path.trim()||!e.rule_id.trim())){
+    saveError.value='请先填写规则例外的精确路径和规则编号，或删除未完成的草稿。';formTab.value='waf';message.error(saveError.value);return
+  }
+  const key=(e:{path:string;rule_id:string|number;method?:string;variable?:string;field?:string})=>JSON.stringify([e.path.trim(),String(e.rule_id),e.method||'',e.variable||'',e.field?.trim()||''])
+  const keys=exceptions.map(key)
+  if(new Set(keys).size!==keys.length){saveError.value='WAF 规则例外重复，请先移除重复项。';formTab.value='waf';message.error(saveError.value);return}
+  const prior=new Set((editing.value?.security?.waf_exceptions||[]).map(key))
+  const broad=exceptions.filter(e=>!prior.has(key(e))&&(!e.method||!e.variable||(eventFieldVariables.includes(e.variable)&&!e.field?.trim())))
+  const signature=JSON.stringify([editing.value?.id,keys])
+  if(broad.length&&confirmedScope!==signature){
+    dialog.warning({title:'确认较宽的 WAF 规则例外？',content:'以下新增或修改的例外可能覆盖所有方法、整个规则或整个变量，可能放过真实攻击。请优先指定准确方法、变量和字段。仅在核实正常业务并接受风险后继续。\n'+broad.map(e=>e.path+' · '+(e.method||'全部方法')+' · '+e.rule_id+' · '+(e.variable||'整条规则')+(e.field?':'+e.field:'')).join('\n'),positiveText:'确认范围并保存',negativeText:'返回检查',onPositiveClick:()=>save(signature)})
+    return
+  }
   saving.value = true
   try {
     const basePayload = buildPayload()
@@ -2072,13 +2089,14 @@ onMounted(async () => {
       const section=route.query.section==='waf'?'waf':'access'
       openEdit(target,section)
       if(section==='waf'){
-        const {event_rules,event_method,event_targets}=route.query
+        const {event_rules,event_method,event_targets,event_path}=route.query
         if(typeof event_rules==='string'){
           wafEventRules.value=[...new Set(event_rules.split(',').map(Number)
             .filter(id=>Number.isInteger(id)&&id>=911000&&id<=944999))].slice(0,16)
         }
         if(typeof event_method==='string')wafEventMethod.value=event_method
         if(typeof event_targets==='string')wafEventTargetQuery.value=event_targets
+        wafEventPath.value=safeEventPath(event_path)
       }
       securityExpanded.value=section==='waf'?['waf']:['ip']
     }else message.warning('对应服务已不存在，请刷新服务列表')

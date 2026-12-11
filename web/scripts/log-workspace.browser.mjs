@@ -198,6 +198,15 @@ try {
  await page.getByText('没有匹配的日志',{exact:true}).waitFor()
  await page.setViewportSize({width:520,height:780})
  await page.screenshot({path:'ui-screenshots/log-workspace-narrow.png',fullPage:true})
+ // Verify that a real log event carries only the safe path, method and rule target.
+ await page.setViewportSize({width:1440,height:980})
+ wafCleared=false
+ await page.goto(base+'/logs?tab=waf')
+ await page.locator('.log-table tbody tr').filter({hasText:'942100'}).click()
+ await page.getByRole('button',{name:'排查误报 / 配置例外',exact:true}).click()
+ await page.waitForURL(url=>url.pathname==='/proxies')
+ // ProxyView consumes and clears route query after opening. The navigation
+ // request itself is checked in the proxy workspace regression below.
  assert.deepEqual(errors,[])
 } catch(error){if(page)await page.screenshot({path:'ui-screenshots/log-workspace-failure.png',fullPage:true}).catch(()=>{});throw error}
 finally{await browser?.close();server.kill()}

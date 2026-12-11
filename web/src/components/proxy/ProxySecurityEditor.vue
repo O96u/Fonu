@@ -34,11 +34,11 @@
                     <div v-if="resolveWAFMode(form.waf_mode,globalMode)!=='off'" class="security-option"><div class="security-option__text"><div class="security-option__label">防护规则组 <FieldHelp title="防护规则组" description="定义检测等级、异常评分、请求体检测及攻击防护规则。"/></div><div v-if="activeProfile" class="security-option__hint">拦截 PL{{activeProfile.paranoia}} · 检测 PL{{activeProfile.detection_paranoia||activeProfile.paranoia}} · 入站阈值 {{activeProfile.inbound_threshold}} · 检测 {{formatBody(activeProfile.body_limit_kib)}} · {{activeProfile.overflow==='partial'?'部分检测':'超限拒绝（拦截模式）'}}{{activeProfile.http_policy?' · HTTP 策略兼容':''}}{{activeProfile.detect_only_rules?.length?' · '+activeProfile.detect_only_rules.length+' 条仅检测':''}}{{activeProfile.response_inspection?' · 响应检测（有限范围）':''}}</div></div><n-select class="waf-policy-select" aria-label="防护规则组" :value="form.waf_profile_id" :options="profileOptions" :loading="profilesLoading" @update:value="emit('patch',{waf_profile_id:$event as string})"/></div>
                     <div class="security-option"><div class="security-option__text"><div class="security-option__label">网关请求体大小上限 <FieldHelp title="网关请求体大小上限" description="独立于 WAF，限制整个请求体（包括文件与表单）。超限返回 413。可在反代服务的请求防护中修改。"/></div><div class="security-option__hint">在反代服务的请求防护中修改</div></div><span>{{formatGatewayLimit(form.max_body_mb||50)}}{{form.max_body_mb?'':'（默认）'}}</span></div><p v-if="profilesError" class="security-option__hint">{{profilesError}} <n-button text type="primary" @click="loadProfiles">重试</n-button></p>
                     <details v-if="resolveWAFMode(form.waf_mode,globalMode)!=='off'" class="waf-advanced" :open="advancedOpen" @toggle="onAdvancedToggle"><summary>高级兼容与误拦截处理 <small>{{form.waf_exceptions.length}} 条例外</small></summary><p class="security-option__hint">正常情况下无需配置。只有确认正常业务被误拦截，或上传受限时才调整。</p>
-                    <div class="waf-event-suggestions"><strong>当前服务的应用兼容</strong><n-select size="small" v-model:value="compatApp" :options="compatApps" aria-label="选择应用兼容策略"/><p class="security-option__hint">{{compatHints[compatApp]}}</p><div v-if="compatApp==='media'||compatApp==='analytics'||compatApp==='comment'"><n-button v-for="id in compatRuleIDs" :key="id" size="small" :disabled="form.waf_exceptions.length>=16||!exceptionRuleOptions.some(o=>o.value===String(id))" @click="addCompatDraft(id)">配置规则 {{id}}</n-button></div><p class="security-option__hint">可沿用通用规则组。填写并保存例外后，仅当前服务使用该配置。</p></div><n-form-item><template #label>大文件上传路径 <FieldHelp title="大文件上传路径" description="每行一个精确路径，禁止根路径和通配符。请求体上限及默认超限行为由规则组决定。仅指定 POST、PUT、PATCH 路径可在前缀检测后流式转发，后续内容未检测；原有请求大小限制继续生效。"/></template>
+                    <div class="waf-event-suggestions"><strong>当前服务的应用兼容排查</strong><n-select size="small" v-model:value="compatApp" :options="compatApps" aria-label="选择应用兼容策略"/><p class="security-option__hint">{{compatHints[compatApp]}}</p><div v-if="compatApp==='media'||compatApp==='analytics'||compatApp==='comment'"><n-button v-for="id in compatRuleIDs" :key="id" size="small" :disabled="form.waf_exceptions.length>=16||!exceptionRuleOptions.some(o=>o.value===String(id))" @click="addCompatDraft(id)">配置规则 {{id}}</n-button></div><p class="security-option__hint">可沿用通用规则组。这里只提供排查提示和例外草稿，不是已验证的应用兼容规则包；不会自动放行。</p></div><n-form-item><template #label>大文件上传路径 <FieldHelp title="大文件上传路径" description="每行一个精确路径，禁止根路径和通配符。请求体上限及默认超限行为由规则组决定。仅指定 POST、PUT、PATCH 路径可在前缀检测后流式转发，后续内容未检测；原有请求大小限制继续生效。"/></template>
                       <ProxyDraftInput type="textarea" :rows="2" :value="form.waf_large_body_paths_text" @update:value="emit('patch',{waf_large_body_paths_text:$event})" placeholder="/api/upload"/>
                     </n-form-item>
                     <div class="security-option__hint">仅在需要时配置，超限后续内容不经 WAF 检测。</div>
-                    <div class="waf-exception-head"><strong>规则例外（{{form.waf_exceptions.length}} / 16） <FieldHelp title="规则例外（Rule Exclusions）" description="精确到当前服务、请求方法、路径和规则 ID；优先选择检测变量及字段名，留空变量才排除整条规则。字段必须是实际名称，不是脱敏占位符。其余防护、访问控制及请求体限制继续生效。"/></strong><n-button size="small" :disabled="form.waf_exceptions.length>=16" @click="addException">添加例外</n-button></div><p v-if="!form.waf_exceptions.length" class="security-option__hint">暂无例外，正常情况下保持为空。</p><div v-if="eventRuleIds?.length" class="waf-event-suggestions"><p class="security-option__hint">来自所选事件的规则编号。先核对日志的命中变量、实际字段和真实业务路径；优先排除单个字段，其次指定变量，最后才考虑整条规则。脱敏路径不可直接作为例外；填写从可信应用核实的实际路径，并保留请求方法限制。930130 优先核查 REQUEST_FILENAME，911100 优先核查 REQUEST_METHOD。不会自动保存或关闭防护。</p><n-button v-for="id in eventRuleIds" :key="id" size="small" :disabled="form.waf_exceptions.length>=16" @click="useEventRule(id)">生成 {{id}} 草稿</n-button></div>
+                    <div class="waf-exception-head"><strong>规则例外（{{form.waf_exceptions.length}} / 16） <FieldHelp title="规则例外（Rule Exclusions）" description="精确到当前服务、请求方法、路径和规则 ID；优先选择检测变量及字段名，留空变量才排除整条规则。字段必须是实际名称，不是脱敏占位符。其余防护、访问控制及请求体限制继续生效。"/></strong><n-button size="small" :disabled="form.waf_exceptions.length>=16" @click="addException">添加例外</n-button></div><p v-if="!form.waf_exceptions.length" class="security-option__hint">暂无例外，正常情况下保持为空。</p><div v-if="eventRuleIds?.length" class="waf-event-suggestions"><p class="security-option__hint">来自所选事件的规则编号。先核对日志的命中变量、实际字段和真实业务路径；优先排除单个字段，其次指定变量，最后才考虑整条规则。脱敏路径不可直接作为例外；填写从可信应用核实的实际路径，并保留请求方法限制。930130 优先核查 REQUEST_FILENAME，911100 优先核查 REQUEST_METHOD。不会自动保存或关闭防护。</p><n-button v-for="id in eventRuleIds" :key="id" size="small" :disabled="form.waf_exceptions.length>=16||!eventDraft(id)" @click="useEventRule(id)">生成 {{id}} 草稿</n-button><p class="security-option__hint">仅当规则仍启用且命中方法、变量可确认时生成；已隐藏路径或字段留空待核实，不会退回整条规则排除。</p></div>
                     <div v-for="(entry,index) in form.waf_exceptions" :key="index" class="waf-exception-row">
                       <n-form-item label="精确路径"><ProxyDraftInput :value="entry.path" label="例外路径" placeholder="/api/example" @update:value="patchException(index,'path',$event)"/></n-form-item>
                       <n-form-item label="请求方法"><n-select aria-label="例外请求方法" :value="entry.method||''" :options="exceptionMethods" @update:value="patchException(index,'method',$event)"/></n-form-item>
@@ -218,7 +218,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '../../api/client'
 import type { WAFProfileState } from '../../api/types'
-import { NButton,NIcon,NTag,NCollapse,NCollapseItem,NSwitch,NFormItem,NInputNumber,NSelect } from 'naive-ui'
+import { NButton,NIcon,NTag,NCollapse,NCollapseItem,NSwitch,NFormItem,NInputNumber,NSelect,useMessage } from 'naive-ui'
+import {safeEventPath,safeEventField} from '../../composables/proxy/wafEventDraft'
 import ProxyDraftInput from './ProxyDraftInput.vue'
 import FieldHelp from '../FieldHelp.vue'
 import RegionPolicyEditor from '../RegionPolicyEditor.vue'
@@ -233,7 +234,8 @@ const props=defineProps<{
   section:'proxy'|'access'|'waf'
   globalMode?:string
   eventRuleIds?:number[]
-  eventTargets?:Record<string,string>
+  eventTargets?:Record<string,{variable:string;field:string}>
+  eventPath?:string
    eventMethod?:string
 }>()
 const emit = defineEmits<{
@@ -249,21 +251,31 @@ function updateGatewayLimit(value:number|null){
  if(mb>=0&&mb<=1048576)emit('patch',{max_body_mb:mb})
 }
 function formatGatewayLimit(mb:number){return mb>=1024&&mb%1024===0?mb/1024+' GB':mb+' MB'}
+const message=useMessage()
 const advancedOpen=ref(!!props.eventRuleIds?.length||props.form.waf_exceptions.length>0||!!props.form.waf_large_body_paths_text.trim())
 watch(()=>props.eventRuleIds,ids=>{if(ids?.length)advancedOpen.value=true})
 const exceptionRuleOptions=computed(()=>{const options=(profiles.value?.files||[]).filter(f=>!f.locked&&!activeProfile.value?.disabled_files?.includes(f.name)).flatMap(f=>(f.rule_ids||[]).filter(id=>!f.rules?.find(r=>r.id===id)?.control).map(id=>{const rule=f.rules?.find(r=>r.id===id);return {label:`${id} · ${rule?.message||f.name}${rule?.paranoia?' · PL'+rule.paranoia:''}`,value:String(id)}}));for(const e of props.form.waf_exceptions){if(e.rule_id&&!options.some(o=>o.value===e.rule_id))options.push({label:`${e.rule_id} · 待核实`,value:e.rule_id})}return options})
 const exceptionMethods=[{label:'全部方法（范围较宽）',value:''},...['GET','HEAD','POST','PUT','PATCH','DELETE','OPTIONS','PROPFIND','PROPPATCH','MKCOL','COPY','MOVE','LOCK','UNLOCK'].map(value=>({label:value,value}))]
-function useEventRule(id:number){
- if(props.form.waf_exceptions.length>=16)return
- const method=exceptionMethods.find(option=>option.value===props.eventMethod)?.value||''
+function eventDraft(id:number){
+ if(!profiles.value||!activeProfile.value)return null
+ const file=profiles.value.files.find(f=>!f.locked&&f.active&&!activeProfile.value?.disabled_files?.includes(f.name)&&f.rule_ids?.includes(id))
+ if(!file||file.rules?.find(r=>r.id===id)?.control)return null
+ const method=exceptionMethods.find(option=>option.value&&option.value===props.eventMethod)?.value
  const target=props.eventTargets?.[String(id)]
- const fallback=id===930130?'REQUEST_FILENAME':id===911100?'REQUEST_METHOD':''
- const options=exceptionVariableOptions(String(id))
- const variable=options.find(option=>option.value===target)?.value
-  ?? options.find(option=>option.value===fallback)?.value ?? ''
- emit('patch',{waf_exceptions:[...props.form.waf_exceptions,{
-  path:'',method,rule_id:String(id),variable,field:''
- }]})
+ const variable=target?.variable
+ if(!method||!variable||!exceptionVariableOptions(String(id)).some(o=>o.value===variable))return null
+ return {path:safeEventPath(props.eventPath),method,rule_id:String(id),variable,field:safeEventField(variable,target.field)}
+}
+function appendException(entry:{path:string;method?:string;rule_id:string;variable?:string;field?:string}){
+ if(props.form.waf_exceptions.length>=16)return
+ const key=(e:typeof entry)=>JSON.stringify([e.path.trim(),e.method||'',e.rule_id,e.variable||'',e.field?.trim()||''])
+ if(props.form.waf_exceptions.some(e=>key(e)===key(entry))){message.warning('已存在相同例外或草稿，请先核实现有配置');return}
+ emit('patch',{waf_exceptions:[...props.form.waf_exceptions,entry]})
+}
+function useEventRule(id:number){
+ const entry=eventDraft(id)
+ if(!entry){message.warning('无法确认命中方法、变量或规则状态，请手动核实后添加例外');return}
+ appendException(entry)
 }
 const compatApp=ref('media')
 const compatApps=[{label:'fnOS / 飞牛影视 / Emby',value:'media'},{label:'Umami',value:'analytics'},{label:'Twikoo',value:'comment'},{label:'WebDAV / Nextcloud',value:'webdav'},{label:'Vaultwarden / REST API',value:'rest'},{label:'图床 / 文件上传',value:'upload'}]
@@ -278,7 +290,9 @@ const compatHints:Record<string,string>={
 const compatRuleIDs=computed(()=>compatApp.value==='media'?[930130]:compatApp.value==='analytics'?[931100,932235,932260]:compatApp.value==='comment'?[932260]:[])
 function addCompatDraft(id:number){
  if(props.form.waf_exceptions.length>=16)return
- emit('patch',{waf_exceptions:[...props.form.waf_exceptions,{path:'',method:id===930130?'GET':compatApp.value==='comment'?'POST':'',rule_id:String(id),variable:id===930130?'REQUEST_FILENAME':'ARGS',field:''}]})
+ const variable=id===930130?'REQUEST_FILENAME':'ARGS'
+ if(!exceptionVariableOptions(String(id)).some(o=>o.value===variable)){message.warning('当前规则不支持推荐变量，请核对日志后手动配置');return}
+ appendException({path:'',method:id===930130?'GET':compatApp.value==='comment'?'POST':'',rule_id:String(id),variable,field:''})
 }
 function onAdvancedToggle(event:Event){advancedOpen.value=(event.target as HTMLDetailsElement).open}
 const profiles=ref<WAFProfileState|null>(null),profilesLoading=ref(false),profilesError=ref('')

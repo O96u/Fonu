@@ -662,6 +662,26 @@ try{
  await importer.getByText('已导入',{exact:true}).waitFor()
  assert.equal(await importer.getByRole('button',{name:'导入证书',exact:true}).isEnabled(),true)
  await importer.getByRole('button',{name:'取消',exact:true}).click()
+ // Event draft regression: safe field/path, duplicate protection and unknown target.
+ await page.setViewportSize({width:1440,height:980})
+ const eventService=rules.find(r=>r.id===4)||rules[0]
+ eventService.security={...eventService.security,waf_mode:'detect',waf_exceptions:[]}
+ await page.goto(base+'/proxies?edit='+eventService.id+'&section=waf&event_method=POST&event_rules=942100,949110&event_targets=942100:ARGS:q&event_path=%2Fapi%2Fsync')
+ const eventEditor=page.locator('.editor-frame:visible')
+ const generated=eventEditor.getByRole('button',{name:'生成 942100 草稿',exact:true})
+ await generated.waitFor()
+ await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent?.trim()==='生成 942100 草稿'&&!b.disabled))
+ assert.equal(await eventEditor.getByRole('button',{name:'生成 949110 草稿',exact:true}).count(),0)
+ await generated.click()
+ assert.equal(await eventEditor.getByRole('textbox',{name:'例外路径'}).inputValue(),'/api/sync')
+ assert.equal(await eventEditor.getByRole('textbox',{name:'例外字段名'}).inputValue(),'q')
+ await generated.click()
+ assert.equal(await eventEditor.getByRole('textbox',{name:'例外路径'}).count(),1)
+ await eventEditor.getByRole('button',{name:'删除',exact:true}).click()
+ await page.goto(base+'/proxies?edit='+eventService.id+'&section=waf&event_method=POST&event_rules=942100&event_targets=942100:UNKNOWN&event_path=%2F%5B%E5%B7%B2%E9%9A%90%E8%97%8F%5D')
+ await eventEditor.getByRole('button',{name:'生成 942100 草稿',exact:true}).waitFor()
+ assert.equal(await eventEditor.getByRole('button',{name:'生成 942100 草稿',exact:true}).isDisabled(),true)
+ assert.equal(await eventEditor.getByRole('textbox',{name:'例外路径'}).count(),0)
  assert.deepEqual(errors,[])
  console.log('Proxy workspace: independent toggles, domain search, group creation, list/cards, narrow width and screenshot capture passed')
 }catch(error){
