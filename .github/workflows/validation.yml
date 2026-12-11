@@ -208,7 +208,7 @@ jobs:
       - name: Check unreachable Go functions
         run: |
           set -o pipefail
-          go run golang.org/x/tools/cmd/deadcode@v0.51.0 -test ./... 2>&1 | tee deadcode-report.txt
+          go run golang.org/x/tools/cmd/deadcode@v0.52.0 -test ./... 2>&1 | tee deadcode-report.txt
           count=$(grep -c 'unreachable func:' deadcode-report.txt || true)
           if [ "$count" -gt 0 ]; then
             echo "::error::$count unreachable Go functions reported; review the report and remove dead code or explicitly retain documented test/compatibility paths."

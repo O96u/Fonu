@@ -45,7 +45,7 @@ try {
    case '/api/public-ip':initialIPPending=true;await firstIPGate;initialIPPending=false;data={public_ipv4:'192.0.2.1',public_ipv6:'2001:db8::1',checked_at:now};break
    case '/api/analytics/overview':data={...analytics,range:url.searchParams.get('range')||'1h',series:{...analytics.series,granularity:url.searchParams.get('range')==='24h'?'hour':url.searchParams.get('range')==='7d'?'rolling_day':'minute'}};break
    case '/api/analytics/detail':assert.equal(url.searchParams.get('at'),now);data={from:now,to:now,total:1,rows:[{at:now,client_ip:'192.0.2.10',geo:'中国',service:'demo-service',path:'/',status:403,kind:'blocked',requests:2}]};break
-   case '/api/runtime':data={uptime_seconds:1000,rss_bytes:40000000,heap_bytes:4000000,goroutines:25,versions:{fonu:'2.0.0',go:'go1.27.4',nginx:'1.30.8',frpc:'0.72.0'},processes:{},nginx_errors:[]};break
+   case '/api/runtime':data={uptime_seconds:1000,rss_bytes:40000000,heap_bytes:4000000,goroutines:25,versions:{fonu:'2.0.0',go:'go1.27.5',nginx:'1.30.8',frpc:'0.72.0'},processes:{},nginx_errors:[]};break
    case '/api/certificates':data=[{id:1,domain:'demo.example.com',days_left:15,status:'ok'}];break
    case '/api/proxies':data=[{id:1,enabled:true,name:'demo-service',domain:'demo.example.com',upstream:'http://192.0.2.20:8080',listen_port:8080,listen_ipv4:true,listen_ipv6:false,hosts:[{id:1,hostname:'demo.example.com'}],https_enabled:false,http_redirect:false,sort_order:0,created_at:now,updated_at:now,security:{waf_mode:'inherit'}},{id:2,enabled:true,security:{waf_mode:'inherit'}}];break
    case '/api/ddns':case '/api/dnshe/accounts':data=[];break
