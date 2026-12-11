@@ -1,1 +1,1 @@
-Validate WAF event draft scope, safe metadata and explicit broad exclusion confirmation
+Validate compact WAF workspace P0-P2 UI refinements

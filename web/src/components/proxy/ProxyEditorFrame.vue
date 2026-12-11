@@ -4,16 +4,20 @@
     <div class="editor-frame" :class="{'editor-frame--wide':wide,'editor-frame--workspace':workspace}" role="dialog" aria-modal="true" :aria-label="title">
       <header class="editor-head"><div class="editor-head-icon"><n-icon :component="icon"/></div><div class="editor-head-text"><h2>{{title}}</h2><p v-if="subtitle">{{subtitle}}</p></div><n-button quaternary size="small" :disabled="busy" aria-label="关闭" @click="emit('close')"><template #icon><n-icon :component="CloseOutline"/></template></n-button></header>
       <div v-if="$slots.navigation" class="editor-navigation"><slot name="navigation"/></div>
-      <div class="editor-body" :aria-busy="busy"><slot/></div>
+      <div ref="body" class="editor-body" :aria-busy="busy"><slot/></div>
       <footer v-if="$slots.footer" class="editor-footer"><slot name="footer"/></footer>
     </div>
   </n-modal>
 </template>
 <script setup lang="ts">
-import type {Component} from 'vue'
+import {nextTick,ref,watch,type Component} from 'vue'
 import {NModal,NButton,NIcon} from 'naive-ui'
 import {CloseOutline} from '@vicons/ionicons5'
-defineProps<{show:boolean;title:string;subtitle?:string;icon:Component;busy?:boolean;wide?:boolean;workspace?:boolean}>()
+const props=defineProps<{show:boolean;title:string;subtitle?:string;icon:Component;busy?:boolean;wide?:boolean;workspace?:boolean;scrollKey?:string}>()
+const body=ref<HTMLElement|null>(null)
+const positions=new Map<string,number>()
+watch(()=>props.show,()=>{positions.clear();if(body.value)body.value.scrollTop=0})
+watch(()=>props.scrollKey,async (key,previous)=>{if(!props.show||!key)return;if(previous&&body.value)positions.set(previous,body.value.scrollTop);await nextTick();if(body.value&&props.scrollKey===key)body.value.scrollTop=positions.get(key)||0})
 const emit=defineEmits<{close:[]}>()
 </script>
 <style scoped>
