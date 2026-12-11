@@ -2,7 +2,7 @@
   <PageHeader :title="'WAF 防护'" :description="'统一管理网关防护策略与安全事件'">
     <template #actions>
       <n-alert type="warning" :bordered="false" class="waf-beta-notice" data-testid="waf-beta-notice" role="note">
-        <strong>WAF 测试阶段</strong><span> · 建议暂时使用「仅检测」，暂不启用拦截，以免影响正常业务。遇到误报或其他问题，欢迎前往 <a href="https://github.com/O96u/Fonu/issues" target="_blank" rel="noopener noreferrer">GitHub 反馈</a>。</span>
+        <strong>WAF 测试阶段</strong><span> · 建议暂时使用「仅检测」，暂不启用拦截，以免影响正常业务。遇到误报或其他问题，欢迎通过 <a href="https://github.com/O96u/Fonu/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a> 或 <a href="https://muxui.com/projects/fonu" target="_blank" rel="noopener noreferrer">项目官网</a> 反馈。</span>
       </n-alert>
     </template>
   </PageHeader>
