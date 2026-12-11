@@ -1,1 +1,1 @@
-Validate WAF notice full-width placement and basic settings before defense categories
+Validate original WAF advisory wording and preserve five navigation icons
