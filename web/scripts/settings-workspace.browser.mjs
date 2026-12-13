@@ -209,8 +209,8 @@ try {
  await page.getByText('可信代理',{exact:true}).waitFor()
  assert.match(page.url(),/\/security\?tab=access/)
  const wafBetaNotice=page.getByTestId('waf-beta-notice')
- await wafBetaNotice.getByText('WAF 测试阶段',{exact:true}).waitFor()
- assert.equal((await wafBetaNotice.innerText()).replace(/\s+/g,' ').trim(),'WAF 测试阶段 · 建议暂时使用「仅检测」，暂不启用拦截，以免影响正常业务。遇到误报或其他问题，欢迎通过 GitHub Issues 或 项目官网 反馈。')
+ await wafBetaNotice.getByText('WAF 防护提示',{exact:true}).waitFor()
+ assert.equal((await wafBetaNotice.innerText()).replace(/\s+/g,' ').trim(),'WAF 防护提示 · 建议初次使用时选择「仅检测」模式，确认业务正常后再启用拦截。遇到误报或其他问题，欢迎通过 GitHub Issues 或 项目官网 反馈。')
  const wafNavigation=page.locator('.waf-workspace .settings-navigation')
  assert.deepEqual(await wafNavigation.locator('.settings-nav-label').allTextContents(),['防护概览','服务策略','访问控制','规则管理','安全事件'])
  for(const key of ['overview','services','access','rules','events']){
