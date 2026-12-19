@@ -2001,6 +2001,9 @@ async function save(confirmedScope?:string) {
   const keys=exceptions.map(key)
   if(new Set(keys).size!==keys.length){saveError.value='WAF 规则例外重复，请先移除重复项。';formTab.value='waf';message.error(saveError.value);return}
   const prior=new Set((editing.value?.security?.waf_exceptions||[]).map(key))
+  if(exceptions.some(e=>e.exact&&(!e.method||!e.variable||!e.field?.trim()))){
+    formTab.value='waf';message.error('精确例外必须保留请求方法、变量和字段，请补全或删除草稿。');return
+  }
   const broad=exceptions.filter(e=>!prior.has(key(e))&&(!e.method||!e.variable||(eventFieldVariables.includes(e.variable)&&!e.field?.trim())))
   const signature=JSON.stringify([editing.value?.id,keys])
   if(broad.length&&confirmedScope!==signature){

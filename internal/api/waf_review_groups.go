@@ -12,7 +12,9 @@ func(h *LogsHandler) WAFReviewGroups(w http.ResponseWriter,r *http.Request){
  ctx,cancel:=context.WithTimeout(r.Context(),5*time.Second);defer cancel()
  if !h.acquireHistory(ctx){writeError(r,w,http.StatusServiceUnavailable,"日志查询繁忙，请重试");return}
  defer func(){<-h.historyGate}()
- result,err:=h.waf.ReviewGroups24h(ctx);if err!=nil{writeError(r,w,http.StatusServiceUnavailable,"读取命中分析失败，请重试");return}
+ query:=h.waf.ReviewGroups24h
+ if r.URL.Query().Get("totals")=="1"{query=h.waf.ReviewTotals24h}
+ result,err:=query(ctx);if err!=nil{writeError(r,w,http.StatusServiceUnavailable,"读取命中分析失败，请重试");return}
  writeJSON(w,http.StatusOK,result)
 }
 func(h *LogsHandler) ReviewWAFBatch(w http.ResponseWriter,r *http.Request){

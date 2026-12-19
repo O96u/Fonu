@@ -142,3 +142,25 @@ func TestReviewGroupsAndAtomicBatch(t *testing.T){
  groups,err=s.ReviewGroups24h(ctx);if err!=nil||groups.Groups[0].FalsePositive!=2||groups.Groups[0].Unreviewed!=0{t.Fatalf("reviewed groups %+v %v",groups,err)}
  if n,err:=s.CountFiltered(ctx,Filter{Review:"unreviewed"});err!=nil||n!=2{t.Fatalf("unrelated events changed %d %v",n,err)}
 }
+
+func TestFullReviewWindow(t *testing.T){
+ ctx:=context.Background()
+ conn,err:=db.Open(filepath.Join(t.TempDir(),"window.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
+ s:=New(conn,nil);yes:=true
+ var events []Event
+ for i:=0;i<34;i++{
+  e:=Event{ServiceID:1,Method:"POST",Path:"/api",ClientIP:"192.0.2.1",Action:"detect",WouldBlock:&yes,RuleIDs:[]int{930120,930120,949110},RequestID:"0123456789abcdef0123456789abcdef",Matches:[]Match{{RuleID:930120,Targets:[]Target{{Variable:"ARGS",Field:"[已隐藏]",Tag:HiddenTag(string(rune('a'+i)))}}}}}
+  if i==0{e.Action="whitelist"}
+  if i==1{e.WouldBlock=nil}
+  if !s.Record(e){t.Fatal("record")}
+  events=append(events,<-s.queue)
+ }
+ if err=s.flush(ctx,events);err!=nil{t.Fatal(err)}
+ g,err:=s.ReviewGroups24h(ctx)
+ if err!=nil||len(g.Groups)!=30||!g.HasMore||g.Total!=34||g.Pending!=32||g.Predicted!=32||g.Unknown!=1||g.RuleCounts[930120]!=34||g.RuleCounts[949110]!=0||g.Groups[0].SampleRequestID!=events[0].RequestID{t.Fatalf("unexpected window: %+v %v",g,err)}
+ totals,err:=s.ReviewTotals24h(ctx)
+ if err!=nil||totals.Total!=g.Total||totals.RuleCounts[930120]!=34||len(totals.Groups)!=0{t.Fatal("invalid totals",err)}
+ target:=Target{Tag:HiddenTag("unknown"),Variable:"ARGS"}
+ if scopeTag(1,target)==scopeTag(2,target)||scopeTag(1,target)!=scopeTag(1,target){t.Fatal("invalid field isolation")}
+}

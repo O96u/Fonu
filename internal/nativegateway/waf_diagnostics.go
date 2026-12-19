@@ -2,6 +2,7 @@ package nativegateway
 
 import (
  "crypto/rand"
+ "github.com/fonu/fonu/web/src/wafschema"
  "encoding/hex"
  "net/http"
  "regexp"
@@ -52,6 +53,7 @@ func collectDiagnostics(tx types.Transaction,d *Decision){
   for _,match:=range m.MatchedDatas(){
    if match==nil||len(detail.Targets)>=4{continue}
    target:=waflog.Target{Variable:match.Variable().Name(),Field:safeTargetField(match.Variable().Name(),match.Key())}
+   if target.Field=="[已隐藏]"{target.Tag=waflog.HiddenTag(match.Key())}
    duplicate:=false;for _,old:=range detail.Targets{if old==target{duplicate=true;break}}
    if !duplicate{detail.Targets=append(detail.Targets,target)}
   }
@@ -68,29 +70,23 @@ func collectDiagnostics(tx types.Transaction,d *Decision){
 // manually from the trusted application when configuring a field exclusion.
 func safeTargetField(variable,key string)string{
  if variable=="REQUEST_COOKIES"||variable=="REQUEST_COOKIES_NAMES"{
-  switch key{case "_ga","_gid","_gat","_gcl_au","_fbp","__cf_bm","_cfuvid","cf_clearance","session","sessionid","csrftoken","XSRF-TOKEN","PHPSESSID","JSESSIONID":return key}
+  if wafschema.Known("cookieFields",key){return key}
  }
+ if (variable=="ARGS"||variable=="ARGS_POST"||variable=="ARGS_GET"||variable=="ARGS_NAMES")&&wafschema.JSONField(key){return key}
  field:=safeField(key)
  // Preserve the original spelling of allowlisted argument/Cookie names.
  if field!="[已隐藏]"&&(variable=="REQUEST_COOKIES"||variable=="REQUEST_COOKIES_NAMES"||variable=="ARGS"||variable=="ARGS_GET"||variable=="ARGS_POST"||variable=="ARGS_NAMES"){return key}
  return field
 }
 func safeField(s string)string{
- switch strings.ToLower(s){
- case "":return ""
- case "authorization","cookie","set-cookie","user-agent","accept","accept-language","accept-encoding","content-type","content-length","host","origin","referer","x-forwarded-for","x-real-ip","q","query","url","referrer","title","name","email","username","password","token","access_token","refresh_token","id","data","payload","content","message","text","file","filename","path","session","sessionid","jwt","code","event","page","search":return strings.ToLower(s)
- default:return "[已隐藏]"
- }
+ if s==""{return ""};if len(s)<=48&&wafschema.Known("safeFields",strings.ToLower(s)){return strings.ToLower(s)};return "[已隐藏]"
 }
 func diagnosticPath(r *http.Request)string{
  if r==nil||r.URL==nil{return ""}
  parts:=strings.Split(r.URL.EscapedPath(),"/")
  if len(parts)>16{parts=parts[:16];parts=append(parts,"[已隐藏]")}
  for i,p:=range parts{
-  switch p{
-  case "","api","v1","v2","v3","sync","accounts","revision-date","identity","connect","token","login","logout","register","upload","uploads","download","files","images","assets","static","send","events","event","track","collect","comments","comment","health","healthz","index.html","favicon.ico","websocket","notifications","hub","admin","auth","data","search","rpc","users","status","config","settings","twikoo","umami":
-  default:parts[i]="[已隐藏]"
-  }
+  if p!=""&&!wafschema.Known("safeSegments",p){parts[i]="[已隐藏]"}
  }
  path:=strings.Join(parts,"/");if len(path)>256{return "/[已隐藏]"};return path
 }

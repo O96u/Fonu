@@ -19,7 +19,7 @@ import (
 const maxRows=200000
 const queueSize=1024
 
-type Target struct {Variable string `json:"variable"`;Field string `json:"field,omitempty"`}
+type Target struct {Tag string `json:"tag,omitempty"`;Variable string `json:"variable"`;Field string `json:"field,omitempty"`}
 type Match struct {RuleID int `json:"rule_id"`;Name string `json:"name"`;Targets []Target `json:"targets,omitempty"`}
 type Event struct {
  ID int64 `json:"id"`
@@ -97,7 +97,8 @@ func(s *Store) record(e Event,preview bool)bool{
  if e.EffectiveMode!="block"&&e.EffectiveMode!="detect"{e.EffectiveMode=""}
  if e.Threshold<=0{e.Threshold=0;e.ThresholdReached=nil}
  if len(e.Matches)>16{e.Matches=e.Matches[:16]}
- for i:=range e.Matches{m:=&e.Matches[i];m.Name=bounded(m.Name,200);if len(m.Targets)>4{m.Targets=m.Targets[:4]};for j:=range m.Targets{m.Targets[j].Variable=bounded(m.Targets[j].Variable,48);m.Targets[j].Field=bounded(m.Targets[j].Field,48)}}
+ e.Matches=append([]Match(nil),e.Matches...)
+ for i:=range e.Matches{m:=&e.Matches[i];m.Name=bounded(m.Name,200);if len(m.Targets)>4{m.Targets=m.Targets[:4]};m.Targets=append([]Target(nil),m.Targets...);for j:=range m.Targets{if m.Targets[j].Tag!=""{m.Targets[j].Tag=scopeTag(e.ServiceID,m.Targets[j])};m.Targets[j].Variable=bounded(m.Targets[j].Variable,48);m.Targets[j].Field=bounded(m.Targets[j].Field,48)}}
  e.Service=bounded(e.Service,128);e.Domain=bounded(e.Domain,253);e.Method=bounded(e.Method,16)
  if e.Port<1||e.Port>65535{e.Port=0}
  if !ValidCategory(e.Category){e.Category="other"}

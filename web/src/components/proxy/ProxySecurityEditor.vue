@@ -38,13 +38,13 @@
                       <ProxyDraftInput type="textarea" :rows="2" :value="form.waf_large_body_paths_text" @update:value="emit('patch',{waf_large_body_paths_text:$event})" placeholder="/api/upload"/>
                     </n-form-item>
                     <div class="security-option__hint">仅在需要时配置，超限后续内容不经 WAF 检测。</div>
-                    <div class="waf-exception-head"><strong>规则例外（{{form.waf_exceptions.length}} / 16） <FieldHelp title="规则例外（Rule Exclusions）" description="精确到当前服务、请求方法、路径和规则 ID；优先选择检测变量及字段名，留空变量才排除整条规则。字段必须是实际名称，不是脱敏占位符。其余防护、访问控制及请求体限制继续生效。"/></strong><n-button size="small" :disabled="form.waf_exceptions.length>=16" @click="addException">添加例外</n-button></div><p v-if="!form.waf_exceptions.length" class="security-option__hint">暂无例外，正常情况下保持为空。</p><div v-if="eventRuleIds?.length" class="waf-event-suggestions"><p class="security-option__hint">来自所选事件的规则编号。先核对日志的命中变量、实际字段和真实业务路径；优先排除单个字段，其次指定变量，最后才考虑整条规则。脱敏路径不可直接作为例外；填写从可信应用核实的实际路径，并保留请求方法限制。930130 优先核查 REQUEST_FILENAME，911100 优先核查 REQUEST_METHOD。不会自动保存或关闭防护。</p><n-button v-for="id in eventRuleIds" :key="id" size="small" :disabled="form.waf_exceptions.length>=16||!eventDraft(id)" @click="useEventRule(id)">生成 {{id}} 草稿</n-button><p class="security-option__hint">仅当规则仍启用且命中方法、变量可确认时生成；已隐藏路径或字段留空待核实，不会退回整条规则排除。</p></div>
+                    <div class="waf-exception-head"><strong>规则例外（{{form.waf_exceptions.length}} / 16） <FieldHelp title="规则例外（Rule Exclusions）" description="精确到当前服务、请求方法、路径和规则 ID；优先选择检测变量及字段名，留空变量才排除整条规则。字段必须是实际名称，不是脱敏占位符。其余防护、访问控制及请求体限制继续生效。"/></strong><n-button size="small" :disabled="form.waf_exceptions.length>=16" @click="addException">添加例外</n-button></div><p v-if="!form.waf_exceptions.length" class="security-option__hint">暂无例外，正常情况下保持为空。</p><div v-if="eventRuleIds?.length" class="waf-event-suggestions"><p class="security-option__hint">来自所选事件的规则编号。先核对日志的命中变量、实际字段和真实业务路径；优先排除单个字段，其次指定变量，最后才考虑整条规则。脱敏路径不可直接作为例外；填写从可信应用核实的实际路径，并保留请求方法限制。930130 优先核查 REQUEST_FILENAME，911100 优先核查 REQUEST_METHOD。不会自动保存或关闭防护。</p><n-button v-for="id in eventRuleIds" :key="id" size="small" :disabled="form.waf_exceptions.length>=16||!eventDraft(id)" @click="useEventRule(id)">生成 {{id}} 草稿</n-button><p class="security-option__hint">仅当规则仍启用且命中方法、变量可确认时生成；路径或字段隐藏、目标不唯一时，请核实后手动添加。</p></div>
                     <div v-for="(entry,index) in form.waf_exceptions" :key="index" class="waf-exception-row">
                       <n-form-item label="精确路径"><ProxyDraftInput :value="entry.path" label="例外路径" placeholder="/api/example" @update:value="patchException(index,'path',$event)"/></n-form-item>
                       <n-form-item label="请求方法"><n-select aria-label="例外请求方法" :value="entry.method||''" :options="exceptionMethods" @update:value="patchException(index,'method',$event)"/></n-form-item>
                       <n-form-item label="规则 ID"><n-select filterable aria-label="例外规则 ID" :value="entry.rule_id||null" :options="exceptionRuleOptions" placeholder="搜索规则 ID 或文件" @update:value="patchException(index,'rule_id',$event||'')"/></n-form-item>
                       <n-form-item label="排除变量"><n-select :value="entry.variable||''" :options="exceptionVariableOptions(entry.rule_id,entry.variable)" @update:value="changeExceptionVariable(index,$event)" aria-label="例外变量"/></n-form-item>
-                      <n-form-item v-if="fieldVariables.includes(entry.variable||'')" label="字段名（留空为整个变量）"><ProxyDraftInput :value="entry.field||''" label="例外字段名" placeholder="实际字段名" @update:value="patchException(index,'field',$event)"/></n-form-item>
+                      <n-form-item v-if="fieldVariables.includes(entry.variable||'')" :label="entry.exact?'字段名（必填）':'字段名（留空为整个变量）'"><ProxyDraftInput :value="entry.field||''" label="例外字段名" placeholder="实际字段名" @update:value="patchException(index,'field',$event)"/></n-form-item>
                       <p class="security-option__hint" style="grid-column:1/-1">范围：当前服务 · {{entry.method||'全部请求方法（范围较宽）'}} · {{entry.path||'待填写精确路径'}} · 规则 {{entry.rule_id||'待选择'}} · {{entry.variable||'整条规则（范围较宽）'}}{{entry.field?':'+entry.field:''}}。其他规则继续生效。</p>
                       <n-button size="small" type="error" quaternary @click="removeException(index)">删除</n-button>
                     </div>
@@ -219,7 +219,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '../../api/client'
 import type { WAFProfileState } from '../../api/types'
 import { NButton,NIcon,NTag,NCollapse,NCollapseItem,NSwitch,NFormItem,NInputNumber,NSelect,useMessage } from 'naive-ui'
-import {safeEventPath,safeEventField} from '../../composables/proxy/wafEventDraft'
+import {safeEventPath,safeEventField,eventFieldVariables} from '../../composables/proxy/wafEventDraft'
 import ProxyDraftInput from './ProxyDraftInput.vue'
 import FieldHelp from '../FieldHelp.vue'
 import RegionPolicyEditor from '../RegionPolicyEditor.vue'
@@ -264,9 +264,11 @@ function eventDraft(id:number){
  const target=props.eventTargets?.[String(id)]
  const variable=target?.variable
  if(!method||!variable||!exceptionVariableOptions(String(id)).some(o=>o.value===variable))return null
- return {path:safeEventPath(props.eventPath),method,rule_id:String(id),variable,field:safeEventField(variable,target.field)}
+ const path=safeEventPath(props.eventPath),field=safeEventField(variable,target.field)
+ if(!path||!field)return null
+ return {path,method,rule_id:String(id),variable,field,exact:true}
 }
-function appendException(entry:{path:string;method?:string;rule_id:string;variable?:string;field?:string}){
+function appendException(entry:{exact?:boolean;path:string;method?:string;rule_id:string;variable?:string;field?:string}){
  if(props.form.waf_exceptions.length>=16)return
  const key=(e:typeof entry)=>JSON.stringify([e.path.trim(),e.method||'',e.rule_id,e.variable||'',e.field?.trim()||''])
  if(props.form.waf_exceptions.some(e=>key(e)===key(entry))){message.warning('已存在相同例外或草稿，请先核实现有配置');return}
@@ -292,12 +294,12 @@ function addCompatDraft(id:number){
  if(props.form.waf_exceptions.length>=16)return
  const variable=id===930130?'REQUEST_FILENAME':'ARGS'
  if(!exceptionVariableOptions(String(id)).some(o=>o.value===variable)){message.warning('当前规则不支持推荐变量，请核对日志后手动配置');return}
- appendException({path:'',method:id===930130?'GET':compatApp.value==='comment'?'POST':'',rule_id:String(id),variable,field:''})
+ appendException({path:'',method:id===930130?'GET':compatApp.value==='comment'?'POST':'',rule_id:String(id),variable,field:'',exact:variable==='ARGS'})
 }
 function onAdvancedToggle(event:Event){advancedOpen.value=(event.target as HTMLDetailsElement).open}
 const profiles=ref<WAFProfileState|null>(null),profilesLoading=ref(false),profilesError=ref('')
 function addException(){if(props.form.waf_exceptions.length<16)emit('patch',{waf_exceptions:[...props.form.waf_exceptions,{path:'',rule_id:''}]})}
-const fieldVariables=['ARGS','ARGS_GET','ARGS_POST','REQUEST_COOKIES','REQUEST_HEADERS']
+const fieldVariables=eventFieldVariables
 const exceptionVariables=[{label:'整条规则（范围较宽）',value:''},...fieldVariables.map(value=>({label:value,value})),...['ARGS_NAMES','REQUEST_COOKIES_NAMES','REQUEST_HEADERS_NAMES','REQUEST_BODY','REQUEST_URI','REQUEST_FILENAME','REQUEST_METHOD'].map(value=>({label:value,value}))]
 function exceptionVariableOptions(id:string,selected?:string){
  const rule=profiles.value?.files.flatMap(f=>f.rules||[]).find(r=>String(r.id)===id)

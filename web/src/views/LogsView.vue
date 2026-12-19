@@ -24,7 +24,8 @@
       </div>
       <div v-if="tab==='waf'&&groupsOpen" class="waf-review-groups">
         <div class="filter-row"><strong>最近 24 小时 · 高频命中组</strong><n-button size="small" :loading="groupsLoading" @click="loadGroups">刷新分析</n-button></div>
-        <p class="filter-note">按服务、入口、请求方法、脱敏路径、命中规则及字段和策略归组。仅用于辅助审核，不代表已确认误报；不会自动放行。最多展示 30 组。</p>
+        <p class="filter-note">按服务、入口、请求方法、脱敏路径、命中规则及字段和策略归组。仅用于辅助审核，不代表已确认误报；不会自动放行。最多展示 30 组。隐藏字段后的编号仅在同一服务和进程生命周期内可比。</p>
+        <p v-if="groups&&!groupsError" class="filter-note">近 24 小时生产告警 {{groups.total}} 条，预计拦截 {{groups.predicted}} 条（其中待审核 {{groups.pending}} 条），判断未知 {{groups.unknown}} 条。预计拦截已扣除白名单，仅反映告警样本，不能推算全站误拦率。</p>
         <p v-if="groupsError" class="filter-note">{{groupsError}}</p>
         <p v-else-if="groups&&!groups.groups.length" class="filter-note">暂无生产事件。</p>
         <div v-if="ruleRollups.length" class="filter-note">
@@ -33,8 +34,8 @@
           <div v-for="item in ruleRollups" :key="item.key" class="filter-row"><span>{{item.service}} · 规则 {{item.ruleId}} · {{item.count}} 条 · {{item.groups}} 组</span><n-button size="tiny" text @click="openSameRule(item.serviceId,[item.ruleId])">查看相关事件</n-button></div>
         </div>
         <div v-for="g in groups?.groups||[]" :key="g.sample_id" class="waf-review-group">
-          <div><strong>{{g.service||g.domain}} · {{g.method}} {{g.path||'—'}}</strong><small>{{g.rule_ids.filter(id=>id!==949110&&id!==949111).join(', ')||'—'}} · {{g.matches?.flatMap(m=>(m.targets||[]).map(t=>t.variable+(t.field?':'+t.field:''))).join(' · ')||'未采集字段'}}</small><small>实际 {{g.action==='block'?'拦截':g.action==='whitelist'?'白名单放行':'仅检测'}} · 预计拒绝 {{g.would_block}} · 待审核 {{g.unreviewed}} · 误报 {{g.false_positive}} · 攻击 {{g.confirmed_attack}}</small><small v-if="g.source_ips!==undefined">{{g.source_ips}} 个来源 IP<span v-if="g.first_at_ms&&g.last_at_ms"> · {{formatLogTime(new Date(g.first_at_ms).toISOString(),{timeZone:logTimeZone})}} — {{formatLogTime(new Date(g.last_at_ms).toISOString(),{timeZone:logTimeZone})}}</span></small></div>
-          <div><n-button size="small" @click="openGroup(g.sample_id)">{{g.count}} 条 · 查看记录</n-button><n-button v-if="g.rule_ids.some(id=>id>=911000&&id<=944999)" size="small" text @click="openSameRule(g.service_id,g.rule_ids)">查看同服务同规则</n-button><n-button v-if="g.service_id>0&&g.confirmed_attack===0&&g.rule_ids.some(isExceptionRule)" size="small" text @click="editWAFEvent(g)">排查 / 生成例外草稿</n-button></div>
+          <div><strong>{{g.service||g.domain}} · {{g.method}} {{g.path||'—'}}</strong><small>{{g.rule_ids.filter(id=>id!==949110&&id!==949111).join(', ')||'—'}} · {{g.matches?.flatMap(m=>(m.targets||[]).map(t=>t.variable+(t.field?':'+t.field:'')+(t.tag?' #'+t.tag.slice(0,8):''))).join(' · ')||'未采集字段'}}</small><small>实际 {{g.action==='block'?'拦截':g.action==='whitelist'?'白名单放行':'仅检测'}} · 预计拒绝 {{g.would_block}} · 待审核 {{g.unreviewed}} · 误报 {{g.false_positive}} · 攻击 {{g.confirmed_attack}}</small><small v-if="g.source_ips!==undefined">{{g.source_ips}} 个来源 IP<span v-if="g.first_at_ms&&g.last_at_ms"> · {{formatLogTime(new Date(g.first_at_ms).toISOString(),{timeZone:logTimeZone})}} — {{formatLogTime(new Date(g.last_at_ms).toISOString(),{timeZone:logTimeZone})}}</span></small></div>
+          <div><n-button v-if="g.sample_request_id" size="small" text @click="openRelatedAccess(g.sample_request_id)">样本访问日志</n-button><n-button size="small" @click="openGroup(g.sample_id)">{{g.count}} 条 · 查看记录</n-button><n-button v-if="g.rule_ids.some(id=>id>=911000&&id<=944999)" size="small" text @click="openSameRule(g.service_id,g.rule_ids)">查看同服务同规则</n-button><n-button v-if="g.service_id>0&&g.confirmed_attack===0&&g.rule_ids.some(isExceptionRule)" size="small" text @click="editWAFEvent(g)">排查 / 生成例外草稿</n-button></div>
         </div>
         <p v-if="groups?.has_more" class="filter-note">还有其他命中组，请使用下方日志筛选。</p>
       </div>
