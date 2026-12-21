@@ -6,11 +6,12 @@ import (
 )
 
 type DomainRecord struct {
-	Domain  string `json:"domain"`
-	IPv4    string `json:"ipv4,omitempty"`
-	IPv6    string `json:"ipv6,omitempty"`
-	Status  string `json:"status"`
-	Message string `json:"message,omitempty"`
+	Domain      string `json:"domain"`
+	IPv4        string `json:"ipv4,omitempty"`
+	IPv6        string `json:"ipv6,omitempty"`
+	OriginKnown bool   `json:"origin_known,omitempty"`
+	Status      string `json:"status"`
+	Message     string `json:"message,omitempty"`
 }
 
 func EncodeDomainRecords(records []DomainRecord) string {

@@ -65,7 +65,7 @@ func (s *Service) ListForACME(ctx context.Context) ([]Config, error) {
 	}
 	out := make([]Config, 0, len(configs))
 	for _, cfg := range configs {
-		if !cfg.HasToken {
+		if IsEdgeProvider(cfg.Provider) || !cfg.HasToken {
 			continue
 		}
 		if cfg.AcmeOnly || cfg.Enabled {
@@ -81,7 +81,7 @@ func (s *Service) CredentialsForCertDomains(ctx context.Context, domains []strin
 		return Config{}, "", Credentials{}, err
 	}
 	for _, cfg := range configs {
-		if !cfg.HasToken || (!cfg.Enabled && !cfg.AcmeOnly) {
+		if IsEdgeProvider(cfg.Provider) || !cfg.HasToken || (!cfg.Enabled && !cfg.AcmeOnly) {
 			continue
 		}
 		if !coversAllDomains(cfg, domains) {
@@ -156,7 +156,7 @@ func (s *Service) CredentialsForDomain(ctx context.Context, rootDomain string) (
 }
 
 func (s *Service) CredentialsForConfigID(ctx context.Context, id int64) (Config, string, Credentials, error) {
-	cfg, err := s.Get(ctx, id)
+	cfg, err := s.store.GetByID(ctx, id)
 	if err != nil {
 		return Config{}, "", Credentials{}, fmt.Errorf("未找到所选 DNS 配置")
 	}
@@ -185,7 +185,7 @@ func (s *Service) ConfigForAnyDomain(ctx context.Context, domain string) (Config
 		return Config{}, err
 	}
 	for _, cfg := range configs {
-		if !cfg.Enabled && !cfg.AcmeOnly {
+		if IsEdgeProvider(cfg.Provider) || (!cfg.Enabled && !cfg.AcmeOnly) {
 			continue
 		}
 		if !cfg.HasToken {
@@ -214,6 +214,9 @@ func requireEnabled(cfg Config) error {
 }
 
 func requireCredentialUsable(cfg Config) error {
+	if IsEdgeProvider(cfg.Provider) {
+		return fmt.Errorf("边缘源站同步凭据不支持证书 DNS-01 验证")
+	}
 	if cfg.AcmeOnly {
 		if !cfg.HasToken {
 			return fmt.Errorf("DNS 凭证 %s 未配置 Token", cfg.RootDomain)
@@ -268,6 +271,15 @@ func (s *Service) Update(ctx context.Context, id int64, in SaveInput) (Config, e
 		in.Enabled = false
 		in.IPv4Enabled = false
 		in.IPv6Enabled = false
+	}
+	if in.Provider == "" {
+		in.Provider = existing.Provider
+	}
+	if in.Provider != existing.Provider && !in.HasCredentialUpdate() {
+		return Config{}, fmt.Errorf("切换服务商后请重新填写凭据")
+	}
+	if existing.AcmeOnly && IsEdgeProvider(in.Provider) {
+		return Config{}, fmt.Errorf("边缘源站同步凭据不支持证书 DNS-01 验证")
 	}
 	tokenEnc := ""
 	updateToken := in.HasCredentialUpdate()
@@ -505,11 +517,30 @@ func (s *Service) enrichDomainRecords(ctx context.Context, cfg *Config) {
 		zone, record, err := s.resolveZone(ctx, provider, cred, fqdn, zoneCache)
 		if err != nil {
 			records[i].Domain = fqdn
+			if IsEdgeProvider(cfg.Provider) {
+				records[i].OriginKnown = false
+			}
 			records[i].Status = "error"
 			records[i].Message = err.Error()
 			continue
 		}
 		records[i].Domain = joinDomainLine(zone, record)
+		if edge, ok := provider.(*edgeProvider); ok {
+			v4, v6, err := edge.sourceAddresses(ctx, cred, zone, record)
+			if err != nil {
+				records[i].OriginKnown = false
+				records[i].Status = "error"
+				records[i].Message = err.Error()
+				continue
+			}
+			records[i].OriginKnown = true
+			records[i].IPv4, records[i].IPv6 = v4, v6
+			if records[i].Status == "" || records[i].Status == "unknown" {
+				records[i].Status = "pending"
+				records[i].Message = "等待首次同步"
+			}
+			continue
+		}
 
 		if cfg.IPv4Enabled {
 			ip, err := provider.GetRecordIP(ctx, cred, zone, record, "A")
@@ -578,6 +609,13 @@ func (s *Service) runUpdateMode(ctx context.Context, cfg Config, scheduled bool)
   }
  }()
 
+	if err := s.store.checkExistingTaskConflict(ctx, cfg); err != nil {
+		faults = append(faults, "task_conflict")
+		if e := s.store.UpdateStatus(ctx, cfg.ID, cfg.LastIPv4, cfg.LastIPv6, "error", err.Error()); e != nil {
+			faults = append(faults, "storage")
+		}
+		return err
+	}
 	cred, err := s.loadCredentialsByID(ctx, cfg.ID)
 	if err != nil {
 		faults=append(faults,"credentials")
@@ -598,8 +636,10 @@ func (s *Service) runUpdateMode(ctx context.Context, cfg Config, scheduled bool)
 	if detectedIPv6 != "" && !publicip.IsPublicIPv6(detectedIPv6) {
 		detectedIPv6 = ""
 	}
-	if cfg.IPv4Enabled&&detectedIPv4==""{faults=append(faults,"probe_A")}
- if cfg.IPv6Enabled&&detectedIPv6==""{faults=append(faults,"probe_AAAA")}
+	if !IsEdgeProvider(cfg.Provider) {
+  if cfg.IPv4Enabled&&detectedIPv4==""{faults=append(faults,"probe_A")}
+  if cfg.IPv6Enabled&&detectedIPv6==""{faults=append(faults,"probe_AAAA")}
+ }
  storeIPv4 := cfg.LastIPv4
 	storeIPv6 := cfg.LastIPv6
 	if !publicip.IsPublicIPv4(storeIPv4) {
@@ -760,6 +800,9 @@ type zoneHost struct {
 }
 
 func validateSaveInput(in SaveInput) error {
+	if in.AcmeOnly && IsEdgeProvider(in.Provider) {
+		return fmt.Errorf("边缘源站同步凭据不支持证书 DNS-01 验证")
+	}
 	if _, err := FQDNsFromSaveInput(in); err != nil {
 		return err
 	}
@@ -774,6 +817,24 @@ func validateSaveInput(in SaveInput) error {
 // syncRecordFamilies never receives or substitutes a historical DNS address.
 func syncRecordFamilies(ctx context.Context,provider Provider,cred Credentials,zone,record,fqdn string,cfg Config,detectedIPv4,detectedIPv6 string,logger *slog.Logger)(DomainRecord,[]string,int,error){
  dr:=DomainRecord{Domain:fqdn};var changes []string
+ // Edge platforms update only address families already present in the selected origin.
+ // A task can include mixed IPv4-only and IPv6-only domains without false errors.
+ if edge, ok := provider.(*edgeProvider); ok {
+  v4,v6,err := edge.sourceAddresses(ctx,cred,zone,record)
+  if err != nil {
+   dr.Status,dr.Message = "error",err.Error()
+   return dr,nil,0,&ddnsFault{code:"read_origin",err:err}
+  }
+  dr.OriginKnown = true
+  dr.IPv4,dr.IPv6 = v4,v6
+  cfg.IPv4Enabled = cfg.IPv4Enabled && v4 != ""
+  cfg.IPv6Enabled = cfg.IPv6Enabled && v6 != ""
+  if !cfg.IPv4Enabled && !cfg.IPv6Enabled {
+   err := fmt.Errorf("源站没有已启用的地址类型，请调整同步设置")
+   dr.Status,dr.Message = "error",err.Error()
+   return dr,nil,0,&ddnsFault{code:"origin_family",err:err}
+  }
+ }
  if !publicip.IsPublicIPv4(detectedIPv4){detectedIPv4=""}
  if !publicip.IsPublicIPv6(detectedIPv6){detectedIPv6=""}
 		var familyErrors []error

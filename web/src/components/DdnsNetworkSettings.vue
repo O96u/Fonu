@@ -3,6 +3,15 @@
   <n-modal v-model:show="visible" preset="card" title="动态域名网络设置" :style="{ width: 'min(820px, calc(100vw - 24px))' }" :mask-closable="!busy" :close-on-esc="!busy" :closable="!busy">
     <n-spin :show="loading">
       <div v-if="draft" class="network-body">
+        <section class="source-section">
+          <strong>全局同步周期</strong>
+          <div class="source-row">
+            <n-input-number v-model:value="interval" :min="1" :max="1440" :precision="0" :disabled="busy || !intervalReady" aria-label="全局同步周期" />
+            <span>分钟</span>
+            <n-button :loading="savingInterval" :disabled="busy || !intervalReady || interval === null || interval === savedInterval" @click="saveInterval">保存周期</n-button>
+          </div>
+          <p class="hint">适用于所有 DNS 解析和边缘源站同步任务，不是单个任务的周期。</p>
+        </section>
         <p class="hint">配置 IPv4 与 IPv6 的取址策略。HTTP 探测始终直连，不影响 DNS 服务商 API 请求。测试不会保存设置，请点击保存使定时任务生效。</p>
         <section v-for="family in families" :key="family.method" class="source-section">
           <strong>{{ family.label }} 获取方式</strong>
@@ -58,7 +67,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { NAlert, NButton, NInput, NModal, NSelect, NSpin, useMessage } from 'naive-ui'
+import { NAlert, NButton, NInput, NInputNumber, NModal, NSelect, NSpin, useMessage } from 'naive-ui'
 import { api, type DDNSNetworkConfig } from '../api/client'
 
 const emit = defineEmits<{ saved: [] }>()
@@ -67,7 +76,11 @@ const visible = ref(false)
 const loading = ref(false)
 const saving = ref(false)
 const testing = ref(false)
-const busy = computed(() => loading.value || saving.value || testing.value)
+const savingInterval = ref(false)
+const interval = ref<number | null>(5)
+const savedInterval = ref(5)
+const intervalReady = ref(false)
+const busy = computed(() => loading.value || saving.value || testing.value || savingInterval.value)
 const draft = ref<DDNSNetworkConfig | null>(null)
 const defaults = ref<DDNSNetworkConfig | null>(null)
 const result = ref<Awaited<ReturnType<typeof api.testDDNSNetwork>> | null>(null)
@@ -108,8 +121,13 @@ async function open() {
   result.value = null
   testError.value = ''
   loading.value = true
+  intervalReady.value = false
   try {
-    const data = await api.getDDNSNetwork()
+    const [data, settings] = await Promise.all([api.getDDNSNetwork(), api.getSettings().catch(() => null)])
+    if (settings) {
+      interval.value = savedInterval.value = Number(settings.ddns_check_interval_minutes ?? 5)
+      intervalReady.value = true
+    }
     interfaceNames.value = data.interfaces || []
     draft.value = clone(data.config)
     defaults.value = clone(data.defaults)
@@ -151,6 +169,24 @@ async function test() {
   }
   catch (error) { testError.value = error instanceof Error ? error.message : '测试失败'; message.error(testError.value) }
   finally { testing.value = false }
+}
+async function saveInterval() {
+  if (busy.value || interval.value === null || !intervalReady.value) return
+  const value = interval.value
+  if (!Number.isInteger(value) || value < 1 || value > 1440) {
+    message.warning('同步周期须为 1–1440 分钟的整数')
+    return
+  }
+  savingInterval.value = true
+  try {
+    await api.saveSettings({ ddns_check_interval_minutes: String(value) })
+    savedInterval.value = value
+    message.success('全局同步周期已保存')
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '保存周期失败')
+  } finally {
+    savingInterval.value = false
+  }
 }
 async function save() {
   const cfg = payload()

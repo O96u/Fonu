@@ -19,6 +19,8 @@ func dnsJobContext(contexts []context.Context) context.Context {
 
 func newDNS01Provider(provider string, cred ddns.Credentials, contexts ...context.Context) (challenge.Provider, error) {
 	switch provider {
+	case "esa", "edgeone":
+		return nil, fmt.Errorf("边缘源站同步凭据不支持证书 DNS-01 验证")
 	case "dnspod":
 		return newDNSPodDNSProvider(cred, contexts...)
 	case "alidns":
@@ -104,6 +106,9 @@ func (p *dnsProviderWithTimeout) Timeout() (time.Duration, time.Duration) {
 }
 
 func validateDNSCredentials(provider string, cred ddns.Credentials) error {
+	if ddns.IsEdgeProvider(provider) {
+		return fmt.Errorf("边缘源站同步凭据不支持证书 DNS-01 验证")
+	}
 	if err := cred.Validate(dnsProviderName(provider)); err != nil {
 		return err
 	}

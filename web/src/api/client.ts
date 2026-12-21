@@ -256,7 +256,7 @@ export const api = {
     request<DDNSConfig>(`/api/ddns/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteDDNS: (id: number) => request<void>(`/api/ddns/${id}`, { method: 'DELETE' }),
   testDDNS: (payload: DDNSTestPayload) =>
-    request<{ message: string; origins?: {domain: string; ip: string}[] | null }>('/api/ddns/test', {
+    request<{ message: string; origins?: import("./types").DDNSOriginChoice[] | null }>('/api/ddns/test', {
       method: 'POST',
       body: JSON.stringify(payload),
     }, 45_000),

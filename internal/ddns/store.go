@@ -34,6 +34,7 @@ type Config struct {
 type SaveInput struct {
 	Provider    string
 	Remark      string
+	PreserveRemark bool // omitted on partial HTTP updates
 	RootDomain  string
 	RecordName  string
 	RecordNames []string
@@ -110,7 +111,7 @@ func (s *Store) GetByRootDomain(ctx context.Context, rootDomain string) (Config,
 		       CASE WHEN api_token_enc IS NOT NULL AND api_token_enc != '' THEN 1 ELSE 0 END,
 		       COALESCE(last_ipv4, ''), COALESCE(last_ipv6, ''), last_status, COALESCE(last_error, ''),
 		       COALESCE(domain_records, '[]'), last_updated_at, COALESCE(remark, '')
-		FROM ddns_configs WHERE root_domain = ? ORDER BY id LIMIT 1
+		FROM ddns_configs WHERE root_domain = ? AND provider NOT IN ('esa','edgeone') AND (enabled = 1 OR acme_only = 1) ORDER BY id LIMIT 1
 	`, rootDomain)
 	cfg, err := scanConfig(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -131,22 +132,100 @@ func (s *Store) GetTokenByID(ctx context.Context, id int64) (string, error) {
 	return enc, nil
 }
 
+// checkTaskConflict compares every canonical domain, not just the first record.
+// Certificate-only credentials never write A/AAAA or origin addresses.
+func checkTaskConflict(ctx context.Context, tx *sql.Tx, id int64, in SaveInput, provider string) error {
+	if in.AcmeOnly {
+		return nil
+	}
+	domains, err := FQDNsFromSaveInput(in)
+	if err != nil {
+		return err
+	}
+	wanted := make(map[string]bool, len(domains))
+	for _, domain := range domains {
+		wanted[strings.ToLower(strings.TrimSuffix(domain, "."))] = true
+	}
+	rows, err := tx.QueryContext(ctx, `
+		SELECT id, root_domain, record_name, COALESCE(record_names, '[]'), COALESCE(remark, '')
+		FROM ddns_configs WHERE provider = ? AND acme_only = 0 AND id <> ?
+	`, provider, id)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cfg Config
+		var raw string
+		if err := rows.Scan(&cfg.ID, &cfg.RootDomain, &cfg.RecordName, &raw, &cfg.Remark); err != nil {
+			return err
+		}
+		cfg.RecordNames = DecodeRecordNames(raw, cfg.RecordName)
+		for _, domain := range cfg.DomainLines() {
+			if wanted[strings.ToLower(strings.TrimSuffix(domain, "."))] {
+				name := cfg.Remark
+				if name == "" {
+					name = fmt.Sprintf("#%d", cfg.ID)
+				}
+				return fmt.Errorf("域名 %s 已由同一服务商的任务「%s」管理", domain, name)
+			}
+		}
+	}
+	return rows.Err()
+}
+
+// Legacy installations could already contain a duplicate in a non-first record.
+// Keep both configurations intact, but refuse conflicting remote writes until resolved.
+func (s *Store) checkExistingTaskConflict(ctx context.Context, cfg Config) error {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	return checkTaskConflict(ctx, tx, cfg.ID, SaveInput{Domains: cfg.DomainLines(), AcmeOnly: cfg.AcmeOnly}, cfg.Provider)
+}
+
+// Acquire the SQLite write reservation before checking conflicts so concurrent
+// creates/updates cannot both validate against the same old snapshot.
+func (s *Store) beginTaskWrite(ctx context.Context) (*sql.Tx, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE ddns_configs SET id = id WHERE 0"); err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	return tx, nil
+}
+
 func (s *Store) Create(ctx context.Context, in SaveInput, tokenEnc string) (Config, error) {
 	rootDomain, recordName, recordNamesJSON, provider, err := normalizeInput(in)
 	if err != nil {
 		return Config{}, err
 	}
-	res, err := s.db.ExecContext(ctx, `
+	tx, err := s.beginTaskWrite(ctx)
+	if err != nil {
+		return Config{}, err
+	}
+	defer tx.Rollback()
+	if err := checkTaskConflict(ctx, tx, 0, in, provider); err != nil {
+		return Config{}, err
+	}
+	res, err := tx.ExecContext(ctx, `
 		INSERT INTO ddns_configs(provider, root_domain, record_name, record_names, ipv4_enabled, ipv6_enabled, enabled, acme_only, api_token_enc, remark, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
 	`, provider, rootDomain, recordName, recordNamesJSON, boolInt(in.IPv4Enabled), boolInt(in.IPv6Enabled), boolInt(in.Enabled), boolInt(in.AcmeOnly), tokenEnc, strings.TrimSpace(in.Remark))
 	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE") {
-			return Config{}, fmt.Errorf("该域名与子域名组合已存在")
-		}
 		return Config{}, err
 	}
-	id, _ := res.LastInsertId()
+	id, err := res.LastInsertId()
+	if err != nil {
+		return Config{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Config{}, err
+	}
 	return s.GetByID(ctx, id)
 }
 
@@ -155,34 +234,32 @@ func (s *Store) Update(ctx context.Context, id int64, in SaveInput, tokenEnc str
 	if err != nil {
 		return Config{}, err
 	}
-	if updateToken {
-		_, err := s.db.ExecContext(ctx, `
-			UPDATE ddns_configs
-			SET domain_records = CASE WHEN ? IN ('esa','edgeone') THEN '[]' ELSE domain_records END,
-			    provider = ?, root_domain = ?, record_name = ?, record_names = ?, ipv4_enabled = ?, ipv6_enabled = ?, enabled = ?, acme_only = ?,
-			    api_token_enc = ?, remark = ?, updated_at = datetime('now')
-			WHERE id = ?
-		`, provider, provider, rootDomain, recordName, recordNamesJSON, boolInt(in.IPv4Enabled), boolInt(in.IPv6Enabled), boolInt(in.Enabled), boolInt(in.AcmeOnly), tokenEnc, strings.TrimSpace(in.Remark), id)
-		if err != nil {
-			if strings.Contains(err.Error(), "UNIQUE") {
-				return Config{}, fmt.Errorf("该域名与子域名组合已存在")
-			}
-			return Config{}, err
-		}
-	} else {
-		_, err := s.db.ExecContext(ctx, `
-			UPDATE ddns_configs
-			SET domain_records = CASE WHEN ? IN ('esa','edgeone') THEN '[]' ELSE domain_records END,
-			    provider = ?, root_domain = ?, record_name = ?, record_names = ?, ipv4_enabled = ?, ipv6_enabled = ?, enabled = ?, acme_only = ?,
-			    remark = ?, updated_at = datetime('now')
-			WHERE id = ?
-		`, provider, provider, rootDomain, recordName, recordNamesJSON, boolInt(in.IPv4Enabled), boolInt(in.IPv6Enabled), boolInt(in.Enabled), boolInt(in.AcmeOnly), strings.TrimSpace(in.Remark), id)
-		if err != nil {
-			if strings.Contains(err.Error(), "UNIQUE") {
-				return Config{}, fmt.Errorf("该域名与子域名组合已存在")
-			}
-			return Config{}, err
-		}
+	tx, err := s.beginTaskWrite(ctx)
+	if err != nil {
+		return Config{}, err
+	}
+	defer tx.Rollback()
+	if err := checkTaskConflict(ctx, tx, id, in, provider); err != nil {
+		return Config{}, err
+	}
+	res, err := tx.ExecContext(ctx, `
+		UPDATE ddns_configs
+		SET domain_records = CASE WHEN ? IN ('esa','edgeone') THEN '[]' ELSE domain_records END,
+		    last_status = CASE WHEN ? IN ('esa','edgeone') THEN 'pending' ELSE last_status END,
+		    last_error = CASE WHEN ? IN ('esa','edgeone') THEN '' ELSE last_error END,
+		    provider = ?, root_domain = ?, record_name = ?, record_names = ?, ipv4_enabled = ?, ipv6_enabled = ?, enabled = ?, acme_only = ?,
+		    api_token_enc = CASE WHEN ? THEN ? ELSE api_token_enc END,
+		    remark = CASE WHEN ? THEN remark ELSE ? END, updated_at = datetime('now')
+		WHERE id = ?
+	`, provider, provider, provider, provider, rootDomain, recordName, recordNamesJSON, boolInt(in.IPv4Enabled), boolInt(in.IPv6Enabled), boolInt(in.Enabled), boolInt(in.AcmeOnly), updateToken, tokenEnc, in.PreserveRemark, strings.TrimSpace(in.Remark), id)
+	if err != nil {
+		return Config{}, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return Config{}, fmt.Errorf("DDNS 配置不存在")
+	}
+	if err := tx.Commit(); err != nil {
+		return Config{}, err
 	}
 	return s.GetByID(ctx, id)
 }

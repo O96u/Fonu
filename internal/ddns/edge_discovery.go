@@ -14,6 +14,9 @@ import (
 type OriginChoice struct {
 	Domain string `json:"domain"`
 	IP     string `json:"ip"`
+	IPv4   bool   `json:"ipv4"`
+	IPv6   bool   `json:"ipv6"`
+	Reason string `json:"reason,omitempty"`
 }
 
 func (s *Service) TestWithOrigins(ctx context.Context, in TestInput) ([]OriginChoice, error) {
@@ -37,7 +40,7 @@ func (s *Service) TestWithOrigins(ctx context.Context, in TestInput) ([]OriginCh
 	if err := c.Validate(in.Provider); err != nil {
 		return nil, err
 	}
-	choices := map[string]string{}
+	choices := map[string]OriginChoice{}
 	var err error
 	if in.Provider == "edgeone" {
 		err = listEdgeOne(ctx, c, choices)
@@ -48,33 +51,43 @@ func (s *Service) TestWithOrigins(ctx context.Context, in TestInput) ([]OriginCh
 		return nil, err
 	}
 	result := make([]OriginChoice, 0, len(choices))
-	for domain, ip := range choices {
-		if ip != "" {
-			result = append(result, OriginChoice{domain, ip})
-		}
+	for _, choice := range choices {
+		result = append(result, choice)
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Domain < result[j].Domain })
 	return result, nil
 }
 
-func addChoice(out map[string]string, name, value string) {
+func addChoice(out map[string]OriginChoice, name, value, reason string) {
+	name = strings.ToLower(strings.TrimSpace(strings.TrimSuffix(name, ".")))
 	if name == "" {
 		return
 	}
-	for _, raw := range strings.Split(value, ",") {
-		ip, err := netip.ParseAddr(strings.TrimSpace(raw))
-		if err != nil || ip.Zone() != "" {
-			return
+	choice := OriginChoice{Domain: name, IP: value, Reason: reason}
+	if reason == "" {
+		for _, raw := range strings.Split(value, ",") {
+			ip, err := netip.ParseAddr(strings.TrimSpace(raw))
+			if err != nil || ip.Zone() != "" {
+				choice.Reason = "仅支持直接 IP 源站"
+				break
+			}
+			if ip.Is4() {
+				choice.IPv4 = true
+			} else {
+				choice.IPv6 = true
+			}
 		}
 	}
 	if _, exists := out[name]; exists {
-		out[name] = ""
-		return
+		choice.Reason = "存在多个同名源站，无法安全选择"
 	}
-	out[name] = value
+	if choice.Reason != "" {
+		choice.IPv4, choice.IPv6 = false, false
+	}
+	out[name] = choice
 }
 
-func listEdgeOne(ctx context.Context, c Credentials, out map[string]string) error {
+func listEdgeOne(ctx context.Context, c Credentials, out map[string]OriginChoice) error {
 	for offset := 0; ; {
 		var sites struct {
 			TotalCount int
@@ -97,9 +110,14 @@ func listEdgeOne(ctx context.Context, c Credentials, out map[string]string) erro
 				}
 				for _, d := range page.AccelerationDomains {
 					o := d.OriginDetail
-					if d.ZoneId == z.ZoneId && strings.EqualFold(o.OriginType, "IP_DOMAIN") && o.BackupOrigin == "" && !strings.Contains(o.Origin, ",") {
-						addChoice(out, d.DomainName, o.Origin)
+					if d.ZoneId != z.ZoneId {
+						continue
 					}
+					reason := ""
+					if !strings.EqualFold(o.OriginType, "IP_DOMAIN") || o.BackupOrigin != "" || strings.Contains(o.Origin, ",") {
+						reason = "仅支持无备用源站的单个直接 IP"
+					}
+					addChoice(out, d.DomainName, o.Origin, reason)
 				}
 				start += len(page.AccelerationDomains)
 				if start >= page.TotalCount || len(page.AccelerationDomains) == 0 {
@@ -114,7 +132,7 @@ func listEdgeOne(ctx context.Context, c Credentials, out map[string]string) erro
 	}
 }
 
-func listESA(ctx context.Context, c Credentials, out map[string]string) error {
+func listESA(ctx context.Context, c Credentials, out map[string]OriginChoice) error {
 	client, err := esaClient(c)
 	if err != nil {
 		return errors.New("ESA 客户端初始化失败")
@@ -141,8 +159,13 @@ func listESA(ctx context.Context, c Credentials, out map[string]string) error {
 					return errors.New("ESA 加速域名查询失败，请检查记录读取权限")
 				}
 				for _, r := range records.Body.Records {
+					if r == nil {
+						continue
+					}
 					if isESAOrigin(r) {
-						addChoice(out, dara.StringValue(r.RecordName), dara.StringValue(r.Data.Value))
+						addChoice(out, dara.StringValue(r.RecordName), dara.StringValue(r.Data.Value), "")
+					} else {
+						addChoice(out, dara.StringValue(r.RecordName), "", "仅支持已开启代理的 A/AAAA 记录")
 					}
 				}
 				if len(records.Body.Records) == 0 || page*size >= dara.Int32Value(records.Body.TotalCount) {

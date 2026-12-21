@@ -20,7 +20,7 @@ func NewDDNSHandler(svc *ddns.Service) *DDNSHandler {
 
 type ddnsRequest struct {
 	Provider    string   `json:"provider"`
-	Remark      string   `json:"remark"`
+	Remark      *string  `json:"remark"`
 	RootDomain  string   `json:"root_domain"`
 	RecordName  string   `json:"record_name"`
 	RecordNames []string `json:"record_names"`
@@ -35,9 +35,14 @@ type ddnsRequest struct {
 }
 
 func (h *DDNSHandler) toInput(req ddnsRequest) ddns.SaveInput {
+	remark := ""
+	if req.Remark != nil {
+		remark = *req.Remark
+	}
 	return ddns.SaveInput{
 		Provider:    req.Provider,
-		Remark:      req.Remark,
+		Remark:      remark,
+		PreserveRemark: req.Remark == nil,
 		RootDomain:  req.RootDomain,
 		RecordName:  req.RecordName,
 		RecordNames: req.RecordNames,
