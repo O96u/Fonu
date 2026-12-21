@@ -31,6 +31,10 @@ type edgeOrigin struct {
 	save func(context.Context, string) error
 }
 
+func IsEdgeProvider(name string) bool {
+	return name == "esa" || name == "edgeone"
+}
+
 func newEdgeProvider(name string) *edgeProvider {
 	return &edgeProvider{name, make(map[string]edgeSite), make(map[string]*edgeOrigin)}
 }
@@ -241,13 +245,9 @@ func (p *edgeProvider) UpdateRecord(ctx context.Context, c Credentials, z, r, k,
 	}
 	next := append([]string(nil), o.ips...)
 	if i < 0 {
-		if p.name == "edgeone" {
-			return errors.New("EdgeOne 单 IP 源站与所选地址类型不一致")
-		}
-		next = append(next, value)
-	} else {
-		next[i] = value
+		return errors.New("源站未配置该地址类型，不会自动增加源站")
 	}
+	next[i] = value
 	if err := o.save(ctx, strings.Join(next, ",")); err != nil {
 		return err
 	}
@@ -255,10 +255,27 @@ func (p *edgeProvider) UpdateRecord(ctx context.Context, c Credentials, z, r, k,
 	return nil
 }
 
+// sourceAddresses returns both existing address families, irrespective of task flags.
+func (p *edgeProvider) sourceAddresses(ctx context.Context, c Credentials, zone, record string) (string, string, error) {
+	o, err := p.load(ctx, c, zone, joinDomainLine(zone, record))
+	if err != nil {
+		return "", "", err
+	}
+	_, v4, err := o.address("A")
+	if err != nil {
+		return "", "", err
+	}
+	_, v6, err := o.address("AAAA")
+	return v4, v6, err
+}
+
 func unchangedOrigin(cfg Config, name, v4, v6 string) (DomainRecord, bool) {
 	for _, r := range cfg.DomainRecords {
-		if strings.EqualFold(name, r.Domain) && (r.Status == "ok" || r.Status == "unchanged") &&
-			(!cfg.IPv4Enabled || v4 != "" && v4 == r.IPv4) && (!cfg.IPv6Enabled || v6 != "" && v6 == r.IPv6) {
+		if !strings.EqualFold(name, r.Domain) || !r.OriginKnown || (r.Status != "ok" && r.Status != "unchanged") {
+			continue
+		}
+		syncV4, syncV6 := cfg.IPv4Enabled && r.IPv4 != "", cfg.IPv6Enabled && r.IPv6 != ""
+		if (syncV4 || syncV6) && (!syncV4 || v4 != "" && v4 == r.IPv4) && (!syncV6 || v6 != "" && v6 == r.IPv6) {
 			r.Status = "unchanged"
 			r.Message = "源站地址未变化"
 			return r, true

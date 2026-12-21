@@ -72,3 +72,15 @@ func TestNewVolcengineDNSProvider(t *testing.T) {
 		t.Fatal("expected provider")
 	}
 }
+
+func TestRejectEdgeProviderForDNS01(t *testing.T) {
+	for _, provider := range []string{"esa", "edgeone"} {
+		cred := ddns.Credentials{Provider: provider, Token: "id", Secret: "secret"}
+		if err := validateDNSCredentials(provider, cred); err == nil {
+			t.Fatal("edge origin credential validated for ACME")
+		}
+		if _, err := newDNS01Provider(provider, cred); err == nil {
+			t.Fatal("edge origin credential silently fell back to Cloudflare")
+		}
+	}
+}

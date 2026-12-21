@@ -126,7 +126,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [proxy, frp, log, settings, dashboard]
+        suite: [proxy, frp, log, settings, dashboard, ddns]
     env:
       PLAYWRIGHT_VERSION: '1.56.1'
       PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '30000'

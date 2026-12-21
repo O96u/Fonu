@@ -7,6 +7,7 @@ import (
 	"github.com/alibabacloud-go/tea/dara"
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -50,7 +51,7 @@ func TestEdgeOneRefusesUnsafeReplacement(t *testing.T) {
 }
 
 func TestOriginScheduledSkip(t *testing.T) {
-	cfg := Config{IPv4Enabled: true, DomainRecords: []DomainRecord{{Domain: "example.org", IPv4: "8.8.8.8", Status: "ok"}}}
+	cfg := Config{IPv4Enabled: true, DomainRecords: []DomainRecord{{Domain: "example.org", IPv4: "8.8.8.8", OriginKnown: true, Status: "ok"}}}
 	for _, v := range []string{"8.8.8.8", "", "1.1.1.1"} {
 		if _, ok := unchangedOrigin(cfg, "example.org", v, ""); ok != (v == "8.8.8.8") {
 			t.Fatal(v)
@@ -122,7 +123,7 @@ func TestOriginDiscovery(t *testing.T) {
 		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"Response":` + data + "}"))}, nil
 	})}
 	got, err := new(Service).TestWithOrigins(t.Context(), TestInput{Provider: "edgeone", APIToken: "id", APISecret: "secret"})
-	if err != nil || len(got) != 1 || got[0].Domain != "c.example.org" || got[0].IP != "2001:db8::1" {
+	if err != nil || len(got) != 3 || got[0].Reason == "" || got[1].Reason == "" || got[2].Domain != "c.example.org" || got[2].IP != "2001:db8::1" || !got[2].IPv6 {
 		t.Fatal(got, err)
 	}
 }
@@ -136,13 +137,51 @@ func TestESAOriginChoices(t *testing.T) {
 	if !isESAOrigin(r) {
 		t.Fatal("expected proxied origin")
 	}
-	choices := map[string]string{}
-	addChoice(choices, "a.example.org", "1.1.1.1,2001:db8::1")
-	if choices["a.example.org"] == "" {
+	choices := map[string]OriginChoice{}
+	addChoice(choices, "a.example.org", "1.1.1.1,2001:db8::1", "")
+	if !choices["a.example.org"].IPv4 || !choices["a.example.org"].IPv6 {
 		t.Fatal("missing dual stack choice")
 	}
-	addChoice(choices, "a.example.org", "8.8.8.8")
-	if choices["a.example.org"] != "" {
+	addChoice(choices, "a.example.org", "8.8.8.8", "")
+	if choices["a.example.org"].Reason == "" {
 		t.Fatal("ambiguous choice")
+	}
+}
+
+func TestEdgeSyncOnlyExistingFamilies(t *testing.T) {
+	for _, tc := range []struct {
+		provider string
+		ips      []string
+		want     string
+	}{
+		{"esa", []string{"1.1.1.1", "8.8.4.4"}, "8.8.8.8,8.8.4.4"},
+		{"edgeone", []string{"2606:4700::1001"}, "2606:4700::1111"},
+	} {
+		t.Run(tc.provider, func(t *testing.T) {
+			p := newEdgeProvider(tc.provider)
+			var writes []string
+			p.origins["nas.example.com"] = &edgeOrigin{tc.ips, func(_ context.Context, value string) error {
+				writes = append(writes, value)
+				return nil
+			}}
+			cfg := Config{Provider: tc.provider, IPv4Enabled: true, IPv6Enabled: true}
+			got, _, successes, err := syncRecordFamilies(t.Context(), p, Credentials{}, "example.com", "nas", "nas.example.com", cfg, "8.8.8.8", "2606:4700::1111", slog.Default())
+			if err != nil || !got.OriginKnown || successes != 1 || len(writes) != 1 || writes[0] != tc.want {
+				t.Fatalf("result=%+v successful=%d writes=%v err=%v", got, successes, writes, err)
+			}
+			cfg.DomainRecords = []DomainRecord{got}
+			if _, ok := unchangedOrigin(cfg, got.Domain, "8.8.8.8", "2606:4700::1111"); !ok {
+				t.Fatal("unchanged mixed-family task should skip provider call")
+			}
+			// The opposite address family must never be appended by an explicit write.
+			if got.IPv4 != "" {
+				err = p.UpdateRecord(t.Context(), Credentials{}, "example.com", "nas", "AAAA", "2606:4700::1111")
+			} else {
+				err = p.UpdateRecord(t.Context(), Credentials{}, "example.com", "nas", "A", "8.8.8.8")
+			}
+			if err == nil || len(writes) != 1 {
+				t.Fatal("missing address family was added")
+			}
+		})
 	}
 }

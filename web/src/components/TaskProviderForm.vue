@@ -1,15 +1,21 @@
 <template>
   <div class="provider-form">
-    <p class="provider-form__label" v-if="form.provider === 'edgeone'">填写已有加速域名。每个域名仅同步一个直接配置的 IP 源站，请选择与源站一致的地址类型。</p>
-    <p class="provider-form__label" v-if="form.provider === 'esa'">仅同步已开启代理的 A/AAAA 记录。每种地址类型更新第一个 IP，保留其余源站。</p>
-    <div class="provider-form__head">
-      <span class="provider-form__title">{{ editing ? '编辑配置' : '添加服务商' }}</span>
+    <div v-if="!editing" class="provider-form__field">
+      <label class="provider-form__label">同步类型</label>
+      <div class="mode-options">
+        <button type="button" class="mode-option" :class="{ 'mode-option--active': !edge }" :aria-pressed="!edge" :disabled="saving || testing" @click="chooseMode(false)">
+          <strong>DNS 动态解析</strong><small>更新 DNS 解析记录</small>
+        </button>
+        <button type="button" class="mode-option" :class="{ 'mode-option--active': edge }" :aria-pressed="edge" :disabled="saving || testing" @click="chooseMode(true)">
+          <strong>边缘源站同步</strong><small>更新边缘平台已有源站 IP</small>
+        </button>
+      </div>
     </div>
-
     <div class="provider-form__field">
       <label class="provider-form__label">名称（选填）</label>
       <n-input
         v-model:value="form.remark"
+        :disabled="saving"
         placeholder="选填，便于区分多个任务"
         size="small"
       />
@@ -23,8 +29,8 @@
         </span>
         <n-select
           v-model:value="form.provider"
-          :options="providerOptions"
-          :disabled="!!editing"
+          :options="visibleProviderOptions"
+          :disabled="!!editing || saving || testing"
           size="small"
           class="provider-select__input"
         />
@@ -45,6 +51,7 @@
       </label>
       <n-input
         v-model:value="form.api_token"
+        :disabled="saving"
         type="password"
         show-password-on="click"
         :placeholder="credentialPlaceholder"
@@ -64,6 +71,7 @@
       </label>
       <n-input
         v-model:value="form.api_secret"
+        :disabled="saving"
         type="password"
         show-password-on="click"
         :placeholder="editing?.has_token ? CONFIGURED_SECRET_PLACEHOLDER : secretPlaceholder"
@@ -71,47 +79,40 @@
       />
     </div>
 
+    <div v-if="form.provider !== 'dnshe'" class="provider-form__actions provider-form__actions--test">
+      <n-button :loading="testing" :disabled="saving" @click="emit('test')">测试连接</n-button>
+      <n-tag v-if="connected" type="success" :bordered="false">连接成功</n-tag>
+    </div>
+    <n-alert v-if="connectionError" type="error" :bordered="false">{{ connectionError }}</n-alert>
+    <template v-if="!editing && edge">
+      <n-divider />
+      <DdnsOriginPicker :origins="origins ?? null" :loading="testing" :busy="saving || testing" v-model:selected="selected" v-model:manual="manual" />
+    </template>
+    <div v-else-if="!editing && form.provider !== 'dnshe'" class="provider-form__field">
+      <label class="provider-form__label">域名</label>
+      <n-input v-model:value="manual" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }" placeholder="每行一个完整域名，例如 nas.example.com" />
+    </div>
+    <n-divider />
+    <div class="provider-form__field"><strong>{{ form.provider === 'dnshe' ? '账户设置' : '同步设置' }}</strong></div>
+    <p v-if="edge" class="provider-form__hint">仅更新已有 IP 源站；每种地址类型更新第一个 IP，保留其余地址，不自动新增地址类型。</p>
     <div v-if="form.provider === 'dnshe'" class="provider-form__switches">
-      <div class="settings-switch">
-        <span>账户自动续期</span>
-        <n-switch v-model:value="form.auto_renew" size="small" />
-      </div>
+      <div class="settings-switch"><span>账户自动续期</span><n-switch v-model:value="form.auto_renew" :disabled="saving" size="small" /></div>
     </div>
     <div v-else-if="!editing?.acme_only" class="provider-form__switches">
-      <div class="settings-switch">
-        <span>IPv4</span>
-        <n-switch v-model:value="form.ipv4_enabled" size="small" />
-      </div>
-      <div class="settings-switch">
-        <span>IPv6</span>
-        <n-switch v-model:value="form.ipv6_enabled" size="small" />
-      </div>
-      <div class="settings-switch">
-        <span>启用</span>
-        <n-switch v-model:value="form.enabled" size="small" />
-      </div>
-    </div>
-
-    <div v-if="edge" class="provider-form__field">
-      <label class="provider-form__label">{{ editing ? '追加加速域名' : '加速域名' }}</label>
-      <n-select v-if="origins?.length" v-model:value="selected" multiple filterable clearable
-        size="small" :options="origins" placeholder="搜索并选择域名（可多选）" />
-      <span v-else class="provider-form__label" role="status">
-        {{ testing ? '正在读取云端源站…' : origins ? '没有可添加的 IP 源站。' : '测试连接后可从云端选择域名。' }}
-        保存后也可手动添加。
-      </span>
+      <div class="settings-switch"><span>IPv4</span><n-switch v-model:value="form.ipv4_enabled" :disabled="saving || (unavailableV4 && !form.ipv4_enabled)" size="small" /></div>
+      <div class="settings-switch"><span>IPv6</span><n-switch v-model:value="form.ipv6_enabled" :disabled="saving || (unavailableV6 && !form.ipv6_enabled)" size="small" /></div>
+      <div class="settings-switch"><span>启用</span><n-switch v-model:value="form.enabled" :disabled="saving" size="small" /></div>
     </div>
     <div class="provider-form__actions">
       <n-button size="small" quaternary @click="emit('cancel')">取消</n-button>
-      <n-button v-if="form.provider !== 'dnshe'" size="small" :loading="testing" @click="emit('test')">测试连接</n-button>
-      <n-button size="small" type="primary" :loading="saving" :disabled="testing" @click="emit('save')">{{ edge && selected.length ? '保存 (' + selected.length + ')' : '保存' }}</n-button>
+      <n-button type="primary" :loading="saving" :disabled="testing" @click="emit('save')">{{ editing ? '保存配置' : form.provider === 'dnshe' ? '添加账户' : '创建任务' }}</n-button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { NButton, NInput, NSelect, NSwitch, NTag } from 'naive-ui'
+import { computed, watch } from 'vue'
+import { NAlert, NButton, NDivider, NInput, NSelect, NSwitch, NTag } from 'naive-ui'
 import { CONFIGURED_SECRET_PLACEHOLDER, CONFIGURED_SECRET_TAG } from '../constants/secretField'
 import aliyunIcon from '../assets/brand/dns/aliyun.png'
 import cloudflareIcon from '../assets/brand/dns/cloudflare.png'
@@ -121,7 +122,8 @@ import volcengineIcon from '../assets/brand/dns/volcengine.png'
 import huaweicloudIcon from '../assets/brand/dns/huaweicloud.png'
 import baiducloudIcon from '../assets/brand/dns/baiducloud.svg'
 import dnsheIcon from '../assets/brand/dns/dnshe.png'
-import type { DDNSConfig } from '../api/types'
+import type { DDNSConfig, DDNSOriginChoice } from '../api/types'
+import DdnsOriginPicker from './DdnsOriginPicker.vue'
 
 export type ProviderForm = {
   provider: string
@@ -140,10 +142,13 @@ const props = defineProps<{
   editing?: DDNSConfig | null
   saving?: boolean
   testing?: boolean
-  origins?: { label: string; value: string }[] | null
+  origins?: DDNSOriginChoice[] | null
+  connected?: boolean
+  connectionError?: string
 }>()
 
 const selected = defineModel<string[]>('selected', { default: () => [] })
+const manual = defineModel<string>('manual', { default: '' })
 const edge = computed(() => ['edgeone', 'esa'].includes(props.form.provider))
 const emit = defineEmits<{
   save: []
@@ -163,6 +168,22 @@ const providerOptions = [
   { label: '百度云 DNS', value: 'baiducloud' },
   { label: 'DNSHE', value: 'dnshe' },
 ]
+
+const visibleProviderOptions = computed(() => providerOptions.filter(item => ['edgeone', 'esa'].includes(item.value) === edge.value))
+function chooseMode(value: boolean) {
+  if (value !== edge.value) props.form.provider = value ? 'esa' : 'cloudflare'
+}
+const selectedChoices = computed(() => (props.origins ?? []).filter(item => selected.value.includes(item.domain) && !item.reason))
+const allKnown = computed(() => edge.value && !manual.value.trim() && selected.value.length > 0 && selectedChoices.value.length === selected.value.length)
+const existingOrigins = computed(() => props.editing?.domain_records ?? [])
+const existingKnown = computed(() => edge.value && existingOrigins.value.length > 0 && existingOrigins.value.every(record => record.origin_known))
+const unavailableV4 = computed(() => props.editing ? existingKnown.value && !existingOrigins.value.some(record => !!record.ipv4) : allKnown.value && !selectedChoices.value.some(item => item.ipv4))
+const unavailableV6 = computed(() => props.editing ? existingKnown.value && !existingOrigins.value.some(record => !!record.ipv6) : allKnown.value && !selectedChoices.value.some(item => item.ipv6))
+watch([unavailableV4, unavailableV6], ([noV4, noV6]) => {
+  if (props.editing) return
+  if (noV4) { props.form.ipv4_enabled = false; props.form.ipv6_enabled = true }
+  if (noV6) { props.form.ipv6_enabled = false; props.form.ipv4_enabled = true }
+})
 
 const providerMap: Record<string, { label: string; icon: string }> = {
   cloudflare: { label: 'Cloudflare', icon: cloudflareIcon },
@@ -220,6 +241,15 @@ function providerIcon(v: string) {
 </script>
 
 <style scoped>
+.provider-form { display: grid; gap: 4px; }
+.mode-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mode-option { display:grid; text-align:left; gap:6px; padding:14px; cursor:pointer; background:var(--fonu-surface); color:var(--fonu-text); border:1px solid var(--fonu-border); border-radius:var(--fonu-radius); }
+.mode-option small { font-size:12px; color:var(--fonu-text-secondary); }
+.mode-option--active { border-color:var(--fonu-primary, #10b981); box-shadow:inset 0 0 0 1px var(--fonu-primary, #10b981); }
+.mode-option:disabled { cursor:default; opacity:.7; }
+.provider-form__actions--test { justify-content:flex-start !important; align-items:center; }
+@media(max-width:420px) { .mode-options { grid-template-columns:1fr; } }
+
 .provider-form__head {
   margin-bottom: 10px;
 }

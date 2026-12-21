@@ -373,10 +373,19 @@ export interface DashboardStatus {
   uptime_seconds: number
 }
 
+export interface DDNSOriginChoice {
+  domain: string
+  ip: string
+  ipv4: boolean
+  ipv6: boolean
+  reason?: string
+}
+
 export interface DDNSDomainRecord {
   domain: string
   ipv4?: string
   ipv6?: string
+  origin_known?: boolean
   status: string
   message?: string
 }
