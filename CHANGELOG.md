@@ -1,5 +1,11 @@
 # Changelog
 
+## [v3.0.4-beta.2]
+
+- [完整发布说明](docs/releases/v3.0.4-beta.2.md)
+- 动态域名新增腾讯云 EdgeOne 和阿里云 ESA 源站 IP 同步，支持测试连接后搜索、多选加速域名（[#61](https://github.com/O96u/Fonu/issues/61)）。
+- 新增源站管理视图，支持手动同步和定时检测。已成功同步且地址未变化的域名会跳过定时云端查询。
+
 ## [v3.0.4-beta.1]
 
 - [完整发布说明](docs/releases/v3.0.4-beta.1.md)
