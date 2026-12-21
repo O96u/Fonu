@@ -47,11 +47,11 @@ export function formatUptime(seconds: number): string {
   return `${m} 分钟`
 }
 
-export function formatRelativeTime(iso?: string): string {
+export function formatRelativeTime(iso?: string, now = Date.now()): string {
   if (!iso) return '-'
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return iso
-  const diff = Date.now() - date.getTime()
+  const diff = now - date.getTime()
   const minutes = Math.floor(diff / 60000)
   if (minutes < 1) return '刚刚'
   if (minutes < 60) return `${minutes} 分钟前`

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/netip"
 	"sort"
+	"strconv"
 	"strings"
 
 	esa "github.com/alibabacloud-go/esa-20240910/v2/client"
@@ -17,6 +18,8 @@ type OriginChoice struct {
 	IPv4   bool   `json:"ipv4"`
 	IPv6   bool   `json:"ipv6"`
 	Reason string `json:"reason,omitempty"`
+	SiteID string `json:"site_id,omitempty"`
+	RecordID string `json:"record_id,omitempty"`
 }
 
 func (s *Service) TestWithOrigins(ctx context.Context, in TestInput) ([]OriginChoice, error) {
@@ -40,16 +43,11 @@ func (s *Service) TestWithOrigins(ctx context.Context, in TestInput) ([]OriginCh
 	if err := c.Validate(in.Provider); err != nil {
 		return nil, err
 	}
-	choices := map[string]OriginChoice{}
-	var err error
-	if in.Provider == "edgeone" {
-		err = listEdgeOne(ctx, c, choices)
-	} else {
-		err = listESA(ctx, c, choices)
-	}
-	if err != nil {
+	p := newEdgeProvider(in.Provider)
+	if err := p.discover(ctx, c); err != nil {
 		return nil, err
 	}
+	choices := p.choices
 	result := make([]OriginChoice, 0, len(choices))
 	for _, choice := range choices {
 		result = append(result, choice)
@@ -58,8 +56,12 @@ func (s *Service) TestWithOrigins(ctx context.Context, in TestInput) ([]OriginCh
 	return result, nil
 }
 
+func normalizeOriginName(name string) string {
+	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), "."))
+}
+
 func addChoice(out map[string]OriginChoice, name, value, reason string) {
-	name = strings.ToLower(strings.TrimSpace(strings.TrimSuffix(name, ".")))
+	name = normalizeOriginName(name)
 	if name == "" {
 		return
 	}
@@ -87,7 +89,20 @@ func addChoice(out map[string]OriginChoice, name, value, reason string) {
 	out[name] = choice
 }
 
-func listEdgeOne(ctx context.Context, c Credentials, out map[string]OriginChoice) error {
+func rememberOrigin(out map[string]OriginChoice, origins map[string]*edgeOrigin, name, value, reason, siteID, recordID string, origin *edgeOrigin) {
+	name = normalizeOriginName(name)
+	addChoice(out, name, value, reason)
+	if name != "" && out[name].Reason == "" && origin != nil {
+		origins[name] = origin
+		choice := out[name]
+		choice.SiteID, choice.RecordID = siteID, recordID
+		out[name] = choice
+	} else {
+		delete(origins, name)
+	}
+}
+
+func listEdgeOne(ctx context.Context, c Credentials, out map[string]OriginChoice, origins map[string]*edgeOrigin) error {
 	for offset := 0; ; {
 		var sites struct {
 			TotalCount int
@@ -97,12 +112,13 @@ func listEdgeOne(ctx context.Context, c Credentials, out map[string]OriginChoice
 			return err
 		}
 		for _, z := range sites.Zones {
+			if z.ZoneId == "" { continue }
 			for start := 0; ; {
 				var page struct {
 					TotalCount          int
 					AccelerationDomains []struct {
 						DomainName, ZoneId string
-						OriginDetail       struct{ OriginType, Origin, BackupOrigin string }
+						OriginDetail       struct{ OriginType, Origin, BackupOrigin, HostHeader string }
 					}
 				}
 				if err := teo(ctx, c, "DescribeAccelerationDomains", params{"ZoneId": z.ZoneId, "Offset": start, "Limit": 50}, &page); err != nil {
@@ -117,7 +133,16 @@ func listEdgeOne(ctx context.Context, c Credentials, out map[string]OriginChoice
 					if !strings.EqualFold(o.OriginType, "IP_DOMAIN") || o.BackupOrigin != "" || strings.Contains(o.Origin, ",") {
 						reason = "仅支持无备用源站的单个直接 IP"
 					}
-					addChoice(out, d.DomainName, o.Origin, reason)
+					siteID, name := z.ZoneId, d.DomainName
+					value := o.Origin
+					save := func(ctx context.Context, next string) error {
+						info := params{"OriginType": o.OriginType, "Origin": next}
+						if o.HostHeader != "" {
+							info["HostHeader"] = o.HostHeader
+						}
+						return teo(ctx, c, "ModifyAccelerationDomain", params{"ZoneId": siteID, "DomainName": name, "OriginInfo": info}, nil)
+					}
+					rememberOrigin(out, origins, name, value, reason, siteID, "", &edgeOrigin{[]string{value}, save})
 				}
 				start += len(page.AccelerationDomains)
 				if start >= page.TotalCount || len(page.AccelerationDomains) == 0 {
@@ -132,12 +157,23 @@ func listEdgeOne(ctx context.Context, c Credentials, out map[string]OriginChoice
 	}
 }
 
-func listESA(ctx context.Context, c Credentials, out map[string]OriginChoice) error {
+type esaInventoryClient interface {
+	ListSites(*esa.ListSitesRequest) (*esa.ListSitesResponse, error)
+	ListRecords(*esa.ListRecordsRequest) (*esa.ListRecordsResponse, error)
+	UpdateRecord(*esa.UpdateRecordRequest) (*esa.UpdateRecordResponse, error)
+}
+
+func listESA(ctx context.Context, c Credentials, out map[string]OriginChoice, origins map[string]*edgeOrigin) error {
 	client, err := esaClient(c)
 	if err != nil {
 		return errors.New("ESA 客户端初始化失败")
 	}
+	return listESAWithClient(ctx, client, out, origins)
+}
+
+func listESAWithClient(ctx context.Context, client esaInventoryClient, out map[string]OriginChoice, origins map[string]*edgeOrigin) error {
 	const size int32 = 50
+	var sitesSeen int32
 	for n := int32(1); ; n++ {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -146,10 +182,12 @@ func listESA(ctx context.Context, c Credentials, out map[string]OriginChoice) er
 		if err != nil || sites == nil || sites.Body == nil {
 			return errors.New("ESA 站点查询失败，请检查凭据与权限")
 		}
+		sitesSeen += int32(len(sites.Body.Sites))
 		for _, site := range sites.Body.Sites {
-			if site.SiteId == nil {
+			if site == nil || site.SiteId == nil || *site.SiteId <= 0 {
 				continue
 			}
+			var recordsSeen int32
 			for page := int32(1); ; page++ {
 				if err := ctx.Err(); err != nil {
 					return err
@@ -163,22 +201,38 @@ func listESA(ctx context.Context, c Credentials, out map[string]OriginChoice) er
 						continue
 					}
 					if isESAOrigin(r) {
-						addChoice(out, dara.StringValue(r.RecordName), dara.StringValue(r.Data.Value), "")
+						name, value, id := dara.StringValue(r.RecordName), dara.StringValue(r.Data.Value), *r.RecordId
+						save := func(ctx context.Context, next string) error {
+							if err := ctx.Err(); err != nil {
+								return err
+							}
+							_, err := client.UpdateRecord(&esa.UpdateRecordRequest{RecordId: &id, Data: &esa.UpdateRecordRequestData{Value: &next}})
+							if err != nil {
+								return errors.New("ESA UpdateRecord 失败，请检查记录和写入权限")
+							}
+							return nil
+						}
+						rememberOrigin(out, origins, name, value, "", strconv.FormatInt(*site.SiteId, 10), strconv.FormatInt(id, 10), &edgeOrigin{strings.Split(value, ","), save})
 					} else {
-						addChoice(out, dara.StringValue(r.RecordName), "", "仅支持已开启代理的 A/AAAA 记录")
+						rememberOrigin(out, origins, dara.StringValue(r.RecordName), "", "仅支持已开启代理的 A/AAAA 记录", "", "", nil)
 					}
 				}
-				if len(records.Body.Records) == 0 || page*size >= dara.Int32Value(records.Body.TotalCount) {
+				recordsSeen += int32(len(records.Body.Records))
+				if endInventoryPage(int32(len(records.Body.Records)), recordsSeen, dara.Int32Value(records.Body.TotalCount), size) {
 					break
 				}
 			}
 		}
-		if len(sites.Body.Sites) == 0 || n*size >= dara.Int32Value(sites.Body.TotalCount) {
+		if endInventoryPage(int32(len(sites.Body.Sites)), sitesSeen, dara.Int32Value(sites.Body.TotalCount), size) {
 			return nil
 		}
 	}
 }
 
+func endInventoryPage(count, seen, total, size int32) bool {
+	return count == 0 || (total > 0 && seen >= total) || (total <= 0 && count < size)
+}
+
 func isESAOrigin(r *esa.ListRecordsResponseBodyRecords) bool {
-	return r != nil && dara.BoolValue(r.Proxied) && dara.StringValue(r.RecordType) == "A/AAAA" && r.RecordId != nil && r.Data != nil
+	return r != nil && dara.BoolValue(r.Proxied) && dara.StringValue(r.RecordType) == "A/AAAA" && r.RecordId != nil && *r.RecordId > 0 && r.Data != nil
 }

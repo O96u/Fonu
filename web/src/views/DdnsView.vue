@@ -91,7 +91,7 @@
                 <span class="provider-logo provider-logo--md" :class="{ 'provider-logo--dnshe': entry.provider === 'dnshe' }"><img :src="providerIcon(entry.provider)" :alt="providerLabel(entry.provider)" /></span>
                 <span class="task-card__identity">
                   <strong>{{ entry.name }}</strong>
-                  <span>{{ entry.subtitle }}</span>
+                  <span :title="entry.cfg?.last_updated_at ? formatDate(entry.cfg.last_updated_at) : entry.account ? formatDate(dnsheAccountLastSync(entry.account)) : ''">{{ entry.subtitle }}</span>
                 </span>
               </button>
               <StatusBadge v-if="entry.cfg" :value="taskStatusKind(entry.cfg)" :text="taskStatusText(entry.cfg)" />
@@ -215,7 +215,7 @@
             <table class="record-table">
               <thead>
                 <tr>
-                  <th>{{ edgePanel ? '加速域名 / 当前源站 IP' : '域名 / 解析值' }}</th><th>{{ edgePanel ? '实际源站 / 同步类型' : '类型' }}</th><th>上次结果</th><th>上次更新</th><th>状态</th><th>操作</th>
+                  <th>{{ edgePanel ? '加速域名 / 当前源站 IP' : '域名 / 解析值' }}</th><th>{{ edgePanel ? '实际源站 / 同步类型' : '类型' }}</th><th>上次结果</th><th>上次同步</th><th>状态</th><th>操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -294,11 +294,11 @@
                       </div>
                     </td>
 
-                    <td class="record-table__result">{{ record.message || recordResultLabel(record.status) }}</td>
-                    <td>{{ formatRelativeTime(recordTaskOf(record)?.last_updated_at) || '从未' }}</td>
+                    <td class="record-table__result">{{ recordResultText(record) }}</td>
+                    <td :title="formatDate(recordTaskOf(record)?.last_updated_at)">{{ relativeSyncTime(recordTaskOf(record)?.last_updated_at, '从未') }}</td>
                     <td :title="record.message || recordResultLabel(record.status)">
-                      <n-tag size="small" round :bordered="false" :type="recordTagType(record.status)">
-                        {{ recordStatusLabel(record.status) }}
+                      <n-tag size="small" round :bordered="false" :type="recordTagType(displayRecordStatus(record))">
+                        {{ recordStatusLabel(displayRecordStatus(record)) }}
                       </n-tag>
                     </td>
                     <td>
@@ -369,7 +369,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   NAlert,
@@ -417,7 +417,7 @@ import PageHeader from '../components/PageHeader.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import TaskProviderForm, { type ProviderForm } from '../components/TaskProviderForm.vue'
 import { copyToClipboard } from '../utils/clipboard'
-import { formatRelativeTime } from '../utils/format'
+import { formatDate, formatRelativeTime } from '../utils/format'
 import { statusLabel } from '../utils/status'
 
 const DNSHE_KEY_PREFIX = 'dnshe:'
@@ -581,7 +581,7 @@ type TaskBucket = 'healthy' | 'error' | 'paused' | 'pending'
 function taskBucket(cfg: DDNSConfig): TaskBucket {
   if (!cfg.enabled) return 'paused'
   if (!cfg.ipv4_enabled&&!cfg.ipv6_enabled) return 'pending'
-  if (cfg.last_status === 'error' || cfg.last_status === 'warning') return 'error'
+  if (cfg.last_status === 'error' || cfg.last_status === 'warning' || domainRecordsOf(cfg).some(r => r.status === 'error')) return 'error'
   return isTaskHealthy(cfg) ? 'healthy' : 'pending'
 }
 function accountBucket(acc: DNSHEAccount): TaskBucket {
@@ -603,21 +603,27 @@ const taskStats = computed(() => {
     { label: '待配置 / 同步', count: buckets.filter(b => b === 'pending').length },
   ]
 })
+const relativeNow = ref(Date.now())
+function relativeSyncTime(iso?: string, empty = '从未同步') {
+  return iso ? formatRelativeTime(iso, relativeNow.value) : empty
+}
 type TaskEntry = { key: string; provider: string; name: string; subtitle: string; cfg?: DDNSConfig; account?: DNSHEAccount }
 const taskEntries = computed<TaskEntry[]>(() => {
   const rows: TaskEntry[] = []
-  for (const cfg of sidebarConfigs.value) rows.push({ key: String(cfg.id), provider: cfg.provider, name: cfg.remark || providerLabel(cfg.provider), subtitle: `${cfg.remark ? providerLabel(cfg.provider) + " · " : ""}${domainRecordsOf(cfg).length} ${isEdge(cfg.provider) ? '个加速域名' : '条记录'} · ${formatRelativeTime(cfg.last_updated_at) || '从未同步'}`, cfg })
-  for (const account of dnsheAccounts.value) rows.push({ key: dnsheAccountKey(account.id), provider: 'dnshe', name: account.name + ' · DNSHE', subtitle: `${dnsheAccountRecordCount(account)} 条记录 · ${formatRelativeTime(dnsheAccountLastSync(account)) || '从未同步'}`, account })
+  for (const cfg of sidebarConfigs.value) rows.push({ key: String(cfg.id), provider: cfg.provider, name: cfg.remark || providerLabel(cfg.provider), subtitle: `${cfg.remark ? providerLabel(cfg.provider) + " · " : ""}${domainRecordsOf(cfg).length} ${isEdge(cfg.provider) ? '个加速域名' : '条记录'} · ${relativeSyncTime(cfg.last_updated_at)}`, cfg })
+  for (const account of dnsheAccounts.value) rows.push({ key: dnsheAccountKey(account.id), provider: 'dnshe', name: account.name + ' · DNSHE', subtitle: `${dnsheAccountRecordCount(account)} 条记录 · ${relativeSyncTime(dnsheAccountLastSync(account))}`, account })
   return rows
 })
 const recordFeedback = computed(() => {
-  const rows = mergedDisplayRecords.value
-  if (rows.some(r => r.status === 'error')) return '存在同步异常，请查看记录状态及错误提示'
-  if (rows.every(r => r.status === 'unchanged')) return '上次同步成功 · 记录未变化'
-  if (rows.every(r => r.status === 'ok' || r.status === 'unchanged')) return '上次同步成功'
+  const all = mergedDisplayRecords.value
+  const rows = all.filter(r => displayRecordStatus(r) !== 'paused')
+  if (!rows.length) return '任务已暂停 · 保留上次同步结果，恢复后继续同步'
+  if (rows.some(r => displayRecordStatus(r) === 'error')) return '存在同步异常，请查看记录状态及错误提示'
+  if (rows.every(r => displayRecordStatus(r) === 'unchanged')) return '上次同步成功 · 记录未变化'
+  if (rows.every(r => ['ok', 'unchanged'].includes(displayRecordStatus(r)))) return '上次同步成功'
   return '部分记录待同步或状态未知'
 })
-const ipCheckedLabel = computed(() => ipCheckedAt.value ? formatRelativeTime(ipCheckedAt.value) || '刚刚' : '尚未检测')
+const ipCheckedLabel = computed(() => ipCheckedAt.value ? relativeSyncTime(ipCheckedAt.value, '刚刚') : '尚未检测')
 const detailCollapsed = ref(true)
 const dnsheTab = ref<'domains' | 'records' | 'gifts'>('domains')
 const dnsheTabs = [{ key: 'domains', label: '域名管理' }, { key: 'records', label: '解析记录' }, { key: 'gifts', label: 'Gift 管理' }] as const
@@ -677,6 +683,7 @@ const detailError = computed(() => {
     tasks.push(selectedTask.value)
   }
   for (const cfg of tasks) {
+    if (!cfg.enabled || (!cfg.ipv4_enabled && !cfg.ipv6_enabled)) continue
     const failed = domainRecordsOf(cfg).find((r) => r.status === 'error')
     if (failed) {
       return {
@@ -712,7 +719,7 @@ function taskStatusKind(cfg: DDNSConfig) {
   if (cfg.acme_only) return 'unknown'
   if (cfg.enabled&&!cfg.ipv4_enabled&&!cfg.ipv6_enabled) return 'pending'
   if (!cfg.enabled) return 'disabled'
-  if (cfg.last_status === 'error' || cfg.last_status === 'warning') return cfg.last_status
+  if (taskBucket(cfg) === 'error') return cfg.last_status === 'warning' ? 'warning' : 'error'
   return isTaskHealthy(cfg) ? 'ok' : 'unknown'
 }
 
@@ -720,7 +727,7 @@ function taskStatusText(cfg: DDNSConfig) {
   if (cfg.acme_only) return '仅证书'
   if (cfg.enabled&&!cfg.ipv4_enabled&&!cfg.ipv6_enabled) return '待启用地址族'
   if (!cfg.enabled) return '暂停'
-  if (cfg.last_status === 'error' || cfg.last_status === 'warning') return '异常'
+  if (taskBucket(cfg) === 'error') return '异常'
   return isTaskHealthy(cfg) ? '正常' : '待同步'
 }
 
@@ -753,8 +760,8 @@ function dnsheAccountStatusKind(acc: DNSHEAccount) {
   const linked = dnsheLinkedConfigs(acc)
   if (linked.length === 0) return 'unknown'
   if (!linked.some((c) => c.enabled)) return 'disabled'
-  if (linked.some((c) => c.enabled && (c.last_status === 'error' || c.last_status === 'warning'))) {
-    return linked.some((c) => c.enabled && c.last_status === 'error') ? 'error' : 'warning'
+  if (linked.some((c) => taskBucket(c) === 'error')) {
+    return linked.some((c) => taskBucket(c) === 'error' && c.last_status !== 'warning') ? 'error' : 'warning'
   }
   return accountBucket(acc) === 'healthy' ? 'ok' : 'unknown'
 }
@@ -763,7 +770,7 @@ function dnsheAccountStatusText(acc: DNSHEAccount) {
   const linked = dnsheLinkedConfigs(acc)
   if (linked.length === 0) return '待配置'
   if (!linked.some((c) => c.enabled)) return '暂停'
-  if (linked.some((c) => c.enabled && (c.last_status === 'error' || c.last_status === 'warning'))) return '异常'
+  if (linked.some((c) => taskBucket(c) === 'error')) return '异常'
   return accountBucket(acc) === 'healthy' ? '正常' : '待同步'
 }
 
@@ -809,7 +816,20 @@ function domainRecordsOf(row: DDNSConfig): DDNSDomainRecord[] {
   return domainsOf(row).map((domain) => ({ domain, status: 'unknown' }))
 }
 
+function displayRecordStatus(record: DDNSDomainRecord): string {
+  const task = recordTaskOf(record)
+  if (task && !task.enabled) return 'paused'
+  if (task && !task.ipv4_enabled && !task.ipv6_enabled) return 'pending'
+  return record.status
+}
+
+function recordResultText(record: DDNSDomainRecord): string {
+  const result = record.message || recordResultLabel(record.status)
+  return displayRecordStatus(record) === 'paused' && record.status === 'error' ? '历史失败：' + result : result
+}
+
 function recordStatusLabel(status: string): string {
+  if (status === 'paused') return '暂停'
   if (status === 'error') return '异常'
   if (status === 'ok' || status === 'unchanged') return '正常'
   return statusLabel(status)
@@ -823,6 +843,7 @@ function recordResultLabel(status: string): string {
 }
 
 function recordTagType(status: string): 'success' | 'warning' | 'error' | 'default' {
+  if (status === 'paused') return 'default'
   if (status === 'ok' || status === 'unchanged') return 'success'
   if (status === 'error') return 'error'
   return 'warning'
@@ -1230,13 +1251,17 @@ async function saveTask() {
   }
 
   const domains = domainsFromForm(selectedOrigins.value, manualDomains.value)
-  if (!domains || !validateOriginSelection(domains, originOptions.value, taskForm.ipv4_enabled, taskForm.ipv6_enabled)) return
+  if (!domains) return
   if (!taskForm.ipv4_enabled && !taskForm.ipv6_enabled && taskForm.enabled) {
     message.warning('请至少启用一种 IP 地址类型')
     return
   }
   savingTask.value = true
   try {
+    if (isEdge(taskForm.provider)) {
+      if (!originOptions.value) await testTask()
+      if (!originOptions.value || !validateOriginSelection(domains, originOptions.value, taskForm.ipv4_enabled, taskForm.ipv6_enabled)) return
+    }
     const created = await api.createDDNS({ ...taskForm, domains })
     configs.value = [...configs.value, created]
     selectedKey.value = String(created.id)
@@ -1266,8 +1291,9 @@ function domainsFromForm(selected: string[], manual: string) {
 function validateOriginSelection(domains: string[], options: DDNSOriginChoice[] | null, v4: boolean, v6: boolean) {
   for (const domain of domains) {
     const item = options?.find(o => o.domain === domain)
+    if (options && !item) { message.error(domain + '：未在当前账号的云端加速记录中找到，请检查站点及代理状态'); return false }
     if (item?.reason) { message.error(domain + '：' + item.reason); return false }
-    if (item && !(v4 && item.ipv4) && !(v6 && item.ipv6)) {
+    if (item && (v4 || v6) && !(v4 && item.ipv4) && !(v6 && item.ipv6)) {
       message.error(domain + ' 没有已启用的源站地址类型，请调整同步设置')
       return false
     }
@@ -1358,7 +1384,6 @@ async function saveTaskOrigins() {
   if (!added) return
   if (task.enabled && !addIPv4.value && !addIPv6.value) { message.warning('请至少启用一种 IP 地址类型'); return }
   if (addIPv4.value || addIPv6.value) {
-    if (!validateOriginSelection(added, addOriginOptions.value, addIPv4.value, addIPv6.value)) return
     const existing = (task.domain_records ?? []).filter(record => record.origin_known)
     if (existing.some(record => !(addIPv4.value && record.ipv4) && !(addIPv6.value && record.ipv6))) {
       message.warning('请保留原有加速域名需要的地址类型')
@@ -1371,6 +1396,8 @@ async function saveTaskOrigins() {
   savingRecord.value = true
   let saved = false
   try {
+    if (!addOriginOptions.value) await loadTaskOrigins()
+    if (!addOriginOptions.value || !validateOriginSelection(added, addOriginOptions.value, addIPv4.value, addIPv6.value)) return
     const updated = await api.updateDDNS(task.id, { provider: task.provider, domains, enabled: task.enabled, ipv4_enabled: addIPv4.value, ipv6_enabled: addIPv6.value, remark: task.remark })
     configs.value = configs.value.map(cfg => cfg.id === updated.id ? updated : cfg)
     message.success('加速域名已添加')
@@ -1451,6 +1478,10 @@ async function saveRecord() {
 
   savingRecord.value = true
   try {
+    if (isEdge(task.provider) && domain !== recordDraft.originalDomain) {
+      const result = await api.testDDNS({ config_id: task.id, provider: task.provider })
+      if (!validateOriginSelection([domain], result.origins ?? [], task.ipv4_enabled, task.ipv6_enabled)) return
+    }
     if (recordEditing.value === '__new__') {
       if (isDnsheAccountSelected.value) {
         task = await ensureDnsheTaskForDomain(domain)
@@ -1510,6 +1541,7 @@ async function patchTasksFlags(rows:DDNSConfig[],flags:TaskFlags,accountId?:stri
     const updated=await api.setDDNSFlags(rows.map(row=>row.id),flags)
     const byID=new Map(updated.map(row=>[row.id,row]))
     configs.value=configs.value.map(row=>byID.get(row.id)??row)
+    if (flags.enabled === true) void refreshLiveDNS()
   }catch(error){
     message.error(error instanceof Error?error.message:'更新失败，原配置保持不变')
   }finally{
@@ -1686,7 +1718,23 @@ function applyNoticeTask(){
  detailCollapsed.value=false
 }
 watch(()=>noticeRoute.fullPath,applyNoticeTask)
-onMounted(init)
+let relativeTimer: ReturnType<typeof setInterval> | undefined
+function onPageVisible() {
+  if (document.visibilityState !== 'visible') return
+  relativeNow.value = Date.now()
+  if (!loading.value && !savingTask.value && !savingRecord.value && taskEditMode.value === null && !originTask.value && !recordEditing.value && !updatingAll.value && updatingId.value === null && togglingId.value === null) {
+    void refreshLiveDNS()
+  }
+}
+onMounted(() => {
+  void init()
+  relativeTimer = setInterval(() => { relativeNow.value = Date.now() }, 30_000)
+  document.addEventListener('visibilitychange', onPageVisible)
+})
+onUnmounted(() => {
+  if (relativeTimer !== undefined) clearInterval(relativeTimer)
+  document.removeEventListener('visibilitychange', onPageVisible)
+})
 </script>
 
 <style scoped>

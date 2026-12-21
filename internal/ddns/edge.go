@@ -18,9 +18,12 @@ import (
 
 // Scoped to a single task run. Never share site IDs or origin snapshots across accounts.
 type edgeProvider struct {
-	name    string
-	sites   map[string]edgeSite
-	origins map[string]*edgeOrigin
+	name         string
+	sites        map[string]edgeSite
+	origins      map[string]*edgeOrigin
+	choices      map[string]OriginChoice
+	discovered   bool
+	discoveryErr error
 }
 type edgeSite struct {
 	ZoneId string
@@ -36,12 +39,11 @@ func IsEdgeProvider(name string) bool {
 }
 
 func newEdgeProvider(name string) *edgeProvider {
-	return &edgeProvider{name, make(map[string]edgeSite), make(map[string]*edgeOrigin)}
+	return &edgeProvider{name: name, sites: make(map[string]edgeSite), origins: make(map[string]*edgeOrigin)}
 }
 func (p *edgeProvider) Name() string { return p.name }
 func (p *edgeProvider) Verify(ctx context.Context, c Credentials) error {
-	_, err := p.HasZone(ctx, c, "")
-	return err
+	return p.discover(ctx, c)
 }
 
 type params = map[string]any
@@ -120,94 +122,50 @@ func (p *edgeProvider) HasZone(ctx context.Context, c Credentials, z string) (bo
 	p.sites[z] = site
 	return site != (edgeSite{}), nil
 }
-func (p *edgeProvider) load(ctx context.Context, c Credentials, z, name string) (*edgeOrigin, error) {
-	if o := p.origins[name]; o != nil {
-		return o, nil
+// The same complete inventory serves discovery, validation and synchronization.
+func (p *edgeProvider) discover(ctx context.Context, c Credentials) error {
+	if p.discovered {
+		return p.discoveryErr
 	}
+	p.discovered = true
+	p.choices = make(map[string]OriginChoice)
+	if p.name == "edgeone" {
+		p.discoveryErr = listEdgeOne(ctx, c, p.choices, p.origins)
+	} else {
+		p.discoveryErr = listESA(ctx, c, p.choices, p.origins)
+	}
+	return p.discoveryErr
+}
+
+func (p *edgeProvider) load(ctx context.Context, c Credentials, _ string, name string) (*edgeOrigin, error) {
+	name = normalizeOriginName(name)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	ok, err := p.HasZone(ctx, c, z)
-	if err != nil {
+	// Tests and subsequent writes reuse the already selected record.
+	if !p.discovered && p.origins[name] != nil {
+		return p.origins[name], nil
+	}
+	if err := p.discover(ctx, c); err != nil {
 		return nil, err
 	}
+	choice, ok := p.choices[name]
 	if !ok {
-		return nil, errors.New("未找到加速站点")
+		label := "ESA"
+		if p.name == "edgeone" {
+			label = "EdgeOne"
+		}
+		return nil, fmt.Errorf("未在当前 %s 账户的站点中找到加速域名 %s，请检查站点、代理记录和读取权限", label, name)
 	}
-	site := p.sites[z]
-	var o *edgeOrigin
-	if p.name == "edgeone" {
-		o, err = edgeOneOrigin(ctx, c, site.ZoneId, name)
-	} else {
-		o, err = esaOrigin(c, site.SiteId, name)
+	if choice.Reason != "" {
+		return nil, errors.New(choice.Reason)
 	}
-	if err != nil {
-		return nil, err
+	if o := p.origins[name]; o != nil {
+		return o, nil
 	}
-	p.origins[name] = o
-	return o, nil
+	return nil, errors.New("未找到可安全同步的源站")
 }
-func edgeOneOrigin(ctx context.Context, c Credentials, id, name string) (*edgeOrigin, error) {
-	var res struct {
-		AccelerationDomains []struct {
-			DomainName, ZoneId string
-			OriginDetail       struct{ OriginType, Origin, HostHeader, BackupOrigin string }
-		}
-	}
-	if err := teo(ctx, c, "DescribeAccelerationDomains", params{"ZoneId": id, "Filters": filterEdge("domain-name", name)}, &res); err != nil {
-		return nil, err
-	}
-	for _, v := range res.AccelerationDomains {
-		if v.ZoneId != id || !strings.EqualFold(v.DomainName, name) {
-			continue
-		}
-		d := v.OriginDetail
-		if !strings.EqualFold(d.OriginType, "IP_DOMAIN") || d.BackupOrigin != "" {
-			return nil, errors.New("仅支持 EdgeOne 直接 IP 源站")
-		}
-		return &edgeOrigin{[]string{d.Origin}, func(ctx context.Context, value string) error {
-			info := params{"OriginType": d.OriginType, "Origin": value}
-			if d.HostHeader != "" {
-				info["HostHeader"] = d.HostHeader
-			}
-			return teo(ctx, c, "ModifyAccelerationDomain", params{"ZoneId": id, "DomainName": name, "OriginInfo": info}, nil)
-		}}, nil
-	}
-	return nil, errors.New("未找到 EdgeOne 加速域名")
-}
-func esaOrigin(c Credentials, id int64, name string) (*edgeOrigin, error) {
-	client, err := esaClient(c)
-	if err != nil {
-		return nil, errors.New("ESA 客户端初始化失败")
-	}
-	res, err := client.ListRecords(&esa.ListRecordsRequest{SiteId: &id, RecordName: &name, RecordMatchType: dara.String("exact"), Proxied: dara.Bool(true)})
-	if err != nil || res == nil || res.Body == nil {
-		return nil, errors.New("ESA ListRecords 失败，请检查站点权限")
-	}
-	var o *edgeOrigin
-	for _, r := range res.Body.Records {
-		if !isESAOrigin(r) || !strings.EqualFold(dara.StringValue(r.RecordName), name) {
-			continue
-		}
-		if o != nil {
-			return nil, errors.New("存在多个匹配的 ESA 记录，已停止更新")
-		}
-		o = &edgeOrigin{strings.Split(dara.StringValue(r.Data.Value), ","), func(ctx context.Context, value string) error {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			_, err := client.UpdateRecord(&esa.UpdateRecordRequest{RecordId: r.RecordId, Data: &esa.UpdateRecordRequestData{Value: &value}})
-			if err != nil {
-				return errors.New("ESA UpdateRecord 失败，请检查记录和写入权限")
-			}
-			return nil
-		}}
-	}
-	if o == nil {
-		return nil, errors.New("未找到已开启代理的 ESA A/AAAA 记录")
-	}
-	return o, nil
-}
+
 func (o *edgeOrigin) address(kind string) (int, string, error) {
 	index := -1
 	var current string

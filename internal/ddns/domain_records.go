@@ -10,6 +10,8 @@ type DomainRecord struct {
 	IPv4        string `json:"ipv4,omitempty"`
 	IPv6        string `json:"ipv6,omitempty"`
 	OriginKnown bool   `json:"origin_known,omitempty"`
+	OriginSiteID string `json:"origin_site_id,omitempty"`
+	OriginRecordID string `json:"origin_record_id,omitempty"`
 	Status      string `json:"status"`
 	Message     string `json:"message,omitempty"`
 }

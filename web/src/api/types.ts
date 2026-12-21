@@ -374,6 +374,8 @@ export interface DashboardStatus {
 }
 
 export interface DDNSOriginChoice {
+  site_id?: string
+  record_id?: string
   domain: string
   ip: string
   ipv4: boolean
@@ -386,6 +388,8 @@ export interface DDNSDomainRecord {
   ipv4?: string
   ipv6?: string
   origin_known?: boolean
+  origin_site_id?: string
+  origin_record_id?: string
   status: string
   message?: string
 }

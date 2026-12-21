@@ -494,7 +494,7 @@ func sanitizeConfig(cfg *Config) {
 
 func (s *Service) enrichDomainRecords(ctx context.Context, cfg *Config) {
 	records := BuildDomainRecords(*cfg)
-	if !cfg.HasToken || len(records) == 0 {
+	if !cfg.Enabled || !cfg.HasToken || len(records) == 0 {
 		cfg.DomainRecords = records
 		return
 	}
@@ -534,6 +534,8 @@ func (s *Service) enrichDomainRecords(ctx context.Context, cfg *Config) {
 				continue
 			}
 			records[i].OriginKnown = true
+			choice := edge.choices[normalizeOriginName(fqdn)]
+			records[i].OriginSiteID, records[i].OriginRecordID = choice.SiteID, choice.RecordID
 			records[i].IPv4, records[i].IPv6 = v4, v6
 			if records[i].Status == "" || records[i].Status == "unknown" {
 				records[i].Status = "pending"
@@ -780,6 +782,13 @@ func (s *Service) resolveZone(ctx context.Context, provider Provider, cred Crede
 			return item.zone, item.host, item.err
 		}
 	}
+	// Edge platforms identify records by cloud inventory, not DNS zone suffix.
+	// The resolved origin is retained on the task-scoped provider for all writes.
+	if edge, ok := provider.(*edgeProvider); ok {
+		fqdn = normalizeOriginName(fqdn)
+		_, err = edge.load(ctx, cred, "", fqdn)
+		return fqdn, "@", err
+	}
 	zone, host, err = ResolveZoneForFQDN(ctx, func(candidate string) (bool, error) {
 		ok, err := provider.HasZone(ctx, cred, candidate)
 		if err != nil {
@@ -826,6 +835,8 @@ func syncRecordFamilies(ctx context.Context,provider Provider,cred Credentials,z
    return dr,nil,0,&ddnsFault{code:"read_origin",err:err}
   }
   dr.OriginKnown = true
+  choice := edge.choices[normalizeOriginName(fqdn)]
+  dr.OriginSiteID, dr.OriginRecordID = choice.SiteID, choice.RecordID
   dr.IPv4,dr.IPv6 = v4,v6
   cfg.IPv4Enabled = cfg.IPv4Enabled && v4 != ""
   cfg.IPv6Enabled = cfg.IPv6Enabled && v6 != ""

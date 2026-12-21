@@ -34,6 +34,12 @@ try {
     domain_records: body.domains.map(domain => ({ domain, status: 'pending', origin_known: body.provider === 'esa', ipv4: domains.find(d => d.domain === domain)?.ipv4 ? domains.find(d => d.domain === domain).ip : '', ipv6: domains.find(d => d.domain === domain)?.ipv6 ? domains.find(d => d.domain === domain).ip : '' })),
   })
   let tasks = [asTask(1, { provider: 'alidns', remark: 'DNS 解析任务', domains: ['nas.example.com'], enabled: true, ipv4_enabled: true, ipv6_enabled: false })]
+  tasks[0].last_updated_at = new Date(Date.now() - 28 * 60_000).toISOString()
+  const paused = asTask(3, { provider: 'esa', remark: '暂停的 ESA', domains: ['paused.example.com'], enabled: false, ipv4_enabled: true, ipv6_enabled: false })
+  paused.last_status = 'error'
+  paused.domain_records[0].status = 'error'
+  paused.domain_records[0].message = 'historical failure'
+  paused.last_updated_at = tasks[0].last_updated_at
   let settings = { theme: 'light', timezone: 'Asia/Shanghai', ddns_check_interval_minutes: '5' }
   const network = { ipv4_sources: ['https://example.test/v4'], ipv6_sources: ['https://example.test/v6'], public_dns: 'system' }
   await page.addInitScript(() => localStorage.setItem('fonu-theme', 'light'))
@@ -52,7 +58,7 @@ try {
       case '/api/public-ip': data = { public_ipv4: '8.8.8.8', public_ipv6: '2606:4700::1111', checked_at: now }; break
       case '/api/ddns':
         if (request.method() === 'POST') { const body = request.postDataJSON(); writes.push(body); data = asTask(2, body); tasks.push(data) }
-        else data = tasks
+        else data = [...tasks, paused]
         break
       case '/api/ddns/test': tests.push(request.postDataJSON()); data = { message: '连接成功', origins: domains }; break
       case '/api/ddns/2':
@@ -69,6 +75,14 @@ try {
     return route.fulfill({ json: data })
   })
   await page.goto(base + '/ddns')
+  const pausedCard = page.locator('.task-card').filter({ hasText: '暂停的 ESA' })
+  await pausedCard.getByRole('button', { name: /暂停的 ESA/ }).click()
+  await pausedCard.getByText('历史失败：historical failure', { exact: true }).waitFor()
+  assert.equal(await pausedCard.locator('.alert--error').count(), 0)
+  assert.equal(await pausedCard.getByText('暂停', { exact: true }).count(), 2)
+  assert.equal(await pausedCard.getByText('28 分钟前', { exact: true }).count(), 1)
+  assert.match(await pausedCard.locator('.task-card__identity').innerText(), /28 分钟前/)
+
   await page.getByRole('button', { name: '添加任务', exact: true }).click()
   const drawer = page.locator('.n-drawer').filter({ hasText: '添加动态域名任务' })
   await drawer.getByRole('button', { name: /边缘源站同步/ }).click()
