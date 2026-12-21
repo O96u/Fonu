@@ -21,10 +21,10 @@ func CredentialsFromSave(in SaveInput) Credentials {
 	switch provider {
 	case "dnspod":
 		return Credentials{Provider: "dnspod", TokenID: strings.TrimSpace(in.APITokenID), Token: strings.TrimSpace(in.APIToken)}
-	case "alidns":
-		return Credentials{Provider: "alidns", Token: strings.TrimSpace(in.APIToken), Secret: strings.TrimSpace(in.APISecret)}
-	case "tencentcloud":
-		return Credentials{Provider: "tencentcloud", Token: strings.TrimSpace(in.APIToken), Secret: strings.TrimSpace(in.APISecret)}
+	case "alidns", "esa":
+		return Credentials{Provider: provider, Token: strings.TrimSpace(in.APIToken), Secret: strings.TrimSpace(in.APISecret)}
+	case "tencentcloud", "edgeone":
+		return Credentials{Provider: provider, Token: strings.TrimSpace(in.APIToken), Secret: strings.TrimSpace(in.APISecret)}
 	case "volcengine":
 		return Credentials{Provider: "volcengine", Token: strings.TrimSpace(in.APIToken), Secret: strings.TrimSpace(in.APISecret)}
 	case "baiducloud":
@@ -42,7 +42,7 @@ func (c Credentials) HasValues() bool {
 	switch c.Provider {
 	case "dnspod":
 		return c.TokenID != "" && c.Token != ""
-	case "alidns", "tencentcloud", "volcengine", "huaweicloud", "baiducloud":
+	case "esa", "edgeone", "alidns", "tencentcloud", "volcengine", "huaweicloud", "baiducloud":
 		return c.Token != "" && c.Secret != ""
 	case "dnshe":
 		return c.Token != "" && c.Secret != ""
@@ -57,11 +57,11 @@ func (c Credentials) Validate(provider string) error {
 		if c.TokenID == "" || c.Token == "" {
 			return fmt.Errorf("请填写 DNSPod ID 和 Token")
 		}
-	case "alidns":
+	case "alidns", "esa":
 		if c.Token == "" || c.Secret == "" {
 			return fmt.Errorf("请填写阿里云 AccessKey ID 和 Secret")
 		}
-	case "tencentcloud":
+	case "tencentcloud", "edgeone":
 		if c.Token == "" || c.Secret == "" {
 			return fmt.Errorf("请填写腾讯云 SecretId 和 SecretKey")
 		}

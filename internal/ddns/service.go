@@ -402,7 +402,7 @@ func (s *Service) TickErr(ctx context.Context) error {
 			continue
 		}
 		enabled++
-		if err := s.runUpdate(ctx, cfg); err != nil {
+		if err := s.runUpdateMode(ctx, cfg, true); err != nil {
 			// An overlapping manual operation is not a DNS provider failure.
 			if errors.Is(err,ErrUpdateBusy){continue}
 			failed++
@@ -555,7 +555,11 @@ func (s *Service) enrichDomainRecords(ctx context.Context, cfg *Config) {
 	cfg.DomainRecords = records
 }
 
-func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
+func (s *Service) runUpdate(ctx context.Context, cfg Config) error {
+	return s.runUpdateMode(ctx, cfg, false)
+}
+
+func (s *Service) runUpdateMode(ctx context.Context, cfg Config, scheduled bool) (runErr error) {
 	if !s.updateMu.TryLock() { return ErrUpdateBusy }
 	defer s.updateMu.Unlock()
 	if err := ctx.Err(); err != nil { return err }
@@ -618,6 +622,13 @@ func (s *Service) runUpdate(ctx context.Context, cfg Config) (runErr error) {
 
 	for _, name := range recordNames {
 		fqdn := FQDNFromRecord(cfg, name)
+		if scheduled && (cfg.Provider == "esa" || cfg.Provider == "edgeone") {
+			if previous, ok := unchangedOrigin(cfg, fqdn, detectedIPv4, detectedIPv6); ok {
+				domainRecords = append(domainRecords, previous)
+				okCount++
+				continue
+			}
+		}
 		zone, record, zoneErr := s.resolveZone(ctx, provider, cred, fqdn, zoneCache)
 		if zoneErr != nil {
 			dr := DomainRecord{Domain: fqdn, Status: "error", Message: zoneErr.Error()}
@@ -714,6 +725,9 @@ func (s *Service) loadCredentialsByID(ctx context.Context, id int64) (Credential
 }
 
 func (s *Service) providerFor(name string) Provider {
+	if name == "esa" || name == "edgeone" {
+		return newEdgeProvider(name)
+	}
 	if p, ok := s.providers[name]; ok {
 		return p
 	}
@@ -750,7 +764,7 @@ func validateSaveInput(in SaveInput) error {
 		return err
 	}
 	switch strings.TrimSpace(in.Provider) {
-	case "dnspod", "cloudflare", "alidns", "tencentcloud", "volcengine", "huaweicloud", "baiducloud", "dnshe", "":
+	case "esa", "edgeone", "dnspod", "cloudflare", "alidns", "tencentcloud", "volcengine", "huaweicloud", "baiducloud", "dnshe", "":
 	default:
 		return fmt.Errorf("不支持的 DNS Provider")
 	}

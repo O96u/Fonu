@@ -38,7 +38,7 @@ var ddnsDomainPattern=regexp.MustCompile(`^[A-Za-z0-9_.-]{1,253}$`)
 func ddnsTaskLabel(id int64,domain,provider string)string{
  if !ddnsDomainPattern.MatchString(domain){domain="（查看任务）"}
  switch provider{
- case "cloudflare","dnspod","alidns","tencentcloud","volcengine","huaweicloud","baiducloud","dnshe":
+ case "cloudflare","dnspod","alidns","tencentcloud","edgeone","esa","volcengine","huaweicloud","baiducloud","dnshe":
  default:provider="未知"
  }
  return fmt.Sprintf("任务 #%d · 域名：%s · 服务商：%s",id,domain,provider)

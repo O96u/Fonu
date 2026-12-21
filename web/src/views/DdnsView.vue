@@ -1,5 +1,5 @@
 <template>
-  <PageHeader title="动态域名" description="通过映射公网 IP 到 DNS 解析，支持多个域名及服务商（含 DNSHE）">
+  <PageHeader title="动态域名" description="将公网 IP 同步到 DNS 记录或边缘加速源站">
     <template #actions>
       <DdnsNetworkSettings @saved="refreshPublicIP(true)" />
       <n-button :loading="updatingAll" @click="updateAll">
@@ -65,7 +65,7 @@
     <EmptyState
       v-else-if="configs.length === 0 && dnsheAccounts.length === 0 && !providerDraft && taskEditMode !== 'create'"
       title="还没有 DDNS 配置"
-      description="添加 DNS 服务商后，在任务卡片中管理解析记录。"
+      description="添加服务商后，可管理 DNS 解析记录或加速域名。"
     >
       <template #action>
         <n-button type="primary" @click="startCreateTask">添加任务</n-button>
@@ -90,7 +90,7 @@
               :form="taskForm"
               :editing="null"
               :saving="savingTask"
-              :testing="testing"
+              :testing="testing" :origins="originOptions" v-model:selected="selectedOrigins"
               @save="saveTask"
               @test="testTask"
               @cancel="cancelTaskEdit"
@@ -101,10 +101,10 @@
         <div class="task-sidebar__list">
           <article v-for="entry in taskEntries" :key="entry.key" class="task-card" :class="{ 'task-card--open': selectedKey === entry.key && !detailCollapsed }">
             <div v-if="entry.cfg && taskEditMode === entry.cfg.id" class="task-item--editing">
-              <TaskProviderForm :form="taskForm" :editing="entry.cfg" :saving="savingTask" :testing="testing" @save="saveTask" @test="testTask" @cancel="cancelTaskEdit" />
+              <TaskProviderForm :form="taskForm" :editing="entry.cfg" :saving="savingTask" :testing="testing" :origins="originOptions" v-model:selected="selectedOrigins" @save="saveTask" @test="testTask" @cancel="cancelTaskEdit" />
             </div>
             <div v-else-if="entry.account && taskEditMode === entry.key" class="task-item--editing">
-              <TaskProviderForm :form="taskForm" :editing="dnsheAccountEditingStub(entry.account)" :saving="savingTask" :testing="testing" @save="saveTask" @test="testTask" @cancel="cancelTaskEdit" />
+              <TaskProviderForm :form="taskForm" :editing="dnsheAccountEditingStub(entry.account)" :saving="savingTask" :testing="testing" :origins="originOptions" v-model:selected="selectedOrigins" @save="saveTask" @test="testTask" @cancel="cancelTaskEdit" />
             </div>
             <div v-else class="task-card__header">
               <button type="button" class="task-card__select" :aria-expanded="selectedKey === entry.key && !detailCollapsed" @click="entry.cfg ? selectTask(entry.cfg.id) : entry.account ? selectDnsheAccount(entry.account.id) : selectDraft()">
@@ -116,7 +116,7 @@
               </button>
               <StatusBadge v-if="entry.cfg" :value="taskStatusKind(entry.cfg)" :text="taskStatusText(entry.cfg)" />
               <StatusBadge v-else-if="entry.account" :value="dnsheAccountStatusKind(entry.account)" :text="dnsheAccountStatusText(entry.account)" />
-              <span v-else class="task-item__draft-tag">待添加记录</span>
+              <span v-else class="task-item__draft-tag">{{ isEdge(entry.provider) ? '待添加域名' : '待添加记录' }}</span>
               <n-switch v-if="entry.cfg && !entry.cfg.acme_only" :value="entry.cfg.enabled" :disabled="togglingId!==null||togglingDnsheId!==null" size="small" :loading="togglingId === entry.cfg.id" @update:value="(v: boolean) => entry.cfg && toggleEnabled(entry.cfg, v)" />
               <n-switch v-else-if="entry.account" :value="dnsheAccountEnabled(entry.account)" :disabled="togglingId!==null||togglingDnsheId!==null" size="small" :loading="togglingDnsheId === entry.account.id" @update:value="(v: boolean) => entry.account && toggleDnsheAccountEnabled(entry.account, v)" />
               <n-button v-else-if="!entry.cfg" size="tiny" quaternary @click="clearDraft">取消</n-button>
@@ -219,9 +219,9 @@
           class="detail-section"
         >
           <div class="records-head">
-            <h4 class="detail-section__title">解析记录（{{ mergedDisplayRecords.length }}）</h4>
+            <h4 class="detail-section__title">{{ edgePanel ? '源站管理' : '解析记录' }}（{{ mergedDisplayRecords.length }}）</h4>
             <n-space :size="8">
-              <n-button v-if="!isDnsheAccountSelected && !isDraftSelected && panelTask" size="small" :loading="updatingId === panelTask.id" :disabled="!panelTask.enabled||!panelTask.ipv4_enabled&&!panelTask.ipv6_enabled" @click="updateOne(panelTask)">立即同步</n-button>
+              <n-button v-if="!isDnsheAccountSelected && !isDraftSelected && panelTask" size="small" :loading="updatingId === panelTask.id" :disabled="!panelTask.enabled||!panelTask.ipv4_enabled&&!panelTask.ipv6_enabled" @click="updateOne(panelTask)">{{ edgePanel ? '立即同步源站' : '立即同步' }}</n-button>
               <n-button
                 v-if="isDnsheAccountSelected && linkedDnsheConfigs.length"
                 size="small"
@@ -240,7 +240,7 @@
                 @click="startAddRecord"
               >
                 <template #icon><n-icon :component="AddOutline" /></template>
-                添加记录
+                {{ edgePanel ? '添加加速域名' : '添加记录' }}
               </n-button>
             </n-space>
           </div>
@@ -249,7 +249,7 @@
             <table class="record-table">
               <thead>
                 <tr>
-                  <th>域名 / 解析值</th><th>类型</th><th>上次结果</th><th>上次更新</th><th>状态</th><th>操作</th>
+                  <th>{{ edgePanel ? '加速域名 / 当前源站 IP' : '域名 / 解析值' }}</th><th>{{ edgePanel ? '源站地址类型' : '类型' }}</th><th>上次结果</th><th>上次更新</th><th>状态</th><th>操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -264,8 +264,8 @@
                   </td>
                   <td>
                     <div class="type-tags">
-                      <n-tag v-if="recordTypeFlags.ipv4" size="tiny" :bordered="false">A</n-tag>
-                      <n-tag v-if="recordTypeFlags.ipv6" size="tiny" :bordered="false" type="info">AAAA</n-tag>
+                      <n-tag v-if="recordTypeFlags.ipv4" size="tiny" :bordered="false">{{ edgePanel ? 'IPv4' : 'A' }}</n-tag>
+                      <n-tag v-if="recordTypeFlags.ipv6" size="tiny" :bordered="false" type="info">{{ edgePanel ? 'IPv6' : 'AAAA' }}</n-tag>
                     </div>
                   </td>
                   <td class="record-table__muted">-</td>
@@ -295,8 +295,8 @@
                     </td>
                     <td>
                       <div class="type-tags">
-                        <n-tag v-if="recordTypeFlags.ipv4" size="tiny" :bordered="false">A</n-tag>
-                        <n-tag v-if="recordTypeFlags.ipv6" size="tiny" :bordered="false" type="info">AAAA</n-tag>
+                        <n-tag v-if="recordTypeFlags.ipv4" size="tiny" :bordered="false">{{ edgePanel ? 'IPv4' : 'A' }}</n-tag>
+                        <n-tag v-if="recordTypeFlags.ipv6" size="tiny" :bordered="false" type="info">{{ edgePanel ? 'IPv6' : 'AAAA' }}</n-tag>
                       </div>
                     </td>
                   <td class="record-table__muted">-</td>
@@ -313,8 +313,8 @@
                     <td class="record-domain"><span class="record-table__mono">{{ record.domain }}</span><span class="record-ip">{{ recordValue(record) || '-' }}</span></td>
                     <td>
                       <div class="type-tags">
-                        <n-tag v-if="recordTypeFlagsFor(record).ipv4" size="tiny" :bordered="false">A</n-tag>
-                        <n-tag v-if="recordTypeFlagsFor(record).ipv6" size="tiny" :bordered="false" type="info">AAAA</n-tag>
+                        <n-tag v-if="recordTypeFlagsFor(record).ipv4" size="tiny" :bordered="false">{{ edgePanel ? 'IPv4' : 'A' }}</n-tag>
+                        <n-tag v-if="recordTypeFlagsFor(record).ipv6" size="tiny" :bordered="false" type="info">{{ edgePanel ? 'IPv6' : 'AAAA' }}</n-tag>
                       </div>
                     </td>
 
@@ -327,15 +327,15 @@
                     </td>
                     <td>
                       <div class="row-actions">
-                        <n-button size="small" quaternary title="编辑记录" aria-label="编辑记录" :disabled="recordEditing !== null" @click="startEditRecord(record)"><template #icon><n-icon :component="CreateOutline" /></template></n-button>
-                        <n-button size="small" quaternary type="error" title="删除记录" aria-label="删除记录" :disabled="recordEditing !== null" @click="confirmDeleteRecordFor(record)"><template #icon><n-icon :component="TrashOutline" /></template></n-button>
+                        <n-button size="small" quaternary :title="edgePanel ? '编辑加速域名' : '编辑记录'" :aria-label="edgePanel ? '编辑加速域名' : '编辑记录'"  :disabled="recordEditing !== null" @click="startEditRecord(record)"><template #icon><n-icon :component="CreateOutline" /></template></n-button>
+                        <n-button size="small" quaternary type="error" :title="edgePanel ? '移除加速域名' : '删除记录'" :aria-label="edgePanel ? '移除加速域名' : '删除记录'"  :disabled="recordEditing !== null" @click="confirmDeleteRecordFor(record)"><template #icon><n-icon :component="TrashOutline" /></template></n-button>
                       </div>
                     </td>
                   </template>
                 </tr>
 
                 <tr v-if="mergedDisplayRecords.length === 0 && recordEditing !== '__new__'">
-                  <td colspan="6" class="record-table__empty">暂无解析记录，点击「添加记录」创建</td>
+                  <td colspan="6" class="record-table__empty">{{ edgePanel ? '暂无源站，点击「添加加速域名」开始同步' : '暂无解析记录，点击「添加记录」创建' }}</td>
                 </tr>
               </tbody>
             </table>
@@ -457,6 +457,8 @@ const pushingDnsheDomain = ref('')
 const providerMap: Record<string, { label: string; icon: string }> = {
   cloudflare: { label: 'Cloudflare', icon: cloudflareIcon },
   dnspod: { label: 'DNSPod', icon: dnspodIcon },
+  esa: { label: '阿里云 ESA 源站同步', icon: aliyunIcon },
+  edgeone: { label: '腾讯云 EdgeOne 源站同步', icon: tencentcloudIcon },
   alidns: { label: '阿里云 DNS', icon: aliyunIcon },
   tencentcloud: { label: '腾讯云 DNS', icon: tencentcloudIcon },
   volcengine: { label: '火山引擎 DNS', icon: volcengineIcon },
@@ -543,6 +545,20 @@ const panelTask = computed(() => {
   return selectedTask.value
 })
 
+function isEdge(provider?: string) {
+  return provider === 'edgeone' || provider === 'esa'
+}
+const edgePanel = computed(() => isEdge(panelTask.value?.provider))
+const selectedOrigins = ref<string[]>([])
+const originOptions = ref<{label: string; value: string}[] | null>(null)
+let connectionVersion = 0
+watch([taskEditMode, () => taskForm.provider, () => taskForm.api_token, () => taskForm.api_secret], () => {
+  connectionVersion++
+  selectedOrigins.value = []
+  originOptions.value = null
+  testing.value = false
+}, { flush: 'sync' })
+
 const editingPanelFlags = computed(() => !isDnsheAccountSelected.value && typeof taskEditMode.value === 'number' && panelTask.value?.id === taskEditMode.value)
 const headIpTogglesEnabled = computed(() => !!panelTask.value && !panelTask.value.acme_only && !isDraftSelected.value && !editingPanelFlags.value && togglingId.value===null && togglingDnsheId.value===null)
 
@@ -584,8 +600,8 @@ const taskStats = computed(() => {
 type TaskEntry = { key: string; provider: string; name: string; subtitle: string; cfg?: DDNSConfig; account?: DNSHEAccount }
 const taskEntries = computed<TaskEntry[]>(() => {
   const rows: TaskEntry[] = []
-  if (providerDraft.value && showDraftInList.value) rows.push({ key: DRAFT_KEY, provider: providerDraft.value.provider, name: providerLabel(providerDraft.value.provider), subtitle: '请添加首条解析记录' })
-  for (const cfg of sidebarConfigs.value) rows.push({ key: String(cfg.id), provider: cfg.provider, name: cfg.remark || providerLabel(cfg.provider), subtitle: `${domainRecordsOf(cfg).length} 条记录 · ${formatRelativeTime(cfg.last_updated_at) || '从未同步'}`, cfg })
+  if (providerDraft.value && showDraftInList.value) rows.push({ key: DRAFT_KEY, provider: providerDraft.value.provider, name: providerLabel(providerDraft.value.provider), subtitle: isEdge(providerDraft.value.provider) ? '请添加加速域名' : '请添加首条解析记录' })
+  for (const cfg of sidebarConfigs.value) rows.push({ key: String(cfg.id), provider: cfg.provider, name: cfg.remark || providerLabel(cfg.provider), subtitle: `${domainRecordsOf(cfg).length} ${isEdge(cfg.provider) ? '个加速域名' : '条记录'} · ${formatRelativeTime(cfg.last_updated_at) || '从未同步'}`, cfg })
   for (const account of dnsheAccounts.value) rows.push({ key: dnsheAccountKey(account.id), provider: 'dnshe', name: account.name + ' · DNSHE', subtitle: `${dnsheAccountRecordCount(account)} 条记录 · ${formatRelativeTime(dnsheAccountLastSync(account)) || '从未同步'}`, account })
   return rows
 })
@@ -658,8 +674,8 @@ const detailError = computed(() => {
     const failed = domainRecordsOf(cfg).find((r) => r.status === 'error')
     if (failed) {
       return {
-        title: `${failed.domain} 解析失败`,
-        text: failed.message || cfg.last_error || 'DNS 解析更新失败，请检查凭证与域名配置。',
+        title: `${failed.domain} ${isEdge(cfg.provider) ? '源站同步失败' : '解析失败'}`,
+        text: failed.message || cfg.last_error || '同步失败，请检查凭证与域名配置。',
       }
     }
     if (cfg.enabled && cfg.last_status === 'error' && cfg.last_error) {
@@ -1179,7 +1195,7 @@ async function saveTask() {
     try {
       const updated = await api.updateDDNS(editingId, {
         provider: taskForm.provider,
-        domains: domainsOf(existing),
+        domains: [...new Set([...domainsOf(existing), ...selectedOrigins.value])],
         ipv4_enabled: taskForm.ipv4_enabled,
         ipv6_enabled: taskForm.ipv6_enabled,
         enabled: taskForm.enabled,
@@ -1227,32 +1243,60 @@ async function saveTask() {
   }
 
   if (!hasCredentialInput(taskForm)) {
-    message.error('请填写 DNS API 凭证')
+    message.error('请填写服务商 API 凭证')
+    return
+  }
+
+  if (isEdge(taskForm.provider) && selectedOrigins.value.length) {
+    savingTask.value = true
+    try {
+      const created = await api.createDDNS({ ...taskForm, domains: [...selectedOrigins.value] })
+      configs.value = [...configs.value, created]
+      selectedKey.value = String(created.id)
+      taskEditMode.value = null
+      resetTaskForm()
+      message.success('源站同步任务已创建')
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '创建失败')
+    } finally {
+      savingTask.value = false
+    }
     return
   }
 
   providerDraft.value = { ...taskForm }
   selectedKey.value = DRAFT_KEY
   taskEditMode.value = null
-  message.success('服务商已保存，请添加解析记录')
+  message.success(isEdge(taskForm.provider) ? '请添加加速域名以创建任务' : '服务商已保存，请添加解析记录')
 }
 
 async function testTask() {
+  const version = ++connectionVersion
   testing.value = true
   try {
     const editingId = typeof taskEditMode.value === 'number' ? taskEditMode.value : undefined
-    await api.testDDNS({
+    const result = await api.testDDNS({
       config_id: editingId,
       provider: taskForm.provider,
       api_token: taskForm.api_token,
       api_token_id: taskForm.api_token_id,
       api_secret: taskForm.api_secret,
     })
+    if (version !== connectionVersion) return
+    if (isEdge(taskForm.provider)) {
+      const existing = configs.value.find(c => c.id === editingId)
+      const used = new Set(existing ? domainsOf(existing) : [])
+      originOptions.value = (result.origins ?? [])
+        .filter(o => !used.has(o.domain.toLowerCase()))
+        .map(o => ({ label: o.domain + ' · ' + o.ip, value: o.domain }))
+      const available = new Set(originOptions.value.map(o => o.value))
+      selectedOrigins.value = selectedOrigins.value.filter(d => available.has(d))
+    }
     message.success('连接成功')
   } catch (error) {
-    message.error(error instanceof Error ? error.message : '测试失败')
+    if (version === connectionVersion) message.error(error instanceof Error ? error.message : '测试失败')
   } finally {
-    testing.value = false
+    if (version === connectionVersion) testing.value = false
   }
 }
 
@@ -1296,7 +1340,7 @@ async function saveRecord() {
         ipv6_enabled: task.ipv6_enabled,
       })
       configs.value = configs.value.map((c) => (c.id === updated.id ? updated : c))
-      message.success('记录已添加')
+      message.success(edgePanel.value ? '加速域名已添加' : '记录已添加')
       cancelRecordEdit()
       refreshLiveDNS()
     } catch (error) {
@@ -1339,7 +1383,7 @@ async function saveRecord() {
         ipv6_enabled: task.ipv6_enabled,
       })
       configs.value = configs.value.map((c) => (c.id === updated.id ? updated : c))
-      message.success('记录已添加')
+      message.success(edgePanel.value ? '加速域名已添加' : '记录已添加')
       refreshLiveDNS()
     } else {
       const domains = domainsOf(task).map((d) => (d === recordDraft.originalDomain ? domain : d))
@@ -1352,7 +1396,7 @@ async function saveRecord() {
         ipv6_enabled: task.ipv6_enabled,
       })
       configs.value = configs.value.map((c) => (c.id === updated.id ? updated : c))
-      message.success('记录已更新')
+      message.success(edgePanel.value ? '加速域名已更新' : '记录已更新')
       refreshLiveDNS()
     }
     cancelRecordEdit()
@@ -1533,8 +1577,8 @@ function confirmDeleteRecordFor(record: DDNSDomainRecord) {
 
 function confirmDeleteRecord(row: DDNSConfig, record: DDNSDomainRecord) {
   dialog.error({
-    title: '删除解析记录',
-    content: `确定从 DDNS 中移除 ${record.domain} 吗？${domainsOf(row).length === 1 ? '这是最后一条记录，移除后对应 DDNS 配置也将被删除。' : ''}`,
+    title: isEdge(row.provider) ? '移除加速域名' : '删除解析记录',
+    content: isEdge(row.provider) ? `停止同步 ${record.domain}？云端源站配置将保留。${domainsOf(row).length === 1 ? "这是最后一个域名，任务也将删除。" : ""}` : `确定从 DDNS 中移除 ${record.domain} 吗？${domainsOf(row).length === 1 ? '这是最后一条记录，移除后对应 DDNS 配置也将被删除。' : ''}`,
     positiveText: '删除',
     negativeText: '取消',
     positiveButtonProps: { type: 'error' },

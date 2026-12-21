@@ -133,17 +133,18 @@ func (h *DDNSHandler) Test(w http.ResponseWriter, r *http.Request) {
 		APISecret  string `json:"api_secret"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&req)
-	if err := h.svc.Test(r.Context(), ddns.TestInput{
+	origins, err := h.svc.TestWithOrigins(r.Context(), ddns.TestInput{
 		ConfigID:   req.ConfigID,
 		Provider:   req.Provider,
 		APIToken:   req.APIToken,
 		APITokenID: req.APITokenID,
 		APISecret:  req.APISecret,
-	}); err != nil {
+	})
+	if err != nil {
 		writeError(r, w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"message": "连接成功"})
+	writeJSON(w, http.StatusOK, map[string]any{"message": "连接成功", "origins": origins})
 }
 
 func (h *DDNSHandler) UpdateOne(w http.ResponseWriter, r *http.Request) {
