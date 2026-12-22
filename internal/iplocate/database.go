@@ -73,9 +73,9 @@ func(s *Service) RefreshDatabase(ctx context.Context)(RefreshResult,error){
  defer s.dbUpdating.Store(false)
  if err:=os.MkdirAll(filepath.Dir(s.DBPath()),0755);err!=nil{return RefreshResult{},err}
  result:=RefreshResult{}
- v4ctx,cancel4:=context.WithTimeout(ctx,90*time.Second)
+ v4ctx,cancel4:=context.WithTimeout(ctx,2*time.Minute)
  if err:=s.refreshOpenIfSelected(v4ctx,false);err!=nil{result.IPv4Error="IPv4 数据库更新失败，保留已有数据库及地域规则: "+err.Error()};cancel4()
- v6ctx,cancel6:=context.WithTimeout(ctx,90*time.Second)
+ v6ctx,cancel6:=context.WithTimeout(ctx,2*time.Minute)
  if err:=s.refreshOpenIfSelected(v6ctx,true);err!=nil{result.IPv6Error="IPv6 数据库更新失败，保留已有数据库及地域规则: "+err.Error()};cancel6()
  result.Status=s.DatabaseStatus()
  result.Status.Updating=false
@@ -89,17 +89,20 @@ func(s *Service) refreshFamily(ctx context.Context,v6 bool)(retErr error){
  if err!=nil{return err}
  defer os.RemoveAll(dir)
  staged:=filepath.Join(dir,filepath.Base(dest))
- endpoint:=xdbBaseURL+filepath.Base(dest)
- for _,source:=range []string{endpoint,"https://ghfast.top/"+endpoint}{
+ if err=s.downloadOfficial(ctx,staged,v6);err!=nil{return err}
+ next,err:=openDatabase(staged,v6)
+ if err!=nil{return err}
+ return s.publishDatabase(ctx,next,PolicySource{Path:staged,Format:FormatOpen,V6:v6},dest,func()error{return os.Rename(staged,dest)})
+}
+func(s *Service) downloadOfficial(ctx context.Context,dest string,v6 bool) error {
+ var last error
+ for _,source:=range xdbDownloadURLs(filepath.Base(dest),s.savedGitHubProxy(ctx)) {
   if ctx.Err()!=nil{return ctx.Err()}
   sourceCtx,cancel:=context.WithTimeout(ctx,40*time.Second)
-  err=s.download(sourceCtx,source,staged,v6)
+  last=s.download(sourceCtx,source,dest,v6)
   cancel()
-  if err!=nil{continue}
-  var next *ipservice.Ip2Region
-  next,err=openDatabase(staged,v6)
-  if err!=nil{continue}
-  return s.publishDatabase(ctx,next,PolicySource{Path:staged,Format:FormatOpen,V6:v6},dest,func()error{return os.Rename(staged,dest)})
+  if last==nil{return nil}
  }
- return err
+ if last==nil{return fmt.Errorf("没有可用的数据库下载源")}
+ return last
 }

@@ -67,7 +67,13 @@ bundle_ip2region() {
   echo "==> Downloading ip2region v4 xdb"
   local tmp="${CACHE_DIR}/ip2region_v4.xdb.part"
   local url
-  for url in "${IP2REGION_V4_URL}" "https://ghfast.top/${IP2REGION_V4_URL}"; do
+  local urls=("${IP2REGION_V4_URL}")
+  urls+=(
+    "https://cdn.jsdelivr.net/gh/lionsoul2014/ip2region@master/data/ip2region_v4.xdb"
+    "https://gh-proxy.com/${IP2REGION_V4_URL}"
+    "https://gh-proxy.org/${IP2REGION_V4_URL}"
+  )
+  for url in "${urls[@]}"; do
     if curl -fsSL --retry 3 -o "${tmp}" "${url}"; then
       local sz
       sz="$(wc -c <"${tmp}" | tr -d ' \n')"

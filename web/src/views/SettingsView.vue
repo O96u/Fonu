@@ -417,7 +417,10 @@
           </div>
         </FonuCard>
         <FonuCard title="数据库状态" class="geo-status-card" data-testid="geo-database-status">
-          <template #header><n-button size="small" :loading="refreshingGeoDB" :disabled="geoProviderBusy||!providerStatus||geoDB?.updating||providerStatus.mode==='custom'&&providerStatus.kind!=='generated'" @click="refreshGeoDB">立即更新当前数据</n-button></template>
+          <template #header>
+            <n-button size="small" :disabled="githubProxySaving||refreshingGeoDB" @click="openGitHubProxy">GitHub 代理</n-button>
+            <n-button size="small" :loading="refreshingGeoDB" :disabled="geoProviderBusy||!providerStatus||geoDB?.updating||providerStatus.mode==='custom'&&providerStatus.kind!=='generated'" @click="refreshGeoDB">立即更新当前数据</n-button>
+          </template>
           <div v-if="geoDB" class="geo-db-families">
             <div v-for="family in (['ipv4','ipv6'] as const)" :key="family" class="geo-db-family">
               <div class="geo-family-heading"><strong>{{family==='ipv4'?'IPv4':'IPv6'}}</strong><StatusBadge :kind="geoDB[family]?.ready?'success':'warning'" :text="geoDB[family]?.ready?'已就绪':'未就绪'"/></div>
@@ -609,6 +612,11 @@
   <template #footer><div class="provider-modal-actions"><n-button @click="activeProvider=''">完成编辑</n-button></div></template>
 </n-modal>
   <n-modal :show="restoring" :mask-closable="false" :close-on-esc="false" preset="card" :title="restoreTitle" :closable="false" style="width:420px"><div class="restore-progress"><n-spin size="small" /><p>{{ restoreDetail }}</p></div></n-modal>
+  <n-modal :show="githubProxyOpen" :mask-closable="!githubProxySaving" :close-on-esc="!githubProxySaving" preset="card" title="GitHub 代理" style="width:min(480px,92vw)" data-testid="geo-github-proxy" @update:show="value=>{if(!value)closeGitHubProxy()}">
+    <n-input v-model:value="githubProxy" :disabled="githubProxySaving" placeholder="https://gh-proxy.com" :input-props="{'aria-label':'GitHub 代理'}"/>
+    <p class="field-hint">无法直连 GitHub 时填写加速前缀，例如 https://gh-proxy.com。留空表示不使用自定义代理。保存后，立即更新和定时更新都会使用。</p>
+    <template #footer><div class="provider-modal-actions"><n-button :disabled="githubProxySaving" @click="closeGitHubProxy">取消</n-button><n-button type="primary" :loading="githubProxySaving" :disabled="!githubProxyDirty||githubProxySaving||refreshingGeoDB" @click="saveGitHubProxy">保存</n-button></div></template>
+  </n-modal>
 </template>
 <script setup lang="ts">
 import { computed, h, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
@@ -850,6 +858,11 @@ async function loadGeoPolicy(){try{geoPolicy.value=await api.getGeoPolicyStatus(
 const refreshingGeoDB = ref(false)
 const geoDBError = ref('')
 const geoDBResult = ref('')
+const githubProxy = ref('')
+const githubProxySaved = ref('')
+const githubProxySaving = ref(false)
+const githubProxyOpen = ref(false)
+const githubProxyDirty = computed(()=>githubProxy.value.trim()!==githubProxySaved.value)
 const providerStatus=ref<GeoProviderStatus|null>(null)
 const providerMode=ref<'builtin'|'custom'>('builtin')
 const providerSource=ref<'local'|'file'>('local')
@@ -870,7 +883,7 @@ const providerValid=computed(()=>{
  return true
 })
 const providerTesting=ref(false),providerSaving=ref(false),providerTest=ref('')
-const geoProviderBusy=computed(()=>providerTesting.value||providerSaving.value||refreshingGeoDB.value)
+const geoProviderBusy=computed(()=>providerTesting.value||providerSaving.value||refreshingGeoDB.value||githubProxySaving.value)
 function providerInput():GeoProviderInput{return {kind:providerMode.value==='custom'?'generated':'',url:'',token:'',clear_token:true,timeout_seconds:30,update_hours:24}}
 const providerDirty=computed(()=>{
  const st=providerStatus.value;if(!st)return false
@@ -904,9 +917,31 @@ async function saveProvider(){
 }
 async function loadGeoDB(){
   try{
-    const [dbState,providerState,xdb]=await Promise.all([api.getGeoDatabase(),api.getGeoProvider(),api.getXDBStatus()]);geoDB.value=dbState;xdbState.value=xdb;updateProviderStatus(providerState);await loadGeoPolicy()
+    const [dbState,providerState,xdb,proxyState]=await Promise.all([api.getGeoDatabase(),api.getGeoProvider(),api.getXDBStatus(),api.getGitHubProxy()]);geoDB.value=dbState;xdbState.value=xdb;updateProviderStatus(providerState);if(!githubProxyOpen.value){githubProxy.value=proxyState.proxy||'';githubProxySaved.value=proxyState.proxy||''}await loadGeoPolicy()
     geoDBError.value=''
   }catch(error){geoDBError.value=error instanceof Error?error.message:'读取数据库状态失败'}
+}
+function openGitHubProxy(){
+  if(githubProxySaving.value||refreshingGeoDB.value)return
+  githubProxy.value=githubProxySaved.value
+  githubProxyOpen.value=true
+}
+function closeGitHubProxy(){
+  if(githubProxySaving.value)return
+  githubProxy.value=githubProxySaved.value
+  githubProxyOpen.value=false
+}
+async function saveGitHubProxy(){
+  if(githubProxySaving.value||refreshingGeoDB.value||!githubProxyDirty.value)return
+  githubProxySaving.value=true
+  try{
+    const st=await api.saveGitHubProxy(githubProxy.value.trim())
+    githubProxy.value=st.proxy||''
+    githubProxySaved.value=st.proxy||''
+    githubProxyOpen.value=false
+    message.success('GitHub 代理已保存')
+  }catch(error){message.error(error instanceof Error?error.message:'保存 GitHub 代理失败')}
+  finally{githubProxySaving.value=false}
 }
 async function refreshGeoDB(){
   if(geoProviderBusy.value)return
@@ -1563,7 +1598,7 @@ async function loadCategory(tab:string){
 watch(settingsTab,tab=>{void loadCategory(tab)})
 watch(() => route.query.tab, applySettingsTab)
 watch(() => [route.query.tab,route.query.section],applyNotifySection)
-onBeforeRouteLeave(()=>{if(saving.value||restoring.value||geoProviderBusy.value||adminAccessSaving.value)return false;if(!initialized.value||(!anyDirty.value&&!providerDirty.value))return true;return new Promise<boolean>(resolve=>dialog.warning({title:'离开系统设置？',content:'尚有未保存的设置，离开后将丢失草稿。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>{if(dirtyGroups.value.general)setThemeMode(savedSettings.value.theme||'system');resolve(true)},onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))})
+onBeforeRouteLeave(()=>{if(saving.value||restoring.value||geoProviderBusy.value||adminAccessSaving.value)return false;if(!initialized.value||(!anyDirty.value&&!providerDirty.value&&!githubProxyDirty.value))return true;return new Promise<boolean>(resolve=>dialog.warning({title:'离开系统设置？',content:'尚有未保存的设置，离开后将丢失草稿。',positiveText:'离开',negativeText:'继续编辑',onPositiveClick:()=>{if(dirtyGroups.value.general)setThemeMode(savedSettings.value.theme||'system');resolve(true)},onNegativeClick:()=>resolve(false),onClose:()=>resolve(false),onMaskClick:()=>resolve(false)}))})
 
 onMounted(() => {
   applySettingsTab(route.query.tab)

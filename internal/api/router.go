@@ -174,6 +174,15 @@ func NewRouter(deps Deps) http.Handler {
 	protect("PUT /api/settings", r.settingsHandler.Put)
 	if deps.IPLocate!=nil{
 		protect("GET /api/settings/geo/database",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Cache-Control","no-store");writeJSON(w,http.StatusOK,deps.IPLocate.DatabaseStatus())})
+		protect("GET /api/settings/geo/github-proxy",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Cache-Control","no-store");writeJSON(w,http.StatusOK,map[string]string{"proxy":deps.IPLocate.GitHubProxy(r.Context())})})
+		protect("PUT /api/settings/geo/github-proxy",func(w http.ResponseWriter,r *http.Request){
+			var in struct{Proxy string `json:"proxy"`}
+			r.Body=http.MaxBytesReader(w,r.Body,1024)
+			if json.NewDecoder(r.Body).Decode(&in)!=nil{writeError(r,w,http.StatusBadRequest,"无效 GitHub 代理");return}
+			proxy,err:=deps.IPLocate.SaveGitHubProxy(r.Context(),in.Proxy)
+			if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}
+			writeJSON(w,http.StatusOK,map[string]string{"proxy":proxy})
+		})
         protect("GET /api/settings/geo/policy",func(w http.ResponseWriter,r *http.Request){
           w.Header().Set("Cache-Control","no-store")
           if deps.Proxy==nil{writeJSON(w,http.StatusOK,map[string]any{});return}

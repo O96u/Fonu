@@ -107,8 +107,7 @@ func(s *Service) RestoreOfficial(ctx context.Context,v6 bool)(retErr error){
  path:=s.dbPath(v6)
  next,err:=openDatabase(path,v6)
  if err!=nil{
-  endpoint:=xdbBaseURL+filepath.Base(path)
-  if err=s.download(ctx,endpoint,path,v6);err!=nil{return fmt.Errorf("恢复开源库失败，保留自定义库: %w",err)}
+  if err=s.downloadOfficial(ctx,path,v6);err!=nil{return fmt.Errorf("恢复开源库失败，保留自定义库: %w",err)}
   next,err=openDatabase(path,v6);if err!=nil{return err}
  }
  if err=ctx.Err();err!=nil{next.Close();return err}

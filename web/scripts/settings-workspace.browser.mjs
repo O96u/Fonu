@@ -28,6 +28,7 @@ try {
  let adminAccess={lan_only:false,allowed:[],trusted_proxies:[]}
  const adminAccessWrites=[]
  let geoData={ipv4:{ready:true,size:1000000,source:'official',format:'open',district:false},ipv6:{ready:true,size:2000000,source:'official',format:'open',district:false},updating:false}
+ let githubProxy=''
  let xdbData=structuredClone(geoData)
  let geoProviderFailure=true
  let provider={mode:'builtin',has_token:false,timeout_seconds:30,update_hours:24,ipv4:0,ipv6:0,district_v4:false,district_v6:false,isp_v4:true,isp_v6:true}
@@ -89,6 +90,14 @@ try {
   else if(url.pathname==='/api/logs/history')data={rows:[],has_more:false,total:0}
   else if(url.pathname==='/api/settings/china-cidr')data={entry_count_v4:0,entry_count_v6:0}
   else if(url.pathname==='/api/settings/geo/database')data=geoData
+  else if(url.pathname==='/api/settings/geo/github-proxy'){
+   if(route.request().method()==='PUT'){
+    const body=route.request().postDataJSON()
+    if(body.proxy&&!/^https?:\/\//.test(body.proxy))return route.fulfill({status:400,json:{error:'GitHub 代理须为 http 或 https 地址前缀，例如 https://gh-proxy.com'}})
+    githubProxy=body.proxy||''
+   }
+   data={proxy:githubProxy}
+  }
   else if(url.pathname==='/api/settings/geo/xdb/status')data=xdbData
   else if(url.pathname==='/api/settings/geo/xdb/import'){assert.equal(url.searchParams.get('family'),'ipv4');assert.equal(url.searchParams.get('format'),'open');assert.equal(url.searchParams.get('sample'),'223.5.5.5');xdbData={...xdbData,ipv4:{...xdbData.ipv4,source:'custom'}};geoData=xdbData;data=xdbData}
   else if(url.pathname==='/api/settings/geo/xdb/restore'){assert.equal(url.searchParams.get('family'),'ipv4');xdbData={...xdbData,ipv4:{...xdbData.ipv4,source:'official'}};geoData=xdbData;data=xdbData}
@@ -626,6 +635,13 @@ try {
  assert.equal(await providerPanel.getByRole('button',{name:'保存并应用数据源'}).isDisabled(),true)
  assert.equal(await providerPanel.getByRole('button',{name:'立即更新当前数据'}).count(),0)
  assert.equal(await page.getByTestId('geo-database-status').getByRole('button',{name:'立即更新当前数据'}).count(),1)
+ await page.getByTestId('geo-database-status').getByRole('button',{name:'GitHub 代理',exact:true}).click()
+ const githubProxyDialog=page.getByRole('dialog',{name:'GitHub 代理',exact:true})
+ const githubProxyInput=githubProxyDialog.getByLabel('GitHub 代理',{exact:true})
+ await githubProxyInput.fill('https://gh-proxy.com')
+ await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/settings/geo/github-proxy'&&r.request().method()==='PUT'&&r.status()===200),githubProxyDialog.getByRole('button',{name:'保存',exact:true}).click()])
+ assert.equal(githubProxy,'https://gh-proxy.com')
+ await githubProxyDialog.waitFor({state:'hidden'})
  await page.getByTestId('geo-policy-status').getByText('IPv4 网段',{exact:true}).waitFor()
  assert.equal(await page.getByTestId('geo-lookup-card').count(),0)
  assert.equal(await page.getByText('数据自检',{exact:true}).count(),0)

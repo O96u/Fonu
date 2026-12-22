@@ -586,7 +586,7 @@
 .provider-row small { display:block; color:var(--fonu-text-secondary); font-size:12px; margin-top:3px; }
 .provider-editor { display:grid; gap:14px; max-height:calc(100dvh - 160px); overflow:auto; padding:0 2px; }
 .provider-edit-block { border:0; padding:0; margin:0; }
-.provider-modal-actions { display:flex; justify-content:flex-end; }
+.provider-modal-actions { display:flex; justify-content:flex-end; gap:8px; }
 .notify-form { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:start; }
 .notify-channel { display:grid; gap:14px; min-width:0; }
 .notify-events { margin-top:0; min-width:0; }

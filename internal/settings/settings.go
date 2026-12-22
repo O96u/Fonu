@@ -107,6 +107,7 @@ const (
 	KeyAnalyticsGeoRemoteURL        = "analytics_geo_remote_url"
 	KeyAnalyticsGeoRemoteFallback   = "analytics_geo_remote_fallback"
 	KeyAnalyticsSkipHistoryBackfill = "analytics_skip_history_backfill"
+	KeyGitHubProxy                  = "github_proxy"
 )
 
 const DefaultTimezone = "Asia/Shanghai"
