@@ -33,6 +33,7 @@ jobs:
       publish: ${{ steps.version.outputs.publish }}
       tag: ${{ steps.version.outputs.tag }}
       skip: ${{ steps.availability.outputs.skip }}
+      replace_from: ${{ steps.version.outputs.replace_from }}
     steps:
       - uses: actions/checkout@v5
       - name: Validate release tag
@@ -46,13 +47,21 @@ jobs:
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
           publish=true
+          replace_from=""
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             tag="$INPUT_TAG"
             publish="$INPUT_PUBLISH"
             [[ "$GITHUB_REF" == refs/heads/v3 ]] || { echo 'Select v3 as the source branch'; exit 1; }
           fi
           if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/v3 ]]; then
-            tag="$(cat .github/release-request.txt)"
+            mapfile -t request < .github/release-request.txt
+            tag="${request[0]:-}"
+            replace_from="${request[1]:-}"
+            [[ "${#request[@]}" -le 2 ]] || exit 1
+            if [[ -n "$replace_from" ]]; then
+              # One-time authorized security reissue; normal releases remain immutable.
+              [[ "$tag" == v3.0.4 && "$replace_from" == 5ef9eaadc89ce62932c535f5b268ae6cc420f517 ]] || { echo "::error::Unrecognized replacement request"; exit 1; }
+            fi
           fi
           [[ "$tag" == v3.* ]] || { echo "v3 only accepts v3.* tags"; exit 1; }
           if [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
@@ -74,6 +83,7 @@ jobs:
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
           echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "replace_from=$replace_from" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
       - name: Check release tag availability
@@ -82,9 +92,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
+          REPLACE_FROM: ${{ steps.version.outputs.replace_from }}
         run: |
           set -euo pipefail
-          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if [[ -n "$REPLACE_FROM" ]]; then
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" == "$REPLACE_FROM" ]] || { echo "::error::Replacement tag changed; refusing to replace"; exit 1; }
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .id)" == 492518459 ]] || { echo "::error::Replacement release changed"; exit 1; }
+          elif gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             if [[ "$GITHUB_EVENT_NAME" == push ]]; then
               echo 'Release already published; skipping duplicate release request'
               echo 'skip=true' >> "$GITHUB_OUTPUT"
@@ -95,7 +109,7 @@ jobs:
           # Resolve both lightweight and annotated tags before any image is pushed.
           git fetch --no-tags origin '+refs/tags/*:refs/tags/*'
           if git show-ref --verify --quiet "refs/tags/$TAG"; then
-            [[ "$(git rev-list -n 1 "refs/tags/$TAG")" == "$GITHUB_SHA" ]] || { echo 'Existing tag does not match the selected commit'; exit 1; }
+            [[ "$(git rev-list -n 1 "refs/tags/$TAG")" == "${REPLACE_FROM:-$GITHUB_SHA}" ]] || { echo 'Existing tag does not match the selected commit'; exit 1; }
           fi
           # Only a newer mainline stable release may advance the shared latest tags.
           if [[ "$TAG" =~ ^v3\.[0-9]+\.[0-9]+$ ]]; then
@@ -381,8 +395,8 @@ jobs:
     concurrency:
       group: publish-v3
       cancel-in-progress: false
-    needs: [setup, test, fpk, docker-manifest]
-    if: ${{ always() && needs.setup.result == 'success' && needs.setup.outputs.publish == 'true' && needs.test.result == 'success' && needs.fpk.result == 'success' && (needs.setup.outputs.prerelease == 'true' || needs.docker-manifest.result == 'success') }}
+    needs: [setup, test, fpk, docker-manifest, openwrt]
+    if: ${{ always() && needs.setup.result == 'success' && needs.setup.outputs.publish == 'true' && needs.test.result == 'success' && needs.fpk.result == 'success' && (needs.setup.outputs.prerelease == 'true' || needs.docker-manifest.result == 'success') && (needs.setup.outputs.replace_from == '' || needs.openwrt.result == 'success') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -392,6 +406,7 @@ jobs:
       PRERELEASE: ${{ needs.setup.outputs.prerelease }}
       TAG: ${{ needs.setup.outputs.tag }}
       SOURCE_SHA: ${{ needs.setup.outputs.ref }}
+      REPLACE_FROM: ${{ needs.setup.outputs.replace_from }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -406,6 +421,12 @@ jobs:
           pattern: fonu-root-fpk-*-unsigned
           merge-multiple: true
           path: assets
+      - uses: actions/download-artifact@v7
+        if: needs.setup.outputs.replace_from != ''
+        with:
+          pattern: fonu-openwrt-*
+          merge-multiple: true
+          path: openwrt-assets
       - name: Verify release packages and publish
         shell: bash
         run: |
@@ -424,7 +445,7 @@ jobs:
           tag="$TAG"
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
             git fetch origin "refs/tags/$tag:refs/tags/$tag"
-            [[ "$(git rev-list -n 1 "$tag")" == "$SOURCE_SHA" ]] || { echo 'Tag points to another commit'; exit 1; }
+            [[ "$(git rev-list -n 1 "$tag")" == "${REPLACE_FROM:-$SOURCE_SHA}" ]] || { echo 'Tag points to another commit'; exit 1; }
           else
             [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_REF" == refs/heads/v3 ]] || exit 1
             if ! gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$SOURCE_SHA"; then
@@ -466,11 +487,42 @@ jobs:
             printf '\n普通版与 Root 版二选一。 [SHA256 校验](%s/SHA256SUMS.txt)\n\n' "$base"
           } > "$final_notes"
           flags+=(--notes-file "$final_notes")
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "::error::Release $tag already exists; refusing to overwrite its assets"
-            exit 1
+          if [[ -n "$REPLACE_FROM" ]]; then
+            # Verify all replacement packages before modifying any published asset.
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" == "$REPLACE_FROM" ]]
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq .id)" == 492518459 ]]
+            (
+              cd openwrt-assets
+              files=(*.ipk *.apk)
+              [[ "${#files[@]}" == 6 ]]
+              for arch in x86_64 aarch64_generic aarch64_cortex-a53; do
+                for format in ipk apk; do
+                  test -s "fonu_${VERSION}_${arch}.$format"
+                done
+              done
+              sha256sum "${files[@]}" > SHA256SUMS-openwrt.txt
+            )
+            {
+              printf '\n\n<!-- fonu-openwrt-downloads -->\n### OpenWrt / ImmortalWrt\n\n'
+              printf '| 架构 | opkg (IPK) | apk (APK) |\n| --- | --- | --- |\n'
+              for arch in x86_64 aarch64_generic aarch64_cortex-a53; do
+                printf '| %s | [下载 IPK](%s/fonu_%s_%s.ipk) | [下载 APK](%s/fonu_%s_%s.apk) |\n' "$arch" "$base" "$VERSION" "$arch" "$base" "$VERSION" "$arch"
+              done
+              printf '\n[SHA256 校验](%s/SHA256SUMS-openwrt.txt)\n' "$base"
+            } >> "$final_notes"
+            gh release upload "$tag" assets/*.fpk openwrt-assets/*.ipk openwrt-assets/*.apk assets/SHA256SUMS.txt openwrt-assets/SHA256SUMS-openwrt.txt --clobber -R "$GITHUB_REPOSITORY"
+            gh release edit "$tag" --title "$tag" --latest --prerelease=false --notes-file "$final_notes" -R "$GITHUB_REPOSITORY"
+            # Keep the old tag until all new assets and notes have been uploaded.
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" == "$REPLACE_FROM" ]]
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" -f sha="$SOURCE_SHA" -F force=true
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" == "$SOURCE_SHA" ]]
+          else
+            if gh release view "$tag" >/dev/null 2>&1; then
+              echo "::error::Release $tag already exists; refusing to overwrite its assets"
+              exit 1
+            fi
+            gh release create "$tag" "assets/fonu_${VERSION}_x86_64.fpk" "assets/fonu_${VERSION}_arm64.fpk" "assets/fonu_${VERSION}_x86_64_root_unsigned.fpk" "assets/fonu_${VERSION}_arm64_root_unsigned.fpk" assets/SHA256SUMS.txt "${flags[@]}"
           fi
-          gh release create "$tag" "assets/fonu_${VERSION}_x86_64.fpk" "assets/fonu_${VERSION}_arm64.fpk" "assets/fonu_${VERSION}_x86_64_root_unsigned.fpk" "assets/fonu_${VERSION}_arm64_root_unsigned.fpk" assets/SHA256SUMS.txt "${flags[@]}"
       - name: Prune superseded prereleases after successful publication
         run: python3 .github/scripts/prune_prereleases.py
 
@@ -487,7 +539,7 @@ jobs:
   publish-openwrt:
     needs: [setup, openwrt, publish]
     # Beta releases intentionally skip Docker; do not inherit that skipped state.
-    if: ${{ always() && !cancelled() && needs.setup.result == 'success' && needs.openwrt.result == 'success' && needs.publish.result == 'success' && needs.setup.outputs.publish == 'true' }}
+    if: ${{ always() && !cancelled() && needs.setup.result == 'success' && needs.openwrt.result == 'success' && needs.publish.result == 'success' && needs.setup.outputs.publish == 'true' && needs.setup.outputs.replace_from == '' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
