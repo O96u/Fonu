@@ -9,11 +9,11 @@ import (
 
 func (s *Service) savedGitHubProxy(ctx context.Context) string {
 	if s == nil || s.settings == nil {
-		return ""
+		return DefaultGitHubProxy
 	}
-	raw, err := s.settings.Get(ctx, settings.KeyGitHubProxy)
-	if err != nil {
-		return ""
+	raw, ok, err := s.settings.GetPresent(ctx, settings.KeyGitHubProxy)
+	if err != nil || !ok {
+		return DefaultGitHubProxy
 	}
 	proxy, err := NormalizeGitHubProxy(raw)
 	if err != nil {

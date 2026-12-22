@@ -3,6 +3,7 @@ import { computed, onMounted } from 'vue'
 import { NButton } from 'naive-ui'
 import { GITHUB_RELEASES_URL, GITHUB_REPO_URL } from '../constants/app'
 import logoImg from '../assets/brand/logo.png'
+import pichostImg from '../assets/brand/pichost.png'
 import { normalizeVersion, renderReleaseMarkdown } from '../utils/version'
 import { useVersionUpdate } from '../composables/useVersionUpdate'
 import FonuCard from './FonuCard.vue'
@@ -33,6 +34,23 @@ onMounted(()=>void refreshVersion())
       <a :href="GITHUB_REPO_URL+'/blob/v3/LICENSE'" target="_blank" rel="noopener noreferrer">开源协议 · GPL-3.0</a>
     </div>
   </FonuCard>
+  <section class="other-apps" data-testid="developer-apps">
+    <div class="other-apps__head">
+      <h3>开发者的其他应用</h3>
+      <p>同一位开发者为 fnOS 打造的小工具</p>
+    </div>
+    <div class="other-apps__grid">
+      <article class="other-app">
+        <img :src="pichostImg" alt="" width="52" height="52" class="other-app__icon"/>
+        <div class="other-app__title">
+          <strong>PicHost</strong>
+          <span>已上架应用市场</span>
+        </div>
+        <p>轻量自托管图床，支持拖拽上传、图库管理、本地 / S3 / Telegram 存储和 API 接入。</p>
+        <a href="https://muxui.com/projects/pichost/" target="_blank" rel="noopener noreferrer">查看详情 →</a>
+      </article>
+    </div>
+  </section>
   <FonuCard title="版本信息" class="version-card">
     <div class="version-card__bar">
       <div class="version-card__current">
@@ -303,5 +321,17 @@ onMounted(()=>void refreshVersion())
 .about-links{display:flex;flex-wrap:wrap;gap:10px 20px;border-top:1px solid var(--fonu-border);margin-top:16px;padding-top:14px;font-size:13px}
 .about-links a{color:var(--fonu-brand-text);text-decoration:none}
 .about-links a:hover{text-decoration:underline}
-@media(max-width:520px){.about-brand{gap:12px}.about-logo{width:52px;height:52px}.about-brand h2{font-size:22px}.about-intro{font-size:13px}}
+.other-apps{display:grid;gap:12px;min-width:0}
+.other-apps__head h3{margin:0;font-size:18px;font-weight:700;color:var(--fonu-text)}
+.other-apps__head p{margin:4px 0 0;font-size:13px;color:var(--fonu-text-muted)}
+.other-apps__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,360px));gap:14px}
+.other-app{display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-width:0;padding:18px;border:1px solid var(--fonu-border);border-radius:var(--fonu-radius);background:var(--fonu-surface);box-shadow:var(--fonu-shadow)}
+.other-app__icon{width:52px;height:52px;object-fit:contain;border-radius:12px}
+.other-app__title{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.other-app__title strong{font-size:16px;color:var(--fonu-text)}
+.other-app__title span{font-size:12px;line-height:1;padding:3px 8px;border-radius:999px;color:var(--fonu-brand-text);background:var(--fonu-brand-soft)}
+.other-app p{margin:0;color:var(--fonu-text-secondary);font-size:13px;line-height:1.7}
+.other-app a{margin-top:2px;color:var(--fonu-brand-text);font-size:13px;font-weight:600;text-decoration:none}
+.other-app a:hover{text-decoration:underline}
+@media(max-width:520px){.about-brand{gap:12px}.about-logo{width:52px;height:52px}.about-brand h2{font-size:22px}.about-intro{font-size:13px}.other-apps__grid{grid-template-columns:minmax(0,1fr)}}
 </style>

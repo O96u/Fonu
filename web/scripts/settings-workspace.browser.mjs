@@ -27,8 +27,8 @@ try {
  const accountWrites=[]
  let adminAccess={lan_only:false,allowed:[],trusted_proxies:[]}
  const adminAccessWrites=[]
- let geoData={ipv4:{ready:true,size:1000000,source:'official',format:'open',district:false},ipv6:{ready:true,size:2000000,source:'official',format:'open',district:false},updating:false}
- let githubProxy=''
+ let geoData={ipv4:{ready:true,size:11123930,source:'official',format:'open',district:false},ipv6:{ready:true,size:37283723,source:'official',format:'open',district:false},updating:false}
+ let githubProxy='https://ghproxy.io'
  let xdbData=structuredClone(geoData)
  let geoProviderFailure=true
  let provider={mode:'builtin',has_token:false,timeout_seconds:30,update_hours:24,ipv4:0,ipv6:0,district_v4:false,district_v6:false,isp_v4:true,isp_v6:true}
@@ -93,7 +93,7 @@ try {
   else if(url.pathname==='/api/settings/geo/github-proxy'){
    if(route.request().method()==='PUT'){
     const body=route.request().postDataJSON()
-    if(body.proxy&&!/^https?:\/\//.test(body.proxy))return route.fulfill({status:400,json:{error:'GitHub 代理须为 http 或 https 地址前缀，例如 https://gh-proxy.com'}})
+    if(body.proxy&&!/^https?:\/\//.test(body.proxy))return route.fulfill({status:400,json:{error:'GitHub 代理须为 http 或 https 地址前缀，例如 https://ghproxy.io'}})
     githubProxy=body.proxy||''
    }
    data={proxy:githubProxy}
@@ -164,6 +164,10 @@ try {
  await page.locator('.version-card__badge').filter({hasText:/^已是最新$/}).waitFor()
  await page.getByTestId('fonu-about').getByText('让 NAS 访问更简单',{exact:true}).waitFor()
  assert.equal(await page.getByTestId('fonu-about').getByRole('link',{name:'问题反馈',exact:true}).getAttribute('href'),'https://github.com/O96u/Fonu/issues')
+ const pichost=page.getByTestId('developer-apps').getByRole('link',{name:'查看详情'})
+ await pichost.waitFor()
+ assert.equal(await pichost.getAttribute('href'),'https://muxui.com/projects/pichost/')
+ await page.getByTestId('developer-apps').getByText('已上架应用市场',{exact:true}).waitFor()
  const releaseEntry=page.getByTestId('release-entry').first()
  await releaseEntry.waitFor()
  assert.equal(await releaseEntry.evaluate(el=>el.open),false)
@@ -635,10 +639,13 @@ try {
  assert.equal(await providerPanel.getByRole('button',{name:'保存并应用数据源'}).isDisabled(),true)
  assert.equal(await providerPanel.getByRole('button',{name:'立即更新当前数据'}).count(),0)
  assert.equal(await page.getByTestId('geo-database-status').getByRole('button',{name:'立即更新当前数据'}).count(),1)
+ await page.getByTestId('geo-database-status').getByText('内置 ip2region · 10.6 MB · 无区县字段',{exact:true}).waitFor()
+ await page.getByTestId('geo-database-status').getByText('内置 ip2region · 35.6 MB · 无区县字段',{exact:true}).waitFor()
  await page.getByTestId('geo-database-status').getByRole('button',{name:'GitHub 代理',exact:true}).click()
- const githubProxyDialog=page.getByRole('dialog').filter({has:page.getByPlaceholder('https://gh-proxy.com')})
+ const githubProxyDialog=page.getByRole('dialog').filter({has:page.getByPlaceholder('https://ghproxy.io/')})
  await githubProxyDialog.waitFor()
- const githubProxyInput=githubProxyDialog.getByPlaceholder('https://gh-proxy.com')
+ const githubProxyInput=githubProxyDialog.getByPlaceholder('https://ghproxy.io/')
+ assert.equal(await githubProxyInput.inputValue(),'https://ghproxy.io/')
  await githubProxyInput.fill('https://gh-proxy.com')
  await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/settings/geo/github-proxy'&&r.request().method()==='PUT'&&r.status()===200),githubProxyDialog.getByRole('button',{name:'保存',exact:true}).click()])
  assert.equal(githubProxy,'https://gh-proxy.com')

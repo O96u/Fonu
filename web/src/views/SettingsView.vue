@@ -424,7 +424,7 @@
           <div v-if="geoDB" class="geo-db-families">
             <div v-for="family in (['ipv4','ipv6'] as const)" :key="family" class="geo-db-family">
               <div class="geo-family-heading"><strong>{{family==='ipv4'?'IPv4':'IPv6'}}</strong><StatusBadge :kind="geoDB[family]?.ready?'success':'warning'" :text="geoDB[family]?.ready?'已就绪':'未就绪'"/></div>
-              <p class="geo-family-source">{{geoDB[family]?.source==='remote'?(legacyCIDR?'已保存 CIDR 快照':'导入 CIDR'):geoDB[family]?.source==='custom'?'本地 XDB':'内置 ip2region'}} · {{geoDB[family]?.district?'区县字段可用':'无区县字段'}}</p>
+              <p class="geo-family-source">{{geoDB[family]?.source==='remote'?(legacyCIDR?'已保存 CIDR 快照':'导入 CIDR'):geoDB[family]?.source==='custom'?'本地 XDB':'内置 ip2region'}}{{geoDB[family]?.size?' · '+formatBytes(geoDB[family].size):''}} · {{geoDB[family]?.district?'区县字段可用':'无区县字段'}}</p>
               <div v-if="geoDB[family]?.ready" class="geo-capabilities"><span>{{geoDB[family]?.province===false?'国家级':geoDB[family]?.city===false?'国家 / 省':'国家 / 省 / 市'}}</span><span :class="{'geo-capability--missing':!geoDB[family]?.district}">{{geoDB[family]?.district?'支持区县':'不支持区县'}}</span><span :class="{'geo-capability--missing':geoDB[family]?.isp===false}">{{geoDB[family]?.isp===false?'不支持运营商':'运营商'}}</span></div>
               <div v-if="geoDB[family]?.updated_at" class="geo-family-time">更新于 {{formatDate(geoDB[family].updated_at)}}</div>
               <p v-if="geoDB[family]?.selection_error" class="geo-error">{{geoDB[family].selection_error}}</p>
@@ -613,8 +613,8 @@
 </n-modal>
   <n-modal :show="restoring" :mask-closable="false" :close-on-esc="false" preset="card" :title="restoreTitle" :closable="false" style="width:420px"><div class="restore-progress"><n-spin size="small" /><p>{{ restoreDetail }}</p></div></n-modal>
   <n-modal :show="githubProxyOpen" :mask-closable="!githubProxySaving" :close-on-esc="!githubProxySaving" preset="card" title="GitHub 代理" style="width:min(480px,92vw)" data-testid="geo-github-proxy" @update:show="value=>{if(!value)closeGitHubProxy()}">
-    <n-input v-model:value="githubProxy" :disabled="githubProxySaving" placeholder="https://gh-proxy.com" :input-props="{'aria-label':'GitHub 代理'}"/>
-    <p class="field-hint">无法直连 GitHub 时填写加速前缀，例如 https://gh-proxy.com。留空表示不使用自定义代理。保存后，立即更新和定时更新都会使用。</p>
+    <n-input v-model:value="githubProxy" :disabled="githubProxySaving" placeholder="https://ghproxy.io/" :input-props="{'aria-label':'GitHub 代理'}"/>
+    <p class="field-hint">默认使用 https://ghproxy.io/。留空保存表示不使用自定义代理。保存后，立即更新和定时更新都会使用。</p>
     <template #footer><div class="provider-modal-actions"><n-button :disabled="githubProxySaving" @click="closeGitHubProxy">取消</n-button><n-button type="primary" :loading="githubProxySaving" :disabled="!githubProxyDirty||githubProxySaving||refreshingGeoDB" @click="saveGitHubProxy">保存</n-button></div></template>
   </n-modal>
 </template>
@@ -685,7 +685,7 @@ import {
 import { invalidateAppTimezoneCache } from '../composables/useAppTimezone'
 import { useTheme, themePresets } from '../composables/useTheme'
 import { isValidAcmeEmail, validateAcmeEmailMessage } from '../utils/acmeEmail'
-import { formatDate } from '../utils/format'
+import { formatBytes, formatDate } from '../utils/format'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -863,6 +863,7 @@ const githubProxySaved = ref('')
 const githubProxySaving = ref(false)
 const githubProxyOpen = ref(false)
 const githubProxyDirty = computed(()=>githubProxy.value.trim()!==githubProxySaved.value)
+function showGitHubProxy(value:string){const proxy=(value||'').trim();if(!proxy)return '';return proxy.endsWith('/')?proxy:proxy+'/'}
 const providerStatus=ref<GeoProviderStatus|null>(null)
 const providerMode=ref<'builtin'|'custom'>('builtin')
 const providerSource=ref<'local'|'file'>('local')
@@ -917,7 +918,7 @@ async function saveProvider(){
 }
 async function loadGeoDB(){
   try{
-    const [dbState,providerState,xdb,proxyState]=await Promise.all([api.getGeoDatabase(),api.getGeoProvider(),api.getXDBStatus(),api.getGitHubProxy()]);geoDB.value=dbState;xdbState.value=xdb;updateProviderStatus(providerState);if(!githubProxyOpen.value){githubProxy.value=proxyState.proxy||'';githubProxySaved.value=proxyState.proxy||''}await loadGeoPolicy()
+    const [dbState,providerState,xdb,proxyState]=await Promise.all([api.getGeoDatabase(),api.getGeoProvider(),api.getXDBStatus(),api.getGitHubProxy()]);geoDB.value=dbState;xdbState.value=xdb;updateProviderStatus(providerState);if(!githubProxyOpen.value){githubProxy.value=showGitHubProxy(proxyState.proxy||'');githubProxySaved.value=githubProxy.value}await loadGeoPolicy()
     geoDBError.value=''
   }catch(error){geoDBError.value=error instanceof Error?error.message:'读取数据库状态失败'}
 }
@@ -936,8 +937,8 @@ async function saveGitHubProxy(){
   githubProxySaving.value=true
   try{
     const st=await api.saveGitHubProxy(githubProxy.value.trim())
-    githubProxy.value=st.proxy||''
-    githubProxySaved.value=st.proxy||''
+    githubProxy.value=showGitHubProxy(st.proxy||'')
+    githubProxySaved.value=githubProxy.value
     githubProxyOpen.value=false
     message.success('GitHub 代理已保存')
   }catch(error){message.error(error instanceof Error?error.message:'保存 GitHub 代理失败')}

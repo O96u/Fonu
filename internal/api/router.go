@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"io/fs"
  "encoding/json"
 	"log/slog"
@@ -216,7 +217,9 @@ func NewRouter(deps Deps) http.Handler {
           r.Body=http.MaxBytesReader(w,r.Body,iplocate.MaxImportBytes);err:=deps.IPLocate.ImportDatabase(r.Context(),v6,q.Get("format"),q.Get("sample"),r.Body);if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return};writeJSON(w,http.StatusOK,deps.IPLocate.XDBStatus())
         })
         protect("POST /api/settings/geo/xdb/restore",func(w http.ResponseWriter,r *http.Request){
-          family:=r.URL.Query().Get("family");if family!="ipv4"&&family!="ipv6"{writeError(r,w,http.StatusBadRequest,"无效地址族");return};if err:=deps.IPLocate.RestoreOfficial(r.Context(),family=="ipv6");err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return};writeJSON(w,http.StatusOK,deps.IPLocate.XDBStatus())
+          family:=r.URL.Query().Get("family");if family!="ipv4"&&family!="ipv6"{writeError(r,w,http.StatusBadRequest,"无效地址族");return}
+          ctx,cancel:=context.WithTimeout(context.WithoutCancel(r.Context()),iplocate.RestoreTimeout());defer cancel()
+          if err:=deps.IPLocate.RestoreOfficial(ctx,family=="ipv6");err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return};writeJSON(w,http.StatusOK,deps.IPLocate.XDBStatus())
         })
         protect("GET /api/settings/geo/xdb/status",func(w http.ResponseWriter,r *http.Request){writeJSON(w,http.StatusOK,deps.IPLocate.XDBStatus())})
         protect("PUT /api/settings/geo/provider",func(w http.ResponseWriter,r *http.Request){
@@ -232,7 +235,8 @@ func NewRouter(deps Deps) http.Handler {
           writeJSON(w,http.StatusOK,deps.IPLocate.DatasetStatus())
         })
 		protect("POST /api/settings/geo/database/refresh",func(w http.ResponseWriter,r *http.Request){
-			result,err:=deps.IPLocate.RefreshDatabase(r.Context())
+			ctx,cancel:=context.WithTimeout(context.WithoutCancel(r.Context()),iplocate.RefreshTimeout());defer cancel()
+			result,err:=deps.IPLocate.RefreshDatabase(ctx)
 			if err!=nil{writeError(r,w,http.StatusBadRequest,err.Error());return}
 			writeJSON(w,http.StatusOK,result)
 		})

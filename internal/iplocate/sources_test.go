@@ -71,6 +71,9 @@ func TestSaveGitHubProxyPersistsNormalizedPrefix(t *testing.T) {
 	}
 	svc := New(config.Config{DataDir: t.TempDir()})
 	svc.SetSettings(settings.NewStore(conn))
+	if svc.GitHubProxy(ctx) != DefaultGitHubProxy {
+		t.Fatalf("unset proxy=%q", svc.GitHubProxy(ctx))
+	}
 	got, err := svc.SaveGitHubProxy(ctx, " gh-proxy.com/ ")
 	if err != nil || got != "https://gh-proxy.com" {
 		t.Fatalf("saved %q %v", got, err)
@@ -85,6 +88,10 @@ func TestSaveGitHubProxyPersistsNormalizedPrefix(t *testing.T) {
 	}
 	if _, err = svc.SaveGitHubProxy(ctx, "ftp://example.test"); err == nil {
 		t.Fatal("accepted unsupported scheme")
+	}
+	cleared, err := svc.SaveGitHubProxy(ctx, "")
+	if err != nil || cleared != "" || svc.GitHubProxy(ctx) != "" {
+		t.Fatalf("cleared proxy=%q %v", cleared, err)
 	}
 }
 

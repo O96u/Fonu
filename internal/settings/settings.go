@@ -150,6 +150,20 @@ func (s *Store) Get(ctx context.Context, key string) (string, error) {
 	return value, err
 }
 
+// GetPresent reports whether the key has been saved. A missing key is distinct
+// from an explicitly saved empty value.
+func (s *Store) GetPresent(ctx context.Context, key string) (string, bool, error) {
+	var value string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&value)
+	if err == sql.ErrNoRows {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return value, true, nil
+}
+
 func (s *Store) Set(ctx context.Context, key, value string) error {
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO settings(key, value) VALUES (?, ?)

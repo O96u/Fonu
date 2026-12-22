@@ -213,7 +213,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
  maintenanceFailed:=func(ctx context.Context,key,title string,err error){if err!=nil&&ctx.Err()!=context.Canceled{notifySvc.AlertResourceOnce(ctx,notify.EventMaintenanceFailure,title,"自动维护任务未完成，请查看系统日志。",key,"",key,6*time.Hour)}}
  firstGeoRefresh:=true
  	sched := scheduler.New(
-        scheduler.Job{Name:"geo_database",Interval:24*time.Hour,Timeout:8*time.Minute,RunErr:func(ctx context.Context)(err error){
+        scheduler.Job{Name:"geo_database",Interval:24*time.Hour,Timeout:14*time.Minute,RunErr:func(ctx context.Context)(err error){
           defer func(){maintenanceFailed(ctx,"geo_database","IP 数据更新失败",err)}()
           // Ensure loads the installed databases at startup; do not race it
           // with an unnecessary download on the scheduler's first invocation.

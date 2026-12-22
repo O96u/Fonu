@@ -11,6 +11,8 @@ const (
 	xdbGitHubRepo = "lionsoul2014/ip2region"
 	xdbGitHubRef  = "master"
 	xdbGitHubDir  = "data"
+	// DefaultGitHubProxy is used until the operator saves a different prefix.
+	DefaultGitHubProxy = "https://ghproxy.io"
 )
 
 // Public GitHub proxies change often. Keep more than one fallback, and skip

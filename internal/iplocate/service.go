@@ -48,7 +48,7 @@ type Service struct {
 }
 
 func New(cfg config.Config) *Service {
-	s:=&Service{cfg:cfg, client:&http.Client{Timeout:5*time.Minute}}
+	s:=&Service{cfg:cfg, client:newXDBHTTPClient()}
  s.loadRemoteDataset()
  return s
 }
@@ -91,16 +91,16 @@ func (s *Service) download(ctx context.Context,url,dest string,v6 bool) error {
 	req,err := http.NewRequestWithContext(ctx,http.MethodGet,url,nil)
 	if err!=nil {return err}
 	resp,err := s.client.Do(req)
-	if err!=nil {return err}
+	if err!=nil {return stallError(ctx,err)}
 	defer resp.Body.Close()
 	if resp.StatusCode!=http.StatusOK {return fmt.Errorf("database download HTTP %d",resp.StatusCode)}
 	f,err:=os.CreateTemp(filepath.Dir(dest),".xdb-*")
 	if err!=nil{return err}
 	tmp:=f.Name()
 	defer os.Remove(tmp)
-	n,err:=io.Copy(f,io.LimitReader(resp.Body,maxXDBBytes+1))
+	n,err:=copyWithStall(ctx,f,io.LimitReader(resp.Body,maxXDBBytes+1),xdbStallTimeout,resp.Body,resp.ContentLength,xdbSourceTimeout(v6))
 	closeErr:=f.Close()
-	if err!=nil{return err};if closeErr!=nil{return closeErr}
+	if err!=nil{return stallError(ctx,err)};if closeErr!=nil{return closeErr}
 	if n<1024*1024||n>maxXDBBytes{return fmt.Errorf("invalid database size: %d",n)}
 	if err:=xdb.VerifyFromFile(tmp);err!=nil{return err}
 	h,err:=xdb.LoadHeaderFromFile(tmp);if err!=nil{return err}
@@ -116,7 +116,7 @@ func (s *Service) Ready() bool {
 }
 func (s *Service) kickEnsure() {
 	s.ensureTry.Do(func(){go func(){
-		ctx,cancel:=context.WithTimeout(context.Background(),6*time.Minute);defer cancel()
+		ctx,cancel:=context.WithTimeout(context.Background(),14*time.Minute);defer cancel()
 		_ = s.Ensure(ctx)
 	}()})
 }
