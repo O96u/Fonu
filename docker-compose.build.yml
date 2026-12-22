@@ -23,6 +23,7 @@ services:
     environment:
       FONU_DATA_DIR: /data
       FONU_LISTEN: "${FONU_LISTEN:-:6893}"
+      FONU_ADMIN_IPV6: "${FONU_ADMIN_IPV6:-false}"
       FONU_TLS_CERT_FILE: "${FONU_TLS_CERT_FILE:-}"
       FONU_TLS_KEY_FILE: "${FONU_TLS_KEY_FILE:-}"
 

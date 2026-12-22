@@ -353,10 +353,21 @@ func (a *App) bootstrapGateway(ctx context.Context, proxySvc *service.ProxyServi
 }
 
 func (a *App) Run() error {
-	if a.server.TLSConfig != nil {
-		return a.server.ListenAndServeTLS("", "")
+	// Use the same explicit listener for HTTP and HTTPS. A generic TCP
+	// wildcard can also accept public IPv6 connections on dual-stack hosts.
+	ln, err := listenAdmin(a.cfg)
+	if err != nil {
+		return fmt.Errorf("listen on management address: %w", err)
 	}
-	return a.server.ListenAndServe()
+	defer ln.Close()
+	if a.cfg.AdminIPv6 {
+		a.logger.Warn("management IPv6 listening enabled; restrict access to trusted networks", "module", "SYSTEM", "listen", ln.Addr().String())
+	}
+	a.logger.Info("management listener ready", "module", "SYSTEM", "listen", ln.Addr().String(), "ipv6_enabled", a.cfg.AdminIPv6)
+	if a.server.TLSConfig != nil {
+		return a.server.ServeTLS(ln, "", "")
+	}
+	return a.server.Serve(ln)
 }
 
 func (a *App) Shutdown(ctx context.Context) error {

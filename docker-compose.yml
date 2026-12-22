@@ -15,6 +15,7 @@ services:
     environment:
       FONU_DATA_DIR: /data
       FONU_LISTEN: "${FONU_LISTEN:-:6893}"
+      FONU_ADMIN_IPV6: "${FONU_ADMIN_IPV6:-false}"
 
 volumes:
   fonu-data:

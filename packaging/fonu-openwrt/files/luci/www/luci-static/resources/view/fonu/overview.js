@@ -128,12 +128,19 @@ return view.extend({
 		// Both virtual fields map to the original UCI listen option. Either
 		// change writes the complete pair, preserving beta.3 compatibility.
 		var port = s.option(form.Value, '_listen_port', '管理后台端口', 'Fonu Web 管理后台使用的端口。');
-		var host = s.option(form.Value, '_listen_host', '管理监听地址', '0.0.0.0 表示监听所有地址，也支持指定 LAN IPv4 或 IPv6。请勿向公网开放。');
+		var host = s.option(form.Value, '_listen_host', '管理监听地址', '0.0.0.0 表示监听所有 IPv4 地址；开启下方 IPv6 选项后也支持 IPv6。请勿向公网开放。');
+		var adminIPv6 = s.option(form.Flag, 'admin_ipv6', '管理后台 IPv6 监听', '默认关闭。开启后管理后台可能直接暴露到公网 IPv6，仅在确有需要并已配置防火墙访问限制时开启。与反代入口 IPv6 无关。');
+		adminIPv6.default = '0';
+		adminIPv6.rmempty = false;
 		port.rmempty = host.rmempty = false;
 		port.cfgvalue = function(id) { return splitListen(m.data.get('fonu', id, 'listen') || ':6893').port; };
 		host.cfgvalue = function(id) { return splitListen(m.data.get('fonu', id, 'listen') || ':6893').host; };
 		port.validate = function(id, value) { return /^\d+$/.test(value) && +value >= 1 && +value <= 65535 ? true : '请输入 1–65535 的端口。'; };
-		host.validate = function(id, value) { return validHost(value) ? true : '请输入有效的 IPv4 或 IPv6 地址。'; };
+		host.validate = function(id, value) {
+			if (!validHost(value)) return '请输入有效的 IPv4 或 IPv6 地址。';
+			if (value.indexOf(':') >= 0 && adminIPv6.formvalue(id) !== '1') return '使用 IPv6 监听地址前请开启管理后台 IPv6 监听。';
+			return true;
+		};
 		port.write = host.write = function(id) {
 			var value = joinListen(host.formvalue(id), port.formvalue(id));
 			if (!validListen(value)) throw new Error('无效的监听地址或端口。');

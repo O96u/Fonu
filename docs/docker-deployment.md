@@ -22,6 +22,7 @@ services:
     environment:
       FONU_DATA_DIR: /data
       FONU_LISTEN: "${FONU_LISTEN:-:6893}"
+      FONU_ADMIN_IPV6: "${FONU_ADMIN_IPV6:-false}"
 
 volumes:
   fonu-data:
@@ -46,6 +47,8 @@ docker run -d \
   -e FONU_LISTEN=:6893 \
   muxui/fonu:latest
 ```
+
+管理后台默认仅监听 IPv4。确有需要时才设置 `FONU_ADMIN_IPV6=true` 并重建容器；公网 IPv6 可能直接访问管理后台，请先配置防火墙限制。反代入口的 IPv6 不受此开关影响。
 
 两种方式任选其一。访问 `http://<NAS-IP>:6893` 初始化管理员，反代端口在管理后台按服务配置。更新时保留原数据目录、卷、Compose 项目名及自定义配置，不执行 `docker compose down -v`。
 

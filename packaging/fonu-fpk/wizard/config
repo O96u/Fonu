@@ -21,6 +21,30 @@
       {
         "type": "tips",
         "helpText": "端口须在 1024–65535 范围内，修改后请重启应用。"
+      },
+      {
+        "type": "radio",
+        "field": "wizard_admin_ipv6",
+        "label": "管理后台 IPv6 监听",
+        "initValue": "keep",
+        "options": [
+          {
+            "label": "保持现有设置（未设置时默认关闭）",
+            "value": "keep"
+          },
+          {
+            "label": "关闭（推荐，仅 IPv4）",
+            "value": "false"
+          },
+          {
+            "label": "开启（允许 IPv6 访问管理后台）",
+            "value": "true"
+          }
+        ]
+      },
+      {
+        "type": "tips",
+        "helpText": "默认关闭。开启后，管理后台可能通过公网 IPv6 直接访问，存在服务暴露风险。仅在确有需要并配置防火墙访问限制后开启。此选项独立于反向代理入口的 IPv6 设置，修改后请重启应用。"
       }
     ]
   }

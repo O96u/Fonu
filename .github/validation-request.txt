@@ -1,1 +1,1 @@
-Verify retention across history, tails and streams, plus dated FRP session compatibility
+Validate management IPv6 opt-in, IPv4-only default and independent native gateway listeners

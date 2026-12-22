@@ -7,7 +7,7 @@ export TRIM_PKGVAR="$root/var" TRIM_PKGETC="$root/etc" TRIM_APPDEST="$root/targe
 export TRIM_APPNAME="fonu-ci-test-$$" TRIM_TEMP_LOGFILE="$root/install.log"
 export wizard_admin_username="test-admin" wizard_admin_password="test-password-123" wizard_admin_password_confirm="test-password-123"
 export wizard_admin_port=16893
-unset wizard_http_port wizard_https_port
+unset wizard_http_port wizard_https_port wizard_admin_ipv6
 mkdir -p "$TRIM_APPDEST/ui"
 printf '%s\n' '{".url":{"fonu.Application":{"port":"6893"}}}' > "$TRIM_APPDEST/ui/config"
 cmd="$(cd "$(dirname "${BASH_SOURCE[0]}")/../cmd" && pwd)"
@@ -23,6 +23,7 @@ test ! -e "$TRIM_PKGVAR/nginx"
 test ! -e "$TRIM_PKGVAR/cache"
 test "$(stat -c %a "$TRIM_PKGETC/fonu.env")" = 600
 test "$(stat -c %a "$TRIM_PKGVAR/admin.bootstrap")" = 600
+grep -q '^FONU_ADMIN_IPV6=false$' "$TRIM_PKGETC/fonu.env"
 grep -q '^FONU_ADMIN_PORT=16893$' "$TRIM_PKGETC/fonu.env"
 if grep -q '^FONU_PROXY_.*PORT=' "$TRIM_PKGETC/fonu.env"; then echo 'obsolete port options in new install' >&2; exit 1; fi
 if grep -q '^FONU_NGINX_.*PORT=' "$TRIM_PKGETC/fonu.env"; then echo 'legacy port key in new install' >&2; exit 1; fi
@@ -69,6 +70,17 @@ grep -q '^FONU_PROXY_HTTP_PORT=19080$' "$TRIM_PKGETC/fonu.env"
 grep -q '^FONU_PROXY_HTTPS_PORT=19443$' "$TRIM_PKGETC/fonu.env"
 grep -q '^export FONU_FRPC_BIN=/custom/frpc$' "$TRIM_PKGETC/fonu.env"
 grep -q '^# retained comment$' "$TRIM_PKGETC/fonu.env"
+# Explicit IPv6 opt-in is preserved on unrelated edits, and can be revoked.
+wizard_admin_ipv6=true bash "$cmd/config_callback"
+grep -q '^FONU_ADMIN_IPV6=true$' "$TRIM_PKGETC/fonu.env"
+wizard_admin_ipv6=keep bash "$cmd/config_callback"
+grep -q '^FONU_ADMIN_IPV6=true$' "$TRIM_PKGETC/fonu.env"
+wizard_admin_ipv6=false bash "$cmd/config_callback"
+grep -q '^FONU_ADMIN_IPV6=false$' "$TRIM_PKGETC/fonu.env"
+test "$(grep -c '^FONU_ADMIN_IPV6=' "$TRIM_PKGETC/fonu.env")" = 1
+before_ipv6="$(sha256sum "$TRIM_PKGETC/fonu.env")"
+if wizard_admin_ipv6=invalid bash "$cmd/config_callback"; then echo "invalid IPv6 selection accepted" >&2; exit 1; fi
+test "$before_ipv6" = "$(sha256sum "$TRIM_PKGETC/fonu.env")"
 # Verify one-time environment migration and preserve unrelated secrets.
 cp "$TRIM_PKGETC/fonu.env" "$root/native.env"
 printf '%s\n' 'FONU_ADMIN_PORT=16893' 'FONU_NGINX_HTTP_PORT=19080' 'FONU_NGINX_HTTPS_PORT=19443' 'FONU_NGINX_BIN=/obsolete' 'FONU_SESSION_SECRET=keep-me' > "$TRIM_PKGETC/fonu.env"

@@ -20,3 +20,22 @@ func TestNativeGatewayExplicitPorts(t *testing.T){
   if cfg.DefaultListenPort(false)!=tc.wantHTTP||cfg.DefaultListenPort(true)!=tc.wantHTTPS{t.Fatal("explicit proxy port settings ignored")}
  }
 }
+
+func TestAdminIPv6OptIn(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		want  bool
+	}{
+		{"", false},
+		{"false", false},
+		{"0", false},
+		{"invalid", false},
+		{"true", true},
+		{"1", true},
+	} {
+		t.Setenv("FONU_ADMIN_IPV6", tc.value)
+		if got := Load().AdminIPv6; got != tc.want {
+			t.Fatalf("FONU_ADMIN_IPV6=%q: got %v, want %v", tc.value, got, tc.want)
+		}
+	}
+}

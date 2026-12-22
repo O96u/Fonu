@@ -12,7 +12,7 @@ append_preserved_fonu_env() {
   local dest="$1"
   [ ! -f "$ENV_FILE" ] && return 0
   # Preserve all unrelated settings, comments and exports verbatim.
-  awk '!/^[[:space:]]*(export[[:space:]]+)?FONU_(ADMIN_PORT|LISTEN)=/' "$ENV_FILE" >>"$dest"
+  awk '!/^[[:space:]]*(export[[:space:]]+)?FONU_(ADMIN_PORT|ADMIN_IPV6|LISTEN)=/' "$ENV_FILE" >>"$dest"
 }
 
 if [ -f "$ENV_FILE" ]; then
@@ -23,6 +23,14 @@ if [ -f "$ENV_FILE" ]; then
 fi
 
 ADMIN_PORT="${wizard_admin_port:-${FONU_ADMIN_PORT:-6893}}"
+ADMIN_IPV6="${wizard_admin_ipv6:-keep}"
+case "$ADMIN_IPV6" in
+  keep) ADMIN_IPV6="${FONU_ADMIN_IPV6:-false}" ;;
+  true|false) ;;
+  *) echo "Invalid management IPv6 option" >&2; exit 1 ;;
+esac
+# Unknown historical values fail closed.
+case "$ADMIN_IPV6" in true|false) ;; *) ADMIN_IPV6=false ;; esac
 
 if ! valid_port "$ADMIN_PORT"; then
   echo "admin port must be an integer between 1024 and 65535" >"${TRIM_TEMP_LOGFILE:-/tmp/fonu-config.log}"
@@ -33,7 +41,7 @@ umask 077
 tmp="$(mktemp "${ENV_FILE}.XXXXXX")"
 trap 'rm -f -- "$tmp"' EXIT
 append_preserved_fonu_env "$tmp"
-printf 'FONU_ADMIN_PORT=%q\nFONU_LISTEN=%q\n' "$ADMIN_PORT" ":${ADMIN_PORT}" >>"$tmp"
+printf 'FONU_ADMIN_PORT=%q\nFONU_LISTEN=%q\nFONU_ADMIN_IPV6=%q\n' "$ADMIN_PORT" ":${ADMIN_PORT}" "$ADMIN_IPV6" >>"$tmp"
 mv -f -- "$tmp" "${ENV_FILE}"
 chmod 600 "${ENV_FILE}"
 

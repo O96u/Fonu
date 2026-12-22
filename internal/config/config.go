@@ -8,6 +8,7 @@ import (
 
 type Config struct {
 	ListenAddr            string
+	AdminIPv6             bool // independent of reverse-proxy listeners
 	TLSCertFile string
 	TLSKeyFile string
 	DataDir               string
@@ -24,8 +25,10 @@ func Load() Config {
 	if abs, err := filepath.Abs(dataDir); err == nil {
 		dataDir = abs
 	}
+	adminIPv6, _ := strconv.ParseBool(os.Getenv("FONU_ADMIN_IPV6"))
 	return Config{
 		ListenAddr:            envOr("FONU_LISTEN", ":6893"),
+		AdminIPv6:             adminIPv6,
 		TLSCertFile: os.Getenv("FONU_TLS_CERT_FILE"),
 		TLSKeyFile: os.Getenv("FONU_TLS_KEY_FILE"),
 		DataDir:               dataDir,

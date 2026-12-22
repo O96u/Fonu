@@ -129,6 +129,7 @@ services:
     environment:
       FONU_DATA_DIR: /data
       FONU_LISTEN: "${FONU_LISTEN:-:6893}"
+      FONU_ADMIN_IPV6: "${FONU_ADMIN_IPV6:-false}"
 
 volumes:
   fonu-data:
@@ -154,6 +155,8 @@ docker run -d \
   muxui/fonu:latest
 ```
 
+管理后台默认仅监听 IPv4。确有需要时才设置 `FONU_ADMIN_IPV6=true` 并重建容器；公网 IPv6 可能直接访问管理后台，请先配置防火墙限制。反代入口的 IPv6 不受此开关影响。
+
 两种方式任选其一。访问 `http://<NAS-IP>:6893` 初始化管理员，反代端口在管理后台按服务配置。更新时保留原数据目录、卷、Compose 项目名及自定义配置，不执行 `docker compose down -v`。
 
 加密密钥由程序自动生成并持久化。旧实例如曾显式设置密钥，升级时继续使用原值以免已有加密凭据无法解密。
@@ -164,7 +167,8 @@ docker run -d \
 
 | 变量 | 说明 |
 | --- | --- |
-| `FONU_LISTEN` | 管理后台监听地址，默认 `:6893` |
+| `FONU_LISTEN` | 管理后台监听地址，默认 `:6893`（仅 IPv4） |
+| `FONU_ADMIN_IPV6` | 默认 `false`；设为 `true` 才允许管理后台监听 IPv6。开启可能直接暴露公网管理服务，请配置防火墙访问限制。与反代 IPv6 独立。 |
 | `FONU_DATA_DIR` | 数据目录，Docker 默认 `/data` |
 | `FONU_TLS_CERT_FILE` / `FONU_TLS_KEY_FILE` | 管理后台 HTTPS 证书链及私钥路径 |
 
