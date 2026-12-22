@@ -1,5 +1,11 @@
 # Changelog
 
+## [v3.0.4-beta.6]
+
+- [完整发布说明](docs/releases/v3.0.4-beta.6.md)
+- 修复 IPv6 官方库因下载超时失败，默认 GitHub 代理改为 `https://ghproxy.io/`。
+- 数据库状态显示当前库文件大小，关于页增加 PicHost 推广。
+
 ## [v3.0.4-beta.5]
 
 - [完整发布说明](docs/releases/v3.0.4-beta.5.md)
