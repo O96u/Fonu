@@ -1,5 +1,11 @@
 # Changelog
 
+## [v3.0.4-beta.5]
+
+- [完整发布说明](docs/releases/v3.0.4-beta.5.md)
+- 官方 IP 库更新不再使用已失效的 ghfast.top，改为依次尝试 GitHub、已保存代理和备用下载源。
+- 系统设置 → 数据管理 → 数据库状态增加 GitHub 代理弹窗，留空表示不使用自定义代理。
+
 ## [v3.0.4-beta.4]
 
 - [完整发布说明](docs/releases/v3.0.4-beta.4.md)
