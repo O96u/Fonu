@@ -38,7 +38,7 @@
     <tr><td width="120" align="center">仪表盘</td><td>IPv4/IPv6、访问与安全分析、服务状态、CPU 和内存监控</td></tr>
     <tr><td width="120" align="center">DDNS</td><td>多域名、多记录、自动同步 IPv4/IPv6；支持阿里云、Cloudflare、DNSPod、腾讯云、火山引擎、华为云、百度云、DNSHE</td></tr>
     <tr><td width="120" align="center">证书管理</td><td>ACME 申请、导入、自动续签、本地与 SSH/SFTP 部署</td></tr>
-    <tr><td width="120" align="center">反向代理</td><td>HTTP/HTTPS、多域名、多端口、服务分组、发现服务、访问控制、流量统计</td></tr>
+    <tr><td width="120" align="center">反向代理</td><td>HTTP/HTTPS、多域名、多端口、服务分组、发现服务、路径访问限制、访问控制、流量统计</td></tr>
     <tr><td width="120" align="center">WAF 防护</td><td>独立工作区：Coraza + OWASP CRS、命名规则组与服务绑定、防护等级、请求体策略、临时封禁、IP / 地域访问控制及安全事件（地域限制独立于 WAF 模式）</td></tr>
     <tr><td width="120" align="center">内网穿透</td><td>FRP Web 网关、TCP/UDP 隧道、连接诊断</td></tr>
     <tr><td width="120" align="center">日志中心</td><td>系统、访问、WAF、FRP 日志，实时查看、筛选和导出</td></tr>

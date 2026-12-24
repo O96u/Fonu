@@ -56,6 +56,7 @@ func newProxy(target *url.URL,engine *Engine,onDecision func(*http.Request,Decis
    pr.Out.Header.Set("X-Real-Proto",scheme);pr.Out.Header.Set("X-Forwarded-Port",port)
   },
   ErrorHandler:func(w http.ResponseWriter,r *http.Request,err error){
+   if errors.Is(err,errPathAccessDenied){rejectPath(w,r);return}
    var blocked *responseBlocked
    if errors.As(err,&blocked){writeGatewayError(w,r,blocked.status,"response blocked by WAF");return}
    var tooLarge *http.MaxBytesError

@@ -23,7 +23,7 @@
         </template>
       </div>
     </div>
-    <div class="service-target"><span :title="rule.upstream">{{ rule.upstream }}</span><small v-if="summary" :title="summary.listen">{{summary.listen}}</small><small v-else>{{ rule.listen_port }} · {{ rule.https_enabled?'HTTPS':'HTTP' }} · {{ rule.listen_ipv4?'IPv4':'' }}{{ rule.listen_ipv4&&rule.listen_ipv6?'/':'' }}{{ rule.listen_ipv6?'IPv6':'' }}</small></div>
+    <div class="service-target"><span :title="rule.upstream">{{ rule.upstream }}</span><small v-if="!summary&&rule.security?.path_access?.enabled" :title="rule.security.path_access.rules?.map(r=>r.path).join(' · ')">路径限制：{{rule.security.path_access.rules?.map(r=>r.path).join(' · ')}}</small><small v-if="summary" :title="summary.listen">{{summary.listen}}</small><small v-else>{{ rule.listen_port }} · {{ rule.https_enabled?'HTTPS':'HTTP' }} · {{ rule.listen_ipv4?'IPv4':'' }}{{ rule.listen_ipv4&&rule.listen_ipv6?'/':'' }}{{ rule.listen_ipv6?'IPv6':'' }}</small></div>
     <button type="button" class="service-visitors" :title="summary?'各独立规则近期访问 IP 数相加，非全局去重':'近期访问 IP 数（非实时 TCP 连接数）'" @click="summary?emit('expand'):emit('detail')"><n-icon :component="PeopleOutline"/><span v-if="card">近期 IP</span><span>{{ traffic?.connections??'—' }}</span></button>
     <ProxyCardTraffic v-if="card" class="service-card-traffic" :upload-rate="traffic?.upload_rate" :download-rate="traffic?.download_rate" :upload-total="traffic?.upload_total" :download-total="traffic?.download_total"/>
     <div v-if="!card" class="service-rate"><span>↑ {{ traffic?formatRate(traffic.upload_rate):'—' }}</span><span>↓ {{ traffic?formatRate(traffic.download_rate):'—' }}</span></div>
@@ -57,7 +57,7 @@ const props=defineProps<{rule:ProxyRule;name:string;hosts:string[];tags:string[]
 const emit=defineEmits<{expand:[];detail:[];edit:[];duplicate:[];delete:[];toggle:[value:boolean];assign:[id:number];'copy-link':[url:string]}>()
 const visibleTags=computed(()=>props.tags.slice(0,props.card?3:2))
 function securityLabel(tag:string){return ({Auth:"认证",CN:"大陆 IP",IP:"IP 控制",Limit:"限流"} as Record<string,string>)[tag]||tag}
-function tagTone(tag:string){return tag==="WAF 拦截"?"protect":tag==="WAF 仅检测"?"access":tag==="WAF 关闭"||tag==="WAF 未确认"||tag==="服务停用"?"more":tag==="Auth"?"auth":tag==="CN"||tag==="IP"?"access":tag==="Limit"?"traffic":"protect"}
+function tagTone(tag:string){return tag==="WAF 拦截"?"protect":tag==="WAF 仅检测"?"access":tag==="WAF 关闭"||tag==="WAF 未确认"||tag==="服务停用"?"more":tag==="Auth"?"auth":tag==="CN"||tag==="IP"||tag==="路径限制"?"access":tag==="Limit"?"traffic":"protect"}
 const menu=computed<DropdownOption[]>(()=>[{label:'移至未分组',key:'group:0',disabled:props.groupId===0},...props.groups.map(g=>({label:'移至 '+g.name,key:'group:'+g.id,disabled:g.id===props.groupId})),...(props.summary?[]:[{type:'divider' as const,key:'divider'},{label:()=>h('span',{style:{color:'var(--fonu-error)'}},'删除规则'),key:'delete'}])])
 function selectAction(key:string|number){if(key==='delete')emit('delete');else if(String(key).startsWith('group:'))emit('assign',Number(String(key).slice(6)))}
 </script>

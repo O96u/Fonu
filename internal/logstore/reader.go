@@ -138,7 +138,7 @@ func AccessEndpointFilter(endpoints []AccessEndpoint) LineFilter {
 	}
 }
 
-func ValidPolicyReason(reason string)bool{switch reason{case "invalid_ip","ip_blacklist","china_only","region_unknown","region_policy","ip_whitelist":return true};return false}
+func ValidPolicyReason(reason string)bool{switch reason{case "invalid_ip","ip_blacklist","china_only","region_unknown","region_policy","ip_whitelist","path_access":return true};return false}
 func parseAccess(line string) (AccessEntry, bool) {
 	line, ua := peelTrailingQuotedUserAgent(strings.TrimSpace(line))
  var diag *GatewayDiagnostic

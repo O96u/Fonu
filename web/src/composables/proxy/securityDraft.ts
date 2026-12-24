@@ -1,5 +1,8 @@
-import type {WAFMode,WhitelistWAFMode,ProxyRule,ProxySecurityPayload,RegionPolicy} from '../../api/types'
+import type {WAFMode,WhitelistWAFMode,ProxyRule,ProxySecurityPayload,RegionPolicy,PathAccessRule} from '../../api/types'
 export const defaultSecurityForm = () => ({
+  path_access_enabled: false,
+  path_access_rules: [{path:'',match:'prefix'}] as PathAccessRule[],
+  path_root_redirect: false,
   waf_mode: 'inherit' as WAFMode,
   waf_profile_id: '',
   frequent_access_threshold: 0,
@@ -35,6 +38,9 @@ export type ProxySecurityDraft = ReturnType<typeof defaultSecurityForm>
 export function loadSecurityDraft(form:ProxySecurityDraft,rule?: ProxyRule | null) {
   Object.assign(form,defaultSecurityForm())
   const sec = rule?.security ?? {}
+  form.path_access_enabled=sec.path_access?.enabled??false
+  form.path_access_rules=sec.path_access?.rules?.length?sec.path_access.rules.map(r=>({...r})):[{path:'',match:'prefix'}]
+  form.path_root_redirect=sec.path_access?.root_redirect??false
   form.ip_blacklist_text = (sec.ip_blacklist ?? []).join('\n')
   form.ip_blacklist_mode = (sec.ip_blacklist?.length ?? 0) > 0
   form.ip_whitelist_text = (sec.ip_whitelist ?? []).join('\n')
@@ -67,6 +73,9 @@ export function loadSecurityDraft(form:ProxySecurityDraft,rule?: ProxyRule | nul
 
 export function buildSecurityPayload(form:ProxySecurityDraft) {
   const payload: ProxySecurityPayload = {
+    path_access: form.path_access_enabled
+      ? {enabled:true,rules:form.path_access_rules.map(r=>({...r,path:r.path.trim()})),root_redirect:form.path_root_redirect}
+      : {enabled:false},
     ip_blacklist_text: form.ip_blacklist_mode ? form.ip_blacklist_text : '',
     ip_whitelist_text: form.ip_whitelist_text,
     ip_whitelist_mode: form.ip_whitelist_mode,

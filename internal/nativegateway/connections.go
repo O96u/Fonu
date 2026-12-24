@@ -34,6 +34,15 @@ func(t *trackedListener)CloseAll(){
  _=t.Listener.Close()
  for _,c:=range conns{_ = c.Close()}
 }
+// CloseConnections revokes already accepted connections without closing
+// the listening socket. A newly restrictive snapshot may not leave an old
+// unrestricted WebSocket/tunnel or streaming response alive.
+func(t *trackedListener)CloseConnections(){
+ t.mu.Lock()
+ conns:=make([]*trackedConn,0,len(t.conns));for c:=range t.conns{conns=append(conns,c)}
+ t.mu.Unlock()
+ for _,c:=range conns{_ = c.Close()}
+}
 func(t *trackedListener)Count()int{t.mu.Lock();defer t.mu.Unlock();return len(t.conns)}
 
 type bufferedConn struct{net.Conn;reader *bufio.Reader}

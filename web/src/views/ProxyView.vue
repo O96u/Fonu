@@ -721,6 +721,7 @@ function entryGroupTraffic(group: ProxyEntryGroup) {
 const activeSecurityFeatures = computed(() => {
   const tags: string[] = []
   tags.push(wafModeLabel(resolveWAFMode(form.waf_mode,globalWAFMode.value)))
+  if (form.path_access_enabled) tags.push('路径限制')
   if (form.ip_blacklist_mode) tags.push('黑名单')
   if (form.ip_whitelist_mode||form.ip_whitelist_text.trim()) tags.push('白名单')
   if (form.china_only||form.region_policy.mode==='china') tags.push('大陆 IP')
@@ -763,6 +764,7 @@ function securityFeatureLabels(rule: ProxyRule): string[] {
   if (sec.ip_whitelist_mode||sec.ip_whitelist?.length) tags.push('白名单')
   if (sec.china_only||sec.region_policy?.mode==='china') tags.push('大陆 IP')
   if (sec.region_policy?.mode==='allow'||sec.region_policy?.mode==='deny')tags.push('省市限制')
+  if(sec.path_access?.enabled)tags.push('路径限制')
   if (sec.basic_auth?.enabled) tags.push('Auth')
   if (sec.rate_limit?.enabled) tags.push('限流')
   if (sec.conn_limit?.enabled) tags.push('连接限制')
@@ -1158,29 +1160,31 @@ function listenLabel(rule: ProxyRule): string {
 
 function hostAccessUrl(rule: ProxyRule, hostPart: string): string {
   const scheme = rule.https_enabled ? 'https' : 'http'
+  const path = rule.security?.path_access?.enabled ? (rule.security.path_access.rules?.[0]?.path||'') : ''
   const hasExplicitPort = hostPart.startsWith('[')
     ? /]:\d+$/.test(hostPart)
     : /^[^:[\]]+:\d+$/.test(hostPart)
   if (hasExplicitPort) {
-    return `${scheme}://${hostPart}`
+    return `${scheme}://${hostPart}${path}`
   }
 
   const defaultPort = rule.https_enabled ? 443 : 80
   if (rule.listen_port !== defaultPort) {
-    return `${scheme}://${hostPart}:${rule.listen_port}`
+    return `${scheme}://${hostPart}:${rule.listen_port}${path}`
   }
-  return `${scheme}://${hostPart}`
+  return `${scheme}://${hostPart}${path}`
 }
 
 function hostAccessUrlWithoutListenPort(rule: ProxyRule, hostPart: string): string {
   const scheme = rule.https_enabled ? 'https' : 'http'
+  const path = rule.security?.path_access?.enabled ? (rule.security.path_access.rules?.[0]?.path||'') : ''
   const hasExplicitPort = hostPart.startsWith('[')
     ? /]:\d+$/.test(hostPart)
     : /^[^:[\]]+:\d+$/.test(hostPart)
   if (hasExplicitPort) {
-    return `${scheme}://${hostPart}`
+    return `${scheme}://${hostPart}${path}`
   }
-  return `${scheme}://${hostPart}`
+  return `${scheme}://${hostPart}${path}`
 }
 
 async function copyAccessUrl(url: string) {
@@ -1646,6 +1650,7 @@ function applySecurityPreset() {
 function securityTags(rule: ProxyRule): string[] {
   const sec = rule.security ?? {}
   const tags: string[] = [rule.enabled?wafModeLabel(resolveWAFMode(sec.waf_mode,globalWAFMode.value)):'服务停用']
+  if(sec.path_access?.enabled)tags.push('路径限制')
   if (sec.basic_auth?.enabled) tags.push('Auth')
   if ((sec.ip_blacklist?.length ?? 0) > 0 || sec.ip_whitelist_mode || sec.ip_whitelist?.length) tags.push('IP')
   if (sec.china_only||sec.region_policy?.mode==='china') tags.push('CN')
@@ -1663,6 +1668,11 @@ function buildPayload(): ProxySavePayload {
   }
   if (!form.listen_ipv4 && !form.listen_ipv6) {
     throw new Error('至少需要启用 IPv4 或 IPv6 监听')
+  }
+  if(form.path_access_enabled){
+    const paths=form.path_access_rules
+    if(!paths.length||paths.some(r=>!r.path.trim().startsWith('/')||(r.match==='prefix'&&r.path.trim()==='/'))){formTab.value='basic';throw new Error('请填写有效的允许路径，根路径前缀请使用全部路径模式')}
+    if(form.path_root_redirect&&paths[0]?.path.trim()==='/'){formTab.value='basic';throw new Error('根路径跳转需要非根路径作为第一条允许路径')}
   }
   if(form.basic_auth_enabled&&(!editing.value?.security?.basic_auth?.has_password||hosts.length>1)&&!form.basic_auth_password.trim())throw new Error('启用访问认证的新增规则需要设置独立密码')
   const upstream = validateUpstreamInput(form.upstream)

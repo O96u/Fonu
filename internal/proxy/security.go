@@ -27,6 +27,7 @@ type ConnLimitConfig struct {
 }
 
 type SecurityConfig struct {
+ PathAccess *PathAccessConfig `json:"path_access,omitempty"`
  WAFMode string `json:"waf_mode,omitempty"`
  WAFProfileID string `json:"waf_profile_id,omitempty"`
  WAFLargeBodyPaths []string `json:"waf_large_body_paths,omitempty"`
@@ -53,6 +54,7 @@ type SecurityConfig struct {
 }
 
 type SecurityInput struct {
+ PathAccess *PathAccessConfig
  WAFMode *string
  WAFProfileID *string
  WAFLargeBodyPaths *[]string
@@ -207,6 +209,7 @@ func (c SecurityConfig) WhitelistEnabled() bool {
 
 func MergeSecurity(current SecurityConfig, in SecurityInput) (SecurityConfig, error) {
 	out := current.Normalize()
+ if in.PathAccess!=nil{v:=*in.PathAccess;v.Rules=append([]PathAccessRule(nil),v.Rules...);out.PathAccess=&v}
  if in.FrequentAccessThreshold!=nil{out.FrequentAccessThreshold=*in.FrequentAccessThreshold}
  if in.WAFMode!=nil{out.WAFMode=*in.WAFMode}
  if in.WAFProfileID!=nil{out.WAFProfileID=*in.WAFProfileID}
@@ -296,6 +299,7 @@ func ValidateRequestProtection(cfg SecurityConfig) error {
 
 func ValidateSecurity(cfg SecurityConfig) error {
 	cfg = cfg.Normalize()
+ if err:=cfg.PathAccess.Validate();err!=nil{return err}
  if n:=cfg.FrequentAccessThreshold;n != -1 && n != 0 && (n<10||n>10000){return fmt.Errorf("高频访问提醒阈值无效（继承、关闭或 10-10000 次）")}
  if cfg.RegionPolicy!=nil {if err:=ValidateRegionPolicy(*cfg.RegionPolicy,true);err!=nil{return err}}
  if err:=ValidateWAFMode(cfg.WAFMode,true);err!=nil{return err}

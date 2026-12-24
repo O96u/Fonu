@@ -33,7 +33,10 @@ export interface WAFRuleFile {name:string;group:number;size:number;locked:boolea
 export interface WAFProfileState {config:WAFProfiles;revision:string;can_rollback:boolean;files:WAFRuleFile[];crs_version:string;compatibility_issues?:string[]}
 export interface WAFBan {service_id:number;ip:string;until:string}
 export interface RegionPolicy {mode:"inherit"|"off"|"china"|"allow"|"deny";regions?:{province:string;city?:string;district?:string;isp?:string}[]}
+export interface PathAccessRule {path:string;match:"prefix"|"exact"}
+export interface PathAccessConfig {enabled:boolean;rules?:PathAccessRule[];root_redirect?:boolean}
 export interface ProxySecurityConfig {
+  path_access?: PathAccessConfig
   region_policy?: RegionPolicy
   waf_mode?: WAFMode
   waf_profile_id?: string
@@ -101,6 +104,7 @@ export interface ProxyClientConn {
 }
 
 export interface ProxySecurityPayload {
+  path_access?: PathAccessConfig
   region_policy?: RegionPolicy
   waf_mode?: WAFMode
   waf_profile_id?: string

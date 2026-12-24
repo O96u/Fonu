@@ -22,6 +22,7 @@
 | [服务图标](service-icons.md) | 自动识别与缓存 |
 | [IP 数据与地域访问控制](ip-geolocation.md) | 数据源协议、区县及运营商策略 |
 | [IP 白名单与 WAF](waf-whitelist.md) | 白名单语义及访问控制 |
+| [代理范围与路径访问限制](proxy-path-access.md) | 共用端口应用的路径隔离与配置示例 |
 | [WAF 诊断](waf-diagnostics.md) | CRS、防护策略与事件排查 |
 | [访问日志与统计](access-logging.md) | 实时日志、保留周期与分析 |
 

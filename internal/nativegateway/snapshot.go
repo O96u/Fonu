@@ -62,7 +62,7 @@ type Compatibility struct{
  WAFBlock int `json:"waf_block"`
 }
 type ListenerKey struct{Network string;Port int}
-type route struct{handler http.Handler;cert *tls.Certificate;minTLS uint16;redirect bool}
+type route struct{handler http.Handler;cert *tls.Certificate;minTLS uint16;redirect bool;pathAccess *proxy.PathAccessConfig;ruleID int64}
 type listener struct{secure bool;routes map[string]route}
 type Snapshot struct {
  listeners map[ListenerKey]*listener
@@ -137,6 +137,10 @@ func resolvedIP(r *http.Request,trusted prefixes,header string)netip.Addr{
  return current
 }
 var sensitivePath=regexp.MustCompile("(?i)(^|/)[.](env([./]|$)|git(/|$)|svn(/|$))")
+func rejectPath(w http.ResponseWriter,r *http.Request){
+ if rw,ok:=w.(*accessResponse);ok{rw.policyReason="path_access"}
+ writeGatewayError(w,r,http.StatusForbidden,"path access denied")
+}
 func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,china prefixes,next http.Handler,limits *requestLimits)(http.Handler,error){
  sec:=rule.Security.Normalize()
  if err:=proxy.ValidateSecurity(sec);err!=nil{return nil,err}
@@ -163,6 +167,11 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
   if sec.SafeHeaders{w.Header().Set("Referrer-Policy","strict-origin-when-cross-origin")}
   if rule.HTTPSEnabled&&sec.SecurityHeaders{w.Header().Set("Strict-Transport-Security","max-age=31536000; includeSubDomains");w.Header().Set("X-Frame-Options","SAMEORIGIN")}
   if reason:=accessPolicy.rejection(ip);reason!=""{if rw,ok:=w.(*accessResponse);ok{rw.policyReason=reason};writeGatewayError(w,r,403,"forbidden");return}
+  redirectPath:=""
+  if cfg:=sec.PathAccess;cfg!=nil&&cfg.Enabled{
+   if !validPathRequest(r)||(!cfg.Allows(r.URL.Path)&&cfg.Redirect(r.URL.Path,r.Method)==""){rejectPath(w,r);return}
+   redirectPath=cfg.Redirect(r.URL.Path,r.Method)
+  }
   if sec.BlockSensitivePaths&&sensitivePath.MatchString(r.URL.Path){writeGatewayError(w,r,403,"forbidden");return}
   if len(sec.AllowedMethods)>0{
    permitted:=false;for _,m:=range sec.AllowedMethods{if r.Method==m{permitted=true;break}}
@@ -191,6 +200,16 @@ func policy(rule proxy.Rule,opts CompileOptions,globalDeny,globalAllow,trusted,c
   if mode!=""{if m:=metricsFor(req);m!=nil{m.whitelistRequests.Add(1)}}
   _,port,_:=net.SplitHostPort(r.RemoteAddr);req.RemoteAddr=net.JoinHostPort(ip.String(),port)
   for _,h:=range []string{"Forwarded","X-Forwarded-For","X-Forwarded-Host","X-Forwarded-Proto","X-Forwarded-Port","X-Real-IP","X-Real-Proto","CF-Connecting-IP","True-Client-IP"}{req.Header.Del(h)}
+  if redirectPath!=""{
+   dest:=url.URL{Path:redirectPath,RawQuery:r.URL.RawQuery}
+   http.Redirect(w,r,dest.String(),http.StatusTemporaryRedirect);return
+  }
+  if sec.PathAccess!=nil&&sec.PathAccess.Enabled{
+   stripPathOverrideHeaders(req.Header,false)
+   req.Trailer=nil
+   req.Header.Del("Trailer")
+   req=withApprovedPath(req)
+  }
   next.ServeHTTP(w,req)
  }),nil
 }
@@ -269,6 +288,12 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
   policyHash:=fmt.Sprintf("%x",sha256.Sum256([]byte(wafEngineKey(Block,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,profile))))
   onDecision:=func(req *http.Request,d Decision){d.ProfileID=profile.ID;d.ProfileName=profile.Name;d.PolicyRevision=policyHash;captureWAFTrace(req,rr.ID,&d);if bans!=nil&&shouldCountWAFBan(d,profile.DetectOnlyRules...){d.AutoBanned=bans.record(req,time.Now())};if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}}
   transport:=snap.transport(opts.Transport,skipVerify)
+  if cfg:=r.Security.PathAccess;cfg!=nil&&cfg.Enabled{
+   // Snapshot owns its policy copy, including the slice, independently of
+   // future edits and the transport and redirect handlers share that copy.
+   cloned:=*cfg;cloned.Rules=append([]proxy.PathAccessRule(nil),cfg.Rules...);r.Security.PathAccess=&cloned
+   transport=pathAccessTransport{next:transport,cfg:&cloned,scheme:target.Scheme,host:target.Host}
+  }
   // Preserve in-flight admission counters across configuration publication.
   var admission *wafAdmission
   if selected!=nil{
@@ -313,7 +338,7 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
      original:=sink;serviceID,threshold:=r.ID,r.Security.FrequentAccessThreshold
      sink=func(entry logstore.AccessEntry){entry.NotifyServiceID=serviceID;entry.NotifyFrequentThreshold=threshold;original(entry)}
     }
-    l.routes[host]=route{accessHandler(handler,host,ep.Port,target.Host,func(req *http.Request)netip.Addr{return resolvedIP(req,tr,opts.TrustedHeader)},sink,opts.OnBytes),cert,min,r.HTTPRedirect};report.Routes++
+    l.routes[host]=route{accessHandler(handler,host,ep.Port,target.Host,func(req *http.Request)netip.Addr{return resolvedIP(req,tr,opts.TrustedHeader)},sink,opts.OnBytes),cert,min,r.HTTPRedirect,r.Security.PathAccess,r.ID};report.Routes++
     if ep.Port<1024&&!low[ep.Port]{low[ep.Port]=true;report.LowPorts=append(report.LowPorts,ep.Port)}
    }
   }
@@ -341,6 +366,10 @@ func(s *Snapshot)Handler(key ListenerKey)http.Handler{
   host=strings.ToLower(strings.TrimSuffix(host,"."))
   rt,ok:=l.routes[host];if !ok{s.unrouted(w,r,key.Port,host,http.NotFound);return}
   if l.secure&&(r.TLS==nil||!strings.EqualFold(r.TLS.ServerName,host)||r.TLS.Version<rt.minTLS){s.unrouted(w,r,key.Port,host,func(w http.ResponseWriter,r *http.Request){http.Error(w,"misdirected request",421)});return}
+  // Preserve the server-local OPTIONS * behavior for unrestricted rules.
+  // Restricted rules must go through the path policy instead of net/http's
+  // automatic general OPTIONS handler.
+  if r.Method=="OPTIONS"&&r.RequestURI=="*"&&(rt.pathAccess==nil||!rt.pathAccess.Enabled){w.Header().Set("Content-Length","0");w.WriteHeader(http.StatusOK);return}
   // A request may have captured this snapshot just before publication of
   // its replacement. Close any connections it returns to the retired pool.
   defer func(){if s.retired.Load(){s.closeIdle()}}()
@@ -370,6 +399,10 @@ func(s *Snapshot)RedirectHandler(key ListenerKey)http.Handler{
   if h,p,err:=net.SplitHostPort(host);err==nil{if p!=strconv.Itoa(key.Port){http.NotFound(w,r);return};host=h}
   host=strings.ToLower(strings.TrimSuffix(host,"."))
   rt,ok:=l.routes[host];if !ok{http.NotFound(w,r);return}
+  if cfg:=rt.pathAccess;cfg!=nil&&cfg.Enabled{
+   if !validPathRequest(r)||(!cfg.Allows(r.URL.Path)&&cfg.Redirect(r.URL.Path,r.Method)==""){rejectPath(w,r);return}
+  }
+  if r.Method=="OPTIONS"&&r.RequestURI=="*"&&(rt.pathAccess==nil||!rt.pathAccess.Enabled){w.Header().Set("Content-Length","0");w.WriteHeader(http.StatusOK);return}
   if !rt.redirect{http.Error(w,"HTTPS required",400);return}
   if r.Method=="CONNECT"||r.URL.IsAbs()||r.URL.Opaque!=""{http.Error(w,"bad request",400);return}
   target:=url.URL{Scheme:"https",Host:net.JoinHostPort(host,strconv.Itoa(key.Port)),Path:r.URL.Path,RawPath:r.URL.RawPath,RawQuery:r.URL.RawQuery}

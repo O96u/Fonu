@@ -107,7 +107,7 @@ func(m *ListenerManager)Prepare(candidate *Snapshot)(commit,abort func(),err err
    s:=m.active.Load();if s==nil{writeGatewayError(w,r,503,"gateway not ready");return}
    s.Handler(k).ServeHTTP(w,r)
   })))
-  server:=&http.Server{Handler:handler,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:64*1024}
+  server:=&http.Server{Handler:handler,DisableGeneralOptionsHandler:true,ReadHeaderTimeout:10*time.Second,IdleTimeout:90*time.Second,MaxHeaderBytes:64*1024}
   if l.secure{
    server.TLSConfig=&tls.Config{MinVersion:tls.VersionTLS12,GetConfigForClient:func(hello *tls.ClientHelloInfo)(*tls.Config,error){
     s:=m.active.Load();if s==nil{return nil,fmt.Errorf("gateway not ready")}
@@ -116,7 +116,7 @@ func(m *ListenerManager)Prepare(candidate *Snapshot)(commit,abort func(),err err
    }}
   }
   managed:=&managedListener{server:server,ln:&trackedListener{Listener:ln,conns:map[*trackedConn]struct{}{}},secure:l.secure,done:make(chan struct{})}
-  if l.secure{managed.plain=&http.Server{Handler:m.metrics.wrap(m.guard(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){s:=m.active.Load();if s==nil{writeGatewayError(w,r,503,"gateway not ready");return};s.RedirectHandler(k).ServeHTTP(w,r)}))),ReadHeaderTimeout:5*time.Second,IdleTimeout:10*time.Second,MaxHeaderBytes:16*1024}}
+  if l.secure{managed.plain=&http.Server{Handler:m.metrics.wrap(m.guard(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){s:=m.active.Load();if s==nil{writeGatewayError(w,r,503,"gateway not ready");return};s.RedirectHandler(k).ServeHTTP(w,r)}))),ReadHeaderTimeout:5*time.Second,IdleTimeout:10*time.Second,MaxHeaderBytes:16*1024,DisableGeneralOptionsHandler:true}}
   staged[k]=managed
  }
  var once sync.Once
@@ -125,7 +125,12 @@ func(m *ListenerManager)Prepare(candidate *Snapshot)(commit,abort func(),err err
  // Only a successful publication may clear active temporary bans.
  for id,b:=range candidate.bans{b.clearWhitelist(candidate.whitelistPolicies[id])}
  previous:=m.active.Swap(candidate);m.revision++;m.publishedAt=time.Now()
- if previous!=candidate{previous.retire()}
+ if previous!=candidate{
+  previous.retire()
+  // A restricted scope takes effect for already connected clients as
+  // well as new requests. Do not leave an old hijacked stream alive.
+  for k,s:=range m.servers{if pathScopeRevoked(previous,candidate,k){s.ln.CloseConnections()}}
+ }
  for k,s:=range staged{
   m.servers[k]=s
   go func(s *managedListener){

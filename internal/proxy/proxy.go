@@ -281,9 +281,9 @@ func (s *Store) Create(ctx context.Context, in CreateInput) (Rule, error) {
 	}
 
 	res, err := s.querier().ExecContext(ctx, `
-		INSERT INTO proxy_rules(entry_id, upstream, listen_port, listen_ipv4, listen_ipv6, https_enabled, http_redirect, enabled, name, sort_order, security_json, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-	`, entryID, upstream, in.ListenPort, boolInt(in.ListenIPv4), boolInt(in.ListenIPv6), boolInt(in.HTTPSEnabled), boolInt(in.HTTPRedirect), boolInt(in.Enabled), name, sortOrder, securityJSON)
+		INSERT INTO proxy_rules(entry_id, upstream, listen_port, listen_ipv4, listen_ipv6, https_enabled, http_redirect, enabled, legacy_config_mode, name, sort_order, security_json, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+	`, entryID, upstream, in.ListenPort, boolInt(in.ListenIPv4), boolInt(in.ListenIPv6), boolInt(in.HTTPSEnabled), boolInt(in.HTTPRedirect), boolInt(in.Enabled), pathGuardMode("auto", security), name, sortOrder, securityJSON)
 	if err != nil {
 		return Rule{}, err
 	}
@@ -395,6 +395,10 @@ func (s *Store) Update(ctx context.Context, id int64, in UpdateInput) (Rule, err
 			return Rule{}, err
 		}
 	}
+	// A genuine legacy manual rule must never be converted just by enabling path scope.
+	if current.LegacyConfigMode == "custom" && security.PathAccess != nil && security.PathAccess.Enabled {
+		return Rule{}, fmt.Errorf("历史手动规则必须先转换，才能启用路径访问限制")
+	}
 	securityJSON, err := security.ToJSON()
 	if err != nil {
 		return Rule{}, err
@@ -413,9 +417,9 @@ func (s *Store) Update(ctx context.Context, id int64, in UpdateInput) (Rule, err
 
 	_, err = s.querier().ExecContext(ctx, `
 		UPDATE proxy_rules
-		SET entry_id = ?, upstream = ?, listen_port = ?, listen_ipv4 = ?, listen_ipv6 = ?, https_enabled = ?, http_redirect = ?, enabled = ?, name = ?, security_json = ?, updated_at = datetime('now')
+		SET entry_id = ?, upstream = ?, listen_port = ?, listen_ipv4 = ?, listen_ipv6 = ?, https_enabled = ?, http_redirect = ?, enabled = ?, legacy_config_mode = ?, name = ?, security_json = ?, updated_at = datetime('now')
 		WHERE id = ?
-	`, entryID, upstream, listenPort, boolInt(listenIPv4), boolInt(listenIPv6), boolInt(httpsEnabled), boolInt(httpRedirect), boolInt(enabled), name, securityJSON, id)
+	`, entryID, upstream, listenPort, boolInt(listenIPv4), boolInt(listenIPv6), boolInt(httpsEnabled), boolInt(httpRedirect), boolInt(enabled), pathGuardMode(current.LegacyConfigMode, security), name, securityJSON, id)
 	if err != nil {
 		return Rule{}, err
 	}
@@ -685,10 +689,32 @@ func scanRule(row rowScanner) (Rule, error) {
 	if err != nil {
 		return Rule{}, err
 	}
+	// The persisted "custom" marker deliberately prevents pre-path-scope
+	// versions from publishing this rule. Only a valid restricted policy
+	// may interpret that marker as a native rule in this version.
+	if security.PathAccess != nil && security.PathAccess.Enabled {
+		if legacyConfigMode != "custom" {
+			return Rule{}, fmt.Errorf("路径访问限制缺少降级保护标记")
+		}
+		if err := security.PathAccess.Validate(); err != nil {
+			return Rule{}, err
+		}
+		rule.LegacyConfigMode = "auto"
+	}
 	rule.Security = security
 	rule.CreatedAt = parseTime(createdAt)
 	rule.UpdatedAt = parseTime(updatedAt)
 	return rule, nil
+}
+
+// Earlier v3 binaries already fail closed on "custom" rules. Persist
+// that marker atomically with the security JSON so a downgrade cannot
+// silently ignore the path access policy.
+func pathGuardMode(mode string, security SecurityConfig) string {
+	if security.PathAccess != nil && security.PathAccess.Enabled {
+		return "custom"
+	}
+	return mode
 }
 
 func parseTime(v string) time.Time {
