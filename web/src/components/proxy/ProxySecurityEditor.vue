@@ -34,18 +34,29 @@
                     <div v-if="resolveWAFMode(form.waf_mode,globalMode)!=='off'" class="security-option"><div class="security-option__text"><div class="security-option__label">防护规则组 <FieldHelp title="防护规则组" description="定义检测等级、异常评分、请求体检测及攻击防护规则。"/></div><div v-if="activeProfile" class="security-option__hint">拦截 PL{{activeProfile.paranoia}} · 检测 PL{{activeProfile.detection_paranoia||activeProfile.paranoia}} · 入站阈值 {{activeProfile.inbound_threshold}} · 检测 {{formatBody(activeProfile.body_limit_kib)}} · {{activeProfile.overflow==='partial'?'部分检测':'超限拒绝（拦截模式）'}}{{activeProfile.http_policy?' · HTTP 策略兼容':''}}{{activeProfile.detect_only_rules?.length?' · '+activeProfile.detect_only_rules.length+' 条仅检测':''}}{{activeProfile.response_inspection?' · 响应检测（有限范围）':''}}</div></div><n-select class="waf-policy-select" aria-label="防护规则组" :value="form.waf_profile_id" :options="profileOptions" :loading="profilesLoading" @update:value="emit('patch',{waf_profile_id:$event as string})"/></div>
                     <div class="security-option"><div class="security-option__text"><div class="security-option__label">网关请求体大小上限 <FieldHelp title="网关请求体大小上限" description="独立于 WAF，限制整个请求体（包括文件与表单）。超限返回 413。可在反代服务的请求防护中修改。"/></div><div class="security-option__hint">在反代服务的请求防护中修改</div></div><span>{{formatGatewayLimit(form.max_body_mb||50)}}{{form.max_body_mb?'':'（默认）'}}</span></div><p v-if="profilesError" class="security-option__hint">{{profilesError}} <n-button text type="primary" @click="loadProfiles">重试</n-button></p>
                     <details v-if="resolveWAFMode(form.waf_mode,globalMode)!=='off'" class="waf-advanced" :open="advancedOpen" @toggle="onAdvancedToggle"><summary>高级兼容与误拦截处理 <small>{{form.waf_exceptions.length}} 条例外</small></summary><p class="security-option__hint">正常情况下无需配置。只有确认正常业务被误拦截，或上传受限时才调整。</p>
-                    <div class="waf-event-suggestions"><strong>当前服务的应用兼容排查</strong><n-select size="small" v-model:value="compatApp" :options="compatApps" aria-label="选择应用兼容策略"/><p class="security-option__hint">{{compatHints[compatApp]}}</p><div v-if="compatApp==='media'||compatApp==='analytics'||compatApp==='comment'"><n-button v-for="id in compatRuleIDs" :key="id" size="small" :disabled="form.waf_exceptions.length>=16||!exceptionRuleOptions.some(o=>o.value===String(id))" @click="addCompatDraft(id)">配置规则 {{id}}</n-button></div><p class="security-option__hint">可沿用通用规则组。这里只提供排查提示和例外草稿，不是已验证的应用兼容规则包；不会自动放行。</p></div><n-form-item><template #label>大文件上传路径 <FieldHelp title="大文件上传路径" description="每行一个精确路径，禁止根路径和通配符。请求体上限及默认超限行为由规则组决定。仅指定 POST、PUT、PATCH 路径可在前缀检测后流式转发，后续内容未检测；原有请求大小限制继续生效。"/></template>
+                    <div class="waf-event-suggestions"><strong>当前服务的应用兼容排查</strong><n-select size="small" v-model:value="compatApp" :options="compatApps" aria-label="选择应用兼容策略"/><p class="security-option__hint">{{compatHints[compatApp]}}</p><template v-if="compatApp==='media'||compatApp==='movie'">
+                      <ProxyDraftInput v-model:value="compatPath" :label="compatApp==='media'?'已核实的 API 前缀':'已核实的接口路径'" :placeholder="compatApp==='media'?'/应用名/api/v1/业务模块（填写真实英文路径）':'精确接口路径，不含查询串'"/>
+                      <ProxyDraftInput v-if="compatApp==='movie'" v-model:value="compatField" label="实际参数名" placeholder="已核实的参数名，不填参数值"/>
+                      <n-button size="small" @click="addScopedDraft">{{compatApp==='media'?'生成路径仅检测草稿':'生成两条字段例外草稿'}}</n-button>
+                    </template>
+                    <n-button v-for="item in fieldTemplates" :key="item.id" size="small" :disabled="form.waf_exceptions.length>=16||!availableRule(item.id)" @click="appendException({exact:true,path:item.path,method:'POST',rule_id:String(item.id),variable:'ARGS',field:item.field})">{{item.id}} · {{item.field}}</n-button>
+                    <p class="security-option__hint">仅生成当前服务的草稿。请核对实际业务，保存后生效。字段例外会跳过指定字段的对应规则检测。</p></div><n-form-item><template #label>大文件上传路径 <FieldHelp title="大文件上传路径" description="每行一个精确路径，禁止根路径和通配符。请求体上限及默认超限行为由规则组决定。仅指定 POST、PUT、PATCH 路径可在前缀检测后流式转发，后续内容未检测；原有请求大小限制继续生效。"/></template>
                       <ProxyDraftInput type="textarea" :rows="2" :value="form.waf_large_body_paths_text" @update:value="emit('patch',{waf_large_body_paths_text:$event})" placeholder="/api/upload"/>
                     </n-form-item>
                     <div class="security-option__hint">仅在需要时配置，超限后续内容不经 WAF 检测。</div>
                     <div class="waf-exception-head"><strong>规则例外（{{form.waf_exceptions.length}} / 16） <FieldHelp title="规则例外（Rule Exclusions）" description="精确到当前服务、请求方法、路径和规则 ID；优先选择检测变量及字段名，留空变量才排除整条规则。字段必须是实际名称，不是脱敏占位符。其余防护、访问控制及请求体限制继续生效。"/></strong><n-button size="small" :disabled="form.waf_exceptions.length>=16" @click="addException">添加例外</n-button></div><p v-if="!form.waf_exceptions.length" class="security-option__hint">暂无例外，正常情况下保持为空。</p><div v-if="eventRuleIds?.length" class="waf-event-suggestions"><p class="security-option__hint">来自所选事件的规则编号。先核对日志的命中变量、实际字段和真实业务路径；优先排除单个字段，其次指定变量，最后才考虑整条规则。脱敏路径不可直接作为例外；填写从可信应用核实的实际路径，并保留请求方法限制。930130 优先核查 REQUEST_FILENAME，911100 优先核查 REQUEST_METHOD。不会自动保存或关闭防护。</p><n-button v-for="id in eventRuleIds" :key="id" size="small" :disabled="form.waf_exceptions.length>=16||!eventDraft(id)" @click="useEventRule(id)">生成 {{id}} 草稿</n-button><p class="security-option__hint">仅当规则仍启用且命中方法、变量可确认时生成；路径或字段隐藏、目标不唯一时，请核实后手动添加。</p></div>
                     <div v-for="(entry,index) in form.waf_exceptions" :key="index" class="waf-exception-row">
+                      <template v-if="entry.path.endsWith('/**') && entry.rule_id==='930130' && entry.method==='GET' && entry.variable==='REQUEST_FILENAME'">
+                       <p class="security-option__hint" style="grid-column:1/-1;overflow-wrap:anywhere">GET · {{entry.path}} · 930130 仅检测。规则仍记录命中，计入检测分，不计入拦截分。请删除后重新添加以调整范围。</p>
+                      </template>
+                      <template v-else>
                       <n-form-item label="精确路径"><ProxyDraftInput :value="entry.path" label="例外路径" placeholder="/api/example" @update:value="patchException(index,'path',$event)"/></n-form-item>
                       <n-form-item label="请求方法"><n-select aria-label="例外请求方法" :value="entry.method||''" :options="exceptionMethods" @update:value="patchException(index,'method',$event)"/></n-form-item>
                       <n-form-item label="规则 ID"><n-select filterable aria-label="例外规则 ID" :value="entry.rule_id||null" :options="exceptionRuleOptions" placeholder="搜索规则 ID 或文件" @update:value="patchException(index,'rule_id',$event||'')"/></n-form-item>
                       <n-form-item label="排除变量"><n-select :value="entry.variable||''" :options="exceptionVariableOptions(entry.rule_id,entry.variable)" @update:value="changeExceptionVariable(index,$event)" aria-label="例外变量"/></n-form-item>
                       <n-form-item v-if="fieldVariables.includes(entry.variable||'')" :label="entry.exact?'字段名（必填）':'字段名（留空为整个变量）'"><ProxyDraftInput :value="entry.field||''" label="例外字段名" placeholder="实际字段名" @update:value="patchException(index,'field',$event)"/></n-form-item>
                       <p class="security-option__hint" style="grid-column:1/-1">范围：当前服务 · {{entry.method||'全部请求方法（范围较宽）'}} · {{entry.path||'待填写精确路径'}} · 规则 {{entry.rule_id||'待选择'}} · {{entry.variable||'整条规则（范围较宽）'}}{{entry.field?':'+entry.field:''}}。其他规则继续生效。</p>
+                      </template>
                       <n-button size="small" type="error" quaternary @click="removeException(index)">删除</n-button>
                     </div>
                     </details>
@@ -279,22 +290,45 @@ function useEventRule(id:number){
  if(!entry){message.warning('无法确认命中方法、变量或规则状态，请手动核实后添加例外');return}
  appendException(entry)
 }
-const compatApp=ref('media')
-const compatApps=[{label:'fnOS / 飞牛影视 / Emby',value:'media'},{label:'Umami',value:'analytics'},{label:'Twikoo',value:'comment'},{label:'WebDAV / Nextcloud',value:'webdav'},{label:'Vaultwarden / REST API',value:'rest'},{label:'图床 / 文件上传',value:'upload'}]
+const compatApp=ref(props.eventRuleIds?.includes(930120)?'movie':props.eventRuleIds?.includes(932260)?'comment':props.eventPath==='/api/send'?'analytics':'media')
+const compatPath=ref(''),compatField=ref('')
+watch(compatApp,()=>{compatPath.value='';compatField.value=''})
+const compatApps=[{label:'fnOS / 飞牛影视 / 飞牛音乐',value:'media'},{label:'MoviePilot',value:'movie'},{label:'Umami',value:'analytics'},{label:'Twikoo',value:'comment'},{label:'WebDAV / Nextcloud',value:'webdav'},{label:'Vaultwarden / REST API',value:'rest'},{label:'图床 / 文件上传',value:'upload'}]
 const compatHints:Record<string,string>={
- media:'先核实 930130 的真实媒体接口路径；PUT、DELETE、PATCH 优先使用均衡规则组。不要整体排除文件包含规则。',
+ media:'仅适用于已确认误报的 GET 接口。填入至少三级、含 /api/ 的前缀。下级无点号的常规路径命中 930130 只记录，单独命中将放行。请尽量缩小范围。',
+ movie:'核实 GET 请求中同时触发 930120 和 931100 的同一个参数。每条可能计 5 分，单独处理一条仍可能被拦截。只在业务已校验目标地址及文件范围后使用。',
  analytics:'核对统计上报和查询接口中的实际 URL、path 或 JSON 字段；不要放行整个 /api/send。',
  comment:'核对评论 API 中真正触发规则的文本字段；保留 SQL 注入及 XSS 检测。',
  webdav:'使用独立 WebDAV 规则组兼容扩展方法、内容类型和请求头；仅为明确的上传路径配置超限处理。',
- rest:'使用均衡规则组兼容常规 PUT、PATCH、DELETE；扩展 HTTP 方法须根据应用实际需要配置。',
+ rest:'若 GET 命中 931100，请先核实实际 URL 参数和服务端用途，保留其他字段检测。仅在 911100 命中时排查方法限制。',
  upload:'为独立规则组选择合适的请求体检测上限，或明确配置精确上传路径。不要整体关闭请求体检查。'
 }
-const compatRuleIDs=computed(()=>compatApp.value==='media'?[930130]:compatApp.value==='analytics'?[931100,932235,932260]:compatApp.value==='comment'?[932260]:[])
-function addCompatDraft(id:number){
- if(props.form.waf_exceptions.length>=16)return
- const variable=id===930130?'REQUEST_FILENAME':'ARGS'
- if(!exceptionVariableOptions(String(id)).some(o=>o.value===variable)){message.warning('当前规则不支持推荐变量，请核对日志后手动配置');return}
- appendException({path:'',method:id===930130?'GET':compatApp.value==='comment'?'POST':'',rule_id:String(id),variable,field:'',exact:variable==='ARGS'})
+const fieldTemplates=computed(()=>compatApp.value==='analytics'?[
+ {id:932235,path:'/api/send',field:'json.payload.url'},
+ {id:931100,path:'/api/send',field:'json.payload.referrer'}
+]:compatApp.value==='comment'?[{id:932260,path:'/',field:'json.url'}]:[])
+function availableRule(id:number){return exceptionRuleOptions.value.some(o=>o.value===String(id))}
+function addScopedDraft(){
+ const media=compatApp.value==='media'
+ const path=compatPath.value.trim(),field=compatField.value.trim()
+ if(!/^[/][A-Za-z0-9_./-]{1,255}$/.test(path)||path.includes('//')||path.split('/').some(p=>p==='.'||p==='..')){
+  message.warning('请填写有效的真实业务路径，不含查询、编码或通配符');return
+ }
+ if(media){
+  if(!availableRule(930130)||activeProfile.value?.detect_only_rules?.includes(930130)){message.warning('请使用启用 930130 且未将其设为规则组仅检测的策略');return}
+  if(!path.includes('/api/')||path.split('/').length<4||path.endsWith('/')||path.includes('/.')||path.length>253){message.warning('请输入至少三级、包含 /api/ 的业务前缀，末尾不加斜杠');return}
+  if(props.form.waf_exceptions.length>=16){message.warning('当前服务例外已满');return}
+  appendException({path:path+'/**',method:'GET',rule_id:'930130',variable:'REQUEST_FILENAME'})
+  return
+ }
+ if(!/^[A-Za-z0-9_.$-]{1,64}$/.test(field)){message.warning('需要已核实的真实参数名');return}
+ const ids=[930120,931100]
+ if(!ids.every(availableRule)){message.warning('请核对两条规则是否已启用');return}
+ const old=props.form.waf_exceptions
+ const entries=ids.map(id=>({exact:true,path,method:'GET',rule_id:String(id),variable:'ARGS',field}))
+  .filter(e=>!old.some(o=>o.rule_id===e.rule_id&&o.path.trim()===path&&o.method==='GET'&&o.variable==='ARGS'&&o.field?.trim()===field))
+ if(!entries.length||old.length+entries.length>16){message.warning('已有相同草稿或剩余例外名额不足');return}
+ emit('patch',{waf_exceptions:[...old,...entries]})
 }
 function onAdvancedToggle(event:Event){advancedOpen.value=(event.target as HTMLDetailsElement).open}
 const profiles=ref<WAFProfileState|null>(null),profilesLoading=ref(false),profilesError=ref('')
