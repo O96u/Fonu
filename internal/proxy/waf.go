@@ -27,7 +27,16 @@ func ValidateWAFExceptions(exceptions []WAFException)error{
  if len(exceptions)>16{return fmt.Errorf("每个服务最多配置 16 条 WAF 规则例外")}
  seen:=map[WAFException]bool{}
  for _,e:=range exceptions{
-  if !wafPathPattern.MatchString(e.Path)||strings.Contains(e.Path,"//")||path.Clean(e.Path)!=strings.TrimSuffix(e.Path,"/")&&e.Path!="/"{
+  literal:=e.Path
+  // A terminal /** is reserved for score-only media routes. Older
+  // releases reject this syntax instead of widening it to an exclusion.
+  if prefix,ok:=strings.CutSuffix(e.Path,"/**");ok{
+   if e.RuleID!=930130||e.Method!="GET"||e.Variable!="REQUEST_FILENAME"||e.Field!=""||e.Exact||!strings.Contains(prefix,"/api/")||strings.Count(prefix,"/")<3||strings.HasSuffix(prefix,"/")||strings.Contains(prefix,"/.")||!CanonicalAccessPath(prefix)||len(e.Path)>256{
+    return fmt.Errorf("路径仅检测限 GET 930130 REQUEST_FILENAME，需至少三级且包含 /api/ 的业务路径，末尾为 /**")
+   }
+   literal=prefix
+  }
+  if !wafPathPattern.MatchString(literal)||strings.Contains(literal,"//")||path.Clean(literal)!=strings.TrimSuffix(literal,"/")&&literal!="/"{
    return fmt.Errorf("WAF 例外必须是无查询参数、无编码的精确路径")
   }
   if e.Exact&&(e.Method==""||e.Variable==""||e.Field==""){return fmt.Errorf("精确例外必须指定请求方法、变量和字段")}
