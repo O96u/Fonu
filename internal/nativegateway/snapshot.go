@@ -25,6 +25,7 @@ import (
 // Compile builds an immutable candidate without opening sockets or contacting
 // upstreams. An incompatible configuration never yields an activatable snapshot.
 type CompileOptions struct {
+ IgnoreLocalTelemetry bool
  GlobalBlacklist,GlobalWhitelist,Trusted,China []string
  GlobalWhitelistWAF string
  GlobalRegion proxy.RegionPolicy
@@ -226,6 +227,7 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
  if e1!=nil||e2!=nil||e3!=nil||e4!=nil{issue(proxy.Rule{},"global_policy","全局 IP 策略或中国 IP 库格式无效")}
  snap.accessSink=opts.OnAccess
  snap.accessClient=func(req *http.Request)netip.Addr{return resolvedIP(req,tr,opts.TrustedHeader)}
+ if opts.IgnoreLocalTelemetry{snap.accessClient=logClient(tr,opts.TrustedHeader)}
  if len(tr)>0&&opts.TrustedHeader!="X-Forwarded-For"&&opts.TrustedHeader!="X-Real-IP"&&opts.TrustedHeader!="CF-Connecting-IP"{issue(proxy.Rule{},"trusted_header","不支持的可信代理请求头")}
  low:=map[int]bool{}
  engines:=snap.engines
@@ -338,7 +340,7 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
      original:=sink;serviceID,threshold:=r.ID,r.Security.FrequentAccessThreshold
      sink=func(entry logstore.AccessEntry){entry.NotifyServiceID=serviceID;entry.NotifyFrequentThreshold=threshold;original(entry)}
     }
-    l.routes[host]=route{accessHandler(handler,host,ep.Port,target.Host,func(req *http.Request)netip.Addr{return resolvedIP(req,tr,opts.TrustedHeader)},sink,opts.OnBytes),cert,min,r.HTTPRedirect,r.Security.PathAccess,r.ID};report.Routes++
+    l.routes[host]=route{accessHandler(handler,host,ep.Port,target.Host,snap.accessClient,sink,opts.OnBytes),cert,min,r.HTTPRedirect,r.Security.PathAccess,r.ID};report.Routes++
     if ep.Port<1024&&!low[ep.Port]{low[ep.Port]=true;report.LowPorts=append(report.LowPorts,ep.Port)}
    }
   }
