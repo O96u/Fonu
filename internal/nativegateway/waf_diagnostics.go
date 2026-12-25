@@ -14,7 +14,7 @@ import (
  "github.com/fonu/fonu/internal/waflog"
 )
 
-// Coraza v3.8.1 exposes the transaction collections via its plugin interface.
+// Coraza v3.9.0 exposes the transaction collections via its plugin interface.
 // Read the aggregate produced by CRS; do not infer scores from rule severities.
 func transactionInt(tx types.Transaction,key string)(int,bool){
  state,ok:=tx.(interface{Variables() plugintypes.TransactionVariables})
@@ -53,7 +53,14 @@ func collectDiagnostics(tx types.Transaction,d *Decision){
   for _,match:=range m.MatchedDatas(){
    if match==nil||len(detail.Targets)>=4{continue}
    target:=waflog.Target{Variable:match.Variable().Name(),Field:safeTargetField(match.Variable().Name(),match.Key())}
-   if target.Field=="[已隐藏]"{target.Tag=waflog.HiddenTag(match.Key())}
+   // Store.Record scopes each opaque tag to the service and variable.
+   // Never include queries, matched values or unredacted paths in logs.
+   if target.Variable=="REQUEST_FILENAME"{
+    if state,ok:=tx.(interface{Variables() plugintypes.TransactionVariables});ok{
+     path,_,_:=strings.Cut(state.Variables().RequestURIRaw().Get(),"?")
+     target.Tag=waflog.HiddenTag(path)
+    }
+   }else if target.Field=="[已隐藏]"{target.Tag=waflog.HiddenTag(match.Key())}
    duplicate:=false;for _,old:=range detail.Targets{if old==target{duplicate=true;break}}
    if !duplicate{detail.Targets=append(detail.Targets,target)}
   }
