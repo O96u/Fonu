@@ -127,28 +127,28 @@ func(w *accessResponse)Hijack()(net.Conn,*bufio.ReadWriter,error){
  return &countedSocket{Conn:c,response:w},b,nil
 }
 type wafTraceKey struct{}
-type wafTrace struct{requestID string;inspected,hit,thresholdHit,wouldBlock,scoreKnown bool;serviceID int64;failure,resource string;queueMicros,inspectionMicros int64}
+type wafTrace struct{local,retain bool;requestID string;inspected,hit,thresholdHit,wouldBlock,scoreKnown bool;serviceID int64;failure,resource string;queueMicros,inspectionMicros int64}
 func markGatewayFailure(r *http.Request,failure,resource string){
  if r==nil{return}
  if trace,_:=r.Context().Value(wafTraceKey{}).(*wafTrace);trace!=nil{trace.failure=failure;trace.resource=resource}
 }
 func captureWAFTrace(r *http.Request,serviceID int64,d *Decision){
  trace,_:=r.Context().Value(wafTraceKey{}).(*wafTrace);if trace==nil{return}
- trace.inspected=true;trace.serviceID=serviceID
+ trace.retain=trace.retain||d.Partial||d.Status!=0;trace.inspected=true;trace.serviceID=serviceID
  trace.hit=len(d.RuleIDs)>0||(d.Partial&&d.WouldBlock!=nil&&*d.WouldBlock)
  trace.wouldBlock=d.WouldBlock!=nil&&*d.WouldBlock&&!d.Whitelisted
  trace.scoreKnown=d.ThresholdReached!=nil;trace.thresholdHit=trace.scoreKnown&&*d.ThresholdReached
  if trace.hit{if trace.requestID==""{trace.requestID=newCorrelationID()};d.RequestID=trace.requestID}
 }
 func accessHandler(next http.Handler,host string,port int,upstream string,client func(*http.Request)netip.Addr,sink func(logstore.AccessEntry),observer ByteObserver)http.Handler{
- if sink==nil&&observer==nil{return next}
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   start:=time.Now()
   trace:=&wafTrace{}
   r=r.WithContext(context.WithValue(r.Context(),wafTraceKey{},trace))
   ip:=client(r).String()
+  local:=trace.local
   var observe func(int64,int64)
-  if observer!=nil{observe=func(up,down int64){observer(host,port,ip,up,down)};observe(0,0)}
+  if !local&&observer!=nil{observe=func(up,down int64){observer(host,port,ip,up,down)};observe(0,0)}
   rw:=&accessResponse{ResponseWriter:w,observe:observe}
   var body *countedBody
   if r.Body!=nil&&r.Body!=http.NoBody{body=&countedBody{ReadCloser:r.Body,observe:observe};r.Body=body}
@@ -156,6 +156,7 @@ func accessHandler(next http.Handler,host string,port int,upstream string,client
    // Do not log query strings, auth headers, cookies or bodies.
    status:=rw.status;if status==0{status=499}
    if sink==nil{return}
+   if local&&!trace.retain&&status<400&&trace.failure==""&&trace.queueMicros==0&&rw.policyReason==""{return}
    up:=rw.wsUp.Load();if body!=nil{up+=body.n.Load()}
    var gateway *logstore.GatewayDiagnostic
    if trace.failure!=""||trace.queueMicros>0{
@@ -166,4 +167,17 @@ func accessHandler(next http.Handler,host string,port int,upstream string,client
   }()
   next.ServeHTTP(rw,r)
  })
+}
+
+
+// Classify only for telemetry. An unresolved trusted proxy (missing,
+// malformed or all-trusted chain) must remain visible in logs.
+func logClient(trusted prefixes, header string) func(*http.Request) netip.Addr {
+ return func(r *http.Request) netip.Addr {
+  ip := resolvedIP(r, trusted, header).Unmap()
+  if trace, _ := r.Context().Value(wafTraceKey{}).(*wafTrace); trace != nil {
+   trace.local = (ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast()) && !trusted.contains(ip)
+  }
+  return ip
+ }
 }
