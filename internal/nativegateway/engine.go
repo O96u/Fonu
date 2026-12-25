@@ -20,6 +20,7 @@ import (
  "github.com/jcchavezs/mergefs"
  "github.com/corazawaf/coraza/v3"
  "github.com/corazawaf/coraza/v3/types"
+ "github.com/corazawaf/coraza/v3/experimental/plugins/plugintypes"
  "github.com/fonu/fonu/internal/proxy"
  "github.com/fonu/fonu/internal/waflog"
 )
@@ -87,6 +88,7 @@ type Engine struct {
  largePaths map[string]bool
  bodyLimit int
  profile proxy.WAFProfile
+ mediaPrefixes []string
 }
 func NewEngine(mode Mode)(*Engine,error){return newEngine(mode,nil)}
 func newEngine(mode Mode,exceptions []proxy.WAFException)(*Engine,error){return newConfiguredEngine(mode,exceptions,nil)}
@@ -99,6 +101,16 @@ func newProfileEngine(mode Mode,exceptions []proxy.WAFException,paths []string,p
  limit:=profile.BodyLimitKiB*1024
  e:=&Engine{mode:mode,slots:make(chan struct{},16),largePaths:map[string]bool{},bodyLimit:limit,profile:profile}
  for _,p:=range paths{e.largePaths[p]=true}
+ for _,ex:=range exceptions{
+  if prefix,ok:=strings.CutSuffix(ex.Path,"**");ok{e.mediaPrefixes=append(e.mediaPrefixes,prefix)}
+ }
+ if len(e.mediaPrefixes)>0{
+  info,ok:=catalogRuleInfo(930130)
+  if CRSVersion!="4.32.0"||!ok||!info.ScoreOnlyCompatible||len(info.Targets)!=1||info.Targets[0]!="REQUEST_FILENAME"{return nil,fmt.Errorf("当前 CRS 不支持路径仅检测")}
+  for _,id:=range profile.DetectOnlyRules{if id==930130{return nil,fmt.Errorf("请先取消规则组的 930130 全局仅检测，再使用路径仅检测")}}
+  // One transaction-local adjustment even if several prefixes overlap.
+  profileRules+="\nSecRuleUpdateActionById 930130 \"setvar:'tx.inbound_anomaly_score_pl1=-%{tx.fonu_media_delta}',setvar:'tx.fonu_observed_score=+%{tx.fonu_media_delta}'\"\n"
+ }
  if mode==Off{return e,nil}
  ruleEngine:="DetectionOnly"
  if mode==Block{ruleEngine="On"}
@@ -158,6 +170,13 @@ func(e *Engine) inspect(r *http.Request,response *responseInspection,admissions 
  }
  tx.ProcessConnection(peer,clientPort,local,localPort)
  tx.ProcessURI(r.URL.RequestURI(),r.Method,r.Proto)
+ if len(e.mediaPrefixes)>0{
+  if state,ok:=tx.(interface{Variables() plugintypes.TransactionVariables});ok{
+   delta:="0"
+   if e.mediaRoute(r){delta="5"} // Audited CRS 4.32 PL1 critical increment.
+   state.Variables().TX().Set("fonu_media_delta",[]string{delta})
+  }
+ }
  tx.SetServerName(r.Host)
  tx.AddRequestHeader("Host",r.Host)
  for k,vs:=range r.Header{for _,v:=range vs{tx.AddRequestHeader(k,v)}}
@@ -244,6 +263,7 @@ func(e *Engines)Get(mode Mode)(*Engine,error){
 func exceptionDirectives(exceptions []proxy.WAFException)string{
  var b strings.Builder
  for i,e:=range exceptions{
+  if strings.HasSuffix(e.Path,"/**"){continue} // Never remove a score-only target.
   literal:=strings.ReplaceAll(e.Path,".","[.]")
   action:=fmt.Sprintf("ruleRemoveById=%d",e.RuleID)
   if e.Variable!=""{action=fmt.Sprintf("ruleRemoveTargetById=%d;%s",e.RuleID,e.Variable);if e.Field!=""{action+=":"+e.Field}}
@@ -266,4 +286,14 @@ func interruptionReason(id int) string {
  case id>=100000&&id<200000:return "custom_rule"
  default:return "rule_interruption"
  }
+}
+
+// Only literal API descendants qualify. Dot files, extensions, encoded
+// routes, ambiguous paths and alternate methods keep normal scoring.
+func (e *Engine) mediaRoute(r *http.Request) bool {
+ if r.Method!="GET"||!validPathRequest(r)||strings.Contains(r.URL.EscapedPath(),"%"){return false}
+ for _,prefix:=range e.mediaPrefixes{
+  if tail,ok:=strings.CutPrefix(r.URL.Path,prefix);ok&&tail!=""&&!strings.Contains(tail,"."){return true}
+ }
+ return false
 }
