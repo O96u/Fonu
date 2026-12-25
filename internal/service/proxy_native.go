@@ -49,6 +49,7 @@ func(s *ProxyService) compileNativeWith(rules []proxy.Rule,certs []certresolve.C
  if s.live!=nil{compile=s.live.Compile}
  regionCIDRs:=s.regionCompiler(opts)
  candidate,report:=compile(rules,nativegateway.CompileOptions{
+  IgnoreLocalTelemetry:true,
   GlobalRegion:opts.GlobalRegion,RegionCIDRs:regionCIDRs,
   OnDecision:func(rule proxy.Rule,r *http.Request,d nativegateway.Decision){nativegateway.RuleEventSink(events)(rule,r,d);if events!=nil&&s.notify!=nil&&d.Status!=0&&!d.Whitelisted{ip,_,_:=net.SplitHostPort(r.RemoteAddr);s.notify.ObserveWAF(r.Context(),rule.ID,rule.Name,ip,d.Reason,true,d.AutoBanned)}},OnAccess:onAccess,OnBytes:func(host string,port int,ip string,up,down int64){if events!=nil&&s.nativeBytes!=nil{s.nativeBytes(host,port,ip,up,down)}},
   WAFDefaultMode:mode,WAFProfiles:profiles,
