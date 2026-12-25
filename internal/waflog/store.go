@@ -22,6 +22,7 @@ const queueSize=1024
 type Target struct {Tag string `json:"tag,omitempty"`;Variable string `json:"variable"`;Field string `json:"field,omitempty"`}
 type Match struct {RuleID int `json:"rule_id"`;Name string `json:"name"`;Targets []Target `json:"targets,omitempty"`}
 type Event struct {
+ sequence uint64
  ID int64 `json:"id"`
  Time time.Time `json:"time"`
  ServiceID int64 `json:"service_id"`
@@ -66,7 +67,8 @@ type Store struct{
  queue chan Event
  dropped atomic.Uint64
  writeMu sync.Mutex
- clearedAt atomic.Int64
+ sequence atomic.Uint64
+ clearedThrough uint64 // guarded by writeMu
  partial,partialBlocked atomic.Uint64
 }
 func New(db *sql.DB,settings *settings.Store)*Store{return &Store{db:db,settings:settings,queue:make(chan Event,queueSize)}}
@@ -91,6 +93,7 @@ func(s *Store) record(e Event,preview bool)bool{
  limitEvent:=e.Partial&&e.WouldBlock!=nil&&*e.WouldBlock
  if (len(e.RuleIDs)==0&&!limitEvent)||(!preview&&e.ServiceID<=0){return false}
  ip,err:=netip.ParseAddr(e.ClientIP);if err!=nil{return false};e.ClientIP=ip.Unmap().String()
+ e.sequence=s.sequence.Add(1)
  e.Time=time.Now().UTC()
  e.Path=bounded(e.Path,256)
  if raw,err:=hex.DecodeString(e.RequestID);err!=nil||len(raw)!=16{e.RequestID=""}
@@ -127,7 +130,7 @@ func(s *Store) flush(ctx context.Context,events []Event)error{
  s.writeMu.Lock();defer s.writeMu.Unlock()
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  for _,e:=range events{
-  if e.Time.UnixNano()<=s.clearedAt.Load(){continue}
+  if s.clearedThrough!=0 && e.sequence<=s.clearedThrough{continue}
   ids,_:=json.Marshal(e.RuleIDs)
   matches,_:=json.Marshal(e.Matches)
   levels,_:=json.Marshal(e.LevelScores)
@@ -158,9 +161,9 @@ func(s *Store) Run(ctx context.Context){
 // Clear serializes with the writer and discards events queued before the clear.
 func(s *Store) Clear(ctx context.Context)(int64,error){
  s.writeMu.Lock();defer s.writeMu.Unlock()
- cutoff:=time.Now().UnixNano()
+ cutoff:=s.sequence.Load()
  res,err:=s.db.ExecContext(ctx,"DELETE FROM waf_events");if err!=nil{return 0,err}
- s.clearedAt.Store(cutoff)
+ s.clearedThrough=cutoff
  return res.RowsAffected()
 }
 

@@ -710,7 +710,7 @@ function targetTag(target:unknown):string{
  return typeof tag==='string'&&/^[a-f0-9]{24}$/.test(tag)?tag:''
 }
 function impactKey(row:WAFEvent){
- if(!row.policy_revision||!['4.31.0','4.32.0'].includes(row.crs_version||'')||row.partial||row.action==='whitelist'||row.reason!=='inbound_threshold'||row.would_block!==true||!row.inbound_threshold||row.score!==row.detection_score||row.paranoia!==1)return ''
+ if(!row.coraza_version||!row.policy_revision||!['4.31.0','4.32.0'].includes(row.crs_version||'')||row.partial||row.action==='whitelist'||row.reason!=='inbound_threshold'||row.would_block!==true||!row.inbound_threshold||row.score!==row.detection_score||row.paranoia!==1)return ''
  const ids=row.rule_ids.filter(id=>id!==949110&&id!==949111).sort((a,b)=>a-b)
  if(!ids.length||row.score!==5*ids.length||!ids.every(id=>[930130,930120,931100,932235,932260].includes(id)))return ''
  const targets:string[]=[]
@@ -725,7 +725,7 @@ function impactKey(row:WAFEvent){
  }
  const path=safeEventPath(row.path)
  if(!path&&!ids.includes(930130))return ''
- return JSON.stringify([row.service_id,row.policy_revision,row.method,path,row.inbound_threshold,targets])
+ return JSON.stringify([row.service_id,row.policy_revision,row.coraza_version,row.crs_version,row.method,path,row.inbound_threshold,targets])
 }
 const impact=computed(()=>{
  const row=detail.value?.waf

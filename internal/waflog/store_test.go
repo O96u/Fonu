@@ -164,3 +164,18 @@ func TestFullReviewWindow(t *testing.T){
  target:=Target{Tag:HiddenTag("unknown"),Variable:"ARGS"}
  if scopeTag(1,target)==scopeTag(2,target)||scopeTag(1,target)!=scopeTag(1,target){t.Fatal("invalid field isolation")}
 }
+
+func TestReviewGroupsSeparateVersions(t *testing.T) {
+ ctx:=context.Background()
+ conn,err:=db.Open(filepath.Join(t.TempDir(),"versions.db"));if err!=nil{t.Fatal(err)};defer conn.Close()
+ if err=db.Migrate(ctx,conn,filepath.Join("..","..","migrations"));err!=nil{t.Fatal(err)}
+ s:=New(conn,nil)
+ var events []Event
+ for _,v:=range [][2]string{{"3.8.1","4.31.0"},{"3.9.0","4.31.0"},{"3.9.0","4.32.0"},{"3.9.0","4.32.0"}}{
+  if !s.Record(Event{ServiceID:1,Method:"GET",Path:"/api",Action:"detect",ClientIP:"192.0.2.1",RuleIDs:[]int{930130},CorazaVersion:v[0],CRSVersion:v[1]}){t.Fatal("record")}
+  events=append(events,<-s.queue)
+ }
+ if err=s.flush(ctx,events);err!=nil{t.Fatal(err)}
+ g,err:=s.ReviewGroups24h(ctx)
+ if err!=nil||len(g.Groups)!=3||g.Groups[0].Count!=2||g.Total!=4{t.Fatalf("version groups %+v %v",g,err)}
+}
