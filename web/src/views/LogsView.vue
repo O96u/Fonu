@@ -88,7 +88,12 @@
           <p class="detail-waf-note">{{wafReviewGuidance(detail.waf)}}</p>
            <p class="detail-waf-note">命中仅表示可疑特征，不代表攻击已确认。评分评估规则不是独立攻击。路径及字段名可能已脱敏，不保存命中值。</p>
           <div class="detail-review"><span>人工审核（不改变防护策略）</span><n-select :value="detail.waf.review||'unreviewed'" :options="reviewOptions" :disabled="reviewingWAF" aria-label="WAF 人工审核" @update:value="reviewWAF(detail.waf,$event)"/></div>
-          <div v-if="detail.waf.matches?.length" class="waf-match-details"><h4>命中详情</h4><div v-for="(match,i) in detail.waf.matches" :key="i" class="waf-match-row"><strong>{{match.rule_id===949110||match.rule_id===949111?'入站评分达到阈值 · '+match.rule_id:match.rule_id+' · '+match.name}}</strong><small v-for="(target,j) in match.targets||[]" :key="j">{{target.variable}}{{target.field?' : '+target.field:''}}</small></div></div>
+          <div v-if="detail.waf.matches?.length" class="waf-match-details"><h4>命中详情</h4><div v-for="(match,i) in detail.waf.matches" :key="i" class="waf-match-row"><strong>{{match.rule_id===949110||match.rule_id===949111?'入站评分达到阈值 · '+match.rule_id:match.rule_id+' · '+match.name}}</strong><small v-for="(target,j) in match.targets||[]" :key="j">{{target.variable}}{{target.field?' : '+target.field:''}}{{targetTag(target)?' · '+(target.variable==='REQUEST_FILENAME'?'路径':'字段')+'指纹 '+targetTag(target).slice(0,12):''}}</small></div></div>
+          <div v-if="impact.length" class="waf-match-details">
+            <h4>兼容策略预估 · 当前页同服务同策略</h4>
+            <p v-for="line in impact" :key="line" class="detail-waf-note">{{line}}</p>
+            <small>仅估算同方法、同路径和相同命中字段的完整样本，假设每条对应规则减少 5 分。未模拟其他请求或回放业务。指纹重启后轮换，不能用作例外。</small>
+          </div>
          </template><h4>{{ detail.rawLabel }}</h4><pre ref="detailRawEl" tabindex="0" class="fonu-log-console detail-console">{{ detail.raw }}</pre>
         <div class="detail-actions"><n-button size="small" @click="copyDetail">复制记录</n-button><n-button size="small" @click="selectDetail">选择记录</n-button><n-button v-if="detail.ip" size="small" type="primary" secondary @click="filterDetailIP">筛选此 IP</n-button><n-button v-if="detail.access" size="small" type="warning" secondary :loading="blacklistBusy" :disabled="!detail.access.client_ip" @click="manageBlacklist(detail.access)">{{blacklistLabel(detail.access, true)}}</n-button><n-button v-if="detail.waf?.request_id" size="small" @click="openRelatedAccess(detail.waf.request_id)">关联访问日志</n-button><template v-if="detail.waf&&detail.waf.service_id>0"><n-button size="small" type="warning" secondary :loading="blacklistBusy" @click="manageWAFBlacklist(detail.waf)">当前服务黑名单</n-button><n-button size="small" @click="editWAFEvent(detail.waf)">排查误报 / 配置例外</n-button></template></div>
       </template>
@@ -699,6 +704,47 @@ function filterDetailIP() {
 function isExceptionRule(id:number){
  return id>=911000&&id<=944999
 }
+
+function targetTag(target:unknown):string{
+ const tag=(target as {tag?:unknown})?.tag
+ return typeof tag==='string'&&/^[a-f0-9]{24}$/.test(tag)?tag:''
+}
+function impactKey(row:WAFEvent){
+ if(!row.policy_revision||!['4.31.0','4.32.0'].includes(row.crs_version||'')||row.partial||row.action==='whitelist'||row.reason!=='inbound_threshold'||row.would_block!==true||!row.inbound_threshold||row.score!==row.detection_score||row.paranoia!==1)return ''
+ const ids=row.rule_ids.filter(id=>id!==949110&&id!==949111).sort((a,b)=>a-b)
+ if(!ids.length||row.score!==5*ids.length||!ids.every(id=>[930130,930120,931100,932235,932260].includes(id)))return ''
+ const targets:string[]=[]
+ for(const id of ids){
+  const ts=row.matches?.find(m=>m.rule_id===id)?.targets
+  if(ts?.length!==1)return ''
+  const t=ts[0],tag=targetTag(t)
+  if(id===930130){
+   if(row.method!=='GET'||t.variable!=='REQUEST_FILENAME'||!tag)return ''
+  }else if(t.variable!=='ARGS'||(!tag&&!safeEventField(t.variable,t.field)))return ''
+  targets.push([id,t.variable,tag||t.field].join(':'))
+ }
+ const path=safeEventPath(row.path)
+ if(!path&&!ids.includes(930130))return ''
+ return JSON.stringify([row.service_id,row.policy_revision,row.method,path,row.inbound_threshold,targets])
+}
+const impact=computed(()=>{
+ const row=detail.value?.waf
+ if(!row)return []
+ const ids=row.rule_ids.filter(id=>[930130,930120,931100,932235,932260].includes(id))
+ if(!ids.length)return []
+ const key=impactKey(row)
+ if(!key)return [ids.includes(930120)&&ids.includes(931100)?
+  '无法确认原始路径或完整计分。若两条规则各计 5 分，仅处理一条仍有 5 分。请核实两条规则是否命中同一参数。':
+  '路径或字段信息不足、计分不完整或已调整，无法可靠估算。请先核对真实请求。']
+ const count=wafLogs.value.filter(x=>impactKey(x)===key).length
+ if(!count)return ['当前页无可比样本。']
+ const choices=ids.map(id=>[id])
+ if(ids.length>1)choices.push(ids)
+ return choices.map(choice=>{
+  const after=row.score-5*choice.length
+  return choice.join(' + ')+' · 分数 '+row.score+' → '+after+'，阈值 '+row.inbound_threshold+'，预计达到阈值 '+count+' → '+(after>=row.inbound_threshold! ? count:0)+' 条'
+ })
+})
 
 function editWAFEvent(row:Pick<WAFEvent,'service_id'|'method'|'rule_ids'|'matches'|'path'>){
  const rules=[...new Set(row.rule_ids.filter(isExceptionRule))].slice(0,16)
