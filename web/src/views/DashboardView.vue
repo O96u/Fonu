@@ -572,12 +572,11 @@ onUnmounted(pauseDashboard)
 .recent-placeholder > span { grid-column:1/-1; }
 @container(max-width:520px) { .recent-full .recent-row { min-height:64px; grid-template-columns:minmax(0,1fr) auto auto; } .recent-full .recent-client{grid-row:2;grid-column:1/3}.recent-full .recent-time{grid-column:3;grid-row:2} }
 .recent-status { justify-self:center; }
-/* Keep the overview's two-column hierarchy at every window size. Only the
-   internals become denser; rankings remain side by side in the main column. */
+
 .workspace-side { container-type:inline-size; }
 .workspace-main > *, .workspace-side > * { min-width:0; }
 @container (max-width:820px) {
-  .workspace-grid { gap:8px; }
+  .workspace-grid { grid-template-columns:minmax(0,1fr); gap:12px; }
   .workspace-main,.workspace-side { gap:8px; }
 }
 @container (max-width:620px) {
@@ -600,4 +599,12 @@ onUnmounted(pauseDashboard)
   .workspace-side :deep(.runtime-pair strong) { margin-left:auto; overflow-wrap:anywhere; }
   .notice-row > a { overflow-wrap:anywhere; }
 }
+
+@container(max-width:520px) {
+  .rank-grid { grid-template-columns:minmax(0,1fr); }
+  .workspace-side :deep(.runtime-pair) { flex-wrap:wrap; gap:4px 8px; }
+  .workspace-side :deep(.runtime-pair strong) { overflow-wrap:anywhere; }
+  .stats-row :deep(.stat-card) { min-width:0; overflow-wrap:anywhere; }
+}
+
 </style>

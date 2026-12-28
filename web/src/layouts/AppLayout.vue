@@ -1,6 +1,6 @@
 <template>
   <component :is="embedded ? 'div' : NLayout" v-bind="embedded ? {} : { hasSider: true }" class="app-layout" :class="{ 'app-layout--compact': collapsed, 'app-layout--fpk': embedded }">
-    <n-layout-sider
+    <n-layout-sider v-if="!narrowOverlay"
       class="app-sider"
       bordered
       collapse-mode="width"
@@ -40,10 +40,35 @@
 
     <component :is="embedded ? 'section' : NLayout" class="app-main">
       <header class="topbar">
-        <div class="topbar__context"><span class="topbar__page">{{ route.name === 'dashboard' ? '仪表盘' : route.meta.title }}</span></div>
+        <div class="topbar__context">
+          <template v-if="narrowOverlay">
+            <n-button quaternary circle aria-label="打开导航" :aria-expanded="narrowExpanded" @click="narrowExpanded=true">
+              <template #icon><n-icon :component="MenuOutline" /></template>
+            </n-button>
+            <n-drawer v-model:show="narrowExpanded" placement="left" width="min(280px, 85vw)">
+              <n-drawer-content title="Fonu" closable :body-content-style="{padding:'0'}"
+                :footer-style="{padding:'6px 8px calc(6px + env(safe-area-inset-bottom, 0px))'}">
+                <nav class="side-nav phone-nav" aria-label="主导航">
+                  <button v-for="item in menuDefs" :key="item.key" type="button" :aria-current="activeKey === item.key ? 'page' : undefined" @click="handleMenu(item.key)">
+                    <n-icon :component="item.icon"/>{{ item.label }}
+                  </button>
+                </nav>
+                <template #footer>
+                  <router-link class="phone-version" :to="{name:'settings',query:{tab:'version'}}"
+                    :aria-label="versionTitle" :title="versionTitle" @click="narrowExpanded=false">
+                    <n-icon :component="InformationCircleOutline" :size="20" />
+                    <span class="phone-version__number">v{{ appVersion }}</span>
+                    <span v-if="hasUpdate" class="phone-version__badge">有新版</span>
+                    <n-icon :component="ChevronForwardOutline" :size="16" />
+                  </router-link>
+                </template>
+              </n-drawer-content>
+            </n-drawer>
+          </template>
+          <span class="topbar__page">{{ route.name === 'dashboard' ? '仪表盘' : route.meta.title }}</span></div>
         <div class="topbar__right">
           <n-button v-if="embedded" tag="a" :href="standaloneUrl" target="_blank" rel="noopener noreferrer" quaternary circle title="独立网页打开" aria-label="独立网页打开"><template #icon><n-icon :component="OpenOutline"/></template></n-button>
-          <n-popover trigger="click" placement="bottom-end" :show-arrow="false">
+          <HeaderPanel :mobile="narrowOverlay" v-model:show="appearanceOpen" label="外观设置">
             <template #trigger><n-button quaternary circle aria-label="主题颜色" title="主题颜色" class="theme-trigger"><template #icon><n-icon :component="ColorPaletteOutline" /></template></n-button></template>
             <div class="appearance-panel"><strong>外观设置</strong><p>主题颜色 · 即时预览与自动保存</p>
               <div class="appearance-grid"><button v-for="preset in themePresets" :key="preset.value" type="button" :aria-pressed="themeAccent === preset.value" @click="setThemeAccent(preset.value)" :style="{ '--preview-accent': previewTheme(preset.value, isDark).brandText, '--preview-bg': previewTheme(preset.value, isDark).bg, '--preview-chrome': previewTheme(preset.value, isDark).chrome, '--preview-surface': previewTheme(preset.value, isDark).surface, '--preview-border': previewTheme(preset.value, isDark).border }">
@@ -51,9 +76,9 @@
                 <span class="appearance-label"><i/>{{ preset.label }}<span v-if="themeAccent === preset.value" class="appearance-check">✓</span></span>
               </button></div>
             </div>
-          </n-popover>
+          </HeaderPanel>
           <n-dropdown trigger="click" :options="modeOptions" @select="setThemeMode"><n-button quaternary circle aria-label="主题模式" title="主题模式"><template #icon><n-icon :component="isDark ? MoonOutline : SunnyOutline" /></template></n-button></n-dropdown>
-          <n-popover trigger="click" placement="bottom-end" :show="notificationOpen" @update:show="loadNotifications">
+          <HeaderPanel :mobile="narrowOverlay" label="消息通知" :show="notificationOpen" @update:show="loadNotifications">
             <template #trigger><n-button quaternary circle aria-label="通知" title="通知"><template #icon><span class="notification-bell"><n-icon :component="NotificationsOutline"/><span v-if="notificationUnread" class="notification-badge" :aria-label="notificationUnread+' 条未读'">{{notificationUnread>99?'99+':notificationUnread}}</span></span></template></n-button></template>
             <div class="notification-pop">
               <div class="notification-head"><strong>消息通知</strong><n-button text size="small" :disabled="!notificationUnread||notificationBusy" @click="readAllNotices">全部已读</n-button></div>
@@ -71,7 +96,7 @@
               </div>
               <div class="notification-head notice-footer"><n-button text size="small" type="primary" @click="openNoticePage('inbox')">查看全部消息</n-button><n-button text size="small" @click="openNoticePage('push')">推送设置</n-button></div>
             </div>
-          </n-popover>
+          </HeaderPanel>
           <n-button tag="a" :href="GITHUB_REPO_URL" target="_blank" rel="noopener noreferrer" quaternary circle title="GitHub 项目" aria-label="GitHub 项目"><template #icon><n-icon :component="LogoGithub"/></template></n-button>
           <n-dropdown :options="userMenuOptions" @select="handleUserMenu">
             <n-button quaternary class="user-btn">
@@ -102,6 +127,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRoute, useRouter, isNavigationFailure, NavigationFailureType } from "vue-router";
+import HeaderPanel from "../components/HeaderPanel.vue";
 import { noticeTarget } from "../utils/notificationTarget";
 import {
   NButton,
@@ -110,7 +136,8 @@ import {
   NLayout,
   NLayoutContent,
   NLayoutSider,
-  NPopover,
+  NDrawer,
+  NDrawerContent,
   useMessage,
   type DropdownOption,
 } from "naive-ui";
@@ -127,6 +154,7 @@ import {
   GridOutline,
   LockClosedOutline,
   LogoGithub,
+  MenuOutline,
   MoonOutline,
   OpenOutline,
   ColorPaletteOutline,
@@ -165,11 +193,12 @@ const navigationStorageKey = embedded ? 'fonu-fpk-nav-collapsed' : 'fonu-nav-col
 function readNavigation(): boolean | null { try { const v = localStorage.getItem(navigationStorageKey); return v === null ? null : v === 'true' } catch { return null } }
 const manualCollapsed = ref<boolean | null>(readNavigation());
 // A narrow standalone window starts collapsed even if desktop navigation is expanded.
-const narrowOverlay = computed(() => !embedded && viewportWidth.value <= 600);
+const narrowOverlay = computed(() => viewportWidth.value <= 700);
+const appearanceOpen = ref(false);
 const narrowExpanded = ref(false);
-const collapsed = computed(() => narrowOverlay.value ? !narrowExpanded.value : (manualCollapsed.value ?? compactViewport.value));
+const collapsed = computed(() => narrowOverlay.value ? true : (manualCollapsed.value ?? compactViewport.value));
 function setNavigation(value: boolean) {
-  if(narrowOverlay.value){narrowExpanded.value=!value;return}
+  if(narrowOverlay.value)return
   manualCollapsed.value = value; try { localStorage.setItem(navigationStorageKey, String(value)) } catch { /* storage unavailable */ }
 }
 function updateViewport() {
@@ -521,7 +550,7 @@ onUnmounted(() => {
 .appearance-label { display:flex; align-items:center; gap:5px; margin-top:5px; font-size:12px; }
 .appearance-label i { width:9px;height:9px;border-radius:50%;background:var(--preview-accent); }
 .appearance-check { margin-left:auto; color:var(--preview-accent);font-weight:bold; }
-@media(max-width:600px) { .app-layout:not(.app-layout--compact) .app-sider { position:absolute; z-index:20; box-shadow:var(--fonu-shadow-md); } .app-layout:not(.app-layout--compact) .app-main { margin-left:56px; } }
+
 .rail-toggle { flex-shrink:0; display:grid; place-items:center; width:40px; height:40px; margin:4px auto 0; border:0; border-radius:9px; background:transparent; color:var(--fonu-text-secondary); font-size:20px; cursor:pointer; }
 .rail-toggle:hover { background:var(--fonu-brand-soft); color:var(--fonu-brand-text); }
 .app-layout--compact .app-menu { padding:4px 0; }
@@ -582,4 +611,29 @@ onUnmounted(() => {
 }
 .notification-bell{position:relative;display:inline-flex;align-items:center}.notification-badge{position:absolute;top:-7px;right:-11px;min-width:15px;height:15px;border-radius:10px;background:var(--fonu-error);color:white;font-size:10px;font-weight:600;line-height:15px;text-align:center;padding:0 3px;pointer-events:none}
 .notification-pop{width:min(360px,calc(100vw - 48px));gap:10px}.notification-head,.notice-tabs{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px}.notice-tabs{justify-content:flex-start;flex-wrap:wrap}.notice-tabs>:last-child{margin-left:auto}.notification-list{max-height:min(420px,55vh);overflow:auto;overscroll-behavior:contain}.notice-row{display:flex;width:100%;align-items:flex-start;gap:10px;text-align:left;padding:12px 6px;border:0;border-top:1px solid var(--fonu-border);background:transparent;color:var(--fonu-text);cursor:pointer;font:inherit;border-radius:6px}.notice-row:hover,.notice-row:focus-visible,.notice-row.notice-new{background:var(--fonu-bg-muted)}.notice-row:disabled{cursor:wait}.notice-icon{flex:0 0 34px;height:34px;display:grid;place-items:center;border-radius:8px;background:var(--fonu-bg-muted);color:var(--fonu-text-secondary)}.notice-icon.notice-danger{color:var(--fonu-error)}.notice-icon.notice-success{color:var(--fonu-brand)}.notice-icon.notice-warn{color:var(--fonu-warning,var(--fonu-text-secondary))}.notice-body{flex:1;min-width:0;display:flex;flex-direction:column}.notice-title{display:flex;align-items:center;gap:6px;justify-content:space-between}.notice-dot{height:7px;width:7px;border-radius:50%;background:var(--fonu-brand);flex-shrink:0}.notice-arrow{align-self:center;color:var(--fonu-text-secondary);flex-shrink:0}.notification-pop .notice-detail{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.notice-more{display:block;margin:8px auto}.notice-footer{border-top:1px solid var(--fonu-border)}.notification-list>p{padding:16px;text-align:center}
+
+.phone-nav button { min-height:46px; font-size:15px; }
+.phone-version {
+  display:flex; align-items:center; gap:10px; width:100%; min-width:0;
+  min-height:46px; box-sizing:border-box; padding:0 12px; border-radius:8px;
+  text-decoration:none; color:var(--fonu-text-secondary); font-size:13px;
+}
+.phone-version:active,.phone-version:focus-visible { background:var(--fonu-bg-muted); }
+.phone-version__number { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.phone-version__badge {
+  flex:none; padding:2px 8px; border-radius:12px; font-size:12px; font-weight:600;
+  color:var(--fonu-brand-text); background:var(--fonu-brand-soft);
+}
+@media(max-width:700px) {
+  .app-layout.app-layout--compact .topbar { padding-inline:6px; gap:4px; height:52px; }
+  .topbar__context,.topbar__right { gap:2px; }
+  .topbar__right { flex-shrink:0; }
+  .topbar__right .user-btn { margin:0; padding-inline:6px; }
+  .app-layout.app-layout--compact .content { padding:10px 10px max(12px,env(safe-area-inset-bottom)); }
+  .notification-pop,.appearance-panel { width:100%; box-sizing:border-box; padding:0; }
+  .notice-body { min-width:0; overflow-wrap:anywhere; }
+  .app-main,.content,.page-body { min-width:0; max-width:100%; box-sizing:border-box; }
+}
+@media(max-width:420px) { .topbar__right [title="GitHub 项目"] { display:none; } }
+
 </style>

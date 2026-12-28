@@ -131,7 +131,17 @@ export interface NativeGatewayStatus {live?:NativeLiveStatus;live_partial?:numbe
 export interface NativeGatewayTest {normal_status:number;detect_status:number;block_status:number;rule_ids:number[];detect_rule_ids:number[];passed:boolean}
 export type CredentialModule='frp'|'ddns'|'dnshe'|'notify'|'certificate'
 export interface CredentialStatusReport {items:{module:CredentialModule;label:string;state:'valid'|'invalid'|'missing'}[];valid:number;invalid:number}
+export type McpPlan = {before:Record<string,unknown>;after:Record<string,unknown>;creates_profile:boolean}
 export const api = {
+  mcpTest: (token:string)=>request<{tools:number}>('/api/settings/mcp/test',{method:'POST',body:JSON.stringify({token})}),
+  mcpAudit: (params:string)=>request<{Today:number;More:boolean;Clients:Record<string,{Name:string;At:number;Count:number;IP:string}>;Calls:{ID:number;At:number;Name:string;Client:string;Tool:string;IP:string;Kind:string;Service:number;Outcome:string;Ms:number}[]}>('/api/settings/mcp/audit?'+params),
+  mcpApprovals: () => request<{id:string;client:string;expires_at:string;plan:McpPlan;rollback_of:number}[]>('/api/settings/mcp/approvals'),
+  mcpDecision: (id:string,decision:'approve'|'reject') => request('/api/settings/mcp/approvals',{method:'POST',body:JSON.stringify({id,decision})},120000),
+  mcpHistory: (service:number) => request<{id:number;client_name:string;approved:boolean;at:number;plan:McpPlan;rollback_of:number}[]>('/api/settings/mcp/history?service_id='+service),
+  mcpRestore: (service:number,change_id:number) => request('/api/settings/mcp/history?service_id='+service,{method:'POST',body:JSON.stringify({change_id})},120000),
+  mcpSettings: (change?: { action:'create'|'rotate'|'revoke'; id?:string; name?:string; logs?:boolean; waf_service_id?:number; read_service_id?:number; auto_apply?:boolean; expires_at?:number }) =>
+    request<{ enabled:boolean; now:number; token:string; tokens:{id:string;name:string;logs:boolean;waf_service_id:number;read_service_id:number;approval:boolean;expires_at:number}[] }>('/api/settings/mcp',
+      change ? { method:'POST', body:JSON.stringify(change) } : undefined),
   getWAFSummary:(serviceId?:number)=>request<WAFSummary>('/api/waf/summary'+(serviceId?`?service_id=${serviceId}`:'')),
   getWAFProfiles:()=>request<WAFProfileState>('/api/waf/profiles'),
   async downloadWAFRule(name:string) {

@@ -54,6 +54,16 @@ func NewRouter(deps Deps) http.Handler {
 	}
 
 	if deps.Settings!=nil{
+  mcpHandler:=newMCP(deps,logsHandler)
+  mux.Handle("/mcp",mcpHandler)
+  protect("POST /api/settings/mcp/test",mcpHandler.testConnection)
+  protect("GET /api/settings/mcp/audit",mcpHandler.audit)
+  protect("GET /api/settings/mcp",mcpHandler.settings)
+  protect("GET /api/settings/mcp/approvals",mcpHandler.approvals)
+  protect("GET /api/settings/mcp/history",mcpHandler.history)
+  protect("POST /api/settings/mcp/history",mcpHandler.history)
+  protect("POST /api/settings/mcp/approvals",mcpHandler.approvals)
+  protect("POST /api/settings/mcp",mcpHandler.settings)
   adminAccess:=newAdminAccessHandler(deps.Settings)
   protect("GET /api/settings/admin-access",adminAccess.Get)
   protect("PUT /api/settings/admin-access",adminAccess.Put)

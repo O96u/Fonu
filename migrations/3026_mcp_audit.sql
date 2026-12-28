@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS mcp_audit (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, client TEXT NOT NULL,
+ name TEXT NOT NULL, ip TEXT NOT NULL, tool TEXT NOT NULL, service INTEGER NOT NULL,
+ kind TEXT NOT NULL, outcome TEXT NOT NULL, ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS mcp_audit_client ON mcp_audit(client,id);
+CREATE INDEX IF NOT EXISTS mcp_audit_time ON mcp_audit(at);
+CREATE TRIGGER IF NOT EXISTS mcp_audit_bound AFTER INSERT ON mcp_audit
+BEGIN
+ DELETE FROM mcp_audit WHERE id <= NEW.id - 50000;
+END;

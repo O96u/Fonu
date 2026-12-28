@@ -173,6 +173,8 @@ func(s *Store) SetReview(ctx context.Context,id int64,review string)(bool,error)
  res,err:=s.db.ExecContext(ctx,"UPDATE waf_events SET review=? WHERE id=?",review,id);if err!=nil{return false,err};n,err:=res.RowsAffected();return n>0,err
 }
 type Filter struct{
+ EventID int64
+ RequestID string
  From,To,Snapshot time.Time
  Keyword,Service,IP,Action,Review string
  ServiceID int64
@@ -196,6 +198,8 @@ func(s *Store) filterWhere(ctx context.Context,f Filter)(string,[]any,error){
  if f.Action=="whitelist"{clauses=append(clauses,"whitelisted=1")}else if f.Action!=""{add("action=?",f.Action);clauses=append(clauses,"whitelisted=0")}
  if f.Review=="unreviewed"{add("review=?","")}else if f.Review!=""{if f.Review!="false_positive"&&f.Review!="confirmed_attack"{return "",nil,fmt.Errorf("invalid review")};add("review=?",f.Review)}
  if f.ServiceID>0{add("service_id=?",f.ServiceID)}
+ if f.EventID>0{add("id=?",f.EventID)}
+ if f.RequestID!=""{add("request_id=?",f.RequestID)}
  if f.GroupID>0{add("(service_id,domain,port,method,path,rule_ids,matches,action,whitelisted,policy_revision,COALESCE(would_block,-1))=(SELECT service_id,domain,port,method,path,rule_ids,matches,action,whitelisted,policy_revision,COALESCE(would_block,-1) FROM waf_events WHERE id=? AND service_id>0)",f.GroupID)}
  if f.RuleID>0{add("EXISTS (SELECT 1 FROM json_each(rule_ids) WHERE value=?)",f.RuleID)}
  if f.Service!=""{add("instr(lower(service || ' ' || domain),lower(?))>0",f.Service)}

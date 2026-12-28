@@ -69,6 +69,7 @@
         </div>
       </FonuCard></div>
         <div v-else-if="settingsTab==='account'" class="account-workspace" data-testid="account-workspace">
+          <div class="account-stack">
           <FonuCard title="管理员账户">
             <div class="account-fields">
               <div class="settings-field"><div class="settings-field__label">登录用户名</div><n-input v-model:value="accountForm.new_username" :disabled="saving||!adminUsername" :placeholder="adminUsername||'正在读取用户名'" :input-props="{autocomplete:'username','aria-label':'登录用户名'}"/></div>
@@ -80,6 +81,8 @@
             <p class="field-hint">用户名和新密码留空则保持原值；修改密码后需重新登录。</p>
             <div class="admin-access-actions"><n-button :disabled="!accountDirty||saving||adminAccessSaving" @click="resetAccountForm">取消修改</n-button><n-button type="primary" :loading="saving" :disabled="!accountReady||saving||adminAccessSaving||loading||restoring" @click="saveAccount">保存账户</n-button></div>
           </FonuCard>
+
+          </div>
           <FonuCard title="后台访问控制" subtitle="仅限制管理后台及管理 API，不影响对外反代服务">
             <n-spin :show="adminAccessLoading">
               <n-alert v-if="adminAccessError" type="error" :bordered="false">{{adminAccessError}} <n-button text @click="loadAdminAccess">重试读取</n-button></n-alert>
@@ -100,6 +103,7 @@
             </n-spin>
           </FonuCard>
         </div>
+        <McpSettings v-else-if="settingsTab==='mcp'" />
         <div v-else-if="settingsTab==='notify'" class="settings-grid settings-grid--single notify-workspace">
           <nav class="notify-subnav" aria-label="通知管理分类"><button v-for="item in notifySections" :key="item.key" type="button" :data-testid="'notify-section-'+item.key" :aria-current="notifySection===item.key?'page':undefined" :class="{'is-active':notifySection===item.key}" :disabled="notifyTesting||saving" @click="switchNotifySection(item.key)"><span class="notify-subnav-label">{{item.label}}</span><span v-if="item.key==='push'&&dirtyGroups.notify" class="notify-subnav-dirty" role="img" aria-label="未保存修改" title="未保存修改"/></button></nav>
           <NotificationInbox v-if="notifySection==='inbox'"/>
@@ -647,7 +651,7 @@ import {
   DownloadOutline,
   MoonOutline,
   SunnyOutline,
-  SettingsOutline, ShieldCheckmarkOutline, NotificationsOutline, LockClosedOutline, StatsChartOutline, ServerOutline, InformationCircleOutline,
+  SettingsOutline, ExtensionPuzzleOutline, ShieldCheckmarkOutline, NotificationsOutline, LockClosedOutline, StatsChartOutline, ServerOutline, InformationCircleOutline,
 } from '@vicons/ionicons5'
 import { api, type GeoDatabaseStatus, type GeoPolicyStatus, type GeoProviderStatus, type GeoProviderInput } from '../api/client'
 import type {
@@ -662,6 +666,7 @@ import AcmeApplyLink from '../components/AcmeApplyLink.vue'
 import ConfiguredSecretField from '../components/ConfiguredSecretField.vue'
 import { ACME_APPLY_LINKS } from '../constants/acmeApplyLinks'
 import FonuCard from '../components/FonuCard.vue'
+import McpSettings from '../components/McpSettings.vue'
 import NotifyHistory from '../components/NotifyHistory.vue'
 import NotifyChannelIcon from '../components/NotifyChannelIcon.vue'
 import {notifyChannels as channelOptions,type ChannelKey} from '../constants/notifyChannels'
@@ -695,6 +700,7 @@ const route = useRoute()
 const categories = [
  {key:'general',label:'常规设置',icon:SettingsOutline,description:'界面外观、时区与自动任务'},
  {key:'account',label:'账户安全',icon:ShieldCheckmarkOutline,description:'管理员账号与后台访问控制'},
+ {key:'mcp',label:'MCP 管理',icon:ExtensionPuzzleOutline,description:'管理 AI 客户端、访问权限与 WAF 变更'},
  {key:'notify',label:'通知管理',icon:NotificationsOutline,description:'站内消息、推送设置与发送结果'},
  {key:'acme',label:'ACME 证书',icon:LockClosedOutline,description:'自动续签、DNS 验证及 CA 凭据'},
  {key:'logs',label:'数据管理',icon:StatsChartOutline,description:'数据保留、访问统计与 IP 数据'},
@@ -1611,7 +1617,10 @@ onMounted(() => {
 <style scoped src="./settingsWorkspace.css"/>
 <style scoped>
 .account-workspace{width:100%;min-width:0;container-type:inline-size;display:grid;gap:16px}.admin-access-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px}
-.account-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;min-width:0;max-width:820px}
+.account-workspace{grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));align-items:start}
+.account-stack{display:grid;gap:16px;min-width:0;container-type:inline-size}
+.account-workspace .settings-fields{margin:14px 0}
+.account-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;min-width:0}
 .account-error{color:var(--fonu-error);font-size:12px;margin:8px 0 0}
 @container(max-width:480px){.account-fields{grid-template-columns:minmax(0,1fr)}}
 </style>

@@ -79,7 +79,7 @@ try {
  await page.locator('.workspace-side').getByText('运行状态',{exact:true}).waitFor()
  for(const label of ['24 小时','7 天','1 小时']){await ranges.getByRole('button',{name:label,exact:true}).click();await page.getByText('当前展示：'+label,{exact:true}).waitFor()}
  for(const [label,metric] of [['请求','requests'],['独立 IP','ips'],['拦截','blocked'],['疑似扫描','scan']]){const [response]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/analytics/detail'),page.getByRole('button',{name:label+'明细',exact:true}).click()]);assert.equal(new URL(response.url()).searchParams.get('metric'),metric);assert.equal(new URL(response.url()).searchParams.get('range'),'1h');await page.locator('.detail-scroll').getByText('192.0.2.10',{exact:false}).waitFor();assert.equal(await page.locator('.fonu-pagination').count(),0);assert.match(await page.getByRole('link',{name:'查看访问日志 →'}).getAttribute('href'),/tab=access/);await page.keyboard.press('Escape');await page.locator('.detail-scroll').waitFor({state:'hidden'})}
- for(const width of [1720,1100,760]){
+ for(const width of [1720,1100,760,375]){
   await page.setViewportSize({width,height:800})
   // A responsive navigation update can briefly recreate the overview.
   // Wait for every measured card and capture its geometry in the same
@@ -88,17 +88,19 @@ try {
   for(const [name,selector] of Object.entries(selectors)){
    await page.locator(selector).waitFor({state:'visible',timeout:10000}).catch(e=>{throw new Error('Missing overview card '+name+' at '+width+'px',{cause:e})})
   }
-  const measured=await page.waitForFunction(selectors=>{
+  const measured=await page.waitForFunction(({selectors,width})=>{
    const elements=Object.fromEntries(Object.entries(selectors).map(([k,s])=>[k,document.querySelector(s)]))
    if(Object.values(elements).some(e=>!e||!e.getBoundingClientRect().width))return false
-   if(getComputedStyle(elements.grid).gridTemplateColumns.split(' ').length!==2)return false
+   if(getComputedStyle(elements.grid).gridTemplateColumns.split(' ').length!==(width<=760?1:2))return false
    const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width}}
    return {...Object.fromEntries(Object.entries(elements).map(([k,e])=>[k,rect(e)])),scrollWidth:elements.grid.scrollWidth,clientWidth:elements.grid.clientWidth}
-  },selectors,{timeout:10000})
+  },{selectors,width},{timeout:10000})
   const b=await measured.jsonValue()
   await measured.dispose()
-  assert.ok(b.main.right<=b.side.x+1&&Math.abs(b.main.y-b.side.y)<=2,JSON.stringify(b))
-  assert.ok(b.source.right<=b.service.x+1&&Math.abs(b.source.y-b.service.y)<=2,JSON.stringify(b))
+  if(width<=760)assert.ok(b.main.bottom<=b.side.y+1&&Math.abs(b.main.width-b.side.width)<=2,JSON.stringify(b))
+  else assert.ok(b.main.right<=b.side.x+1&&Math.abs(b.main.y-b.side.y)<=2,JSON.stringify(b))
+  if(width===375)assert.ok(b.source.bottom<=b.service.y+1&&b.service.bottom<=b.recent.y+1,JSON.stringify(b))
+  else assert.ok(b.source.right<=b.service.x+1&&Math.abs(b.source.y-b.service.y)<=2,JSON.stringify(b))
   assert.ok(b.trend.bottom<=b.source.y+1&&b.source.bottom<=b.recent.y+1,JSON.stringify(b))
   assert.ok(Math.abs(b.recent.width-b.main.width)<=2&&b.runtime.bottom<=b.quick.y+1&&b.quick.bottom<=b.pending.y+1,JSON.stringify(b))
   assert.ok(b.scrollWidth<=b.clientWidth+2,JSON.stringify(b))

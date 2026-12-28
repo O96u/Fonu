@@ -27,6 +27,17 @@ func (h *StatusHandler) Runtime(w http.ResponseWriter, r *http.Request) {
  },"heap_profile_enabled":os.Getenv("FONU_ENABLE_HEAP_PROFILE")=="1"}
  started,err:=time.Parse(time.RFC3339,h.startedAt)
  if err==nil {out["uptime_seconds"]=int64(time.Since(started).Seconds())}
+ addHostCounters(out)
+ out["versions"]=h.versions(r.Context())
+ processes:=map[string]processGroup{}
+ if p,ok:=readRuntimeProcess(os.Getpid());ok{processes["fonu"]=groupProcesses([]runtimeProcess{p})}
+ processes["frpc"]=readProcessGroup(h.cfg.FrpPIDFile,h.cfg.FrpcBin,false)
+ out["processes"]=processes
+ if h.proxySvc!=nil{engine,live,completed,failed:=h.proxySvc.EngineStatus();out["proxy_engine"]=engine;out["native_live"]=live;out["access_completed"]=completed;out["access_failed"]=failed}
+ w.Header().Set("Cache-Control","no-store")
+ writeJSON(w,http.StatusOK,out)
+}
+func addHostCounters(out map[string]any){
  if data,err:=os.ReadFile("/proc/self/status");err==nil {
   if n,ok:=procKB(string(data),"VmRSS:");ok{out["rss_bytes"]=n*1024}
  }
@@ -37,14 +48,6 @@ func (h *StatusHandler) Runtime(w http.ResponseWriter, r *http.Request) {
  if data,err:=os.ReadFile("/proc/stat");err==nil {
   if total,idle,ok:=procCPU(string(data));ok{out["host_cpu_total"]=total;out["host_cpu_idle"]=idle}
  }
- out["versions"]=h.versions(r.Context())
- processes:=map[string]processGroup{}
- if p,ok:=readRuntimeProcess(os.Getpid());ok{processes["fonu"]=groupProcesses([]runtimeProcess{p})}
- processes["frpc"]=readProcessGroup(h.cfg.FrpPIDFile,h.cfg.FrpcBin,false)
- out["processes"]=processes
- if h.proxySvc!=nil{engine,live,completed,failed:=h.proxySvc.EngineStatus();out["proxy_engine"]=engine;out["native_live"]=live;out["access_completed"]=completed;out["access_failed"]=failed}
- w.Header().Set("Cache-Control","no-store")
- writeJSON(w,http.StatusOK,out)
 }
 func procKB(data,key string)(uint64,bool){
  for _,line:=range strings.Split(data,"\n"){

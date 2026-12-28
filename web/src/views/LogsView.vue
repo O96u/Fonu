@@ -1069,4 +1069,24 @@ async function manageBlacklist(row:AccessLogEntry){
 
 <style>
 .clear-log-dialog{display:grid;gap:10px;line-height:1.65}.clear-log-dialog p{margin:0}.clear-log-warning{color:var(--fonu-error)}
+
+.log-workspace,.history-filters { grid-template-columns:minmax(0,1fr); }
+@container(max-width:640px) {
+  .summary-caption { gap:2px; flex-direction:column; overflow-wrap:anywhere; }
+  .log-workspace-head,.history-filters { padding:12px; gap:10px; }
+  .compact-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .compact-filters > .n-input,.compact-filters > .n-select { width:100%; min-width:0; max-width:none; }
+  .compact-filters:not(.compact-filters--waf) > .keyword,.compact-filters .filter-actions { grid-column:1/-1; }
+  .compact-filters--waf > .kind-filter:last-of-type { min-width:0; }
+  .compact-filters--waf > .n-select:nth-last-child(2) { grid-column:1/-1; }
+  .filter-actions { justify-content:flex-end; gap:16px; }
+  .log-head-actions { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .log-head-actions :deep(.n-button),.filter-actions :deep(.n-button) { min-height:34px; }
+  .logs-card,.history-filters,.log-workspace-head > div { min-width:0; }
+}
+@container(max-width:320px) {
+  .compact-filters { grid-template-columns:minmax(0,1fr); }
+  .log-head-actions { display:flex; flex-wrap:wrap; }
+}
+
 </style>

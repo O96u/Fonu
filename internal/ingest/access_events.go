@@ -25,6 +25,7 @@ type AccessEvent struct{
 }
 
 type AccessQuery struct{
+ ServiceID int64
  From,To,Snapshot time.Time
  IP string
  Status int
@@ -112,6 +113,7 @@ func(s *Service) VisitAccessHistory(ctx context.Context,q AccessQuery,visit func
  if !q.From.IsZero(){where=append(where,"ts>=?");args=append(args,q.From.UTC().Format(time.RFC3339))}
  if !q.To.IsZero(){where=append(where,"ts<=?");args=append(args,q.To.UTC().Format(time.RFC3339))}
  if !q.Snapshot.IsZero(){where=append(where,"ts<=?");args=append(args,q.Snapshot.UTC().Format(time.RFC3339))}
+ if q.ServiceID>0{where=append(where,"waf_service_id=?");args=append(args,q.ServiceID)}
  if q.RequestID!=""{where=append(where,"request_id=?");args=append(args,q.RequestID)}
  if q.IP!=""{where=append(where,"client_ip=? COLLATE NOCASE");args=append(args,q.IP)}
  if q.Status>0{where=append(where,"status=?");args=append(args,q.Status)}
@@ -120,7 +122,7 @@ func(s *Service) VisitAccessHistory(ctx context.Context,q AccessQuery,visit func
  defer rows.Close()
  for rows.Next(){var line string;if err:=rows.Scan(&line);err!=nil{return err};if !visit(line){return nil}}
  if err:=rows.Err();err!=nil{return err};if err:=rows.Close();err!=nil{return err}
- if q.RequestID!=""{return nil}
+ if q.RequestID!=""||q.ServiceID>0{return nil}
  return logstore.VisitHistory(ctx,s.path,visit)
 }
 

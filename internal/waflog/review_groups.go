@@ -43,13 +43,14 @@ type ReviewGroups struct {
  HasMore bool `json:"has_more"`
 }
 func(s *Store) ReviewGroups24h(ctx context.Context)(ReviewGroups,error){
- return s.reviewWindow(ctx,true)
+ return s.reviewWindow(ctx,true,0)
 }
 // ReviewTotals24h skips the expensive per-group distinct IP and target aggregation.
 func(s *Store) ReviewTotals24h(ctx context.Context)(ReviewGroups,error){
- return s.reviewWindow(ctx,false)
+ return s.reviewWindow(ctx,false,0)
 }
-func(s *Store) reviewWindow(ctx context.Context,details bool)(ReviewGroups,error){
+func(s *Store) ServiceReviewGroups(ctx context.Context,id int64)(ReviewGroups,error){return s.reviewWindow(ctx,true,id)}
+func(s *Store) reviewWindow(ctx context.Context,details bool,id int64)(ReviewGroups,error){
  now:=time.Now().UTC()
  from:=now.Add(-24*time.Hour)
  if cutoff:=time.UnixMilli(s.cutoff(ctx));cutoff.After(from){from=cutoff}
@@ -58,7 +59,8 @@ func(s *Store) reviewWindow(ctx context.Context,details bool)(ReviewGroups,error
  if err!=nil{return out,err}
  defer tx.Rollback()
  args:=[]any{from.UnixMilli(),now.UnixMilli()}
- const window=" FROM waf_events WHERE at_ms>=? AND at_ms<=? AND service_id>0"
+ window:=" FROM waf_events WHERE at_ms>=? AND at_ms<=? AND service_id>0"
+ if id>0{window+=" AND service_id=?";args=append(args,id)}
  // Aggregate before expanding rule arrays. Record deduplicates IDs per event.
  counts,err:=tx.QueryContext(ctx,`SELECT rule_ids,COUNT(*),
  COUNT(CASE WHEN whitelisted=0 AND action!='whitelist' AND would_block=1 THEN 1 END),
@@ -81,7 +83,7 @@ func(s *Store) reviewWindow(ctx context.Context,details bool)(ReviewGroups,error
  const limit=30
  // Bound output and time on this on-demand query. Do not merge distinct
  // actions or policy revisions.
- rows,err:=tx.QueryContext(ctx,`SELECT (SELECT request_id FROM waf_events WHERE id=g.sample),g.* FROM (SELECT MAX(id) AS sample,service_id,MAX(service),domain,port,method,path,rule_ids,matches,CASE WHEN whitelisted=1 THEN 'whitelist' ELSE action END,policy_revision,COUNT(*),COUNT(DISTINCT NULLIF(client_ip,'')),MIN(at_ms),MAX(at_ms),SUM(CASE WHEN review='' THEN 1 ELSE 0 END),SUM(CASE WHEN review='false_positive' THEN 1 ELSE 0 END),SUM(CASE WHEN review='confirmed_attack' THEN 1 ELSE 0 END),SUM(CASE WHEN whitelisted=0 AND action!='whitelist' AND would_block=1 THEN 1 ELSE 0 END) FROM waf_events WHERE at_ms>=? AND at_ms<=? AND service_id>0 GROUP BY service_id,domain,port,method,path,rule_ids,matches,action,whitelisted,policy_revision,coraza_version,crs_version,COALESCE(would_block,-1) ORDER BY COUNT(*) DESC,MAX(id) DESC LIMIT ?) g`,from.UnixMilli(),now.UnixMilli(),limit+1)
+ rows,err:=tx.QueryContext(ctx,`SELECT (SELECT request_id FROM waf_events WHERE id=g.sample),g.* FROM (SELECT MAX(id) AS sample,service_id,MAX(service),domain,port,method,path,rule_ids,matches,CASE WHEN whitelisted=1 THEN 'whitelist' ELSE action END,policy_revision,COUNT(*),COUNT(DISTINCT NULLIF(client_ip,'')),MIN(at_ms),MAX(at_ms),SUM(CASE WHEN review='' THEN 1 ELSE 0 END),SUM(CASE WHEN review='false_positive' THEN 1 ELSE 0 END),SUM(CASE WHEN review='confirmed_attack' THEN 1 ELSE 0 END),SUM(CASE WHEN whitelisted=0 AND action!='whitelist' AND would_block=1 THEN 1 ELSE 0 END)`+window+` GROUP BY service_id,domain,port,method,path,rule_ids,matches,action,whitelisted,policy_revision,coraza_version,crs_version,COALESCE(would_block,-1) ORDER BY COUNT(*) DESC,MAX(id) DESC LIMIT ?) g`,append(args,limit+1)...)
  if err!=nil{return out,err}
  defer rows.Close()
  for rows.Next(){

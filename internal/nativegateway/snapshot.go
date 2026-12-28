@@ -287,7 +287,7 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
    if err!=nil{issue(r,"whitelist_waf_compile","白名单检测引擎编译失败");continue};snap.whitelistEngines[key]=detectCompanion
   }
   skipVerify:=!r.Security.ProxySSLVerifyConfigured||r.Security.ProxySSLVerifyOff
-  policyHash:=fmt.Sprintf("%x",sha256.Sum256([]byte(wafEngineKey(Block,r.Security.WAFExceptions,r.Security.WAFLargeBodyPaths,profile))))
+  policyHash:=WAFPolicyRevision(r.Security,profile)
   onDecision:=func(req *http.Request,d Decision){d.ProfileID=profile.ID;d.ProfileName=profile.Name;d.PolicyRevision=policyHash;captureWAFTrace(req,rr.ID,&d);if bans!=nil&&shouldCountWAFBan(d,profile.DetectOnlyRules...){d.AutoBanned=bans.record(req,time.Now())};if opts.OnDecision!=nil{opts.OnDecision(rr,req,d)}}
   transport:=snap.transport(opts.Transport,skipVerify)
   if cfg:=r.Security.PathAccess;cfg!=nil&&cfg.Enabled{
@@ -354,6 +354,9 @@ func Compile(rules []proxy.Rule,opts CompileOptions)(*Snapshot,Compatibility){
  return snap,report
 }
 // Names, IDs and ban settings do not affect the compiled inspection engine.
+func WAFPolicyRevision(sec proxy.SecurityConfig,profile proxy.WAFProfile)string{
+ return fmt.Sprintf("%x",sha256.Sum256([]byte(wafEngineKey(Block,sec.WAFExceptions,sec.WAFLargeBodyPaths,profile))))
+}
 func wafEngineKey(mode Mode,exceptions []proxy.WAFException,paths []string,profile proxy.WAFProfile)string{
  profile.ID="";profile.Name="";profile.BanHits=0;profile.BanWindowSeconds=0;profile.BanDurationSeconds=0
  profile.DetectionParanoia=profile.DetectionLevel()

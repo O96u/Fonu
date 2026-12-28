@@ -15,6 +15,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [MCP 接入与工具参考](mcp.md) | 客户端授权、Tailscale Serve、WAF 审批、回滚与审计 |
 | [证书导入与部署](certificate-deployment.md) | 导入预校验、本地及 SSH 部署 |
 | [证书自动续签](certificate-renewal.md) | 分阶段续签、持久化重试及 CA 限流 |
 | [反代运行诊断](proxy-diagnostics.md) | 上游、本机入口与 TLS |

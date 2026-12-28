@@ -2821,4 +2821,14 @@ html.dark .apply-log-box {
 .deployment-history { border-top:1px solid var(--fonu-border); padding-top:12px; }
 .deployment-history p { margin:0; font-size:12px; color:var(--fonu-text-secondary); }
 .cert-table :deep(.cert-domain-tag){display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:999px;padding:3px 8px;font-size:12px;color:var(--fonu-brand-text);background:var(--fonu-brand-soft);vertical-align:middle}
+
+@media(max-width:700px) {
+  .apply-steps { padding:0; align-items:flex-start; }
+  .apply-step { flex:1 1 0; min-width:0; flex-direction:column; gap:4px; }
+  .apply-step__line { flex:0 1 6%; min-width:0; margin:11px 0 0; }
+  .apply-step__label { white-space:normal; text-align:center; line-height:1.4; }
+  .apply-step__dot { width:24px; height:24px; }
+  .apply-modal-scroll,.cert-form { min-width:0; }
+}
+
 </style>
