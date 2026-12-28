@@ -86,9 +86,23 @@ jobs:
            return {a['name']:a['digest'] for a in draft()['assets']}
           existing=assets()
           assert existing.items()<=expected.items()
-          for name in sorted(expected.keys()-existing.keys()):
-           if name not in assets():
-            subprocess.run(['gh','release','upload','v3.1.0',str(p/name),'-R',repo],check=True)
+          import time
+          def upload(name):
+           for attempt in range(4):
+            current=assets()
+            if name in current:
+             assert current[name]==expected[name]
+             return
+            print('Uploading',name,attempt+1,flush=True)
+            try:
+             subprocess.run(['gh','release','upload','v3.1.0',str(p/name),'-R',repo],check=True,timeout=60)
+             return
+            except (subprocess.TimeoutExpired,subprocess.CalledProcessError):
+             time.sleep(5)
+           assert assets().get(name)==expected[name]
+          from concurrent.futures import ThreadPoolExecutor
+          with ThreadPoolExecutor(max_workers=3) as pool:
+           list(pool.map(upload,sorted(expected.keys()-existing.keys())))
           assert assets()==expected
           subprocess.run(['gh','release','edit','v3.1.0','--draft=false','--latest','--prerelease=false','--notes-file','notes.md','-R',repo],check=True)
           assert api('releases/latest')['id']==500480502
