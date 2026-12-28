@@ -45,6 +45,7 @@ jobs:
            with tarfile.open(p,'r:gz') as t:
             m=next(v for v in t if v.name.lstrip('./')=='manifest')
             fields=dict(s.split('=',1) for s in t.extractfile(m).read().decode().splitlines() if '=' in s)
+            fields={k.strip():v.strip() for k,v in fields.items()}
             assert fields['desc']==expected and fields['version']=='3.1.0'
             print(p.name,fields['platform'],flush=True)
            return hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name
