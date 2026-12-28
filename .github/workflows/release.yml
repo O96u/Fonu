@@ -401,7 +401,7 @@ jobs:
     permissions:
       contents: write
     env:
-      GH_TOKEN: ${{ secrets.V2_RELEASE_TOKEN || github.token }}
+      GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.setup.outputs.version }}
       PRERELEASE: ${{ needs.setup.outputs.prerelease }}
       TAG: ${{ needs.setup.outputs.tag }}
@@ -449,7 +449,7 @@ jobs:
           else
             [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_REF" == refs/heads/v3 ]] || exit 1
             if ! gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$SOURCE_SHA"; then
-              echo "::error::Cannot create release tag. Configure V2_RELEASE_TOKEN with repository release/tag permissions, or create the tag at the verified SOURCE_SHA and retry the publish job."
+              echo "::error::Cannot create release tag. Check Actions contents:write and repository tag rules, or create the tag at the verified SOURCE_SHA and retry the publish job."
               exit 1
             fi
           fi
@@ -544,7 +544,7 @@ jobs:
     permissions:
       contents: write
     env:
-      GH_TOKEN: ${{ secrets.V2_RELEASE_TOKEN || github.token }}
+      GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.setup.outputs.tag }}
       VERSION: ${{ needs.setup.outputs.version }}
     steps:
