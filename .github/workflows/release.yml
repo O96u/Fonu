@@ -59,8 +59,8 @@ jobs:
             replace_from="${request[1]:-}"
             [[ "${#request[@]}" -le 2 ]] || exit 1
             if [[ -n "$replace_from" ]]; then
-              # One-time authorized security reissue; normal releases remain immutable.
-              [[ "$tag" == v3.0.4 && "$replace_from" == 5ef9eaadc89ce62932c535f5b268ae6cc420f517 ]] || { echo "::error::Unrecognized replacement request"; exit 1; }
+              # One-time authorized reissue; normal releases remain immutable.
+              [[ "$tag" == v3.1.1 && "$replace_from" == 11e68aa068d1d6b6acb981b4370d73f74baf6dd6 ]] || { echo "::error::Unrecognized replacement request"; exit 1; }
             fi
           fi
           [[ "$tag" == v3.* ]] || { echo "v3 only accepts v3.* tags"; exit 1; }
@@ -97,7 +97,7 @@ jobs:
           set -euo pipefail
           if [[ -n "$REPLACE_FROM" ]]; then
             [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" == "$REPLACE_FROM" ]] || { echo "::error::Replacement tag changed; refusing to replace"; exit 1; }
-            [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .id)" == 492518459 ]] || { echo "::error::Replacement release changed"; exit 1; }
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .id)" == 501797697 ]] || { echo "::error::Replacement release changed"; exit 1; }
           elif gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             if [[ "$GITHUB_EVENT_NAME" == push ]]; then
               echo 'Release already published; skipping duplicate release request'
@@ -490,7 +490,7 @@ jobs:
           if [[ -n "$REPLACE_FROM" ]]; then
             # Verify all replacement packages before modifying any published asset.
             [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" == "$REPLACE_FROM" ]]
-            [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq .id)" == 492518459 ]]
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq .id)" == 501797697 ]]
             (
               cd openwrt-assets
               files=(*.ipk *.apk)
@@ -506,9 +506,14 @@ jobs:
               printf '\n\n<!-- fonu-openwrt-downloads -->\n### OpenWrt / ImmortalWrt\n\n'
               printf '| 架构 | opkg (IPK) | apk (APK) |\n| --- | --- | --- |\n'
               for arch in x86_64 aarch64_generic aarch64_cortex-a53; do
-                printf '| %s | [下载 IPK](%s/fonu_%s_%s.ipk) | [下载 APK](%s/fonu_%s_%s.apk) |\n' "$arch" "$base" "$VERSION" "$arch" "$base" "$VERSION" "$arch"
+                case "$arch" in
+                  x86_64) label="x64 (AMD64 / Intel)" ;;
+                  aarch64_generic) label="ARM64 (aarch64_generic)" ;;
+                  aarch64_cortex-a53) label="ARM64 (Cortex-A53)" ;;
+                esac
+                printf '| %s | [下载 IPK](%s/fonu_%s_%s.ipk) | [下载 APK](%s/fonu_%s_%s.apk) |\n' "$label" "$base" "$VERSION" "$arch" "$base" "$VERSION" "$arch"
               done
-              printf '\n[SHA256 校验](%s/SHA256SUMS-openwrt.txt)\n' "$base"
+              printf '\n按路由器的架构和包管理器选择，APK 是 OpenWrt 安装包，并非 Android 应用。 [SHA256 校验](%s/SHA256SUMS-openwrt.txt)\n' "$base"
             } >> "$final_notes"
             gh release upload "$tag" assets/*.fpk openwrt-assets/*.ipk openwrt-assets/*.apk assets/SHA256SUMS.txt openwrt-assets/SHA256SUMS-openwrt.txt --clobber -R "$GITHUB_REPOSITORY"
             gh release edit "$tag" --title "$tag" --latest --prerelease=false --notes-file "$final_notes" -R "$GITHUB_REPOSITORY"

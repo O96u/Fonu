@@ -66,10 +66,13 @@
           <div class="pair token-toggle"><span>读取范围内的 WAF 和访问日志</span><n-switch v-model:value="logs" aria-label="读取日志"/></div>
           <div class="token-field">
             <strong>WAF 写入范围（可多选）</strong>
-            <n-select v-model:value="targets" multiple to="body" :max-tag-count="2" filterable clearable :options="writable" placeholder="不授权写入（默认）" aria-label="WAF 写入范围"/>
+            <n-tree-select :value="targets" multiple checkable cascade check-strategy="child" default-expand-all
+              to="body" :max-tag-count="2" filterable clearable :options="writeOptions"
+              :virtual-scroll="false" :disabled="serviceError" @update:value="setTargets"
+              placeholder="不授权写入（默认）" aria-label="WAF 写入范围"/>
             <small v-if="serviceError" role="alert">服务加载失败，请刷新页面后重试。</small>
-            <small v-else-if="invalidTargets" role="alert">请移除超出读取范围或已删除的服务，或调整读取范围。</small>
-            <small v-else>仅可修改所选服务，每次变更针对一个服务。</small>
+            <small v-else-if="invalidTargets" role="alert">存在超出读取范围或已删除的规则。<n-button text type="primary" @click="targets=targets.filter(id=>writable.some(s=>s.value===id))">移除无效选择</n-button></small>
+            <small v-else>勾选服务可选中组内全部规则，也可按域名单选。每次变更只修改一条规则。</small>
           </div>
           <div v-if="targets.length" class="pair token-toggle">
             <div><strong>自动发布</strong><small>{{ automatic ? '无需审批，客户端可以直接修改防护配置。' : '变更需管理员在「待审批」中确认。' }}</small></div>
@@ -113,8 +116,9 @@
 </template>
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { NModal, NButton, NDatePicker, NInput, NSelect, NSwitch, useDialog, useMessage } from 'naive-ui'
+import { NModal, NButton, NDatePicker, NInput, NSelect, NTreeSelect, NSwitch, useDialog, useMessage } from 'naive-ui'
 import { api } from '../api/client'
+import { buildServiceBlocks } from '../utils/proxyServices'
 import McpAudit from "./McpAudit.vue"
 import McpChanges from "./McpChanges.vue"
 import FonuCard from './FonuCard.vue'
@@ -178,9 +182,28 @@ const clock = window.setInterval(() => { now.value = Date.now()+skew },1000)
 onUnmounted(() => window.clearInterval(clock))
 const expired = (item:Client) => !!item.expires_at && item.expires_at*1000 <= now.value
 const active = computed(() => state.value?.tokens.filter(t=>!expired(t)).length || 0)
-const services = ref<{label:string; value:number; name:string; address:string}[]>([])
+const services = ref<{label:string; value:number; name:string; address:string; group:number}[]>([])
 function writeIDs(item?:Client){return item?.waf_service_ids ?? (item?.waf_service_id ? [item.waf_service_id] : [])}
 const writable=computed(()=>services.value.filter(s=>!readID.value||readID.value===s.value))
+const writeOptions = computed(() => {
+  const groups = new Map<number, typeof services.value>()
+  for (const item of writable.value) {
+    const group = groups.get(item.group)
+    if (group) group.push(item)
+    else groups.set(item.group, [item])
+  }
+  return Array.from(groups, ([key, items]) => {
+    const first = items[0]
+    if (items.length === 1) return {key:first.value, label:first.label}
+    return {
+      key:'group-'+key, label:first.name+' · '+items.length+' 条规则',
+      children:items.map(item=>({key:item.value,label:item.address+' · #'+item.value}))
+    }
+  })
+})
+function setTargets(keys:(string|number)[] | null) {
+  targets.value = (keys ?? []).filter((key): key is number => typeof key === 'number')
+}
 const invalidTargets=computed(()=>targets.value.some(id=>!writable.value.some(s=>s.value===id)))
 const selected=computed(()=>writable.value.filter(s=>targets.value.includes(s.value)).map(s=>s.label).join('、'))
 const serviceError = ref(false)
@@ -233,7 +256,21 @@ onMounted(async () => {
   void refreshUsage()
   void load()
   try {
-    services.value=(await api.listProxies()).map(r=>({value:r.id,name:r.name || '未命名服务',address:r.domain+':'+r.listen_port,label:'#'+r.id+' '+(r.name ? r.name+' · ' : '')+r.domain+':'+r.listen_port}))
+    const [rules,business] = await Promise.all([api.listProxies(),api.getProxyBusiness().catch(()=>null)])
+    // A missing business group must never broaden a group selection.
+    const groups = new Map<number,number>()
+    if (business) {
+      for (const block of buildServiceBlocks(rules,business)) {
+        for (const rule of block.rules) groups.set(rule.id,block.rules[0].id)
+      }
+    }
+    services.value=rules.map(r=>{
+      const name=r.name?.trim() || '未命名服务'
+      const address=r.hosts?.length
+        ? r.hosts.map(h=>h.hostname+':'+(h.listen_port || r.listen_port)).join('、')
+        : r.domain+':'+r.listen_port
+      return {value:r.id,group:groups.get(r.id) ?? r.id,name,address,label:'#'+r.id+' '+name+' · '+address}
+    })
   } catch { serviceError.value=true }
 })
 </script>
