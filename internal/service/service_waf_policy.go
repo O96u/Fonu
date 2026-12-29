@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/fonu/fonu/internal/nativegateway"
 	"github.com/fonu/fonu/internal/proxy"
@@ -143,7 +144,14 @@ func planWAF(ctx context.Context, store *proxy.Store, tx *sql.Tx, id int64, patc
 					return plan, invalidWAF("规则组已达 8 个，无法创建独立规则组")
 				}
 				p.ID = privateID
-				p.Name = fmt.Sprintf("服务 #%d · 独立防护", id)
+				name := strings.TrimSpace(r.Name)
+				if name == "" {
+					name = r.Domain
+				}
+				if name == "" {
+					name = fmt.Sprintf("服务 #%d", id)
+				}
+				p.Name = fmt.Sprintf("%.48s · MCP 防护", name)
 				p.Scene = "custom"
 				sec.WAFProfileID = p.ID
 				cfg.Profiles = append(cfg.Profiles, p)

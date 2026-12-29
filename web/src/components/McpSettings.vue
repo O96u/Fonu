@@ -42,7 +42,7 @@
         <div v-for="item in state.tokens" :key="item.id" class="pair scope">
           <div class="identity">
             <strong>{{ item.name }}</strong>
-            <small>{{ item.read_service_id ? '服务 #'+item.read_service_id : '全实例' }} · {{ item.logs ? '含日志' : '基础查询' }} · {{ item.waf_service_id ? (item.approval ? '审批写入 #' : '自动写入 #')+item.waf_service_id : '只读' }}</small>
+            <small>{{ item.read_service_id ? '服务 #'+item.read_service_id : '全实例' }} · {{ item.logs ? '含日志' : '基础查询' }} · {{ writeIDs(item).length ? (item.approval ? '审批写入 #' : '自动写入 #')+writeIDs(item).join('、#') : '只读' }}</small>
             <small v-if="usage">{{activity(item.id)}}</small>
             <small :class="{expired:expired(item)}">{{ item.expires_at ? (expired(item) ? '已过期 · ' : '到期 · ')+new Date(item.expires_at*1000).toLocaleString() : '永不过期' }}</small>
           </div>
@@ -52,30 +52,42 @@
           </div>
         </div>
         <small v-if="!state.tokens.length">暂无令牌。创建第一把令牌后即可连接。</small>
-        <n-modal v-model:show="editing" preset="card" :mask-closable="!busy" :closable="!busy" :close-on-esc="!busy" :style="modalStyle" :title="id?'修改权限并轮换令牌':'新建客户端令牌'">
-         <div class="write-scope">
-          <n-input v-model:value="name" :maxlength="64" placeholder="客户端名称，例如 NAS 巡检助手" aria-label="客户端名称"/>
-          <span>服务读取范围</span>
-          <n-select v-model:value="readID" filterable clearable :options="services" placeholder="全部服务" aria-label="服务读取范围"/>
-          <small v-if="readID">仅返回该服务和可关联到它的日志。证书列表和全局访问计数不可用。</small>
-          <div class="pair"><span>读取范围内的 WAF 和访问日志</span><n-switch v-model:value="logs" aria-label="读取日志"/></div>
-          <span>允许修改指定服务的 WAF</span>
-          <n-select v-model:value="target" filterable clearable :options="services" placeholder="不授权写入（默认）" aria-label="WAF 写入目标"/>
-          <small v-if="serviceError">服务加载失败，请刷新页面后再配置写权限。</small>
-          <template v-if="target">
-            <small v-if="readID && readID!==target" role="alert">写入服务必须在读取范围内。</small>
-            <div class="pair"><span>允许自动发布，无需管理员审批</span><n-switch v-model:value="automatic" aria-label="自动发布"/></div>
-            <small>{{ automatic ? '该客户端可以直接发布变更。' : '客户端提交后，请在本页的待审批列表中核对变更。' }}</small>
-          </template>
-          <span>过期时间（本地时间）</span>
-          <n-date-picker v-model:value="expires" type="datetime" clearable placeholder="留空表示永不过期" style="width:100%" />
-          <small v-if="expires !== null && expires <= now" class="expired">请选择将来时间，或清空过期时间。</small>
+        <n-modal v-model:show="editing" preset="card" :mask-closable="!busy" :closable="!busy" :close-on-esc="!busy" :style="tokenStyle" :content-style="{overflowY:'auto',minHeight:0}" :title="id?'修改权限并轮换令牌':'新建客户端令牌'">
+         <div class="token-form">
+          <div class="token-field">
+            <strong>客户端名称</strong>
+            <n-input v-model:value="name" :maxlength="64" placeholder="例如 NAS 巡检助手" aria-label="客户端名称"/>
+          </div>
+          <div class="token-field">
+            <strong>服务读取范围</strong>
+            <n-select v-model:value="readID" to="body" filterable clearable :options="services" placeholder="全部服务" aria-label="服务读取范围"/>
+            <small>查询和预览无需审批。{{ readID ? '仅可读取所选服务。证书列表和全局访问计数不可用。' : '可读取全部服务。下方的写入授权不会缩小读取范围。' }}</small>
+          </div>
+          <div class="pair token-toggle"><span>读取范围内的 WAF 和访问日志</span><n-switch v-model:value="logs" aria-label="读取日志"/></div>
+          <div class="token-field">
+            <strong>WAF 写入范围（可多选）</strong>
+            <n-select v-model:value="targets" multiple to="body" :max-tag-count="2" filterable clearable :options="writable" placeholder="不授权写入（默认）" aria-label="WAF 写入范围"/>
+            <small v-if="serviceError" role="alert">服务加载失败，请刷新页面后重试。</small>
+            <small v-else-if="invalidTargets" role="alert">请移除超出读取范围或已删除的服务，或调整读取范围。</small>
+            <small v-else>仅可修改所选服务，每次变更针对一个服务。</small>
+          </div>
+          <div v-if="targets.length" class="pair token-toggle">
+            <div><strong>自动发布</strong><small>{{ automatic ? '无需审批，客户端可以直接修改防护配置。' : '变更需管理员在「待审批」中确认。' }}</small></div>
+            <n-switch v-model:value="automatic" aria-label="自动发布"/>
+          </div>
+          <div class="token-field">
+            <strong>过期时间（本地时间）</strong>
+            <n-date-picker v-model:value="expires" to="body" placement="top-start" type="datetime" clearable placeholder="留空表示永不过期" style="width:100%"/>
+            <small v-if="expires !== null && expires <= now" class="expired">请选择将来时间，或清空过期时间。</small>
+          </div>
+          <small v-if="error" role="alert">{{error}}</small>
+         </div>
+         <template #footer>
           <div class="mcp-actions">
             <n-button :disabled="busy" @click="editing=false">取消</n-button>
-            <n-button type="primary" :loading="busy" :disabled="busy || (!!readID && !services.some(s=>s.value===readID)) || (!!readID && !!target && readID!==target) || !name.trim() || (!!target && !selected) || (expires !== null && expires <= now)" @click="save">{{ id ? '确认轮换' : '生成令牌' }}</n-button>
+            <n-button type="primary" :loading="busy" :disabled="busy || (!!readID && !services.some(s=>s.value===readID)) || (invalidTargets) || !name.trim() || (expires !== null && expires <= now)" @click="save">{{ id ? '确认轮换' : '生成令牌' }}</n-button>
           </div>
-         </div>
-         <small v-if="error" role="alert">{{error}}</small>
+         </template>
         </n-modal>
       </template>
       </template>
@@ -120,6 +132,7 @@ const tab=ref<keyof typeof titles>('clients')
 const review=computed(()=>tab.value==='pending'||tab.value==='history'?tab.value:null)
 const count=ref(0)
 const usage=ref<Awaited<ReturnType<typeof api.mcpAudit>>>()
+const tokenStyle={width:'min(560px, calc(100vw - 24px))',maxHeight:'calc(100dvh - 32px)'}
 const modalStyle={width:'min(560px, calc(100vw - 24px))',maxHeight:'90dvh',overflowY:'auto' as const}
 const connect=ref(false),probe=ref(''),result=ref(''),testing=ref(false)
 const address=ref(endpoint),format=ref('json')
@@ -157,7 +170,7 @@ const name = ref('')
 const logs = ref(false)
 const readID = ref<number|null>(null)
 const automatic = ref(false)
-const target = ref<number|null>(null)
+const targets = ref<number[]>([])
 const expires = ref<number|null>(null)
 const now = ref(Date.now())
 let skew = 0
@@ -165,8 +178,11 @@ const clock = window.setInterval(() => { now.value = Date.now()+skew },1000)
 onUnmounted(() => window.clearInterval(clock))
 const expired = (item:Client) => !!item.expires_at && item.expires_at*1000 <= now.value
 const active = computed(() => state.value?.tokens.filter(t=>!expired(t)).length || 0)
-const services = ref<{label:string; value:number}[]>([])
-const selected = computed(() => services.value.find(s => s.value === target.value))
+const services = ref<{label:string; value:number; name:string; address:string}[]>([])
+function writeIDs(item?:Client){return item?.waf_service_ids ?? (item?.waf_service_id ? [item.waf_service_id] : [])}
+const writable=computed(()=>services.value.filter(s=>!readID.value||readID.value===s.value))
+const invalidTargets=computed(()=>targets.value.some(id=>!writable.value.some(s=>s.value===id)))
+const selected=computed(()=>writable.value.filter(s=>targets.value.includes(s.value)).map(s=>s.label).join('、'))
 const serviceError = ref(false)
 async function copy(value:string) {
   if (await copyToClipboard(value)) message.success('已复制到剪贴板')
@@ -176,8 +192,8 @@ function edit(item?:Client) {
   id.value=item?.id || ''
   name.value=item?.name || ''
   readID.value=item?.read_service_id || null
-  automatic.value=!!item?.waf_service_id && !item.approval
-  target.value=item?.waf_service_id || null
+  automatic.value=!!item && writeIDs(item).length>0 && !item.approval
+  targets.value=[...writeIDs(item)]
   logs.value=!!item?.logs
   expires.value=item?.expires_at ? item.expires_at*1000 : null
   editing.value=true
@@ -186,10 +202,10 @@ function revoke(item:Client) {
   dialog.warning({title:'吊销客户端令牌？',content:'「'+item.name+'」将立即失去访问权限。其他客户端不受影响。',positiveText:'吊销',negativeText:'取消',onPositiveClick:()=>load({action:'revoke',id:item.id})})
 }
 function save() {
-  const change: Change = {action:id.value?'rotate':'create',id:id.value,name:name.value.trim(),logs:logs.value,read_service_id:readID.value||0,auto_apply:automatic.value,waf_service_id:target.value||0,expires_at:Math.floor((expires.value||0)/1000)}
-  if (!id.value && !target.value) return load(change)
+  const change: Change = {action:id.value?'rotate':'create',id:id.value,name:name.value.trim(),logs:logs.value,read_service_id:readID.value||0,auto_apply:automatic.value,waf_service_ids:targets.value,expires_at:Math.floor((expires.value||0)/1000)}
+  if (!id.value && !targets.value.length) return load(change)
   dialog.warning({title:id.value?'轮换此客户端令牌？':'授权修改 WAF？',
-    content:(id.value?'该客户端的旧令牌立即失效。':'')+(selected.value?(automatic.value?'新令牌可直接修改 ':'新令牌可提交变更，需人工审批。目标为 ')+selected.value.label+' 的防护配置。':'其他客户端不受影响。'),
+    content:(id.value?'该客户端的旧令牌立即失效。':'')+(selected.value?(automatic.value?'新令牌可直接修改 ':'新令牌可提交变更，需人工审批。目标为 ')+selected.value+' 的防护配置。':'其他客户端不受影响。'),
     positiveText:'确认',negativeText:'取消',onPositiveClick:()=>load(change)})
 }
 async function load(change?:Change) {
@@ -217,11 +233,16 @@ onMounted(async () => {
   void refreshUsage()
   void load()
   try {
-    services.value=(await api.listProxies()).map(r=>({value:r.id,label:'#'+r.id+' '+(r.name||r.domain)+' · '+r.domain+':'+r.listen_port}))
+    services.value=(await api.listProxies()).map(r=>({value:r.id,name:r.name || '未命名服务',address:r.domain+':'+r.listen_port,label:'#'+r.id+' '+(r.name ? r.name+' · ' : '')+r.domain+':'+r.listen_port}))
   } catch { serviceError.value=true }
 })
 </script>
 <style scoped>
+.token-form,.token-field { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+.token-form { padding-top:18px; gap:18px; }
+.token-toggle { padding:12px 14px; border-radius:8px; background:var(--fonu-bg-muted); border:1px solid var(--fonu-border); }
+.token-toggle small { margin-top:4px; }
+
 .workspace{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
 nav{display:flex;gap:4px;overflow-x:auto}
 nav b{margin-left:6px;padding:2px 6px;border-radius:10px;background:var(--fonu-bg);font-size:12px}

@@ -47,7 +47,7 @@ func (a *mcpAPI) auditTool(next mcp.MethodHandler) mcp.MethodHandler {
 				c.Service = g.ReadID
 			}
 		case "apply_service_waf", "preview_service_waf", "rollback_service_waf", "get_service_waf", "list_waf_changes", "get_waf_change", "simulate_waf_change":
-			c.Service = g.WAFServiceID
+			c.Service = g.defaultTarget(in.Service)
 			if in.Service > 0 {
 				c.Service = in.Service
 			}

@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-func (a *mcpAPI) registerDiagnostics(s *mcp.Server, write bool) {
+func (a *mcpAPI) registerDiagnostics(s *mcp.Server) {
 	read := &mcp.ToolAnnotations{ReadOnlyHint: true}
 	type query struct {
 		EventID   int64  `json:"event_id,omitempty"`
@@ -69,12 +69,12 @@ func (a *mcpAPI) registerDiagnostics(s *mcp.Server, write bool) {
 			return wafReply(out, err)
 		})
 	}
-	if !write {
+	if a.deps.Proxy == nil {
 		return
 	}
 	mcp.AddTool(s, &mcp.Tool{Name: "simulate_waf_change", Description: "Estimate inbound scoring impact on up to 1000 recent comparable WAF events. Not request replay.", Annotations: read}, func(ctx context.Context, _ *mcp.CallToolRequest, in wafProposal) (*mcp.CallToolResult, any, error) {
 		g, _ := ctx.Value(wafGrantKey{}).(mcpGrant)
-		if !g.Logs || in.ServiceID <= 0 || in.ServiceID != g.WAFServiceID || g.ReadID > 0 && g.ReadID != in.ServiceID {
+		if !g.Logs || !g.canRead(in.ServiceID) {
 			return mcpFailure("未授权该服务"), nil, nil
 		}
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)

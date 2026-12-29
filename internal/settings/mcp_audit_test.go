@@ -38,6 +38,10 @@ func TestMCPAuditWindow(t *testing.T) {
 	if err != nil || len(first.Calls) != 25 || !first.More || first.Clients["a"].Count != 26 || first.Clients["a"].IP != "26" || first.Today != 26 {
 		t.Fatal(first, err)
 	}
+	page, err := store.MCPAudit(ctx, url.Values{"client": {"a"}, "limit": {"10"}, "offset": {"20"}})
+	if err != nil || page.Total != 26 || len(page.Calls) != 6 || page.More || page.Calls[0].ID != first.Calls[20].ID {
+		t.Fatal(page, err)
+	}
 	q.Set("before", strconv.FormatInt(first.Calls[24].ID, 10))
 	last, err := store.MCPAudit(ctx, q)
 	if err != nil || len(last.Calls) != 1 || last.More || last.Calls[0].ID != 2 {

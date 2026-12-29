@@ -1,6 +1,6 @@
 # Fonu MCP 使用与工具参考
 
-适用于 Fonu v3.1.0 的原生 MCP Server。已部署的旧版可能缺少部分功能，请以客户端执行 `tools/list` 返回的工具清单为准。
+适用于 Fonu v3.1.1 的原生 MCP Server。已部署的旧版可能缺少部分功能，请以客户端执行 `tools/list` 返回的工具清单为准。
 
 **最多提供 16 个工具。** 默认关闭 MCP。读取范围、日志权限、单服务 WAF 写入和发布审批按客户端配置。
 
@@ -11,25 +11,27 @@
 | 排查证书即将到期的站点 | 基础 | `list_certificates` |
 | 区分实际拦截、规则命中和预计拦截 | 日志 | `get_waf_summary`、`query_waf_logs` |
 | 查看近期 5xx、响应耗时 | 日志 | `query_access_logs` |
-| 了解指定服务的策略、查询规则目标变量 | 单服务 WAF 写入 | `get_service_waf` |
+| 了解指定服务的策略、查询规则目标变量 | 基础 | `get_service_waf` |
 | 只调整一个服务并检查差异 | 单服务 WAF 写入 | `preview_service_waf`、`apply_service_waf` |
 
 ## 权限组合
 
+读取范围内的 WAF 策略、变更历史和配置预览均无需审批。日志查询和历史模拟还需开启日志权限。只读预览返回 `writable: false` 和差异，不生成发布凭据，也不会覆盖已有预览。可写服务的预览额外返回 `preview_id` 和 `expires_at`。只有提交发布（含回滚）时才触发审批，开启自动发布的客户端可直接发布。
+
 | 日志开关 | 授权写入的服务 | 最多可见工具 | 可以修改的范围 |
 | --- | --- | ---: | --- |
-| 关 | 无 | 3 | 无 |
-| 开 | 无 | 9 | 无 |
-| 关 | 指定一个 | 9 | 指定服务的 WAF |
-| 开 | 指定一个 | 16 | 指定服务的 WAF |
+| 关 | 无 | 7 | 无 |
+| 开 | 无 | 14 | 无 |
+| 关 | 指定一个或多个 | 9 | 指定服务的 WAF |
+| 开 | 指定一个或多个 | 16 | 指定服务的 WAF |
 
-只分析一个站点时，将读取范围设为该服务并打开日志权限。省略 `service_id` 仍受此限制。服务列表和日志只返回授权服务，访问记录仅使用能确认服务归属的原生网关数据。实例统计受限，证书列表不可用。若同时授予写权限，只能选择同一服务。全实例读取令牌可另行指定一个可写服务。
+只分析一个站点时，将读取范围设为该服务并打开日志权限。省略 `service_id` 仍受此限制。服务列表和日志只返回授权服务，访问记录仅使用能确认服务归属的原生网关数据。实例统计受限，证书列表不可用。若同时授予写权限，只能选择同一服务。全实例读取令牌可多选可写服务。选择写入目标不会缩小读取范围。
 
 新版 Fonu 在管理端口提供 `/mcp`，无需额外进程。默认关闭，沿用后台 IP 访问限制。客户端需要支持 Streamable HTTP、无状态 POST 和 Bearer 令牌。请使用 HTTPS 或本机回环地址。该接口拒绝携带 Origin 的请求，适用于非浏览器客户端。
 
 ## 开启与接入
 
-1. 在「系统设置 → MCP 管理」点击「新建客户端令牌」。每个客户端用一个唯一名称，例如「NAS 巡检」和「Umami 运维」。默认只读，按需勾选日志或选择一个可写 WAF 的服务。
+1. 在「系统设置 → MCP 管理」点击「新建客户端令牌」。每个客户端用一个唯一名称，例如「NAS 巡检」和「Umami 运维」。默认只读，按需勾选日志或选择一个或多个可写 WAF 的服务。
 2. 可选填过期时间，留空表示长期有效。点击「生成令牌」，保存仅显示一次的令牌。后台仅保存令牌摘要。
 3. 将令牌通过密钥管理器注入客户端环境变量 `FONU_MCP_TOKEN`。不要将令牌写入 URL、项目文件或聊天。
 4. 以 Codex 为例，替换下面的管理域名。使用独立名称以便与离线工具区分。
@@ -54,7 +56,7 @@ codex mcp add fonu-live --url https://admin.example.com/mcp --bearer-token-env-v
 
 1. 调用 `get_system_status`，确认版本、启动时间和当前时间合理。开发构建可能显示 `dev`。
 2. 调用 `list_services`，核对域名和端口。空实例可能返回空数组。
-3. 若开启了写权限，调用 `get_service_waf`，核对 `policy.service_id` 和 `policy.domain`。这一步不会发布变更。
+3. 在读取范围内调用 `get_service_waf`，核对 `policy.service_id` 和 `policy.domain`。这一步不会发布变更。
 
 同一客户端若保留旧的本地日志快照工具，请选择指向 HTTP 地址的 `fonu-live` 连接。离线快照无法读取实时配置或发布策略。
 
@@ -233,14 +235,14 @@ codex mcp add fonu-nas --url https://nas.example.ts.net:8443/mcp --bearer-token-
 | 工具 | 用途 |
 | --- | --- |
 | get_service_waf | 返回授权服务的模式、有效规则组、等级、阈值、例外和可配置规则文件。传入 rule_id 可查具体规则的目标变量等元数据 |
-| preview_service_waf | 输入 service_id 和 patch，校验后返回前后差异、是否创建独立规则组及 preview_id。预览不模拟历史流量 |
+| preview_service_waf | 输入 service_id 和 patch，校验后返回前后差异、是否创建独立规则组及可写时的 preview_id。预览不模拟历史流量 |
 | apply_service_waf | 输入相同的 service_id 和 preview_id，重新检查授权、配置版本和绑定关系，按令牌设置进入审批或发布 |
 
-每把令牌独立保留最近一次预览，5 分钟内有效，应用一次即失效。服务重启、该令牌轮换或配置冲突后需重新预览。工具只返回结构化策略信息，不返回自定义规则源码。
+每把令牌独立保留最近一次可提交的预览，5 分钟内有效，应用一次即失效。服务重启、该令牌轮换或配置冲突后需重新预览。工具只返回结构化策略信息，不返回自定义规则源码。
 
 ### 7. get_service_waf
 
-传 `{}` 查看令牌绑定的服务。传 `{"rule_id":931100}` 额外查规则元数据。这个工具不接收服务 ID。
+传 `{"service_id":9,"rule_id":931100}` 查询读取范围内的服务策略及可选规则元数据。返回的 `writable` 表示能否修改该服务。单写入目标可省略服务 ID。多目标令牌查询策略、历史和回滚时须指定 `service_id`，回滚仅限可写服务。每次只预览和应用一个服务。
 
 | 返回字段 | 如何理解 |
 | --- | --- |
@@ -256,7 +258,7 @@ codex mcp add fonu-nas --url https://nas.example.ts.net:8443/mcp --bearer-token-
 
 ### 8. preview_service_waf
 
-必填参数为正整数 `service_id` 和对象 `patch`。只修改传入的配置项。成功后返回 `preview_id`、`expires_at`、`plan.before`、`plan.after`、`plan.creates_profile`。预览仅校验配置，最终编译和网关发布仍可能失败。
+必填参数为正整数 `service_id` 和对象 `patch`。只修改传入的配置项。成功后返回 `plan.before`、`plan.after`、`plan.creates_profile`。预览仅校验配置，最终编译和网关发布仍可能失败。
 
 **示例 A · 仅对特定字段添加例外**
 
@@ -331,7 +333,7 @@ codex mcp add fonu-nas --url https://nas.example.ts.net:8443/mcp --bearer-token-
 
 ### 13. simulate_waf_change
 
-需要日志权限和目标服务写权限。参数与 preview_service_waf 相同。模拟不会生成发布凭据或改变策略。
+需要日志权限，目标服务须在读取范围内。参数与 preview_service_waf 相同。模拟不会生成发布凭据或改变策略。
 
 ```json
 {"service_id":9,"patch":{"inbound_threshold":8}}
@@ -341,7 +343,7 @@ codex mcp add fonu-nas --url https://nas.example.ts.net:8443/mcp --bearer-token-
 
 ### 14 至 16 · 单服务变更历史
 
-需要该服务的 WAF 写权限。管理员也可在「MCP 管理 → 变更历史」查看历史和恢复配置。
+查看历史只需读取权限，回滚需要该服务的 WAF 写权限。管理员也可在「MCP 管理 → 变更历史」查看历史和恢复配置。
 
 1. 调用 `list_waf_changes`，传 `{}` 查看最近 20 条 MCP 发布记录，包括回滚。
 2. 调用 `get_waf_change`，传 `{"change_id":42}` 核对发布者及前后差异。
@@ -396,7 +398,7 @@ codex mcp add fonu-nas --url https://nas.example.ts.net:8443/mcp --bearer-token-
 | 403 | 后台访问控制、Origin 请求头和跨站限制 |
 | 405 | 地址栏直接打开会发送 GET。使用支持 POST 的 MCP 客户端 |
 | 429 | 减少并发并退避重试 |
-| 只看到 3 个工具 | 核对日志和单服务写权限，使用新令牌重新连接，刷新工具列表 |
+| 缺少预期工具 | 核对日志和单服务写权限，使用新令牌重新连接，刷新工具列表 |
 | 未授权该服务 | 对照 get_service_waf 返回的服务 ID。不能用域名、规则组 ID 或 WAF 事件 ID 代替 |
 | 预览失效 | 检查超时、重复应用、同一令牌的新预览、服务重启、令牌轮换和配置变更 |
 | 无法建立独立规则组 | 检查 8 组上限、同名 ID 冲突、其他服务引用和全局默认绑定 |

@@ -3,6 +3,8 @@ package settings
 import (
 	"context"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -24,6 +26,7 @@ type MCPReport struct {
 	Calls   []MCPCall
 	Clients map[string]MCPUsage
 	Today   int64
+	Total   int
 	More    bool
 }
 
@@ -70,7 +73,16 @@ func (s *Store) MCPAudit(ctx context.Context, q url.Values) (MCPReport, error) {
 			args = append(args, v)
 		}
 	}
-	rows, e = s.db.QueryContext(ctx, sql+" ORDER BY id DESC LIMIT 26", args...)
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	if limit < 1 || limit > 100 {
+		limit = 25
+	}
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	offset = max(0, min(50000, offset))
+	if e = s.db.QueryRowContext(ctx, "SELECT COUNT(*) "+sql[strings.Index(sql, "FROM mcp_audit"):], args...).Scan(&out.Total); e != nil {
+		return out, e
+	}
+	rows, e = s.db.QueryContext(ctx, sql+" ORDER BY id DESC LIMIT ? OFFSET ?", append(args, limit+1, offset)...)
 	if e != nil {
 		return out, e
 	}
@@ -80,7 +92,7 @@ func (s *Store) MCPAudit(ctx context.Context, q url.Values) (MCPReport, error) {
 		if e = rows.Scan(&c.ID, &c.At, &c.Client, &c.Name, &c.IP, &c.Tool, &c.Service, &c.Kind, &c.Outcome, &c.Ms); e != nil {
 			return out, e
 		}
-		if len(out.Calls) == 25 {
+		if len(out.Calls) == limit {
 			out.More = true
 			break
 		}

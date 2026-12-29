@@ -79,7 +79,7 @@ func (a *mcpAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if g.Logs {
 		h = a.full
 	}
-	if g.WAFServiceID > 0 && a.writer != nil {
+	if (g.WAFServiceID > 0 || len(g.WAFServiceIDs) > 0) && a.writer != nil {
 		h = a.writer
 		if g.Logs {
 			h = a.writerLogs
@@ -121,8 +121,8 @@ func (a *mcpAPI) transport(logs, write bool) http.Handler {
 	d := a.deps
 	s := mcp.NewServer(&mcp.Implementation{Name: "fonu", Version: version.Version}, nil)
 	s.AddReceivingMiddleware(a.auditTool)
-	if write {
-		a.registerWAFTools(s)
+	if d.Proxy != nil {
+		a.registerWAFTools(s, write)
 	}
 	add := func(name, desc string, read func(context.Context, mcpFilter) (any, error)) {
 		mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, func(ctx context.Context, _ *mcp.CallToolRequest, f mcpFilter) (*mcp.CallToolResult, any, error) {
@@ -201,7 +201,7 @@ func (a *mcpAPI) transport(logs, write bool) http.Handler {
 		})
 	}
 	if logs && d.WAFLogs != nil {
-		a.registerDiagnostics(s, write)
+		a.registerDiagnostics(s)
 		add("get_waf_summary", "Last 24 hours, optional service_id", func(ctx context.Context, f mcpFilter) (any, error) {
 			summary, e := d.WAFLogs.Summary24hForService(ctx, f.ServiceID)
 			if f.ServiceID > 0 {

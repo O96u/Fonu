@@ -95,7 +95,12 @@ func TestMCPGrants(t *testing.T) {
 		t.Fatal(list)
 	}
 	full := configure(`{"action":"create","name":"logs","logs":true}`)
-	rpc(basic, "tools/list", "{}", 200)
+	if !strings.Contains(rpc(full, "tools/list", "{}", 200), "simulate_waf_change") || strings.Contains(list, "simulate_waf_change") || strings.Contains(list, "rollback_service_waf") || !strings.Contains(list, "list_waf_changes") {
+		t.Fatal("incorrect read tools")
+	}
+	if got := rpc(basic, "tools/call", `{"name":"preview_service_waf","arguments":{"service_id":1,"patch":{"mode":"detect"}}}`, 200); !strings.Contains(got, "writable") || strings.Contains(got, "preview_id") {
+		t.Fatal(got)
+	}
 	call := rpc(full, "tools/call", `{"name":"query_waf_logs","arguments":{"limit":5}}`, 200)
 	if !strings.Contains(call, "events") {
 		t.Fatal(call)
@@ -106,7 +111,7 @@ func TestMCPGrants(t *testing.T) {
 	writer := configure(`{"action":"create","name":"writer","auto_apply":true,"waf_service_id":1}`)
 	for _, tc := range []struct{ args, want string }{
 		{`{"name":"get_service_waf","arguments":{"rule_id":931100}}`, "configurable_files"},
-		{`{"name":"preview_service_waf","arguments":{"service_id":2,"patch":{"mode":"block"}}}`, "未授权"},
+		{`{"name":"preview_service_waf","arguments":{"service_id":0,"patch":{"mode":"block"}}}`, "未授权"},
 		{`{"name":"preview_service_waf","arguments":{"service_id":1,"patch":{"mode":"detect"}}}`, "preview_id"},
 	} {
 		if reply := rpc(writer, "tools/call", tc.args, 200); !strings.Contains(reply, tc.want) {
@@ -239,6 +244,46 @@ func TestMCPGrants(t *testing.T) {
 	if strings.Contains(w.Body.String(), "digest") || strings.Contains(w.Body.String(), replacement) {
 		t.Fatal("leaked credential")
 	}
+	for j, domain := range []string{"two.test", "three.test"} {
+		if _, err = store.Create(t.Context(), proxy.CreateInput{Name: domain, Hosts: []string{domain}, ListenPort: 8090 + j, ListenIPv4: true, Upstream: "http://127.0.0.1:8081"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reader := configure(`{"action":"create","name":"reader","read_service_id":1,"logs":true}`)
+	for _, tc := range []struct{ arg, want string }{
+		{`{"name":"list_waf_changes","arguments":{"service_id":2}}`, "读取范围"},
+		{`{"name":"get_waf_change","arguments":{"service_id":2,"change_id":1}}`, "读取范围"},
+		{`{"name":"preview_service_waf","arguments":{"service_id":2,"patch":{"inbound_threshold":7}}}`, "未授权"},
+		{`{"name":"simulate_waf_change","arguments":{"service_id":2,"patch":{"inbound_threshold":7}}}`, "未授权"},
+	} {
+		if got := rpc(reader, "tools/call", tc.arg, 200); !strings.Contains(got, tc.want) {
+			t.Fatal(got)
+		}
+	}
+	multi := configure(`{"action":"create","name":"multi","auto_apply":true,"waf_service_ids":[1,2]}`)
+	for _, tc := range []struct{ args, want string }{
+		{`{"name":"get_service_waf","arguments":{"service_id":3}}`, "three.test"},
+		{`{"name":"preview_service_waf","arguments":{"service_id":3,"patch":{"mode":"detect","inbound_threshold":7}}}`, "writable"},
+		{`{"name":"preview_service_waf","arguments":{"service_id":2,"patch":{"mode":"detect","inbound_threshold":7}}}`, "preview_id"},
+	} {
+		if got := rpc(multi, "tools/call", tc.args, 200); !strings.Contains(got, tc.want) {
+			t.Fatal(got)
+		}
+	}
+	grants, _ := a.tokens(t.Context())
+	mg, _ := grants.authenticate(multi)
+	pid := a.pending[mg.ID].ID
+	for _, v := range []struct{ id, want string }{{"1", "失效"}, {"2", "after"}} {
+		got := rpc(multi, "tools/call", `{"name":"apply_service_waf","arguments":{"service_id":`+v.id+`,"preview_id":"`+pid+`"}}`, 200)
+		if !strings.Contains(got, v.want) {
+			t.Fatal(got)
+		}
+	}
+	after, err := svc.PreviewServiceWAF(t.Context(), 2, service.ServiceWAFPatch{})
+	if err != nil || after.Before["profile_name"] != "two.test · MCP 防护" {
+		t.Fatal(after, err)
+	}
+
 }
 
 func TestMCPImpact(t *testing.T) {

@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -20,14 +22,34 @@ type mcpGrant struct {
 	ReadID   int64 `json:"read_service_id"`
 	Approval bool  `json:"approval"`
 
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Logs         bool   `json:"logs"`
-	WAFServiceID int64  `json:"waf_service_id"`
-	ExpiresAt    int64  `json:"expires_at"` // Unix seconds, 0 for no expiry.
-	Digest       string `json:"digest,omitempty"`
+	ID            string  `json:"id"`
+	Name          string  `json:"name"`
+	Logs          bool    `json:"logs"`
+	WAFServiceIDs []int64 `json:"waf_service_ids,omitempty"`
+	WAFServiceID  int64   `json:"waf_service_id"`
+	ExpiresAt     int64   `json:"expires_at"` // Unix seconds, 0 for no expiry.
+	Digest        string  `json:"digest,omitempty"`
 }
 
+func (g mcpGrant) canRead(id int64) bool {
+	return id > 0 && (g.ReadID == 0 || id == g.ReadID)
+}
+
+func (g mcpGrant) canWrite(id int64) bool {
+	return g.canRead(id) && (id == g.WAFServiceID || slices.Contains(g.WAFServiceIDs, id))
+}
+func (g mcpGrant) defaultTarget(id int64) int64 {
+	if id != 0 {
+		return id
+	}
+	if g.WAFServiceID > 0 {
+		return g.WAFServiceID
+	}
+	if len(g.WAFServiceIDs) == 1 {
+		return g.WAFServiceIDs[0]
+	}
+	return g.ReadID
+}
 func (g mcpGrant) active() bool {
 	return g.Digest != "" && (g.ExpiresAt == 0 || time.Now().Unix() < g.ExpiresAt)
 }
@@ -77,7 +99,7 @@ func (c mcpTokens) authenticate(tok string) (mcpGrant, error) {
 }
 func (c mcpTokens) valid(g mcpGrant) bool {
 	for _, v := range c.Tokens {
-		if v == g && v.active() {
+		if reflect.DeepEqual(v, g) && v.active() {
 			return true
 		}
 	}
@@ -107,14 +129,15 @@ func (a *mcpAPI) settings(w http.ResponseWriter, r *http.Request) {
 	token := ""
 	if r.Method == "POST" {
 		var in struct {
-			ReadID    int64  `json:"read_service_id"`
-			Auto      bool   `json:"auto_apply"`
-			Action    string `json:"action"`
-			ID        string `json:"id"`
-			Name      string `json:"name"`
-			Logs      bool   `json:"logs"`
-			ServiceID int64  `json:"waf_service_id"`
-			ExpiresAt int64  `json:"expires_at"`
+			ReadID     int64   `json:"read_service_id"`
+			Auto       bool    `json:"auto_apply"`
+			Action     string  `json:"action"`
+			ID         string  `json:"id"`
+			Name       string  `json:"name"`
+			Logs       bool    `json:"logs"`
+			ServiceIDs []int64 `json:"waf_service_ids"`
+			ServiceID  int64   `json:"waf_service_id"`
+			ExpiresAt  int64   `json:"expires_at"`
 		}
 		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
 		dec.DisallowUnknownFields()
@@ -174,18 +197,29 @@ func (a *mcpAPI) settings(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if in.ServiceID != 0 {
-				if in.ServiceID < 1 || a.deps.Proxy == nil {
-					writeError(r, w, 400, "请选择有效服务")
+				if len(in.ServiceIDs) > 0 {
+					writeError(r, w, 400, "请勿同时指定两种写入范围")
 					return
 				}
-				if _, e := a.deps.Proxy.Get(ctx, in.ServiceID); e != nil {
+				in.ServiceIDs = []int64{in.ServiceID}
+			}
+			for index, id := range in.ServiceIDs {
+				if id <= 0 || a.deps.Proxy == nil || slices.Contains(in.ServiceIDs[:index], id) || in.ReadID > 0 && in.ReadID != id {
+					writeError(r, w, 400, "写入服务必须唯一且在读取范围内")
+					return
+				}
+				if _, e := a.deps.Proxy.Get(ctx, id); e != nil {
 					writeError(r, w, 400, "服务不存在")
 					return
 				}
 			}
+			in.ServiceID = 0
+			if len(in.ServiceIDs) == 1 {
+				in.ServiceID = in.ServiceIDs[0]
+			}
 			token = "fonu_" + rand.Text() + rand.Text()
 			sum := sha256.Sum256([]byte(token))
-			g := mcpGrant{ReadID: in.ReadID, Approval: in.ServiceID != 0 && !in.Auto, ID: in.ID, Name: in.Name, Logs: in.Logs, WAFServiceID: in.ServiceID, ExpiresAt: in.ExpiresAt, Digest: hex.EncodeToString(sum[:])}
+			g := mcpGrant{ReadID: in.ReadID, WAFServiceIDs: in.ServiceIDs, Approval: len(in.ServiceIDs) > 0 && !in.Auto, ID: in.ID, Name: in.Name, Logs: in.Logs, WAFServiceID: in.ServiceID, ExpiresAt: in.ExpiresAt, Digest: hex.EncodeToString(sum[:])}
 			if i < 0 {
 				c.Tokens = append(c.Tokens, g)
 			} else {
@@ -201,7 +235,7 @@ func (a *mcpAPI) settings(w http.ResponseWriter, r *http.Request) {
 		delete(a.pending, in.ID)
 		delete(a.limits, in.ID)
 		a.previewMu.Unlock()
-		a.logger.Info("MCP grant changed", "client_id", in.ID, "action", in.Action, "logs", in.Logs, "waf_service_id", in.ServiceID, "expires_at", in.ExpiresAt, "peer", r.RemoteAddr)
+		a.logger.Info("MCP grant changed", "client_id", in.ID, "action", in.Action, "logs", in.Logs, "waf_service_ids", in.ServiceIDs, "expires_at", in.ExpiresAt, "peer", r.RemoteAddr)
 	}
 	enabled := false
 	for i, g := range c.Tokens {

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"strconv"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 
 type wafGrantKey struct{}
 type wafPreview struct {
+	ServiceID int64
 	Plan      service.ServiceWAFPlan
 	Submitted bool
 	ID        string
@@ -49,23 +51,25 @@ func wafReply(v any, err error) (*mcp.CallToolResult, any, error) {
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}}, nil, nil
 }
 
-func (a *mcpAPI) registerWAFTools(s *mcp.Server) {
-	a.registerHistory(s)
+func (a *mcpAPI) registerWAFTools(s *mcp.Server, write bool) {
+	a.registerHistory(s, write)
 	read := &mcp.ToolAnnotations{ReadOnlyHint: true}
-	mcp.AddTool(s, &mcp.Tool{Name: "get_service_waf", Description: "Read the sole authorized service WAF policy and available CRS files. Optional rule_id returns rule metadata.", Annotations: read},
+	mcp.AddTool(s, &mcp.Tool{Name: "get_service_waf", Description: "Read a WAF policy by service_id within the read scope. Specify service_id for multiple targets. Optional rule_id returns rule metadata.", Annotations: read},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
-			RuleID int `json:"rule_id,omitempty"`
+			ServiceID int64 `json:"service_id,omitempty"`
+			RuleID    int   `json:"rule_id,omitempty"`
 		}) (*mcp.CallToolResult, any, error) {
 			g, _ := ctx.Value(wafGrantKey{}).(mcpGrant)
-			if g.WAFServiceID <= 0 {
-				return mcpFailure("未授权"), nil, nil
+			id := g.defaultTarget(in.ServiceID)
+			if !g.canRead(id) {
+				return mcpFailure("请指定读取范围内的 service_id"), nil, nil
 			}
-			plan, err := a.deps.Proxy.PreviewServiceWAF(ctx, g.WAFServiceID, service.ServiceWAFPatch{})
+			plan, err := a.deps.Proxy.PreviewServiceWAF(ctx, id, service.ServiceWAFPatch{})
 			if err != nil {
 				return wafReply(nil, err)
 			}
 			files, err := nativegateway.RuleCatalog()
-			result := row{"policy": plan.Before, "crs_version": nativegateway.CRSVersion}
+			result := row{"writable": g.canWrite(id), "policy": plan.Before, "crs_version": nativegateway.CRSVersion}
 			names := []string{}
 			for _, f := range files {
 				if f.Locked {
@@ -80,23 +84,26 @@ func (a *mcpAPI) registerWAFTools(s *mcp.Server) {
 				}
 			}
 			result["configurable_files"] = names
-			a.logger.Info("MCP read", "client_id", g.ID, "tool", "get_service_waf", "service_id", g.WAFServiceID)
+			a.logger.Info("MCP read", "client_id", g.ID, "tool", "get_service_waf", "service_id", id)
 			return wafReply(result, err)
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "preview_service_waf", Description: "Validate a patch for the authorized service. Returns before/after and one preview_id valid for 5 minutes. No gateway changes.", Annotations: read},
+	mcp.AddTool(s, &mcp.Tool{Name: "preview_service_waf", Description: "Validate a patch for the authorized service. Returns before/after. Only writable targets receive a preview_id valid for 5 minutes. No gateway changes.", Annotations: read},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in wafProposal) (*mcp.CallToolResult, any, error) {
 			g, _ := ctx.Value(wafGrantKey{}).(mcpGrant)
-			if in.ServiceID <= 0 || in.ServiceID != g.WAFServiceID {
+			if !g.canRead(in.ServiceID) {
 				return mcpFailure("未授权该服务"), nil, nil
 			}
 			return a.makePreview(ctx, g, in)
 		})
+	if !write {
+		return
+	}
 	mcp.AddTool(s, &mcp.Tool{Name: "apply_service_waf", Description: "Submit for administrator approval or publish if auto_apply is enabled. Confirm the changes with the user before applying.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false}},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in wafApply) (*mcp.CallToolResult, any, error) {
 			g, _ := ctx.Value(wafGrantKey{}).(mcpGrant)
 			a.previewMu.Lock()
 			p := a.pending[g.ID]
-			if p == nil || p.ID != in.PreviewID || p.Grant != g || in.ServiceID <= 0 || in.ServiceID != g.WAFServiceID || !time.Now().Before(p.Expires) {
+			if p == nil || p.ID != in.PreviewID || p.ServiceID != in.ServiceID || !reflect.DeepEqual(p.Grant, g) || !g.canWrite(in.ServiceID) || !time.Now().Before(p.Expires) {
 				a.previewMu.Unlock()
 				return mcpFailure("未授权或预览已失效"), nil, nil
 			}
@@ -121,33 +128,36 @@ func (a *mcpAPI) makePreview(ctx context.Context, g mcpGrant, in wafProposal) (*
 	if string(before) == string(after) {
 		return mcpFailure("配置未变化"), nil, nil
 	}
-	p := &wafPreview{ID: rand.Text(), Grant: g, Expires: time.Now().Add(5 * time.Minute), Patch: in.Patch, Revision: plan.Revision, Plan: plan}
+	if !g.canWrite(in.ServiceID) {
+		return wafReply(row{"plan": plan, "writable": false}, nil)
+	}
+	p := &wafPreview{ServiceID: in.ServiceID, ID: rand.Text(), Grant: g, Expires: time.Now().Add(5 * time.Minute), Patch: in.Patch, Revision: plan.Revision, Plan: plan}
 	a.previewMu.Lock()
-	if old := a.pending[g.ID]; old != nil && old.Grant == g && old.Submitted && time.Now().Before(old.Expires) {
+	if old := a.pending[g.ID]; old != nil && reflect.DeepEqual(old.Grant, g) && old.Submitted && time.Now().Before(old.Expires) {
 		a.previewMu.Unlock()
 		return mcpFailure("已有待审批申请"), nil, nil
 	}
 	a.pending[g.ID] = p
 	a.previewMu.Unlock()
 	a.logger.Info("MCP WAF preview", "client_id", g.ID, "service_id", in.ServiceID, "creates_profile", plan.CreatesProfile)
-	return wafReply(row{"preview_id": p.ID, "expires_at": p.Expires, "plan": plan, "approval_required": g.Approval}, nil)
+	return wafReply(row{"writable": true, "preview_id": p.ID, "expires_at": p.Expires, "plan": plan, "approval_required": g.Approval}, nil)
 
 }
 func (a *mcpAPI) publish(ctx context.Context, p *wafPreview) (service.ServiceWAFPlan, error) {
 	g := p.Grant
-	plan, err := a.deps.Proxy.ApplyServiceWAF(ctx, g.WAFServiceID, p.Patch, p.Revision, func(tx *sql.Tx) error {
+	plan, err := a.deps.Proxy.ApplyServiceWAF(ctx, p.ServiceID, p.Patch, p.Revision, func(tx *sql.Tx) error {
 		var raw string
 
 		if e := tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE key=?", mcpKey).Scan(&raw); e != nil {
 			return e
 		}
 		current, e := parseMCPTokens(raw)
-		if e != nil || !current.valid(g) || !time.Now().Before(p.Expires) {
+		if e != nil || !g.canWrite(p.ServiceID) || !current.valid(g) || !time.Now().Before(p.Expires) {
 			return errors.New("expired authorization")
 		}
 		return nil
 	}, service.WAFActor{ID: g.ID, Name: g.Name, Approved: g.Approval})
-	a.logger.Info("MCP WAF apply", "client_id", g.ID, "service_id", g.WAFServiceID, "success", err == nil, "mode", p.Patch.Mode, "add_count", len(p.Patch.Add), "remove_count", len(p.Patch.Remove), "revision", p.Revision)
+	a.logger.Info("MCP WAF apply", "client_id", g.ID, "service_id", p.ServiceID, "success", err == nil, "mode", p.Patch.Mode, "add_count", len(p.Patch.Add), "remove_count", len(p.Patch.Remove), "revision", p.Revision)
 
 	return plan, err
 }
@@ -194,7 +204,7 @@ func (a *mcpAPI) approvals(w http.ResponseWriter, r *http.Request) {
 		writeError(r, w, 409, "该申请已处理或过期")
 		return
 	}
-	a.logger.Info("MCP WAF decision", "decision", in.Decision, "client_id", selected.Grant.ID, "service_id", selected.Grant.WAFServiceID, "peer", r.RemoteAddr)
+	a.logger.Info("MCP WAF decision", "decision", in.Decision, "client_id", selected.Grant.ID, "service_id", selected.ServiceID, "peer", r.RemoteAddr)
 	if in.Decision == "approve" {
 		if _, e := a.publish(ctx, selected); e != nil {
 			writeError(r, w, 409, "授权或配置已变化，或网关校验失败。请重新预览")
@@ -204,14 +214,21 @@ func (a *mcpAPI) approvals(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, row{"decision": in.Decision})
 }
 
-func (a *mcpAPI) registerHistory(s *mcp.Server) {
+func (a *mcpAPI) registerHistory(s *mcp.Server, write bool) {
 	type query struct {
-		ChangeID int64 `json:"change_id"`
+		ServiceID int64 `json:"service_id,omitempty"`
+		ChangeID  int64 `json:"change_id"`
 	}
 	read := &mcp.ToolAnnotations{ReadOnlyHint: true}
-	mcp.AddTool(s, &mcp.Tool{Name: "list_waf_changes", Description: "Latest 20 MCP changes on the authorized service", Annotations: read}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct{}) (*mcp.CallToolResult, any, error) {
+	mcp.AddTool(s, &mcp.Tool{Name: "list_waf_changes", Description: "Latest 20 MCP changes on the authorized service", Annotations: read}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		ServiceID int64 `json:"service_id,omitempty"`
+	}) (*mcp.CallToolResult, any, error) {
 		g, _ := ctx.Value(wafGrantKey{}).(mcpGrant)
-		items, e := a.deps.Proxy.WAFChanges(ctx, g.WAFServiceID, 0)
+		id := g.defaultTarget(in.ServiceID)
+		if !g.canRead(id) {
+			return mcpFailure("请指定读取范围内的 service_id"), nil, nil
+		}
+		items, e := a.deps.Proxy.WAFChanges(ctx, id, 0)
 		out := []row{}
 		for _, x := range items {
 			out = append(out, row{"id": x.ID, "at": x.At, "client": x.Name, "approved": x.Approved, "rollback_of": x.RollbackOf, "service_id": x.ServiceID})
@@ -220,21 +237,32 @@ func (a *mcpAPI) registerHistory(s *mcp.Server) {
 	})
 	mcp.AddTool(s, &mcp.Tool{Name: "get_waf_change", Description: "Inspect one change and its before/after policy", Annotations: read}, func(ctx context.Context, _ *mcp.CallToolRequest, in query) (*mcp.CallToolResult, any, error) {
 		g, _ := ctx.Value(wafGrantKey{}).(mcpGrant)
+		id := g.defaultTarget(in.ServiceID)
+		if !g.canRead(id) {
+			return mcpFailure("请指定读取范围内的 service_id"), nil, nil
+		}
 		if in.ChangeID <= 0 {
 			return mcpFailure("无效记录"), nil, nil
 		}
-		items, e := a.deps.Proxy.WAFChanges(ctx, g.WAFServiceID, in.ChangeID)
+		items, e := a.deps.Proxy.WAFChanges(ctx, id, in.ChangeID)
 		if e != nil || len(items) != 1 {
 			return mcpFailure("未找到记录"), nil, nil
 		}
 		return wafReply(items[0], nil)
 	})
+	if !write {
+		return
+	}
 	mcp.AddTool(s, &mcp.Tool{Name: "rollback_service_waf", Description: "Preview undo of a matching change. Use apply_service_waf for publication or approval."}, func(ctx context.Context, _ *mcp.CallToolRequest, in query) (*mcp.CallToolResult, any, error) {
 		g, _ := ctx.Value(wafGrantKey{}).(mcpGrant)
-		if in.ChangeID <= 0 || g.WAFServiceID <= 0 {
+		id := g.defaultTarget(in.ServiceID)
+		if !g.canWrite(id) {
+			return mcpFailure("请指定可写服务 service_id"), nil, nil
+		}
+		if in.ChangeID <= 0 || id <= 0 {
 			return mcpFailure("无效记录"), nil, nil
 		}
-		return a.makePreview(ctx, g, wafProposal{ServiceID: g.WAFServiceID, Patch: service.ServiceWAFPatch{RollbackID: in.ChangeID}})
+		return a.makePreview(ctx, g, wafProposal{ServiceID: id, Patch: service.ServiceWAFPatch{RollbackID: in.ChangeID}})
 	})
 }
 
