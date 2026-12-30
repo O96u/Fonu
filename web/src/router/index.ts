@@ -69,6 +69,8 @@ const router = createRouter({
         },
       ],
     },
+    // Old bookmarks and unknown desktop paths must resolve through the auth guard.
+    { path: '/:pathMatch(.*)*', redirect: { name: 'dashboard' } },
   ],
 })
 

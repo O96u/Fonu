@@ -41,6 +41,20 @@ func TestAdminAccessMiddlewareAndLockout(t *testing.T){
  for _,path:=range []string{"/","/api/auth/login","/api/logs/stream","/api/certificates/jobs/id/stream","/assets/app.js"}{
   req=httptest.NewRequest("GET",path,nil);req.RemoteAddr="8.8.8.8:1234";w=httptest.NewRecorder();mw.ServeHTTP(w,req);if w.Code!=403{t.Fatal("public management allowed",path,w.Code)}
  }
+ for _, path := range []string{"/", "/api/auth/status"} {
+  req = httptest.NewRequest("GET", path, nil)
+  req.RemoteAddr = "203.0.113.5:1234"
+  req.Header.Set("Accept", "text/html")
+  w = httptest.NewRecorder()
+  mw.ServeHTTP(w, req)
+  html := strings.HasPrefix(w.Header().Get("Content-Type"), "text/html")
+  if w.Code != 403 || html != (path == "/") || w.Header().Get("Cache-Control") != "no-store" {
+   t.Fatal("unexpected denial response", path, w.Code, w.Header())
+  }
+  if html && !strings.Contains(w.Body.String(), "后台仅允许内网") {
+   t.Fatal("missing access guidance")
+  }
+ }
  req=httptest.NewRequest("GET","/healthz",nil);req.RemoteAddr="8.8.8.8:1234";w=httptest.NewRecorder();mw.ServeHTTP(w,req);if w.Code!=204{t.Fatal("health probe blocked")}
  w=httptest.NewRecorder();mw.ServeHTTP(w,adminRequest("192.168.1.10:1234",""));if w.Code!=204{t.Fatal("LAN denied")}
 }

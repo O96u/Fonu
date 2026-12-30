@@ -107,7 +107,18 @@ func restrictAdminAccess(store *settings.Store,next http.Handler)http.Handler{
   if r.URL.Path=="/healthz"&&(r.Method==http.MethodGet||r.Method==http.MethodHead){next.ServeHTTP(w,r);return}
   policy,err:=readAdminAccess(r.Context(),store)
   if err!=nil{w.Header().Set("Cache-Control","no-store");writeError(r,w,http.StatusServiceUnavailable,"后台访问策略暂不可用");return}
-  if !policy.allows(r){w.Header().Set("Cache-Control","no-store");writeError(r,w,http.StatusForbidden,"后台仅允许内网或指定 IP 访问");return}
+  if !policy.allows(r) {
+   w.Header().Set("Cache-Control", "no-store")
+   if r.Method == http.MethodGet && !strings.HasPrefix(r.URL.Path, "/api/") && strings.Contains(r.Header.Get("Accept"), "text/html") {
+    w.Header().Set("Content-Type", "text/html; charset=utf-8")
+    w.Header().Set("Content-Security-Policy", "default-src 'none'")
+    w.WriteHeader(http.StatusForbidden)
+    _, _ = w.Write([]byte(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fonu · 访问受限</title><h1>后台仅允许内网或指定 IP 访问</h1><p>已连接到 Fonu，但当前来源不在允许范围内（403）。</p><p>请通过内网或已授权的 VPN 登录，在「系统设置 → 账户安全」中添加允许的地址。使用反向代理时，请检查可信代理和来源地址设置。</p></html>`))
+    return
+   }
+   writeError(r,w,http.StatusForbidden,"后台仅允许内网或指定 IP 访问")
+   return
+  }
   next.ServeHTTP(w,r)
  })
 }

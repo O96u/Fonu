@@ -45,7 +45,14 @@ printf 'secret fixture' > "$TRIM_PKGETC/session_secret"
 printf 'cert fixture' > "$TRIM_PKGVAR/certs/test.crt"
 before="$(sha256sum "$TRIM_PKGVAR/fonu.db" "$TRIM_PKGETC/session_secret" "$TRIM_PKGETC/fonu.env" "$TRIM_PKGVAR/certs/test.crt")"
 bash "$cmd/upgrade_init"
+cp "$cmd/../app/ui/config" "$TRIM_APPDEST/ui/config"
 bash "$cmd/upgrade_callback"
+python3 - "$TRIM_APPDEST/ui/config" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    entry = json.load(f)[".url"]["fonu.Application"]
+assert entry["port"] == "16893" and entry["type"] == "url", entry
+PY
 test "$before" = "$(sha256sum "$TRIM_PKGVAR/fonu.db" "$TRIM_PKGETC/session_secret" "$TRIM_PKGETC/fonu.env" "$TRIM_PKGVAR/certs/test.crt")"
 # Reinstall with retained data must preserve administrator and key.
 rm -f "$TRIM_PKGVAR/admin.bootstrap"

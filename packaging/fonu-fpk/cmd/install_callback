@@ -65,6 +65,7 @@ fi
 export wizard_admin_allow_public="${wizard_admin_allow_public:-false}"
 case "$wizard_admin_allow_public" in true|false) ;; *) echo "Invalid management access option" >&2; exit 1 ;; esac
 
+bash "$(dirname "$0")/sync_admin_ui.sh" "$ADMIN_PORT"
 umask 077
 {
   printf 'FONU_ADMIN_PORT=%q\n' "$ADMIN_PORT"
@@ -86,21 +87,5 @@ payload = {
 path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 path.chmod(0o600)
 PY
-
-UI_CONFIG="${TRIM_APPDEST}/ui/config"
-if [ -f "$UI_CONFIG" ]; then
-  python3 - "$UI_CONFIG" "$ADMIN_PORT" <<'PY' 2>/dev/null || true
-import json, sys
-path, port = sys.argv[1], sys.argv[2]
-with open(path, encoding="utf-8") as f:
-    data = json.load(f)
-app = data.get(".url", {}).get("fonu.Application")
-if isinstance(app, dict):
-    app["port"] = str(port)
-    with open(path, "w", encoding="utf-8") as out:
-        json.dump(data, out, ensure_ascii=False, indent=2)
-        out.write("\n")
-PY
-fi
 
 exit 0

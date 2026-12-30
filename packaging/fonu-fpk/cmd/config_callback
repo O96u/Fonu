@@ -37,6 +37,7 @@ if ! valid_port "$ADMIN_PORT"; then
   exit 1
 fi
 
+bash "$(dirname "$0")/sync_admin_ui.sh" "$ADMIN_PORT"
 umask 077
 tmp="$(mktemp "${ENV_FILE}.XXXXXX")"
 trap 'rm -f -- "$tmp"' EXIT
@@ -44,21 +45,5 @@ append_preserved_fonu_env "$tmp"
 printf 'FONU_ADMIN_PORT=%q\nFONU_LISTEN=%q\nFONU_ADMIN_IPV6=%q\n' "$ADMIN_PORT" ":${ADMIN_PORT}" "$ADMIN_IPV6" >>"$tmp"
 mv -f -- "$tmp" "${ENV_FILE}"
 chmod 600 "${ENV_FILE}"
-
-UI_CONFIG="${TRIM_APPDEST}/ui/config"
-if [ -f "$UI_CONFIG" ]; then
-  python3 - "$UI_CONFIG" "$ADMIN_PORT" <<'PY' 2>/dev/null || true
-import json, sys
-path, port = sys.argv[1], sys.argv[2]
-with open(path, encoding="utf-8") as f:
-    data = json.load(f)
-app = data.get(".url", {}).get("fonu.Application")
-if isinstance(app, dict):
-    app["port"] = str(port)
-    with open(path, "w", encoding="utf-8") as out:
-        json.dump(data, out, ensure_ascii=False, indent=2)
-        out.write("\n")
-PY
-fi
 
 exit 0

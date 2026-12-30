@@ -15,6 +15,22 @@ preloadInitialRoute()
 router.isReady().then(() => {
   performance.mark('fonu:route-ready')
   app.mount('#app')
+  // Keep the standalone retry UI if Vue handled an initial render error internally.
+  const root = document.getElementById('app')
+  const startup = document.getElementById('fonu-startup')
+  if (root && startup) {
+    const ready = () => root.textContent?.trim() || root.querySelector('input, button, svg, canvas, img')
+    if (ready()) startup.remove()
+    else {
+      const observer = new MutationObserver(() => {
+        if (ready()) {
+          observer.disconnect()
+          startup.remove()
+        }
+      })
+      observer.observe(root, { childList: true, subtree: true, characterData: true })
+    }
+  }
   performance.mark('fonu:mounted')
   performance.measure('fonu:route-init', 'fonu:entry', 'fonu:route-ready')
   performance.measure('fonu:mount', 'fonu:route-ready', 'fonu:mounted')

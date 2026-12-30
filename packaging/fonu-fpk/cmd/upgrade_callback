@@ -41,5 +41,11 @@ if [ -f "$PID_FILE" ]; then
   fi
   rm -f -- "$PID_FILE"
 fi
+# Package replacement restores the default desktop entry. Match cmd/main.
+if [ -f "$ENV_FILE" ] && [ -f "${TRIM_APPDEST}/ui/config" ]; then
+  source "$ENV_FILE"
+  listen="${FONU_LISTEN:-:6893}"
+  bash "$(dirname "$0")/sync_admin_ui.sh" "${FONU_ADMIN_PORT:-${listen##*:}}"
+fi
 # Historical data files are preserved for rollback, not executed or regenerated.
 exit 0

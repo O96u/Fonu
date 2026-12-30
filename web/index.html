@@ -27,6 +27,7 @@
       html { background:var(--boot-bg,#f8fafc); color:#555e6b; }
       html[data-theme="dark"] { background:var(--boot-bg,#0f172a); color:#b4bdca; }
       body { margin:0; }
+      #fonu-startup { position:fixed; inset:0; z-index:9999; overflow:auto; background:var(--boot-bg,#f8fafc); }
       #fonu-boot { min-height:100vh; display:grid; place-content:center; justify-items:center; gap:16px; font:14px system-ui,sans-serif; text-align:center; }
       #fonu-boot button { font:inherit; color:inherit; background:transparent; border:1px solid currentColor; border-radius:8px; padding:8px 16px; cursor:pointer; }
       .boot-spinner { width:32px;height:32px;border:3px solid currentColor;border-color:transparent transparent color-mix(in srgb, var(--boot-brand, #10b981) 25%, transparent) color-mix(in srgb, var(--boot-brand, #10b981) 25%, transparent);border-top-color:var(--boot-brand, #10b981);border-radius:50%;animation:boot-spin .8s linear infinite; }
@@ -35,14 +36,15 @@
     </style>
   </head>
   <body>
-    <div id="app">
+    <div id="app"></div>
+    <div id="fonu-startup">
       <div id="fonu-boot" role="status"><div class="boot-spinner" aria-hidden="true"></div><span id="fonu-boot-text">正在加载 Fonu…</span><button id="fonu-boot-retry" hidden>重新加载</button></div>
       <script>
         (function () {
           var showError = function () {
             var text = document.getElementById('fonu-boot-text');
             var retry = document.getElementById('fonu-boot-retry');
-            if (text && retry) { text.textContent = '加载时间较长，请检查 Fonu 服务或重新加载。'; retry.hidden = false; }
+            if (text && retry) { text.textContent = '加载未完成，请检查管理端口、网络和反向代理设置后重试。'; retry.hidden = false; }
           };
           document.getElementById('fonu-boot-retry').onclick = function () { location.reload(); };
           window.addEventListener('vite:preloadError', showError);
