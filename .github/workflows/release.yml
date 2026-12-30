@@ -114,12 +114,6 @@ jobs:
           # Only a newer mainline stable release may advance the shared latest tags.
           if [[ "$TAG" =~ ^v3\.[0-9]+\.[0-9]+$ ]]; then
             published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')
-            # Version correction for the single misnumbered release.
-            if [[ "$TAG" == v3.1.2 && "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/v3 ]]; then
-              [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v3.1.4" --jq .id)" == 503310846 ]]
-              [[ "$(git rev-parse refs/tags/v3.1.4)" == 2647c75429430aae8f512b131d4e8c94ece5cd12 ]]
-              published=$(printf '%s\n' "$published" | sed '/^v3[.]1[.]4$/d')
-            fi
             newest=$(printf '%s\n' "$published" | awk '/^v3\.[0-9]+\.[0-9]+$/' | sort -V | tail -n 1)
             if [[ -n "$newest" && "$(printf '%s\n%s\n' "$newest" "$TAG" | sort -V | tail -n 1)" != "$TAG" ]]; then
               echo "::error::Refusing to move latest backwards from $newest to $TAG"
@@ -599,21 +593,3 @@ jobs:
             } >> "$notes"
             gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file "$notes"
           fi
-
-      - name: Retire misnumbered release after verifying the corrected assets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/v3' && env.TAG == 'v3.1.2'
-        shell: bash
-        run: |
-          set -euo pipefail
-          repo="$GITHUB_REPOSITORY"
-          [[ "$(gh api "repos/$repo/git/ref/tags/v3.1.2" --jq .object.sha)" == "$GITHUB_SHA" ]]
-          [[ "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" == v3.1.2 ]]
-          mkdir verify && cd verify
-          gh release download v3.1.2 -R "$repo"
-          [[ $(wc -l < SHA256SUMS.txt) == 4 && $(wc -l < SHA256SUMS-openwrt.txt) == 6 ]]
-          sha256sum -c SHA256SUMS.txt
-          sha256sum -c SHA256SUMS-openwrt.txt
-          [[ "$(gh api "repos/$repo/releases/tags/v3.1.4" --jq .id)" == 503310846 ]]
-          [[ "$(gh api "repos/$repo/git/ref/tags/v3.1.4" --jq .object.sha)" == 2647c75429430aae8f512b131d4e8c94ece5cd12 ]]
-          gh api -X DELETE "repos/$repo/releases/503310846"
-          gh api -X DELETE "repos/$repo/git/refs/tags/v3.1.4"
