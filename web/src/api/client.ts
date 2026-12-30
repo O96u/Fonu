@@ -75,13 +75,23 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs = REQUEST_
   }
 }
 
+// Keep the WebView proof in memory and send it only on same-origin API writes.
+let pageProof = ''
+
 async function requestWithSignal<T>(path: string, init?: RequestInit, signal?: AbortSignal): Promise<T> {
   const headers = new Headers(init?.headers)
   if (typeof init?.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
+  const method = init?.method?.toUpperCase() ?? 'GET'
+  const bootstrap = method === 'GET' && path === '/api/auth/status'
+  if (bootstrap) headers.set('X-Fonu-Bootstrap', '1')
+  if (pageProof && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+    headers.set('X-Fonu-Page', pageProof)
+  }
   const response = await fetch(path, {
     ...init,
+    mode: 'same-origin',
     credentials: 'include',
     signal: signal ?? init?.signal,
     headers,
@@ -100,6 +110,7 @@ async function requestWithSignal<T>(path: string, init?: RequestInit, signal?: A
     throw new Error(message)
   }
 
+  if (bootstrap) pageProof = response.headers.get('X-Fonu-Page') ?? ''
   if (response.status === 204) {
     return undefined as T
   }

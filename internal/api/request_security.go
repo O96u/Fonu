@@ -1,8 +1,14 @@
 package api
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -10,15 +16,79 @@ import (
 
 const (
 	authRequestBodyLimit = 16 << 10
-	authConcurrentLimit = 4
-	authWindowDuration = time.Minute
-	authMaxTrackedIPs = 4096
-	authMaxAttempts = 10
+	authConcurrentLimit  = 4
+	authWindowDuration   = time.Minute
+	authMaxTrackedIPs    = 4096
+	authMaxAttempts      = 10
 )
 
 type loginWindow struct {
 	count int
 	until time.Time
+}
+
+const (
+	pageCookie = "fonu_page"
+	pageHeader = "X-Fonu-Page"
+)
+
+// Do not expose the HttpOnly cookie or accept an arbitrary echoed value.
+var pageKey = []byte(rand.Text())
+
+func pageProof(cookie string) string {
+	mac := hmac.New(sha256.New, pageKey)
+	mac.Write([]byte(cookie))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// The fnOS WebView may expose a different origin from the Host received
+// by the backend. Prove the caller read our uncached same-origin bootstrap
+// response instead of trusting a user agent or a forwarded host.
+func pageContext(r *http.Request) bool {
+	site, mode := r.Header.Get("Sec-Fetch-Site"), r.Header.Get("Sec-Fetch-Mode")
+	return (site == "" || site == "same-origin") && (mode == "" || mode == "same-origin")
+}
+
+func issuePageProof(w http.ResponseWriter, r *http.Request) {
+	if !pageContext(r) || r.Header.Get("X-Fonu-Bootstrap") != "1" {
+		return
+	}
+	c, err := r.Cookie(pageCookie)
+	if err != nil || len(c.Value) < 26 || len(c.Value) > 64 {
+		c = &http.Cookie{Name: pageCookie, Value: rand.Text(), Path: "/api/",
+			HttpOnly: true, SameSite: http.SameSiteStrictMode,
+			Secure: r.TLS != nil || os.Getenv("FONU_SECURE_COOKIE") == "true"}
+		http.SetCookie(w, c)
+	}
+	w.Header().Set(pageHeader, pageProof(c.Value))
+}
+
+func validPageProof(r *http.Request) bool {
+	if !pageContext(r) || len(r.Header.Values(pageHeader)) != 1 {
+		return false
+	}
+	c, err := r.Cookie(pageCookie)
+	return err == nil && len(c.Value) >= 26 && len(c.Value) <= 64 &&
+		subtle.ConstantTimeCompare([]byte(pageProof(c.Value)), []byte(r.Header.Get(pageHeader))) == 1
+}
+
+func allowedWriteOrigin(r *http.Request) bool {
+	origins := r.Header.Values("Origin")
+	if len(origins) == 0 {
+		return true
+	}
+	if len(origins) != 1 {
+		return false
+	}
+	if origins[0] == "null" {
+		return validPageProof(r)
+	}
+	u, err := url.Parse(origins[0])
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
+		u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
+		return false
+	}
+	return strings.EqualFold(u.Host, r.Host) || validPageProof(r)
 }
 
 func protectRequests(next http.Handler) http.Handler {
@@ -30,14 +100,13 @@ func protectRequests(next http.Handler) http.Handler {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			w.Header().Set("Cache-Control", "no-store")
+			if r.Method == http.MethodGet && r.URL.Path == "/api/auth/status" {
+				issuePageProof(w, r)
+			}
 			if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
-				origin := r.Header.Get("Origin")
-				if origin != "" {
-					u, err := url.Parse(origin)
-					if err != nil || !strings.EqualFold(u.Host, r.Host) || (u.Scheme != "http" && u.Scheme != "https") {
-						writeError(r, w, http.StatusForbidden, "不允许跨来源请求")
-						return
-					}
+				if !allowedWriteOrigin(r) {
+					writeError(r, w, http.StatusForbidden, "不允许跨来源请求")
+					return
 				}
 				if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 					writeError(r, w, http.StatusForbidden, "不允许跨站请求")
@@ -45,10 +114,12 @@ func protectRequests(next http.Handler) http.Handler {
 				}
 				if r.URL.Path != "/api/backup/restore" {
 					r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
-     if r.Body!=nil&&r.Body!=http.NoBody{
-      controller:=http.NewResponseController(w)
-      if controller.SetReadDeadline(time.Now().Add(60*time.Second))==nil{defer controller.SetReadDeadline(time.Time{})}
-     }
+					if r.Body != nil && r.Body != http.NoBody {
+						controller := http.NewResponseController(w)
+						if controller.SetReadDeadline(time.Now().Add(60*time.Second)) == nil {
+							defer controller.SetReadDeadline(time.Time{})
+						}
+					}
 				}
 			}
 			if r.Method == http.MethodPost && (r.URL.Path == "/api/auth/login" || r.URL.Path == "/api/auth/setup") {
