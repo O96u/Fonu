@@ -39,29 +39,30 @@ func (s *Service) IsInitialized(ctx context.Context) (bool, error) {
 }
 
 type installAdminFile struct {
+	AllowPublic bool `json:"allow_public"`
 	Username string `json:"username"`
 	Password string `json:"password"`
 }
 
-func (s *Service) ApplyInstallAdmin(ctx context.Context, bootstrapPath string, log *slog.Logger) error {
+func (s *Service) ApplyInstallAdmin(ctx context.Context, bootstrapPath string, log *slog.Logger) (allowPublic bool, err error) {
 	if bootstrapPath != "" {
 		raw, err := os.ReadFile(bootstrapPath)
 		if err == nil {
 			defer func() { _ = os.Remove(bootstrapPath) }()
 			var boot installAdminFile
 			if err := json.Unmarshal(raw, &boot); err != nil {
-				return fmt.Errorf("read install admin: %w", err)
+				return false, fmt.Errorf("read install admin: %w", err)
 			}
 			if err := s.upsertAdmin(ctx, strings.TrimSpace(boot.Username), boot.Password, log); err != nil {
-				return err
+				return false, err
 			}
-			return nil
+			return boot.AllowPublic && strings.TrimSpace(boot.Username) != "" && boot.Password != "", nil
 		}
 		if !errors.Is(err, os.ErrNotExist) {
-			return err
+			return false, err
 		}
 	}
-	return s.EnsureDefaultAdmin(ctx, log)
+	return false, s.EnsureDefaultAdmin(ctx, log)
 }
 
 func (s *Service) EnsureDefaultAdmin(ctx context.Context, log *slog.Logger) error {

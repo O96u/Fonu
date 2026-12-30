@@ -104,16 +104,28 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		return nil, err
 	}
 
+	settingsStore := settings.NewStore(conn)
+	ctx := context.Background()
+	// Persist the restrictive default before consuming the one-time installer file.
+	if freshDatabase {
+		if err := settingsStore.Set(ctx, settings.KeyAdminAccess, `{"lan_only":true,"allowed":[],"trusted_proxies":[]}`); err != nil {
+			conn.Close()
+			return nil, fmt.Errorf("initialize admin access: %w", err)
+		}
+	}
 	authSvc := auth.New(conn)
-	if err := authSvc.ApplyInstallAdmin(context.Background(), cfg.DataDir+"/admin.bootstrap", logger); err != nil {
+	allowPublic, err := authSvc.ApplyInstallAdmin(ctx, cfg.DataDir+"/admin.bootstrap", logger)
+	if err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("bootstrap admin: %w", err)
 	}
+	if freshDatabase && allowPublic {
+		if err := settingsStore.Set(ctx, settings.KeyAdminAccess, `{"lan_only":false,"allowed":[],"trusted_proxies":[]}`); err != nil {
+			conn.Close()
+			return nil, fmt.Errorf("apply install admin access: %w", err)
+		}
+	}
 	proxyStore := proxy.NewStore(conn)
-	settingsStore := settings.NewStore(conn)
- if freshDatabase{
-  if err:=settingsStore.Set(context.Background(),settings.KeyAdminAccess,`{"lan_only":true,"allowed":[],"trusted_proxies":[]}`);err!=nil{conn.Close();return nil,fmt.Errorf("initialize admin access: %w",err)}
- }
 	ddnsStore := ddns.NewStore(conn)
 	certStore := certificate.NewStore(conn, secretBox)
 	if err := certStore.MigrateExportSecrets(context.Background()); err != nil {

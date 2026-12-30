@@ -7,7 +7,7 @@ export TRIM_PKGVAR="$root/var" TRIM_PKGETC="$root/etc" TRIM_APPDEST="$root/targe
 export TRIM_APPNAME="fonu-ci-test-$$" TRIM_TEMP_LOGFILE="$root/install.log"
 export wizard_admin_username="test-admin" wizard_admin_password="test-password-123" wizard_admin_password_confirm="test-password-123"
 export wizard_admin_port=16893
-unset wizard_http_port wizard_https_port wizard_admin_ipv6
+unset wizard_admin_allow_public wizard_http_port wizard_https_port wizard_admin_ipv6
 mkdir -p "$TRIM_APPDEST/ui"
 printf '%s\n' '{".url":{"fonu.Application":{"port":"6893"}}}' > "$TRIM_APPDEST/ui/config"
 cmd="$(cd "$(dirname "${BASH_SOURCE[0]}")/../cmd" && pwd)"
@@ -17,7 +17,15 @@ import json, sys
 with open(sys.argv[1], encoding="utf-8") as f:
     assert json.load(f) == {}, "unused FPK resource declarations"
 PYRESOURCE
+if wizard_admin_allow_public=invalid bash "$cmd/install_callback"; then echo "invalid access option accepted" >&2; exit 1; fi
+TRIM_PKGVAR="$root/public-var" TRIM_PKGETC="$root/public-etc" wizard_admin_allow_public=true bash "$cmd/install_callback"
 bash "$cmd/install_callback"
+python3 - "$root/public-var/admin.bootstrap" "$TRIM_PKGVAR/admin.bootstrap" <<'PY'
+import json, sys
+for path, expected in zip(sys.argv[1:], (True, False)):
+    with open(path, encoding="utf-8") as f:
+        assert json.load(f)["allow_public"] is expected
+PY
 test -d "$TRIM_PKGVAR/gateway"
 test ! -e "$TRIM_PKGVAR/nginx"
 test ! -e "$TRIM_PKGVAR/cache"
@@ -29,7 +37,7 @@ if grep -q '^FONU_PROXY_.*PORT=' "$TRIM_PKGETC/fonu.env"; then echo 'obsolete po
 if grep -q '^FONU_NGINX_.*PORT=' "$TRIM_PKGETC/fonu.env"; then echo 'legacy port key in new install' >&2; exit 1; fi
 python3 - "$TRIM_PKGVAR/admin.bootstrap" "$TRIM_APPDEST/ui/config" <<'PY'
 import json,sys
-assert json.load(open(sys.argv[1])) == {"username":"test-admin","password":"test-password-123"}
+assert json.load(open(sys.argv[1])) == {"allow_public":False,"username":"test-admin","password":"test-password-123"}
 assert json.load(open(sys.argv[2]))[".url"]["fonu.Application"]["port"] == "16893"
 PY
 printf 'database fixture' > "$TRIM_PKGVAR/fonu.db"

@@ -62,6 +62,9 @@ if [ "$PASSWORD" != "$PASSWORD_CONFIRM" ]; then
   exit 1
 fi
 
+export wizard_admin_allow_public="${wizard_admin_allow_public:-false}"
+case "$wizard_admin_allow_public" in true|false) ;; *) echo "Invalid management access option" >&2; exit 1 ;; esac
+
 umask 077
 {
   printf 'FONU_ADMIN_PORT=%q\n' "$ADMIN_PORT"
@@ -76,6 +79,7 @@ python3 - "$BOOTSTRAP_FILE" <<'PY'
 import json, os, pathlib, sys
 path = pathlib.Path(sys.argv[1])
 payload = {
+    "allow_public": os.environ["wizard_admin_allow_public"] == "true",
     "username": os.environ.get("wizard_admin_username", "").strip(),
     "password": os.environ.get("wizard_admin_password", ""),
 }
