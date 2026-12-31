@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 
+declare const __MANUAL_DEPLOYMENT__: boolean
 declare const __APP_VERSION__: string
 
 declare module '*.png' {

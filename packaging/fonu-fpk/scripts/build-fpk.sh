@@ -17,7 +17,20 @@ ARCH="$(fpk_arch "${ARCH}")"
 PACK_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 REPO_ROOT="$(cd "${PACK_DIR}/../.." && pwd)"
 FPK_VERSION="$(bash "${SCRIPT_DIR}/fpk-version.sh" "${VERSION}")"
-STAGING="${PACK_DIR}/.build-${ARCH}"
+export FONU_EDITION="${FONU_EDITION:-full}"
+GO_FLAGS=()
+EDITION_SUFFIX=""
+case "$FONU_EDITION" in
+  full) ;;
+  store)
+    FPK_VARIANT="${FPK_VARIANT:-package}"
+    [[ "$FPK_VARIANT" == package ]] || { echo "Store builds require package privileges" >&2; exit 1; }
+    GO_FLAGS=(-tags=fnstore)
+    EDITION_SUFFIX="_store"
+    ;;
+  *) echo "Invalid FONU_EDITION" >&2; exit 1 ;;
+esac
+STAGING="${PACK_DIR}/.build-${ARCH}${EDITION_SUFFIX}"
 DIST_DIR="${REPO_ROOT}/packaging/dist"
 CACHE_DIR="${PACK_DIR}/.cache"
 
@@ -172,6 +185,9 @@ if [[ "${FONU_USE_VALIDATED_WEB:-0}" == 1 ]]; then
   # Only reuse a frontend produced by this release's successful validation.
   # Standalone/local builds retain the original install + build path.
   expected_stamp="$(printf '%s\n%s' "$(git -C "${REPO_ROOT}" rev-parse HEAD)" "${VERSION}")"
+  if [[ "$FONU_EDITION" == store ]]; then
+    expected_stamp+=$'\n'store
+  fi
   actual_stamp="$(cat "${REPO_ROOT}/web/dist/.fonu-ci-build")"
   [[ -s "${REPO_ROOT}/web/dist/index.html" && "$actual_stamp" == "$expected_stamp" ]] || { echo "Validated frontend source/version mismatch" >&2; exit 1; }
   echo "==> Using validated release frontend"
@@ -184,6 +200,8 @@ else
   )
 fi
 
+python3 "$SCRIPT_DIR/check-edition.py" "$FONU_EDITION" "${REPO_ROOT}/web/dist"
+
 echo "==> Building fonu (GOOS=linux GOARCH=${GOARCH})"
 (
   cd "${REPO_ROOT}"
@@ -192,7 +210,7 @@ echo "==> Building fonu (GOOS=linux GOARCH=${GOARCH})"
   mkdir -p cmd/fonu/web/dist
   cp -R "${REPO_ROOT}/web/dist/." cmd/fonu/web/dist/
   rm -f cmd/fonu/web/dist/.fonu-ci-build
-  CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH}" go build \
+  CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH}" go build "${GO_FLAGS[@]}" \
     -ldflags "-X github.com/fonu/fonu/internal/version.Version=${VERSION}" \
     -o "${STAGING}/app/fonu" ./cmd/fonu
 )
@@ -223,20 +241,22 @@ bundle_ip2region
 mkdir -p "${STAGING}/app/migrations"
 cp -R "${REPO_ROOT}/migrations/." "${STAGING}/app/migrations/"
 
-mkdir -p "${DIST_DIR}/payload-${ARCH}"
-cp "${STAGING}/app/"{fonu,frpc} "${DIST_DIR}/payload-${ARCH}/"
-(cd "${DIST_DIR}/payload-${ARCH}" && sha256sum fonu frpc > SHA256SUMS)
+mkdir -p "${DIST_DIR}/payload-${ARCH}${EDITION_SUFFIX}"
+cp "${STAGING}/app/"{fonu,frpc} "${DIST_DIR}/payload-${ARCH}${EDITION_SUFFIX}/"
+(cd "${DIST_DIR}/payload-${ARCH}${EDITION_SUFFIX}" && sha256sum fonu frpc > SHA256SUMS)
 if [ "$MODE" = payload ]; then
-  echo "==> Payload ready: ${DIST_DIR}/payload-${ARCH}"
+  echo "==> Payload ready: ${DIST_DIR}/payload-${ARCH}${EDITION_SUFFIX}"
   exit 0
 fi
 else
-  (cd "${DIST_DIR}/payload-${ARCH}" && sha256sum -c SHA256SUMS)
-  cp "${DIST_DIR}/payload-${ARCH}/"{fonu,frpc} "${STAGING}/app/"
+  (cd "${DIST_DIR}/payload-${ARCH}${EDITION_SUFFIX}" && sha256sum -c SHA256SUMS)
+  cp "${DIST_DIR}/payload-${ARCH}${EDITION_SUFFIX}/"{fonu,frpc} "${STAGING}/app/"
   mkdir -p "${STAGING}/app/migrations"
   cp -R "${REPO_ROOT}/migrations/." "${STAGING}/app/migrations/"
   bundle_ip2region
 fi
+
+python3 "$SCRIPT_DIR/check-edition.py" "$FONU_EDITION" "$STAGING/app/fonu"
 
 # Reject wrong-architecture payloads before producing an installable package.
 python3 - "${STAGING}/app" "$GOARCH" <<'PYELF'
@@ -254,7 +274,14 @@ echo "==> Updating manifest (app=${VERSION}, fpk=${FPK_VERSION}, platform=${MANI
 MANIFEST="${STAGING}/manifest"
 sed_inplace "s/@VERSION@/${FPK_VERSION}/g" "${MANIFEST}"
 sed_inplace "s/@PLATFORM@/${MANIFEST_PLATFORM}/g" "${MANIFEST}"
-python3 "${SCRIPT_DIR}/manifest-metadata.py" "${MANIFEST}" "${PACK_DIR}/description.md" "${REPO_ROOT}/docs/releases/v${VERSION}.md"
+description="${PACK_DIR}/description.md"
+if [[ "$FONU_EDITION" == store ]]; then
+  description="${PACK_DIR}/description-store.md"
+fi
+python3 "${SCRIPT_DIR}/manifest-metadata.py" "${MANIFEST}" "$description" "${REPO_ROOT}/docs/releases/v${VERSION}.md"
+if [[ "$FONU_EDITION" == store ]]; then
+  sed -i 's/^changelog=/changelog=商店版仅支持手动部署外部证书。升级会清除外部部署配置、脚本和 SSH 主机凭据，请先在原版本导出备份。<br \/>/' "$MANIFEST"
+fi
 EXPECTED_DESC="$(sed -n 's/^desc=//p' "${MANIFEST}")"
 EXPECTED_CHANGELOG="$(sed -n 's/^changelog=//p' "${MANIFEST}")"
 
@@ -359,7 +386,7 @@ pack_variant() {
   sed_inplace "s/^display_name=.*/display_name=${display_name}/" "${STAGING}/manifest"
 
   local fpk_name
-  fpk_name="$(fpk_filename "${VERSION}" "${ARCH}" "${suffix}_${sign_suffix}")"
+  fpk_name="$(fpk_filename "${VERSION}" "${ARCH}" "${EDITION_SUFFIX}${suffix}_${sign_suffix}")"
   rm -f "${DIST_DIR}/fonu.fpk" "${DIST_DIR}/${fpk_name}" "${STAGING}/fonu.fpk"
   (
     cd "${DIST_DIR}"

@@ -43,8 +43,16 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 
 | 文件 | `config/privilege` | 应用中心显示名 | 分发 |
 |------|--------------------|----------------|------|
-| `fonu_<version>_<arch>.fpk` | `run-as: package`，用户和组都是 `fonu` | Fonu反代 | 默认推荐包；GitHub Release 分发，飞牛商店上架以审核为准。 |
+| `fonu_<version>_<arch>.fpk` | `run-as: package`，用户和组都是 `fonu` | Fonu反代 | GitHub 完整版，保留自动部署，不用于送审。 |
 | `fonu_<version>_<arch>_root_unsigned.fpk` | `run-as: root`，仍会创建用户 `fonu` | Fonu反代 | **不上架飞牛商店。** 不使用开发者签名，只放在 GitHub Release，由用户自行下载安装；系统可能拒绝未签名包。 |
+
+### 商店送审包
+
+Release 工作流按架构和版本分别构建。送审时仅从 Actions 下载 `fonu-store-fpk-x86_64-signed` 和 `fonu-store-fpk-arm64-signed`，取其中的 `fonu_<version>_<arch>_store_signed-test.fpk`。签名产物保留 14 天，不进入公开 Release。手动运行时选择 signed 并关闭 publish 即可只构建。Package acceptance 提供未签名测试包。
+
+本地构建使用 `FONU_EDITION=store FPK_SIGN_MODE=unsigned bash packaging/fonu-fpk/scripts/build-fpk.sh arm64 3.1.2`。商店版限制为应用用户，前端与 Go 的 `fnstore` 标签必须配套。工作流校验前端标记、接口、二进制依赖和包内文件摘要。默认构建为 full，普通版和 Root 版共用完整版功能。
+
+**升级与恢复**　商店版与完整版共用包名。切换前先导出并妥善保存完整备份。商店版会清除数据库中的外部证书部署配置、脚本、SSH 主机及凭据和部署检查点。原始备份及外部设备文件不变。证书续签后请下载文件并在外部设备手动更新。以下自动部署说明仅适用于完整版。
 
 普通包下，管理端、Go 网关和 frpc 都以用户 `fonu` 运行。要映射证书或读写其他文件夹，在 **应用设置 → 访问权限** 里授权，不要把目标写成 `/etc` 或飞牛系统证书目录。
 

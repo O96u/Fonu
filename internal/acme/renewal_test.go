@@ -18,6 +18,7 @@ import (
 
  certstore "github.com/fonu/fonu/internal/certificate"
  "github.com/fonu/fonu/internal/db"
+ "github.com/fonu/fonu/internal/edition"
  "github.com/fonu/fonu/internal/secret"
  "github.com/fonu/fonu/internal/settings"
 )
@@ -49,6 +50,7 @@ func TestRenewalExactThreshold(t *testing.T){
  if retryDelayForCertificate(1)!=15*time.Minute||retryDelayForCertificate(2)!=30*time.Minute||retryDelayForCertificate(20)!=6*time.Hour{t.Fatal("bad retry delay")}
 }
 func TestRenewalStagesPersistAcrossRestartWithoutReissuing(t *testing.T){
+ if edition.ManualOnly { t.Skip("full edition deployment retries are covered separately from TestFnStoreRenewalSkipsLegacyTargets") }
  ctx:=context.Background();s,reopen:=renewalFixture(t)
  row:=insertRenewalFixture(t,s,"example.test",CALetsEncrypt,time.Now().Add(48*time.Hour),true)
  cfg:=certstore.ExportConfig{Enabled:true,Targets:[]string{"/test"},SSH:certstore.SSHExportConfig{Enabled:true,Password:"fixture"}}

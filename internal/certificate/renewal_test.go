@@ -1,3 +1,5 @@
+//go:build !fnstore
+
 package certificate
 import("context";"path/filepath";"testing";"time";"github.com/fonu/fonu/internal/db";"github.com/fonu/fonu/internal/secret")
 func TestRenewalMetadataAndUnreadableDeploymentIsolation(t *testing.T){

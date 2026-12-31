@@ -1,6 +1,7 @@
 package backup
 
 import (
+ "github.com/fonu/fonu/internal/edition"
  "context"
  "database/sql"
  "fmt"
@@ -101,4 +102,17 @@ func processCredentials(ctx context.Context,stage,live,explicit,manual string,re
  }
  if !external{if err:=secret.SaveStoredKey(stage,best.key);err!=nil{return nil,err}}
  return ignored,nil
+}
+
+// Only modify the extracted copy, never the user's original archive.
+func prepareDeploymentRestore(ctx context.Context, stage string) error {
+	if !edition.ManualOnly {
+		return nil
+	}
+	conn, err := credentialDB(stage, true)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	return edition.PrepareDatabase(ctx, conn)
 }

@@ -1,6 +1,7 @@
 package acme
 
 import (
+ "github.com/fonu/fonu/internal/edition"
  "context"
  "errors"
  "fmt"
@@ -126,8 +127,8 @@ func(s *Service)finishRenewal(ctx context.Context,rec certstore.Record,ops renew
   return s.saveRenewal(ctx,rec.Domain,st,nil)
  }
  if err:=run("网关热更新",&st.Gateway,&st.GatewayError,true,ops.gateway);err!=nil{return rec,err}
- if err:=run("本地证书部署",&st.Local,&st.LocalError,rec.Export.Enabled&&len(rec.Export.Targets)>0,func(ctx context.Context)error{return ops.deploy(ctx,rec.Domain,"local")});err!=nil{return rec,err}
- if err:=run("SSH 证书部署",&st.SSH,&st.SSHError,rec.Export.SSH.Enabled,func(ctx context.Context)error{if rec.ExportCredentialError!=""{return fmt.Errorf("SSH 部署凭据无法解密")};return ops.deploy(ctx,rec.Domain,"ssh")});err!=nil{return rec,err}
+ if err:=run("本地证书部署",&st.Local,&st.LocalError,!edition.ManualOnly&&rec.Export.Enabled&&len(rec.Export.Targets)>0,func(ctx context.Context)error{return ops.deploy(ctx,rec.Domain,"local")});err!=nil{return rec,err}
+ if err:=run("SSH 证书部署",&st.SSH,&st.SSHError,!edition.ManualOnly&&rec.Export.SSH.Enabled,func(ctx context.Context)error{if rec.ExportCredentialError!=""{return fmt.Errorf("SSH 部署凭据无法解密")};return ops.deploy(ctx,rec.Domain,"ssh")});err!=nil{return rec,err}
  now:=time.Now().UTC()
  st.LastCheckedAt=&now
  detail:=""

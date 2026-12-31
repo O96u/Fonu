@@ -1,3 +1,5 @@
+//go:build !fnstore
+
 package certexport
 import("fmt";"os";"path/filepath")
 func(s *Service) TestLocalDirectory(target string)error{

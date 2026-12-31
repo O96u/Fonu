@@ -1,3 +1,5 @@
+//go:build !fnstore
+
 package certexport
 import("crypto/ed25519";"crypto/rand";"encoding/pem";"strings";"testing";certstore "github.com/fonu/fonu/internal/certificate";"golang.org/x/crypto/ssh")
 func TestPrivateKeyValidation(t *testing.T){
