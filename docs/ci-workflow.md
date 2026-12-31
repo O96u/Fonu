@@ -1,7 +1,8 @@
 # v3 CI 与发布流程
 
 - 普通 v3 提交仍不自动构建；更新 validation-request.txt 或手动触发 Validation 才执行独立验证。release-request.txt 或手动 Release 执行发布流程。
-- Release 将版本号传给 Validation，构建一次带目标版本号的前端。前端产物在本次 workflow 内共享，附带源提交和版本标记；FPK payload 校验后使用同一产物，避免双架构重复执行 pnpm 和 Vite。标记不会进入 FPK 内嵌前端。独立、本地打包仍按原方式构建前端。
+- Release 将版本号交给 Validation，分别生成完整版和商店版前端。每版的 x86_64 与 ARM64 共用对应前端。打包时校验源码提交、版本、前端标记及后端部署功能，防止混包。
+- GitHub Release 分发普通签名完整版和未签名 Root 版。飞牛送审请从同一次成功的 Release 工作流下载 `fonu-store-fpk-x86_64-signed` 和 `fonu-store-fpk-arm64-signed`，解压后提交带 `_store_signed-test.fpk` 后缀的文件。签名产物保留 14 天，详见[打包说明](../packaging/fonu-fpk/README.md)。
 - Chromium 分为 proxy / frp / log / settings / dashboard / ddns 六个独立矩阵任务，全部必须成功；每组独立上传截图。固定 Playwright 版本，缓存 headless shell，只安装 Chromium headless shell。优先利用 runner 已有系统库，真实启动失败才安装系统依赖。npm、浏览器下载、APT 和 UI 脚本都设有超时。
 - 压力验证分为 runtime、gateway、sqlite、benchmarks 四个矩阵任务，三个 soak 仍各执行 120 秒，五项基准测试保持原参数。所有任务必须成功。
 - Go race、漏洞审计、Go 集成、前端依赖安全、FPK 生命周期检查均保留。FPK 签名、校验和及完整测试门禁保留。正式版发布允许普通签名与 Root 未签名双架构 FPK、Docker 架构镜像及启动检查；全部成功后创建 GitHub 正式 Release（Latest）。Beta/RC 不发布 Docker，不标记 Latest。成功发布后仅清理被取代的预发布版本：正式版清理相同核心版本的 Beta/RC，预发布保留独立渠道。

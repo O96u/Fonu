@@ -1,5 +1,7 @@
 # Fonu 使用文档
 
+[v3.1.3 更新说明](releases/v3.1.3.md) · [飞牛 App 登录排查](admin-access.md) · [商店版与完整版切换](v3-upgrade.md)
+
 本目录面向当前 v3 正式版，安装包以 [GitHub 最新正式版](https://github.com/O96u/Fonu/releases/latest) 为准。v1 / v2 已停止维护，不再提供功能更新、缺陷修复或安全更新；v3 是唯一维护主线。 旧版文档仅供历史查阅及迁移参考。
 
 ## 安装、升级与维护
@@ -16,7 +18,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [MCP 接入与工具参考](mcp.md) | 客户端授权、Tailscale Serve、WAF 审批、回滚与审计 |
-| [证书导入与部署](certificate-deployment.md) | 导入预校验、本地及 SSH 部署 |
+| [证书导入与部署](certificate-deployment.md) | 商店版手动下载、完整版自动部署与导入预校验 |
 | [证书自动续签](certificate-renewal.md) | 分阶段续签、持久化重试及 CA 限流 |
 | [反代运行诊断](proxy-diagnostics.md) | 上游、本机入口与 TLS |
 | [反代流量统计](proxy-traffic.md) | 字节采集及统计口径 |
