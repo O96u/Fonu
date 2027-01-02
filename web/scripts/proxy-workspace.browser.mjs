@@ -602,10 +602,16 @@ try{
  assert.equal(await nearExpiry.getByText('已过期',{exact:true}).count(),0)
  // Check real card body spacing and prevent narrow viewport clipping.
  async function checkModalSpacing(card) {
+  // Measure after Naive UI finishes scaling the card into view.
+  await card.evaluate(async el => {
+   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+   await Promise.all(el.getAnimations().map(animation => animation.finished.catch(() => {})))
+  })
   const layout = await card.evaluate(el => {
    const body = el.querySelector(':scope > .n-card-content')
    const header = el.querySelector(':scope > .n-card-header')
    return {
+    padding: getComputedStyle(body).paddingTop, scroll: body.scrollTop, scale: el.getBoundingClientRect().width/el.offsetWidth,
     gap: body.firstElementChild.getBoundingClientRect().top - header.getBoundingClientRect().bottom,
     overflow: body.scrollWidth - body.clientWidth,
     height: el.offsetHeight,

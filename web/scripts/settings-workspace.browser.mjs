@@ -777,7 +777,7 @@ try {
  assert.equal(await page.locator('.notify-push-toggle').getByTestId('notify-enabled').count(),1)
  assert.equal(await page.locator('.notify-push-overview').count(),0)
  assert.equal(await page.locator('.notify-subnav').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)')
- await page.waitForFunction(()=>{const imgs=[...document.querySelectorAll('.notify-channel-choice img')];return imgs.length===7&&imgs.every(img=>img.complete&&img.naturalWidth>0&&!/^https?:\/\//.test(img.getAttribute('src')||''))})
+ await page.waitForFunction(()=>{const imgs=[...document.querySelectorAll('.notify-channel-choice img')];return imgs.length===7&&imgs.every(img=>img.complete&&img.naturalWidth>0&&(img.src.startsWith('data:image/')||new URL(img.src).origin===location.origin))})
  assert.equal(await page.locator('.notify-channel-choice .notify-channel-check').count(),1)
  assert.equal(await page.getByTestId('notify-channel-telegram').getAttribute('aria-pressed'),'true')
  assert.equal(await page.getByPlaceholder('-1001234567890').inputValue(),'123')
