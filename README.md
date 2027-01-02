@@ -95,9 +95,9 @@
 
 从飞牛官方 App 打开后台遇到「跨域请求」提示？请升级至 [v3.1.3](https://github.com/O96u/Fonu/releases/tag/v3.1.3) 或更高版本，关闭原页面后重新进入。详见[登录排查](docs/admin-access.md)。
 
-从 [最新正式版 Release](https://github.com/O96u/Fonu/releases/latest) 下载对应架构的 FPK，在飞牛应用中心手动安装。应用商店上架状态以实际审核结果为准。
+从 [最新正式版 Release](https://github.com/O96u/Fonu/releases/latest) 下载对应架构的 FPK，在飞牛应用中心手动安装。后续 FPK 通过 GitHub 发布，普通版与 Root 版均支持 SSH/SFTP 证书部署。
 
-**切换版本前请先导出备份并另存。** GitHub 完整版支持外部证书自动部署。飞牛商店版保留证书申请、自动续签和 Fonu 网关更新，外部设备需在每次续签后从证书列表下载文件并手动替换。商店版启动及恢复备份时会清除数据库中的外部部署配置、脚本、SSH 主机和凭据。切回完整版不会自动找回这些设置。
+**从旧商店版切换时请先备份。** 如果之前的部署配置已被清除，请在「证书管理 → 远程部署」重新添加服务器并关联证书。详见[证书部署说明](docs/certificate-deployment.md)。
 
 | 文件 | 适用场景 |
 | --- | --- |

@@ -143,27 +143,7 @@ export interface NativeGatewayTest {normal_status:number;detect_status:number;bl
 export type CredentialModule='frp'|'ddns'|'dnshe'|'notify'|'certificate'
 export interface CredentialStatusReport {items:{module:CredentialModule;label:string;state:'valid'|'invalid'|'missing'}[];valid:number;invalid:number}
 export type McpPlan = {before:Record<string,unknown>;after:Record<string,unknown>;creates_profile:boolean}
-const deploymentAPI = {
-  probeSSHHostKey:(ssh:Pick<NonNullable<CertExportSettings['ssh']>,'host'|'port'|'proxy_enabled'|'proxy_type'|'proxy_host'|'proxy_port'|'proxy_username'|'proxy_password'>)=>request<{fingerprint:string}>('/api/certificate-ssh-hosts/probe-key',{method:'POST',body:JSON.stringify(ssh)}),
-  testSSHHostDraft:(id:number,name:string,ssh:NonNullable<CertExportSettings['ssh']>)=>request<{ok:boolean;key_algorithm?:string}>('/api/certificate-ssh-hosts/test-draft',{method:'POST',body:JSON.stringify({id,name,ssh})}),
-  listSSHHosts:()=>request<import('./types').SSHHostRecord[]>('/api/certificate-ssh-hosts'),
-  saveSSHHost:(id:number,name:string,ssh:NonNullable<CertExportSettings['ssh']>)=>request<{id:number}>(id?'/api/certificate-ssh-hosts/'+id:'/api/certificate-ssh-hosts',{method:id?'PUT':'POST',body:JSON.stringify({name,ssh})}),
-  deleteSSHHost:(id:number)=>request<{ok:boolean}>('/api/certificate-ssh-hosts/'+id,{method:'DELETE'}),
-  testSSHHost:(id:number)=>request<{ok:boolean}>('/api/certificate-ssh-hosts/'+id+'/test',{method:'POST'}),
-  getCertificateExportPaths: () => request<CertExportPathHints>('/api/certificates/export-paths'),
-  testCertificateSSH: (domain: string, ssh: NonNullable<CertExportSettings['ssh']>,write_test=false) => request<{ok:boolean}>('/api/certificates/ssh-test', {method:'POST',body:JSON.stringify({domain,ssh,write_test})}),
-  testCertificateLocalDirectory:(path:string)=>request<{ok:boolean}>('/api/certificates/local-directory-test',{method:'POST',body:JSON.stringify({path})}),
-  listCertificateDeploymentTargets:(domain:string)=>request<{channel:string;target:string;ok:boolean;detail:string;updated_at:string}[]>(`/api/certificates/${encodeURIComponent(domain)}/deployment-targets`),
-  listCertificateDeployments: (domain: string) => request<{id:number;domain:string;channel:string;operation:string;ok:boolean;created_at:string;detail?:string}[]>(`/api/certificates/${encodeURIComponent(domain)}/deployment-history`),
-  syncCertificateExport: (domain: string) =>
-    request<CertificateRecord>(
-      `/api/certificates/${encodeURIComponent(domain)}/export/sync`,
-      { method: 'POST' },
-    ),
-}
-
 export const api = {
-  ...(__MANUAL_DEPLOYMENT__ ? {} as typeof deploymentAPI : deploymentAPI),
   mcpTest: (token:string)=>request<{tools:number}>('/api/settings/mcp/test',{method:'POST',body:JSON.stringify({token})}),
   mcpAudit: (params:string)=>request<{Today:number;Total:number;More:boolean;Clients:Record<string,{Name:string;At:number;Count:number;IP:string}>;Calls:{ID:number;At:number;Name:string;Client:string;Tool:string;IP:string;Kind:string;Service:number;Outcome:string;Ms:number}[]}>('/api/settings/mcp/audit?'+params),
   mcpApprovals: () => request<{id:string;client:string;expires_at:string;plan:McpPlan;rollback_of:number}[]>('/api/settings/mcp/approvals'),
@@ -383,12 +363,23 @@ export const api = {
     ),
 
   listCertificates: () => request<CertificateRecord[]>('/api/certificates'),
+  probeSSHHostKey:(ssh:Pick<NonNullable<CertExportSettings['ssh']>,'host'|'port'|'proxy_enabled'|'proxy_type'|'proxy_host'|'proxy_port'|'proxy_username'|'proxy_password'>)=>request<{fingerprint:string}>('/api/certificate-ssh-hosts/probe-key',{method:'POST',body:JSON.stringify(ssh)}),
+  testSSHHostDraft:(id:number,name:string,ssh:NonNullable<CertExportSettings['ssh']>)=>request<{ok:boolean;key_algorithm?:string}>('/api/certificate-ssh-hosts/test-draft',{method:'POST',body:JSON.stringify({id,name,ssh})}),
+  listSSHHosts:()=>request<import('./types').SSHHostRecord[]>('/api/certificate-ssh-hosts'),
+  saveSSHHost:(id:number,name:string,ssh:NonNullable<CertExportSettings['ssh']>)=>request<{id:number}>(id?'/api/certificate-ssh-hosts/'+id:'/api/certificate-ssh-hosts',{method:id?'PUT':'POST',body:JSON.stringify({name,ssh})}),
+  deleteSSHHost:(id:number)=>request<{ok:boolean}>('/api/certificate-ssh-hosts/'+id,{method:'DELETE'}),
+  testSSHHost:(id:number)=>request<{ok:boolean}>('/api/certificate-ssh-hosts/'+id+'/test',{method:'POST'}),
   previewCertificateBundle:(files:{name:string;data:string}[],password:string)=>request<{pairs:{info:import('./types').CertImportPreview;certificate:string;private_key:string;error?:string}[];warnings:string[]}>('/api/certificates/import/bundle-preview',{method:'POST',body:JSON.stringify({files,password})}),
   previewCertificateImport:(payload:{certificate?:string;private_key?:string;cert_path?:string;key_path?:string})=>request<import('./types').CertImportPreview>('/api/certificates/import/preview',{method:'POST',body:JSON.stringify(payload)}),
+  getCertificateExportPaths: () => request<CertExportPathHints>('/api/certificates/export-paths'),
   listCertificateCAOptions: () => request<CertificateCAOption[]>('/api/certificates/ca-options'),
   setCertificateAutoRenew: (domain: string, enabled: boolean) => request<CertificateRecord>(`/api/certificates/${encodeURIComponent(domain)}/auto-renew`, { method: 'PUT', body: JSON.stringify({ auto_renew: enabled }) }),
+  testCertificateSSH: (domain: string, ssh: NonNullable<CertExportSettings['ssh']>,write_test=false) => request<{ok:boolean}>('/api/certificates/ssh-test', {method:'POST',body:JSON.stringify({domain,ssh,write_test})}),
+  testCertificateLocalDirectory:(path:string)=>request<{ok:boolean}>('/api/certificates/local-directory-test',{method:'POST',body:JSON.stringify({path})}),
   listPEMFiles:(path?:string)=>request<FsDirListResponse>('/api/fs/directories?kind=pem'+(path?'&path='+encodeURIComponent(path):'')),
   setCertificateDNSConfig: (domain: string, id: number) => request<CertificateRecord>(`/api/certificates/${encodeURIComponent(domain)}/dns-config`, {method:'PUT',body:JSON.stringify({dns_config_id:id})}),
+  listCertificateDeploymentTargets:(domain:string)=>request<{channel:string;target:string;ok:boolean;detail:string;updated_at:string}[]>(`/api/certificates/${encodeURIComponent(domain)}/deployment-targets`),
+  listCertificateDeployments: (domain: string) => request<{id:number;domain:string;channel:string;operation:string;ok:boolean;created_at:string;detail?:string}[]>(`/api/certificates/${encodeURIComponent(domain)}/deployment-history`),
   applyCertificate: (payload: {
     replace_domain?: string
     auto_renew?: boolean
@@ -443,6 +434,11 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
+  syncCertificateExport: (domain: string) =>
+    request<CertificateRecord>(
+      `/api/certificates/${encodeURIComponent(domain)}/export/sync`,
+      { method: 'POST' },
+    ),
   importCertificate: (payload: {
     certificate?: string
     private_key?: string

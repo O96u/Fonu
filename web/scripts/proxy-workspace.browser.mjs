@@ -590,17 +590,48 @@ try{
  const nearExpiry=page.locator('.cert-wide tbody tr').filter({hasText:'即将到期证书'})
  await nearExpiry.getByText('即将过期',{exact:true}).waitFor()
  assert.equal(await nearExpiry.getByText('已过期',{exact:true}).count(),0)
+ // Check real card body spacing and prevent narrow viewport clipping.
+ async function checkModalSpacing(card) {
+  const layout = await card.evaluate(el => {
+   const body = el.querySelector(':scope > .n-card-content')
+   const header = el.querySelector(':scope > .n-card-header')
+   return {
+    gap: body.firstElementChild.getBoundingClientRect().top - header.getBoundingClientRect().bottom,
+    overflow: body.scrollWidth - body.clientWidth,
+    height: el.offsetHeight,
+    viewport: window.innerHeight,
+   }
+  })
+  assert.ok(layout.gap >= 12 && layout.gap <= 26, JSON.stringify(layout))
+  assert.ok(layout.overflow <= 2 && layout.height <= layout.viewport, JSON.stringify(layout))
+ }
+ for (const [width,height] of [[390,844],[1440,980]]) {
+  await page.setViewportSize({width,height})
+  await page.getByRole('button',{name:'申请证书',exact:true}).first().click()
+  const apply=page.locator('.apply-cert-modal')
+  await apply.locator('.apply-steps').waitFor()
+  await checkModalSpacing(apply)
+  await page.keyboard.press('Escape')
+  await apply.waitFor({state:'hidden'})
+ }
  // SSH hosts CRUD and import preview.
  await page.getByTestId('ssh-host-manager').click()
- const manager=page.locator('.n-card').filter({has:page.getByText('远程部署管理',{exact:true})}).last()
+ const manager=page.locator('.ssh-manager')
+ await manager.getByText('远程部署管理',{exact:true}).waitFor()
+ await checkModalSpacing(manager)
  await manager.getByText('历史主机',{exact:true}).waitFor()
  const hostSearch=manager.getByPlaceholder('搜索名称、地址或用户名')
  await hostSearch.fill('不存在的测试主机')
  await manager.getByText('没有匹配的主机',{exact:true}).waitFor()
- await hostSearch.fill('')
+ await manager.getByRole('button',{name:'清空搜索'}).click()
+ assert.equal(await hostSearch.inputValue(),'')
  await manager.getByText('历史主机',{exact:true}).waitFor()
  assert.equal(await manager.locator('.host-row').filter({hasText:'历史主机'}).getByRole('button',{name:'删除',exact:true}).isDisabled(),true)
  await manager.getByRole('button',{name:'添加服务器',exact:true}).click()
+ await manager.getByTestId('ssh-host-name').locator('input').waitFor()
+ await page.setViewportSize({width:390,height:844})
+ await checkModalSpacing(manager)
+ await page.setViewportSize({width:1440,height:980})
  await manager.getByTestId('ssh-host-name').locator('input').fill('新主机')
  await manager.getByTestId('ssh-host-address').locator('input').fill('192.0.2.2')
  await manager.getByTestId('ssh-host-username').locator('input').fill('admin')

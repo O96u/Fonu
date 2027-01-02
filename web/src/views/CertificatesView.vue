@@ -5,9 +5,7 @@
   >
     <template #actions>
       <n-button @click="openImport">导入证书</n-button>
-      <!-- full-only -->
       <n-button data-testid="ssh-host-manager" @click="showSSHHosts=true">远程部署</n-button>
-      <!-- /full-only -->
       <n-button type="primary" @click="openApply">
         <template #icon><n-icon :component="AddOutline" :size="18" /></template>
         申请证书
@@ -103,7 +101,7 @@
 
   </template>
 
-  <!-- 申请（三步向导） -->
+  <!-- 申请（四步向导） -->
   <n-modal
     v-model:show="showApply"
     preset="card"
@@ -134,7 +132,7 @@
         <span class="apply-step__label">DNS 验证</span>
       </div>
       <div class="apply-step__line" :class="{ 'apply-step__line--done': applyStep > 2 }" />
-      <div class="apply-step" :class="{ 'apply-step--active': applyStep === 3, 'apply-step--done': applyStep > 3 }"><span class="apply-step__dot">3</span><span class="apply-step__label">{{ manualOnly ? '续签设置' : '部署配置' }}</span></div>
+      <div class="apply-step" :class="{ 'apply-step--active': applyStep === 3, 'apply-step--done': applyStep > 3 }"><span class="apply-step__dot">3</span><span class="apply-step__label">部署配置</span></div>
       <div class="apply-step__line" :class="{ 'apply-step__line--done': applyStep > 3 }" />
       <div class="apply-step" :class="{ 'apply-step--active': applyStep === 4, 'apply-step--done': applyFinished && applyResult?.ok }">
         <span class="apply-step__dot">4</span>
@@ -336,7 +334,7 @@
 
     <div v-else-if="applyStep === 3" class="deployment-step">
       <div class="apply-auto-renew"><div><div class="apply-auto-renew__title">自动续签 <FieldHelp title="自动续签" description="根据系统设置的续签阈值检查证书，符合条件时自动续签。不影响手动续签。"/></div><div class="apply-auto-renew__sub">证书临近到期时自动续签。</div></div><n-switch v-model:value="applyAutoRenew" size="small" /></div>
-      <n-alert v-if="applyReplaceDomain" type="info">保留现有证书{{ manualOnly ? '' : '和部署配置' }}，签发成功后替换。请保留主域名及原有域名，可新增域名或更换 CA。</n-alert>
+      <n-alert v-if="applyReplaceDomain" type="info">保留现有证书和部署配置，签发成功后替换。请保留主域名及原有域名，可新增域名或更换 CA。</n-alert>
       <CertExportFields v-else v-model:form="applyExportForm" v-bind="certExportFieldProps" />
       <n-alert v-if="applyError" type="error" :bordered="false" class="form-alert" :title="applyError" />
     </div>
@@ -409,9 +407,7 @@
     </template>
   </n-modal>
 
-  <!-- full-only -->
   <SSHHostManager v-model:show="showSSHHosts" @changed="sshHosts=$event" @certificate="openAssociatedCertificate"/>
-  <!-- /full-only -->
   <!-- 导入 -->
   <n-modal
     v-model:show="showImport"
@@ -419,7 +415,7 @@
     preset="card"
     :style="{ width: 'min(640px, 92vw)', maxHeight: 'calc(100dvh - 32px)', display: 'flex', flexDirection: 'column' }"
     :segmented="{ content: true, footer: 'soft' }"
-    :content-style="{ paddingTop: '8px', minHeight: '0', overflowY: 'auto' }"
+    :content-style="{ minHeight: '0', overflowY: 'auto' }"
   >
     <template #header>
       <div class="modal-header">
@@ -515,9 +511,7 @@
           <strong>{{importPreview.Domains.join('、')}}</strong><div>私钥匹配 · {{importPreview.issuer||'未知颁发机构'}}</div><div>生效 {{formatDate(importPreview.not_before)}} · 到期 {{formatDate(importPreview.ExpiresAt)}}</div><div v-if="Date.parse(importPreview.not_before)>Date.now()">证书尚未生效</div>
         </n-alert>
       </div>
-      <!-- full-only -->
       <details class="import-deployment"><summary>部署设置（可选）</summary><CertExportFields v-model:form="importExportForm" v-bind="certExportFieldProps"/></details>
-      <!-- /full-only -->
     </n-form>
     <template #footer>
       <n-space justify="end">
@@ -611,7 +605,7 @@
       <n-alert v-if="renewalDetail.renewal?.issue_error" type="warning" :bordered="false">{{renewalDetail.renewal.issue_error}}</n-alert>
       <n-alert v-if="renewalDetail.export_credential_error" type="warning" :bordered="false">{{renewalDetail.export_credential_error}}</n-alert>
       <div v-if="renewalDetail.renewal?.issued_at" class="renewal-stages">
-        <div v-for="stage in renewalStages" :key="stage.label">
+        <div v-for="stage in [{label:'证书签发',value:'ok',error:''},{label:'网关热更新',value:renewalDetail.renewal.gateway,error:renewalDetail.renewal.gateway_error},{label:'本地证书部署',value:renewalDetail.renewal.local,error:renewalDetail.renewal.local_error},{label:'SSH 证书部署',value:renewalDetail.renewal.ssh,error:renewalDetail.renewal.ssh_error}]" :key="stage.label">
           <div class="renewal-detail-row"><span>{{stage.label}}</span><n-tag size="small" :type="stage.value==='ok'?'success':stage.value==='failed'||stage.value==='pending'?'warning':'default'">{{stageLabel(stage.value)}}</n-tag></div>
           <small v-if="stage.error">{{stage.error}}</small>
         </div>
@@ -624,7 +618,6 @@
         <span v-if="!editDNSChanging" class="cert-dns-binding__value">{{ editDNSLabel }}</span>
         <n-select v-else v-model:value="editDNSConfig" :options="[{label:'自动匹配（旧证书兼容）',value:0}, ...applyDdnsConfigs.map(c => ({label: (c.remark || providerLabel(c.provider)) + ' · ' + c.root_domain,value:c.id}))]" />
       </div>
-      <!-- full-only -->
       <n-alert v-if="editHasUnreadableSSH" type="warning" :bordered="false">
         旧 SSH 部署凭据无法解密。请重新填写需要使用的凭据；确认后才会替换旧密文，不影响证书或 DNS 凭据。
         <n-checkbox v-model:checked="replaceUnreadableSSH">确认替换无法解密的 SSH 凭据</n-checkbox>
@@ -640,13 +633,10 @@
       <n-alert v-if="targetsError" type="warning">部署目标读取失败：{{targetsError}} <n-button text @click="refreshDeploymentHistory(editCertDomain)">重试</n-button></n-alert>
       <details v-if="deploymentTargets.length" class="deployment-history"><summary>部署目标状态</summary><div v-for="target in deploymentTargets" :key="target.channel+target.target" class="deployment-history-row"><span style="overflow-wrap:anywhere">{{target.target}}</span><n-tag size="small" :type="target.ok?'success':'error'">{{target.ok?'成功':'失败'}}</n-tag><small>{{target.detail||formatDate(target.updated_at)}}</small></div></details>
       <div class="deployment-history"><div class="deployment-history__head"><strong>部署历史（最近 5 条）</strong><n-button size="tiny" quaternary :loading="historyLoading" title="刷新部署历史" aria-label="刷新部署历史" @click="refreshDeploymentHistory(editCertDomain)"><template #icon><n-icon :component="RefreshOutline" /></template></n-button></div><p v-if="historyLoading">正在读取部署记录…</p><p v-else-if="historyError">{{ historyError }} <n-button text @click="refreshDeploymentHistory(editCertDomain)">重试</n-button></p><p v-else-if="!deploymentHistory.length">暂无部署记录</p><div v-for="event in deploymentHistory" :key="event.id" class="deployment-history-row"><span>{{ formatDate(event.created_at) }}</span><span>{{ event.channel === 'ssh' ? 'SSH' : '本地' }} · {{ event.operation === 'remove' ? '移除' : '同步' }}</span><n-tag size="small" :type="event.ok ? 'success' : 'error'">{{ event.ok ? '成功' : '失败' }}</n-tag><small v-if="event.detail" class="deployment-event-detail">{{event.detail}}</small><small v-else-if="!event.ok" class="deployment-event-detail">历史记录未保存失败原因</small></div></div>
-      <!-- /full-only -->
-      <CertExportFields v-if="manualOnly" v-model:form="editExportForm" v-bind="certExportFieldProps" />
     </n-form>
     <template #footer>
-      <n-alert v-if="!manualOnly && editDirty" type="info" :bordered="false">配置尚未保存，请先保存修改再部署。</n-alert>
+      <n-alert v-if="editDirty" type="info" :bordered="false">配置尚未保存，请先保存修改再部署。</n-alert>
       <div class="cert-edit-footer">
-        <!-- full-only -->
         <n-button
           quaternary
           type="primary"
@@ -656,7 +646,6 @@
         >
           立即部署
         </n-button>
-        <!-- /full-only -->
         <n-space>
           <n-button :disabled="editSaving || editExportSyncing" @click="closeCertDetail">关闭</n-button>
           <n-button type="primary" :loading="editSaving" :disabled="!editDirty || editExportSyncing" @click="saveCertEdit">保存修改</n-button>
@@ -756,21 +745,7 @@ const message = useMessage()
 const dialog = useDialog()
 const records = ref<CertificateRecord[]>([])
 const renewalThreshold=ref(30)
-const manualOnly = __MANUAL_DEPLOYMENT__
 const renewalDetail=computed(()=>records.value.find(row=>row.domain===editCertDomain.value))
-const renewalStages = computed(() => {
-  const state = renewalDetail.value?.renewal
-  if (!state) return []
-  const stages = [
-    {label:'证书签发', value:'ok', error:''},
-    {label:'网关热更新', value:state.gateway, error:state.gateway_error},
-  ]
-  if (!manualOnly) stages.push(
-    {label:'本地证书部署', value:state.local, error:state.local_error},
-    {label:'SSH 证书部署', value:state.ssh, error:state.ssh_error},
-  )
-  return stages
-})
 function pendingRenewal(row:CertificateRecord){const st=row.renewal;return !!st&&(!!st.issued_at&&!st.completed_at||[st.gateway,st.local,st.ssh].some(v=>v==='pending'||v==='failed'))}
 function thresholdFor(row:CertificateRecord){return row.renewal?.threshold_days||renewalThreshold.value}
 function remainingTime(row:CertificateRecord){if(!row.expires_at)return '—';const delta=Date.parse(row.expires_at)-Date.now();if(!Number.isFinite(delta))return '—';if(delta<=0)return '已过期';const hours=Math.floor(delta/3600000);if(hours===0)return '剩余不足 1 小时';if(hours<24)return '剩余 '+hours+' 小时';const days=Math.floor(hours/24);return '剩余 '+days+' 天'+(hours%24?' '+hours%24+' 小时':'')}
@@ -828,7 +803,7 @@ const applyExportForm = reactive<CertExportFormModel>(emptyExportForm())
 const importExportForm = reactive<CertExportFormModel>(emptyExportForm())
 const editExportForm = reactive<CertExportFormModel>(emptyExportForm())
 const editBaseline=ref('')
-function editSnapshot(){return JSON.stringify({name:editCertName.value.trim(),dns:editDNSConfig.value,export:manualOnly ? undefined : exportPayload(editExportForm),cert:editImportCert.value,key:editImportKey.value,repair:replaceUnreadableSSH.value})}
+function editSnapshot(){return JSON.stringify({name:editCertName.value.trim(),dns:editDNSConfig.value,export:exportPayload(editExportForm),cert:editImportCert.value,key:editImportKey.value,repair:replaceUnreadableSSH.value})}
 const editDirty=computed(()=>editSnapshot()!==editBaseline.value)
 function openAssociatedCertificate(domain:string){const row=records.value.find(r=>r.domain===domain);if(!row){message.warning('未找到关联证书，请刷新列表');return}if(showCertEdit.value&&(editDirty.value||editSaving.value||editExportSyncing.value)){message.warning('请先保存或关闭当前证书详情');return}showSSHHosts.value=false;editCert(row)}
 const certExportHints = ref<CertExportPathHints | null>(null)
@@ -851,8 +826,6 @@ const applyModalWidth = computed(() => {
 })
 
 const applyModalContentStyle = computed(() => ({
-  paddingTop: '4px',
-  paddingBottom: '4px',
   minHeight: '0',
   flex: '1 1 auto',
   overscrollBehavior: 'contain' as const,
@@ -1484,7 +1457,6 @@ async function onEditKeyFile(event: Event) {
 
 const deploymentTargets=ref<Awaited<ReturnType<typeof api.listCertificateDeploymentTargets>>>([])
 async function refreshDeploymentHistory(domain: string) {
-  if (manualOnly) return
   const request=++historyRequest
   historyLoading.value=true
   historyError.value=''
@@ -1501,7 +1473,7 @@ async function refreshDeploymentHistory(domain: string) {
 function closeCertDetail(){if(editSaving.value||editExportSyncing.value)return;if(editDirty.value){dialog.warning({title:'放弃未保存修改？',content:'本次修改尚未保存。',positiveText:'放弃',negativeText:'继续编辑',onPositiveClick:()=>{showCertEdit.value=false}})}else showCertEdit.value=false}
 async function saveCertEdit() {
   if (!editCertDomain.value || editExportSyncing.value || editSaving.value) return
-  if(!manualOnly&&editHasUnreadableSSH.value&&!replaceUnreadableSSH.value){message.warning('请确认替换无法解密的 SSH 凭据');return}
+  if(editHasUnreadableSSH.value&&!replaceUnreadableSSH.value){message.warning('请确认替换无法解密的 SSH 凭据');return}
   const certPEM = editImportCert.value.trim()
   const keyPEM = editImportKey.value.trim()
   if (editCertImported.value && ((certPEM && !keyPEM) || (!certPEM && keyPEM))) {
@@ -1513,7 +1485,7 @@ async function saveCertEdit() {
     const updated = await api.updateCertificate(editCertDomain.value, {
       name: editCertName.value.trim(),
       ...(!editCertImported.value && editDNSConfig.value !== editDNSOriginal.value ? {dns_config_id:editDNSConfig.value}:{}),
-      export: manualOnly ? undefined : {...exportPayload(editExportForm),replace_unreadable_ssh:replaceUnreadableSSH.value},
+      export: {...exportPayload(editExportForm),replace_unreadable_ssh:replaceUnreadableSSH.value},
       ...(editCertImported.value && certPEM && keyPEM
         ? { certificate: certPEM, private_key: keyPEM }
         : {}),
@@ -1558,7 +1530,7 @@ async function syncEditCertExport() {
 function confirmDelete(row: CertificateRecord) {
   dialog.error({
     title: '删除证书',
-    content: `确定删除 ${row.domain} 的证书？Fonu 内部证书文件将被移除${manualOnly ? '' : '，外部本地和 SSH 部署文件将保留'}。使用该证书的 HTTPS 代理可能失效。`,
+    content: `确定删除 ${row.domain} 的证书？Fonu 内部证书文件将被移除，外部本地和 SSH 部署文件将保留。使用该证书的 HTTPS 代理可能失效。`,
     positiveText: '删除',
     negativeText: '取消',
     positiveButtonProps: { type: 'error' },
@@ -1689,7 +1661,6 @@ async function load() {
     loading.value = false
   }
   loadCAOptions().catch(() => {})
-  if (manualOnly) return
   loadExportPathHints().catch(() => {})
   void loadSSHHosts()
 }
@@ -1868,7 +1839,7 @@ async function submitApply() {
             email: applyEmail.value.trim(),
             name: applyCertName.value.trim(),
             auto_renew: applyAutoRenew.value,
-            export: manualOnly ? undefined : exportPayload(applyExportForm),
+            export: exportPayload(applyExportForm),
           }
         : {
             dns: {
@@ -1884,7 +1855,7 @@ async function submitApply() {
             email: applyEmail.value.trim(),
             name: applyCertName.value.trim(),
             auto_renew: applyAutoRenew.value,
-            export: manualOnly ? undefined : exportPayload(applyExportForm),
+            export: exportPayload(applyExportForm),
           }
     const { job_id } = await api.applyCertificate({...payload,replace_domain:applyReplaceDomain.value||undefined})
     applyStep.value = 4
@@ -1984,7 +1955,7 @@ async function onKeyFile(event:Event){const input=event.target as HTMLInputEleme
 async function submitImport(){
  if(!canImport.value)return
  importing.value=true;importResult.value='';bundleFailures.value={}
- const mode=importMode.value,exportSettings=manualOnly ? undefined : exportPayload(importExportForm)
+ const mode=importMode.value,exportSettings=exportPayload(importExportForm)
  const jobs=mode==='file'?selectedPairs.value.map(i=>({index:i,source:{certificate:bundlePairs.value[i].certificate,private_key:bundlePairs.value[i].private_key},label:bundlePairs.value[i].info.Primary})): [{index:-1,source:importSource(),label:importPreview.value?.Primary||'证书'}]
  let success=0,pending=0;const failed:string[]=[]
  try{
@@ -2292,21 +2263,6 @@ html.dark .apply-log-box {
   font-size: 18px;
   flex-shrink: 0;
   margin-top: 2px;
-}
-
-.modal-header__title {
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--fonu-text);
-  line-height: 1.3;
-}
-
-.modal-header__desc {
-  margin-top: 4px;
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--fonu-text-secondary);
-  line-height: 1.5;
 }
 
 .cert-form :deep(.n-form-item) {
@@ -2835,7 +2791,7 @@ html.dark .apply-log-box {
 
 .apply-log-box { max-height:none; min-height:0; overflow:visible; overflow-wrap:anywhere; white-space:pre-wrap; }
 .apply-modal-scroll { min-height:0; overflow:visible; }
-.apply-cert-modal :deep(.n-card__content) { flex:1 1 auto; min-height:0; overscroll-behavior:contain; }
+.apply-cert-modal :deep(.n-card-content) { flex:1 1 auto; min-height:0; overscroll-behavior:contain; }
 .apply-cert-modal :deep(.n-card-header), .apply-cert-modal :deep(.n-card__footer) { flex-shrink:0; }
 
 .cert-detail-section{display:grid;gap:10px;border-bottom:1px solid var(--fonu-border);padding:12px 0;margin-bottom:12px}.cert-detail-section h3{font-size:14px;margin:0}.deployment-event-detail{flex-basis:100%;overflow-wrap:anywhere;color:var(--fonu-text-secondary)}.deployment-history-row{flex-wrap:wrap}.cert-edit-footer{flex-wrap:wrap}

@@ -30,12 +30,12 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 
 公开发行包从 Release **Assets** 下载；手动试包从对应 Actions **Artifacts** 下载并解压，实际安装文件为 `.fpk`。
 
-### 应用商店元数据
+### 安装包元数据
 
 - 应用介绍统一维护在 [`description.md`](description.md)，使用简短段落和 Markdown 列表；打包时转换为飞牛支持的单行 HTML 富文本 `desc`。
 - 更新说明取自 `docs/releases/v<version>.md` 的首个正文段落（标题之后、详细章节之前），自动去除 Markdown 链接及常用强调标记，写入 `changelog`。发布时保持该段落简洁，说明当前版本面向用户的主要变化；不直接复制完整 Release Notes。
 - 普通版、Root 版和两个架构均在 fnpack 签名前写入元数据，解包后校验两个字段与打包前一致。正式发布仍要求对应版本 Release Notes 存在；无对应文档的本地试包显示开发测试说明，不借用其他版本的日志。
-- 商店实际富文本样式及更新说明展示需通过真实 fnOS 和上架流程确认。
+- 请在 fnOS 确认安装说明与更新日志的展示效果。
 
 ## 普通包和 root 包
 
@@ -46,13 +46,7 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 | `fonu_<version>_<arch>.fpk` | `run-as: package`，用户和组都是 `fonu` | Fonu反代 | GitHub 完整版，保留自动部署，不用于送审。 |
 | `fonu_<version>_<arch>_root_unsigned.fpk` | `run-as: root`，仍会创建用户 `fonu` | Fonu反代 | **不上架飞牛商店。** 不使用开发者签名，只放在 GitHub Release，由用户自行下载安装；系统可能拒绝未签名包。 |
 
-### 商店送审包
-
-Release 工作流按架构和版本分别构建。送审时仅从 Actions 下载 `fonu-store-fpk-x86_64-signed` 和 `fonu-store-fpk-arm64-signed`，取其中的 `fonu_<version>_<arch>_store_signed-test.fpk`。签名产物保留 14 天，不进入公开 Release。手动运行时选择 signed 并关闭 publish 即可只构建。Package acceptance 提供未签名测试包。
-
-本地构建使用 `FONU_EDITION=store FPK_SIGN_MODE=unsigned bash packaging/fonu-fpk/scripts/build-fpk.sh arm64 3.1.2`。商店版限制为应用用户，前端与 Go 的 `fnstore` 标签必须配套。工作流校验前端标记、接口、二进制依赖和包内文件摘要。默认构建为 full，普通版和 Root 版共用完整版功能。
-
-**升级与恢复**　商店版与完整版共用包名。切换前先导出并妥善保存完整备份。商店版会清除数据库中的外部证书部署配置、脚本、SSH 主机及凭据和部署检查点。原始备份及外部设备文件不变。证书续签后请下载文件并在外部设备手动更新。以下自动部署说明仅适用于完整版。
+后续 FPK 通过 GitHub 发布，两种权限版本均支持本地及 SSH/SFTP 证书部署。
 
 普通包下，管理端、Go 网关和 frpc 都以用户 `fonu` 运行。要映射证书或读写其他文件夹，在 **应用设置 → 访问权限** 里授权，不要把目标写成 `/etc` 或飞牛系统证书目录。
 

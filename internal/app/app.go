@@ -1,7 +1,6 @@
 package app
 
 import (
-	"github.com/fonu/fonu/internal/edition"
 	"context"
  "errors"
  "net"
@@ -93,11 +92,6 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 		return nil, err
 	}
 
-	if err := edition.PrepareDatabase(context.Background(), conn); err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("prepare certificate deployment settings: %w", err)
-	}
-
 	if key == secret.LegacyDefaultKey || secret.HasPendingRotation(cfg.DataDir) {
 		key, err = secret.RotateLegacyKey(context.Background(), conn, cfg.DataDir, key)
 		if err != nil { conn.Close(); return nil, fmt.Errorf("rotate legacy encryption key: %w", err) }
@@ -134,10 +128,12 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
 	proxyStore := proxy.NewStore(conn)
 	ddnsStore := ddns.NewStore(conn)
 	certStore := certificate.NewStore(conn, secretBox)
-	if err := migrateDeployment(certStore); err != nil {
+	if err := certStore.MigrateExportSecrets(context.Background()); err != nil {
 		conn.Close()
-		return nil, err
+		return nil, fmt.Errorf("migrate certificate deployment credentials: %w", err)
 	}
+
+ if err:=certStore.MigrateSSHHosts(context.Background());err!=nil{conn.Close();return nil,fmt.Errorf("migrate SSH hosts: %w",err)}
 	// Historical storage is accessed only by upgrade recovery.
 
 	proxySvc := service.NewProxyService(cfg, conn, proxyStore, certStore, settingsStore)

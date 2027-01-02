@@ -1,5 +1,3 @@
-//go:build !fnstore
-
 package secret_test
 
 import (

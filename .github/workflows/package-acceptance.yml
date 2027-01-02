@@ -56,8 +56,6 @@ jobs:
           bash packaging/fonu-fpk/scripts/build-fpk.sh "${{ matrix.arch }}" "$VERSION"
           test -s "packaging/dist/fonu_${VERSION}_${{ matrix.arch }}_unsigned.fpk"
           test -s "packaging/dist/fonu_${VERSION}_${{ matrix.arch }}_root_unsigned.fpk"
-          FONU_EDITION=store FPK_VARIANT=package bash packaging/fonu-fpk/scripts/build-fpk.sh "${{ matrix.arch }}" "$VERSION"
-          test -s "packaging/dist/fonu_${VERSION}_${{ matrix.arch }}_store_unsigned.fpk"
           (cd packaging/dist && sha256sum *.fpk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v6
         with:

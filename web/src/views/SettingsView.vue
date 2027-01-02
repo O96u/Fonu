@@ -476,7 +476,6 @@
             </div>
           </n-upload>
         </div>
-        <n-alert v-if="manualOnly" type="warning" :bordered="false" class="backup-warning">商店版恢复备份时会移除外部证书部署配置、脚本和 SSH 主机凭据。原备份文件保持不变。</n-alert>
         <n-alert type="warning" :bordered="false" class="backup-warning">备份包含账号数据和敏感凭据，请妥善保管，不要上传到不受信任的服务。</n-alert><p class="field-hint data-note">恢复前会先确认。完成后会退出登录，请使用备份中的账号重新登录。</p>
       </FonuCard><LocalBackups :disabled="restoring||exporting" @restore="restoreLocal"/></div>
         <div v-else class="settings-grid settings-grid--single"><SettingsVersionCard /></div>
@@ -711,7 +710,6 @@ const categories = [
 type SettingsGroup='general'|'notify'|'acme'|'logs'
 const saveGroups:SettingsGroup[]=['general','notify','acme','logs']
 const SETTINGS_TAB_NAMES = new Set<string>(categories.map(c=>c.key))
-const manualOnly = __MANUAL_DEPLOYMENT__
 const activeProvider=ref('')
 const savedSettings=ref<Record<string,string>>({})
 const baseline=ref<Partial<Record<SettingsGroup,Record<string,string>>>>({})

@@ -5,7 +5,7 @@ version=3.0.2-beta.4
 for arch in amd64 x86_64; do
   [[ "$(fpk_arch "$arch")" == x86_64 ]]
   [[ "$(fpk_filename "$version" "$arch")" == "fonu_${version}_x86_64.fpk" ]]
-  for suffix in _unsigned _signed-test _root_unsigned _store_unsigned _store_signed-test; do
+  for suffix in _unsigned _signed-test _root_unsigned; do
     [[ "$(fpk_filename "$version" "$arch" "$suffix")" == "fonu_${version}_x86_64${suffix}.fpk" ]]
   done
 done

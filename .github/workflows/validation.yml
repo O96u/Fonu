@@ -65,7 +65,6 @@ jobs:
           bash packaging/fonu-fpk/scripts/test-package-migration.sh
           bash packaging/fonu-fpk/scripts/test-fpk-version.sh
           python3 packaging/fonu-fpk/scripts/test-manifest-metadata.py
-          python3 packaging/fonu-fpk/scripts/test-edition.py
           bash -n packaging/fonu-fpk/scripts/check-signing-material.sh
           bash packaging/fonu-fpk/scripts/test-signing-material.sh
           for f in packaging/fonu-fpk/cmd/*; do bash -n "$f"; done
@@ -116,23 +115,6 @@ jobs:
         with:
           name: validation-web-dist
           path: web/dist/
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
-      - name: Build and verify manual-only store frontend separately
-        working-directory: web
-        env:
-          VITE_APP_VERSION: ${{ inputs.release_version }}
-          FONU_EDITION: store
-        run: |
-          python3 ../packaging/fonu-fpk/scripts/check-edition.py full dist
-          pnpm exec vite build --outDir dist-store
-          python3 ../packaging/fonu-fpk/scripts/check-edition.py store dist-store
-          printf '%s\n%s\nstore\n' "$GITHUB_SHA" "$VITE_APP_VERSION" > dist-store/.fonu-ci-build
-      - uses: actions/upload-artifact@v6
-        with:
-          name: validation-web-store-dist
-          path: web/dist-store/
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
@@ -223,10 +205,6 @@ jobs:
         run: go test -v ./internal/nativegateway ./internal/service -count=1
       - run: go mod verify
       - run: go test ./...
-      - name: Verify store build and manual-only regression tests
-        run: |
-          go build -tags=fnstore ./...
-          go test -tags=fnstore ./internal/edition ./internal/api ./internal/certificate ./internal/acme ./internal/backup -count=1
       - name: Check unreachable Go functions
         run: |
           set -o pipefail

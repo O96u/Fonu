@@ -1,5 +1,3 @@
-//go:build !fnstore
-
 package certificate
 
 import (

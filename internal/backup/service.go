@@ -269,7 +269,6 @@ func(s *Service) restoreLocked(ctx context.Context,archivePath,originalKey strin
 	if err := db.PrepareRestore(filepath.Join(stage, "fonu.db")); err != nil {
 		return fmt.Errorf("备份里的数据库不可用")
 	}
- if err:=prepareDeploymentRestore(ctx,stage);err!=nil{return err}
  report,err:=processCredentials(ctx,stage,s.dataDir,s.explicitKey,originalKey,true);if err!=nil{return err}
  if err:=validateRestoreCredentials(ctx,stage,s.dataDir,s.explicitKey,originalKey);err!=nil{return err}
  // An arbitrary external key is valid only with that same deployment setting;
@@ -333,7 +332,6 @@ func ApplyPending(dataDir string, explicitKey ...string) error {
 
 	key:="";if len(explicitKey)>0{key=explicitKey[0]}
 	ctx,cancel:=context.WithTimeout(context.Background(),time.Minute);defer cancel()
-	if err:=prepareDeploymentRestore(ctx,pending);err!=nil{return err}
 	if err:=validateRestoreCredentials(ctx,pending,dataDir,key);err!=nil{return err}
 	return swapRestoreFiles(dataDir, pending, os.Rename)
 }

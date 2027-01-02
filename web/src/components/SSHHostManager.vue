@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,ref,watch,reactive,h} from 'vue'
+import {computed,ref,watch,reactive,h,nextTick} from 'vue'
 import {ChevronBackOutline} from '@vicons/ionicons5'
 import {NModal,NButton,NInput,NTag,NAlert,NFormItem,NForm,NIcon,NSpace,useMessage,useDialog} from 'naive-ui'
 import {api,asList} from '../api/client'
@@ -11,6 +11,8 @@ const open=defineModel<boolean>('show',{required:true})
 const emit=defineEmits<{changed:[hosts:SSHHostRecord[]];certificate:[domain:string]}>()
 const hosts=ref<SSHHostRecord[]>([]),query=ref(''),editing=ref(false),id=ref(0),name=ref(''),busy=ref(false),error=ref(''),testing=ref(0)
 const loading=ref(false)
+const nameInput=ref<InstanceType<typeof NInput> | null>(null)
+const editor=ref<HTMLElement | null>(null)
 const probing=ref(false)
 const keyImportBlocked=ref(false)
 const verifiedAlgorithm=ref('')
@@ -30,6 +32,11 @@ function edit(h?:SSHHostRecord){
  if(h?.credential_error){form.ssh.has_password=false;form.ssh.has_private_key=false;form.ssh.has_passphrase=false;form.ssh.has_proxy_password=false}
  editing.value=true
  editorSnapshot.value=snapshot()
+ void nextTick(() => {
+  if (!editing.value) return
+  editor.value?.closest('.n-card-content')?.scrollTo(0, 0)
+  nameInput.value?.focus()
+ })
 }
 function connectionSnapshot(){
  const {host,port,proxy_enabled,proxy_type,proxy_host,proxy_port,proxy_username,proxy_password}=form.ssh
@@ -57,7 +64,7 @@ async function persist(testOnly=false){
    draftResult.value={ok:true,detail:'连接验证通过（未保存，未测试部署目录权限）'}
    message.success(draftResult.value.detail);return
   }
-  await api.saveSSHHost(id.value,name.value,exportPayload(form).ssh!);message.success('连接验证通过，远程服务器已保存');clear();await refresh()
+  await api.saveSSHHost(id.value,name.value,exportPayload(form).ssh!);message.success('连接验证通过，远程服务器已保存');query.value='';clear();await refresh()
  }catch(e){
   const detail=e instanceof Error?e.message:testOnly?'连接测试失败':'保存失败'
   if(editing.value&&snapshot()===before)draftResult.value={ok:false,detail}
@@ -106,10 +113,21 @@ function remove(h:SSHHostRecord){
 }
 </script>
 <template>
- <n-modal v-model:show="open" preset="card" title="远程部署管理" :style="{width:'min(760px,94vw)',maxHeight:'calc(100dvh - 32px)'}" :content-style="{overflowY:'auto',maxHeight:'calc(100dvh - 140px)'}" :mask-closable="!busy&&!probing&&!confirming&&!editing" :close-on-esc="!busy&&!probing&&!confirming&&!editing" :closable="!editing&&!busy">
+ <n-modal v-model:show="open" preset="card" class="ssh-manager" :style="{width:'min(760px,94vw)',maxHeight:'calc(100dvh - 32px)'}" :mask-closable="!busy&&!probing&&!confirming&&!editing" :close-on-esc="!busy&&!probing&&!confirming&&!editing" :closable="!editing&&!busy">
+  <template #header>
+   <div class="host-heading">
+    <n-button v-if="editing" quaternary circle aria-label="返回服务器列表" title="返回服务器列表"
+      :disabled="busy||probing||confirming" @click="back">
+     <template #icon><n-icon :component="ChevronBackOutline"/></template>
+    </n-button>
+    <div>
+     <div>{{ editing ? (id ? '编辑服务器' : '添加服务器') : '远程部署管理' }}</div>
+     <div class="modal-header__desc">{{ editing ? '首次连接时请核对主机指纹。保存前会验证连接。' : '通过 SSH / SFTP 自动上传证书，仅用于部署，不提供远程终端。' }}</div>
+    </div>
+   </div>
+  </template>
   <div v-if="!editing" class="host-list">
-   <small>管理用于证书自动上传的远程服务器，通过 SSH / SFTP 连接，不提供 SSH 终端。</small>
-   <div class="host-toolbar"><n-input v-model:value="query" placeholder="搜索名称、地址或用户名" clearable/><n-button type="primary" @click="edit()">添加服务器</n-button></div>
+   <div class="host-toolbar"><n-input v-model:value="query" aria-label="搜索服务器" placeholder="搜索名称、地址或用户名" clearable/><n-button type="primary" @click="edit()">添加服务器</n-button></div>
    <div v-if="loading" class="host-empty" role="status">正在加载远程服务器…</div>
    <n-alert v-if="error" type="error">{{error}} <n-button text @click="refresh">重试</n-button></n-alert>
    <div v-for="host in filtered" :key="host.id" class="host-row">
@@ -117,14 +135,16 @@ function remove(h:SSHHostRecord){
     <small>{{host.ssh.auth_type==='private_key'?'私钥认证':'密码认证'}} · 关联 {{host.references?.length||0}} 张证书</small>
     <details v-if="host.references?.length"><summary>查看关联证书</summary><div class="host-references"><n-button v-for="domain in host.references" :key="domain" text type="primary" size="small" @click="emit('certificate',domain)">{{domain}}</n-button></div></details>
     <small v-if="host.tested_at">最近测试：{{new Date(host.tested_at).toLocaleString()}}</small>
-    <n-space justify="end"><n-button size="small" quaternary :loading="testing===host.id" @click="test(host)">测试连接</n-button><n-button size="small" quaternary @click="edit(host)">编辑</n-button><n-button size="small" quaternary type="error" :disabled="!!host.references?.length" @click="remove(host)">删除</n-button></n-space>
+    <n-space justify="end"><n-button size="small" quaternary :disabled="testing!==0" :loading="testing===host.id" @click="test(host)">测试连接</n-button><n-button size="small" quaternary @click="edit(host)">编辑</n-button><n-button size="small" quaternary type="error" :disabled="!!host.references?.length" @click="remove(host)">删除</n-button></n-space>
    </div>
-   <div v-if="!filtered.length&&!error&&!loading" class="host-empty">{{hosts.length ? '没有匹配的主机' : '暂无远程服务器，请添加'}}</div>
+   <div v-if="!filtered.length&&!error&&!loading" class="host-empty" role="status">
+    <template v-if="hosts.length"><span>没有匹配的主机</span><n-button text type="primary" @click="query=''">清空搜索</n-button></template>
+    <template v-else><strong>暂无远程服务器</strong><span>添加服务器后，即可在证书详情中关联部署目录。</span></template>
+   </div>
   </div>
-  <div v-else class="host-editor">
-   <div class="host-editor-heading"><n-button quaternary circle aria-label="返回服务器列表" title="返回服务器列表" :disabled="busy||probing||confirming" @click="back"><template #icon><n-icon :component="ChevronBackOutline"/></template></n-button><div><strong>{{id ? '编辑服务器' : '添加服务器'}}</strong><small>填写连接信息，首次保存时确认主机身份</small></div></div>
+  <div v-else ref="editor" class="host-editor">
    <n-form label-placement="top" :disabled="busy||probing||confirming">
-   <n-form-item label="服务器名称" required><n-input v-model:value="name" placeholder="例如：家庭服务器" data-testid="ssh-host-name"/></n-form-item>
+   <n-form-item label="服务器名称" required><n-input ref="nameInput" v-model:value="name" placeholder="例如：家庭服务器" data-testid="ssh-host-name"/></n-form-item>
    <n-alert v-if="selected?.credential_error" type="warning">历史凭据无法解密，保存时必须重新填写认证信息。</n-alert>
    <CertExportFields :form="form" :host-busy="busy||probing||confirming" host-editor @key-import-state="keyImportBlocked=$event" @update:form="Object.assign(form,$event)"/>
    <n-alert v-if="draftResult" :type="draftResult.ok?'success':'error'" :bordered="false" data-testid="remote-connection-result">{{draftResult.detail}}<template v-if="draftResult.ok&&verifiedAlgorithm"> · 密钥算法：{{verifiedAlgorithm}}</template></n-alert>
@@ -134,5 +154,27 @@ function remove(h:SSHHostRecord){
  </n-modal>
 </template>
 <style scoped>
-.host-list{display:grid;gap:12px}.host-list small,.host-row small{display:block;color:var(--fonu-text-muted);overflow-wrap:anywhere}.host-toolbar,.host-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.host-toolbar :deep(.n-input){flex:1;min-width:0}.host-row{border:1px solid var(--fonu-border);border-radius:10px;padding:12px;display:grid;gap:7px}.host-row summary{cursor:pointer;font-size:12px}.host-empty{text-align:center;padding:24px;color:var(--fonu-text-muted)}.host-editor{display:grid;gap:12px}.host-editor-heading{display:flex;gap:10px;align-items:center;padding:0 0 12px;border-bottom:1px solid var(--fonu-border)}.host-editor-heading strong{display:block;font-size:16px}.host-editor-heading small{display:block;color:var(--fonu-text-muted);margin-top:3px}.host-footer{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}.host-references{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}@media(max-width:480px){.host-toolbar{flex-wrap:wrap}.host-toolbar :deep(.n-input){min-width:100%}}
+.host-heading, .host-toolbar, .host-head {
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.host-toolbar, .host-head { justify-content:space-between; }
+.host-heading > div, .host-head > div { min-width:0; }
+.host-list, .host-row, .host-editor { display:grid; min-width:0; gap:12px; grid-template-columns:minmax(0,1fr); }
+.host-row { border:1px solid var(--fonu-border); border-radius:10px; padding:14px; gap:7px; overflow-wrap:anywhere; }
+.host-row small { display:block; color:var(--fonu-text-muted); }
+.host-row summary { cursor:pointer; font-size:12px; }
+.host-toolbar :deep(.n-input) { flex:1; min-width:0; }
+.host-empty { display:grid; gap:8px; justify-items:center; text-align:center; padding:28px 12px; color:var(--fonu-text-muted); }
+.host-empty strong { color:var(--fonu-text); }
+.host-footer, .host-references { display:flex; gap:8px; flex-wrap:wrap; }
+.host-footer { justify-content:flex-end; }
+.host-references { margin-top:6px; overflow-wrap:anywhere; }
+@media(max-width:480px) {
+  .host-toolbar { flex-direction:column; align-items:stretch; }
+  .host-toolbar :deep(.n-input) { flex:auto; }
+  .host-footer { gap:6px; }
+  .host-footer :deep(.n-button) { padding-inline:10px; }
+}
 </style>
