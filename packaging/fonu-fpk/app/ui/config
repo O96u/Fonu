@@ -7,12 +7,13 @@
       "control": {
         "accessPerm": "readonly"
       },
-      "protocol": "http",
-      "port": "6893",
+      "protocol": "",
       "title": "Fonu反代",
       "icon": "images/ICON.PNG",
-      "type": "url",
-      "url": "/"
+      "type": "iframe",
+      "url": "/app/fonu/",
+      "gatewayPrefix": "/app/fonu",
+      "gatewaySocket": "app.sock"
     }
   }
 }

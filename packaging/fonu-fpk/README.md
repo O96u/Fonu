@@ -4,6 +4,8 @@ Fonu 是一款面向飞牛 fnOS 的轻量级反向代理工具，支持 FRP 内�
 
 > [下载最新正式版](https://github.com/O96u/Fonu/releases/latest) · [升级与数据兼容](../../docs/v3-upgrade.md)。跨大版本升级前完整备份，不直接降级使用已迁移数据库。
 
+下一版默认在飞牛桌面内嵌打开，使用统一网关和 `target/app.sock`。安装或配置时可以切换到独立网页。管理端口始终保留，默认 6893。参见[打开方式与故障排查](../../docs/admin-access.md)。
+
 原生 FPK 内置 `fonu`（Go 原生网关 + Vue 管理端）和 `frpc`。安装后目录遵循飞牛约定：
 
 ```

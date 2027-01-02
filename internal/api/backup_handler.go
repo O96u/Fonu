@@ -78,7 +78,7 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
  if controller.SetReadDeadline(time.Now().Add(10*time.Minute))==nil{defer controller.SetReadDeadline(time.Time{})}
  ignored,err:=h.svc.RestoreUpload(ctx,func(dst io.Writer)(string,error){return receiveRestoreMultipart(r,dst)})
  if err!=nil{if backupBusy(w,r,err){return};writeError(r,w,http.StatusBadRequest,err.Error());return}
- h.restored(w,ignored)
+ h.restored(w,r,ignored)
 }
 
 // Stream one archive directly to the restore service; no multipart spool file.
@@ -106,8 +106,8 @@ func receiveRestoreMultipart(r *http.Request,dst io.Writer)(string,error){
  return key,nil
 }
 
-func(h *BackupHandler)restored(w http.ResponseWriter,ignored []string){
- clearSessionCookie(w)
+func(h *BackupHandler)restored(w http.ResponseWriter,r *http.Request,ignored []string){
+ clearSessionCookie(w, r)
  if ignored==nil{ignored=[]string{}}
  writeJSON(w,http.StatusOK,map[string]any{"message":"备份已校验，重启后恢复，请重新登录。","ignored":ignored})
 	if flusher, ok := w.(http.Flusher); ok {
@@ -146,5 +146,5 @@ func(h *BackupHandler)DeleteLocal(w http.ResponseWriter,r *http.Request){
 func(h *BackupHandler)RestoreLocal(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")
  ctx,cancel:=context.WithTimeout(r.Context(),10*time.Minute);defer cancel()
- ignored,err:=h.svc.RestoreLocalWithReport(ctx,r.PathValue("name"));if err!=nil{if backupBusy(w,r,err){return};writeError(r,w,400,err.Error());return};h.restored(w,ignored)
+ ignored,err:=h.svc.RestoreLocalWithReport(ctx,r.PathValue("name"));if err!=nil{if backupBusy(w,r,err){return};writeError(r,w,400,err.Error());return};h.restored(w,r,ignored)
 }

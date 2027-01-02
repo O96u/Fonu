@@ -212,7 +212,7 @@ func New(cfg config.Config, staticFS fs.FS, migrationsDir string) (*App, error) 
  BaseContext:func(net.Listener)context.Context{return ctx},
 		Addr:              cfg.ListenAddr,
 		TLSConfig: tlsConfig,
-		Handler:           handler,
+		Handler:           api.DesktopGateway(handler),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout: 60 * time.Second,
 		MaxHeaderBytes: 1 << 20,
@@ -372,6 +372,9 @@ func (a *App) Run() error {
 		return fmt.Errorf("listen on management address: %w", err)
 	}
 	defer ln.Close()
+	if path := os.Getenv("FONU_DESKTOP_SOCKET"); path != "" {
+		a.serveDesktop(path)
+	}
 	if a.cfg.AdminIPv6 {
 		a.logger.Warn("management IPv6 listening enabled; restrict access to trusted networks", "module", "SYSTEM", "listen", ln.Addr().String())
 	}

@@ -18,7 +18,9 @@ with open(sys.argv[1], encoding="utf-8") as f:
     assert json.load(f) == {}, "unused FPK resource declarations"
 PYRESOURCE
 if wizard_admin_allow_public=invalid bash "$cmd/install_callback"; then echo "invalid access option accepted" >&2; exit 1; fi
-TRIM_PKGVAR="$root/public-var" TRIM_PKGETC="$root/public-etc" wizard_admin_allow_public=true bash "$cmd/install_callback"
+TRIM_PKGVAR="$root/public-var" TRIM_PKGETC="$root/public-etc" wizard_admin_allow_public=true wizard_desktop_mode=url bash "$cmd/install_callback"
+grep -q '^FONU_DESKTOP_MODE=url$' "$root/public-etc/fonu.env"
+grep -q '"type": "url"' "$TRIM_APPDEST/ui/config"
 bash "$cmd/install_callback"
 python3 - "$root/public-var/admin.bootstrap" "$TRIM_PKGVAR/admin.bootstrap" <<'PY'
 import json, sys
@@ -38,7 +40,7 @@ if grep -q '^FONU_NGINX_.*PORT=' "$TRIM_PKGETC/fonu.env"; then echo 'legacy port
 python3 - "$TRIM_PKGVAR/admin.bootstrap" "$TRIM_APPDEST/ui/config" <<'PY'
 import json,sys
 assert json.load(open(sys.argv[1])) == {"allow_public":False,"username":"test-admin","password":"test-password-123"}
-assert json.load(open(sys.argv[2]))[".url"]["fonu.Application"]["port"] == "16893"
+assert json.load(open(sys.argv[2]))[".url"]["fonu.Application"]["type"] == "iframe"
 PY
 printf 'database fixture' > "$TRIM_PKGVAR/fonu.db"
 printf 'secret fixture' > "$TRIM_PKGETC/session_secret"
@@ -51,7 +53,8 @@ python3 - "$TRIM_APPDEST/ui/config" <<'PY'
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as f:
     entry = json.load(f)[".url"]["fonu.Application"]
-assert entry["port"] == "16893" and entry["type"] == "url", entry
+assert entry["type"] == "iframe" and entry["protocol"] == "" and "port" not in entry
+assert entry["gatewaySocket"] == "app.sock" and entry["gatewayPrefix"] == "/app/fonu" and entry["url"] == "/app/fonu/"
 PY
 test "$before" = "$(sha256sum "$TRIM_PKGVAR/fonu.db" "$TRIM_PKGETC/session_secret" "$TRIM_PKGETC/fonu.env" "$TRIM_PKGVAR/certs/test.crt")"
 # Reinstall with retained data must preserve administrator and key.
@@ -67,15 +70,22 @@ if bash "$cmd/config_callback"; then echo "invalid admin config port accepted" >
 test "$before" = "$(sha256sum "$TRIM_PKGVAR/fonu.db" "$TRIM_PKGETC/session_secret" "$TRIM_PKGETC/fonu.env" "$TRIM_PKGVAR/certs/test.crt")"
 
 export wizard_admin_port=18080
-bash "$cmd/config_callback"
+wizard_desktop_mode=url bash "$cmd/config_callback"
+cp "$cmd/../app/ui/config" "$TRIM_APPDEST/ui/config"
+bash "$cmd/upgrade_callback"
 grep -q '^FONU_ADMIN_PORT=18080$' "$TRIM_PKGETC/fonu.env"
 grep -q '^FONU_LISTEN=:18080$' "$TRIM_PKGETC/fonu.env"
 if grep -q '^FONU_PROXY_.*PORT=' "$TRIM_PKGETC/fonu.env"; then echo 'obsolete port options in config' >&2; exit 1; fi
 python3 - "$TRIM_APPDEST/ui/config" <<'PY'
 import json,sys
-assert json.load(open(sys.argv[1]))[".url"]["fonu.Application"]["port"] == "18080"
+entry = json.load(open(sys.argv[1]))[".url"]["fonu.Application"]
+assert entry["port"] == "18080" and entry["type"] == "url" and "gatewaySocket" not in entry
 PY
 
+if wizard_desktop_mode=invalid bash "$cmd/config_callback"; then exit 1; fi
+wizard_desktop_mode=iframe bash "$cmd/config_callback"
+grep -q '"type": "iframe"' "$TRIM_APPDEST/ui/config"
+! grep -q 'FONU_DESKTOP_MODE=url' "$TRIM_PKGETC/fonu.env"
 # Admin-only changes preserve explicitly configured legacy proxy ports.
 printf '%s\n' 'FONU_PROXY_HTTP_PORT=19080' 'FONU_PROXY_HTTPS_PORT=19443' 'export FONU_FRPC_BIN=/custom/frpc' '# retained comment' >> "$TRIM_PKGETC/fonu.env"
 export wizard_admin_port=16893

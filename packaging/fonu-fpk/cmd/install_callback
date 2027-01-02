@@ -65,12 +65,15 @@ fi
 export wizard_admin_allow_public="${wizard_admin_allow_public:-false}"
 case "$wizard_admin_allow_public" in true|false) ;; *) echo "Invalid management access option" >&2; exit 1 ;; esac
 
-bash "$(dirname "$0")/sync_admin_ui.sh" "$ADMIN_PORT"
+mode="${wizard_desktop_mode:-keep}"
+if [[ "$mode" == keep ]]; then mode=iframe; fi
+bash "$(dirname "$0")/sync_admin_ui.sh" "$ADMIN_PORT" "$mode"
 umask 077
 {
   printf 'FONU_ADMIN_PORT=%q\n' "$ADMIN_PORT"
   printf 'FONU_LISTEN=%q\n' ":${ADMIN_PORT}"
   printf 'FONU_ADMIN_IPV6=%q\n' "$ADMIN_IPV6"
+  if [[ "$mode" == url ]]; then printf 'FONU_DESKTOP_MODE=url\n'; fi
 } >"${ENV_FILE}"
 chmod 600 "${ENV_FILE}"
 

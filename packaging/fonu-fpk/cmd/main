@@ -71,6 +71,10 @@ load_env() {
   fi
   export FONU_FRPC_BIN="${FONU_FRPC_BIN:-${TRIM_APPDEST}/frpc}"
   export FONU_MIGRATIONS_DIR="${FONU_MIGRATIONS_DIR:-${TRIM_APPDEST}/migrations}"
+  unset FONU_DESKTOP_SOCKET
+  if [[ "${FONU_DESKTOP_MODE:-iframe}" == iframe ]]; then
+    export FONU_DESKTOP_SOCKET="${TRIM_APPDEST}/app.sock"
+  fi
   export FONU_SESSION_SECRET
   export TRIM_DATA_SHARE_PATHS="${TRIM_DATA_SHARE_PATHS:-}"
   export TRIM_DATA_ACCESSIBLE_PATHS="${TRIM_DATA_ACCESSIBLE_PATHS:-}"

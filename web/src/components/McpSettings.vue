@@ -19,17 +19,18 @@
           <n-button type="primary" :disabled="busy || !!secret" @click="edit()">新建客户端令牌</n-button>
         </div>
       </div>
-      <div class="address">
+      <div v-if="endpoint" class="address">
         <code>{{ endpoint }}</code>
         <n-button @click="copy(endpoint)">复制地址</n-button>
       </div>
+      <small v-if="adminPrefix">飞牛桌面地址需要 NAS 登录。请在连接配置中填写指向 Fonu 管理端口的 HTTPS 地址，路径为 /mcp。</small>
       <small>远程连接请使用 HTTPS。通过 Tailscale Serve 接入时，请用 Serve 域名和端口替换本机地址。</small>
       <p v-if="error" role="alert">{{ error }} <n-button text :disabled="busy" @click="load()">刷新</n-button></p>
       <template v-if="state">
         <div v-if="secret" class="secret">
           <strong>请保存 {{ issuedTo }} 的新令牌</strong>
           <small>仅本次显示，请妥善保管，勿分享截图。</small>
-          <div class="address">
+          <div v-if="endpoint" class="address">
             <code>{{ visible ? secret : '••••••••••••••••' }}</code>
             <n-button @click="visible = !visible">{{ visible ? '隐藏' : '显示' }}</n-button>
             <n-button type="primary" @click="copy(secret)">复制令牌</n-button>
@@ -115,6 +116,8 @@
   </div>
 </template>
 <script setup lang="ts">
+import { adminPrefix } from '../utils/adminBase'
+
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { NModal, NButton, NDatePicker, NInput, NSelect, NTreeSelect, NSwitch, useDialog, useMessage } from 'naive-ui'
 import { api } from '../api/client'
@@ -130,7 +133,7 @@ type Client = State['tokens'][number]
 type Change = Parameters<typeof api.mcpSettings>[0]
 const dialog = useDialog()
 const message = useMessage()
-const endpoint = location.origin + '/mcp'
+const endpoint = adminPrefix ? '' : location.origin + '/mcp'
 const titles={clients:'客户端管理',pending:'待审批',history:'变更历史',audit:'调用审计'}
 const tab=ref<keyof typeof titles>('clients')
 const review=computed(()=>tab.value==='pending'||tab.value==='history'?tab.value:null)

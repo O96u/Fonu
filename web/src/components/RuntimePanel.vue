@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { adminPrefix } from '../utils/adminBase'
+
 import { computed, onMounted, onUnmounted, onActivated, onDeactivated, ref } from 'vue'
 import { api } from '../api/client'
 import FonuCard from './FonuCard.vue'
@@ -59,7 +61,7 @@ const uptime=computed(()=>{const n=sample.value?.uptime_seconds;if(n==null)retur
   <div class="runtime-pair"><span>Go 运行时 Sys</span><strong>{{mb(sample.memory_detail.go_sys_bytes)}}</strong></div>
   <div class="runtime-pair"><span>堆对象 / GC 次数</span><strong>{{sample.memory_detail.go_objects}} / {{sample.memory_detail.gc_count}}</strong></div>
   <small class="runtime-note">Go Sys、HeapInuse 等并非可相加的 RSS 分项。内存软限制不是进程 RSS 上限。</small>
-  <p v-if="sample.heap_profile_enabled"><a href="/api/runtime/heap-profile" download>下载堆分配诊断（pprof）</a><small class="runtime-note">仅在受信任环境分析，不公开诊断文件。</small></p>
+  <p v-if="sample.heap_profile_enabled"><a :href="adminPrefix + '/api/runtime/heap-profile'" download>下载堆分配诊断（pprof）</a><small class="runtime-note">仅在受信任环境分析，不公开诊断文件。</small></p>
  </details>
  <div class="runtime-pair"><span>Fonu / Go 版本</span><strong>{{sample?.versions?.fonu || "—"}} / {{sample?.versions?.go || "—"}}</strong></div>
  <div class="runtime-pair"><span>Fonu CPU · 整机占比</span><strong>{{percent(processCPU.fonu??null)}}</strong></div>

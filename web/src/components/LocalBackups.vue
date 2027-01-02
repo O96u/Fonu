@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { adminPrefix } from '../utils/adminBase'
+
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue'
 import {NAlert,NButton,NTag,NSpace,useDialog,useMessage} from 'naive-ui'
 import FonuCard from './FonuCard.vue'
@@ -29,7 +31,7 @@ onUnmounted(()=>{alive=false;ctl?.abort()})
 <template #header><n-space :size="6"><n-button size="small" :disabled="busy||disabled" @click="refresh">刷新</n-button><n-button type="primary" size="small" :loading="busy" :disabled="disabled" @click="create">创建备份</n-button></n-space></template>
 <n-alert v-if="createError" type="error" :bordered="false" closable @close="createError=''">{{createError}}</n-alert>
 <p v-if="error" class="backup-muted">{{error}}</p><p v-else-if="!rows.length" class="backup-muted">暂无本地备份，可手动创建或启用自动备份。</p>
-<div v-for="row in visible" :key="row.name" class="local-row"><div class="local-info"><strong>{{formatDate(row.created_at)}}</strong><n-tag size="small" :bordered="false" :type="row.kind==='auto'?'success':'default'">{{row.kind==='auto'?'自动':'手动'}}</n-tag><n-tag v-if="row.credential_warnings?.length" size="small" :bordered="false" type="warning">凭据异常 {{row.credential_warnings.length}} 项</n-tag><small>{{row.name}} · {{size(row.size)}}</small><small v-if="row.credential_warnings?.length">无法解密：{{row.credential_warnings.join('、')}}（原始密文已保留）</small></div><n-space :size="4"><n-button size="tiny" tag="a" :href="'/api/backup/local/'+encodeURIComponent(row.name)" download :disabled="busy||disabled">下载</n-button><n-button size="tiny" :disabled="busy||disabled" @click="restore(row.name)">恢复</n-button><n-button size="tiny" type="error" quaternary :disabled="busy||disabled" @click="remove(row.name)">删除</n-button></n-space></div>
+<div v-for="row in visible" :key="row.name" class="local-row"><div class="local-info"><strong>{{formatDate(row.created_at)}}</strong><n-tag size="small" :bordered="false" :type="row.kind==='auto'?'success':'default'">{{row.kind==='auto'?'自动':'手动'}}</n-tag><n-tag v-if="row.credential_warnings?.length" size="small" :bordered="false" type="warning">凭据异常 {{row.credential_warnings.length}} 项</n-tag><small>{{row.name}} · {{size(row.size)}}</small><small v-if="row.credential_warnings?.length">无法解密：{{row.credential_warnings.join('、')}}（原始密文已保留）</small></div><n-space :size="4"><n-button size="tiny" tag="a" :href="adminPrefix + '/api/backup/local/'+encodeURIComponent(row.name)" download :disabled="busy||disabled">下载</n-button><n-button size="tiny" :disabled="busy||disabled" @click="restore(row.name)">恢复</n-button><n-button size="tiny" type="error" quaternary :disabled="busy||disabled" @click="remove(row.name)">删除</n-button></n-space></div>
 <FonuPagination v-if="rows.length" v-model:page="page" v-model:page-size="pageSize" :total="rows.length" :disabled="busy"/>
 <p class="backup-muted">手动备份最多 30 份；自动保留策略仅清理自动备份。本地备份不能替代异地备份。</p>
 </FonuCard></template>

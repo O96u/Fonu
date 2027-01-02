@@ -186,7 +186,7 @@ function isFpkEmbed(): boolean {
 }
 
 const embedded = isFpkEmbed();
-const standaloneUrl = window.location.href;
+const standaloneUrl = computed(() => router.resolve(route.fullPath).href);
 const viewportWidth = ref(window.innerWidth);
 const compactViewport = computed(() => viewportWidth.value < (embedded ? 800 : 1000));
 const navigationStorageKey = embedded ? 'fonu-fpk-nav-collapsed' : 'fonu-nav-collapsed';

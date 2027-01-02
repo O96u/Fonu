@@ -1,3 +1,4 @@
+import { adminPrefix } from '../utils/adminBase'
 import type {
   AccessLogEntry,
   ApiError,
@@ -78,7 +79,7 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs = REQUEST_
 // Keep the WebView proof in memory and send it only on same-origin API writes.
 let pageProof = ''
 
-async function requestWithSignal<T>(path: string, init?: RequestInit, signal?: AbortSignal): Promise<T> {
+async function requestWithSignal<T>(path: string, init?: RequestInit, signal?: AbortSignal, refreshed = false): Promise<T> {
   const headers = new Headers(init?.headers)
   if (typeof init?.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
@@ -89,7 +90,7 @@ async function requestWithSignal<T>(path: string, init?: RequestInit, signal?: A
   if (pageProof && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
     headers.set('X-Fonu-Page', pageProof)
   }
-  const response = await fetch(path, {
+  const response = await fetch(adminPrefix + path, {
     ...init,
     mode: 'same-origin',
     credentials: 'include',
@@ -97,7 +98,19 @@ async function requestWithSignal<T>(path: string, init?: RequestInit, signal?: A
     headers,
   })
 
+  // Only replay an explicit pre-handler rejection, never a business failure
+  // or a network timeout. A suspended WebView may outlive a server restart.
+  if (!refreshed && !bootstrap && response.status === 403 &&
+      response.headers.get('X-Fonu-Refresh') === '1' &&
+      !['GET', 'HEAD', 'OPTIONS'].includes(method) && (typeof ReadableStream === 'undefined' || !(init?.body instanceof ReadableStream))) {
+    await requestWithSignal<AuthStatus>('/api/auth/status', undefined, signal, true)
+    if (pageProof) return requestWithSignal<T>(path, init, signal, true)
+  }
+
   if (!response.ok) {
+    if (refreshed && response.status === 403 && response.headers.get('X-Fonu-Refresh') === '1') {
+      throw new Error('页面验证失败，请允许本站 Cookie，关闭旧窗口后重新打开，或改用独立网页。')
+    }
     let message = '请求失败'
     try {
       const body = (await response.json()) as ApiError
@@ -156,7 +169,7 @@ export const api = {
   getWAFSummary:(serviceId?:number)=>request<WAFSummary>('/api/waf/summary'+(serviceId?`?service_id=${serviceId}`:'')),
   getWAFProfiles:()=>request<WAFProfileState>('/api/waf/profiles'),
   async downloadWAFRule(name:string) {
-    const response=await fetch('/api/waf/rules/'+encodeURIComponent(name)+'/download',{credentials:'include'})
+    const response=await fetch(adminPrefix + '/api/waf/rules/'+encodeURIComponent(name)+'/download',{credentials:'include'})
     if(!response.ok)throw new Error('下载规则文件失败')
     const url=URL.createObjectURL(await response.blob())
     const link=document.createElement('a')
@@ -419,7 +432,7 @@ export const api = {
   activeCertificateJob:()=>request<{job_id:string}>('/api/certificates/jobs/active'),
   certificateJobStatus:(id:string)=>request<{id:string;started_at:string;done:boolean;events:import('./types').CertificateJobEvent[]}>(`/api/certificates/jobs/${encodeURIComponent(id)}/status`),
   cancelCertificateJob:(id:string)=>request<{ok:boolean}>(`/api/certificates/jobs/${encodeURIComponent(id)}/cancel`,{method:'POST'}),
-  certificateApplyStreamURL: (jobId: string) => `/api/certificates/jobs/${encodeURIComponent(jobId)}/stream`,
+  certificateApplyStreamURL: (jobId: string) => adminPrefix + `/api/certificates/jobs/${encodeURIComponent(jobId)}/stream`,
   updateCertificate: (
     domain: string,
     payload: {
@@ -452,7 +465,7 @@ export const api = {
     }),
   async downloadCertificate(domain: string, part: 'zip' | 'cert' | 'key' = 'zip') {
     const response = await fetch(
-      `/api/certificates/${encodeURIComponent(domain)}/download?part=${part}`,
+      adminPrefix + `/api/certificates/${encodeURIComponent(domain)}/download?part=${part}`,
       { credentials: 'include' },
     )
     if (!response.ok) {
@@ -572,7 +585,7 @@ export const api = {
   getBackupKey: () => request<{key:string}>('/api/backup/key',{method:'POST'}),
   async exportBackup(): Promise<number> {
     const filename = `fonu-backup-${new Date().toISOString().slice(0, 10)}.tar.gz`
-    const url = `/api/backup/export?t=${Date.now()}`
+    const url = adminPrefix + `/api/backup/export?t=${Date.now()}`
     if (!window.isSecureContext) {
       // Native download avoids buffering large archives on non-secure NAS origins.
       // The preflight is advisory; the exact snapshot report is embedded in the archive.

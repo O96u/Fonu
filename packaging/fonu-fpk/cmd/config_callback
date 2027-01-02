@@ -12,7 +12,7 @@ append_preserved_fonu_env() {
   local dest="$1"
   [ ! -f "$ENV_FILE" ] && return 0
   # Preserve all unrelated settings, comments and exports verbatim.
-  awk '!/^[[:space:]]*(export[[:space:]]+)?FONU_(ADMIN_PORT|ADMIN_IPV6|LISTEN)=/' "$ENV_FILE" >>"$dest"
+  awk '!/^[[:space:]]*(export[[:space:]]+)?FONU_(ADMIN_PORT|ADMIN_IPV6|LISTEN|DESKTOP_MODE)=/' "$ENV_FILE" >>"$dest"
 }
 
 if [ -f "$ENV_FILE" ]; then
@@ -37,12 +37,18 @@ if ! valid_port "$ADMIN_PORT"; then
   exit 1
 fi
 
-bash "$(dirname "$0")/sync_admin_ui.sh" "$ADMIN_PORT"
+mode="${wizard_desktop_mode:-keep}"
+if [[ "$mode" == keep ]]; then mode="${FONU_DESKTOP_MODE:-iframe}"; fi
+case "$mode" in iframe|url) ;; *) echo "Invalid desktop mode" >&2; exit 1 ;; esac
+scheme=http
+if [[ -n "${FONU_TLS_CERT_FILE:-}" && -n "${FONU_TLS_KEY_FILE:-}" ]]; then scheme=https; fi
+bash "$(dirname "$0")/sync_admin_ui.sh" "$ADMIN_PORT" "$mode" "$scheme"
 umask 077
 tmp="$(mktemp "${ENV_FILE}.XXXXXX")"
 trap 'rm -f -- "$tmp"' EXIT
 append_preserved_fonu_env "$tmp"
 printf 'FONU_ADMIN_PORT=%q\nFONU_LISTEN=%q\nFONU_ADMIN_IPV6=%q\n' "$ADMIN_PORT" ":${ADMIN_PORT}" "$ADMIN_IPV6" >>"$tmp"
+if [[ "$mode" == url ]]; then printf 'FONU_DESKTOP_MODE=url\n' >>"$tmp"; fi
 mv -f -- "$tmp" "${ENV_FILE}"
 chmod 600 "${ENV_FILE}"
 

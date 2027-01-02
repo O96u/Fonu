@@ -71,6 +71,7 @@ func adminPeer(r *http.Request)(netip.Addr,error){
 }
 func (p adminAccessPolicy) client(r *http.Request)(netip.Addr,error){
  peer,err:=adminPeer(r);if err!=nil{return netip.Addr{},err}
+ if viaDesktop(r){return peer,nil}
  forwarded:=r.Header.Values("X-Forwarded-For")
  if !p.proxies[peer]{
   // A forwarded request from an unconfigured proxy is not direct LAN access.

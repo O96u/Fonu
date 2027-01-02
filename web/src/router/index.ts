@@ -1,3 +1,4 @@
+import { adminPrefix } from '../utils/adminBase'
 import { createRouter, createWebHistory } from 'vue-router'
 import { ref, readonly } from 'vue'
 import { api } from '../api/client'
@@ -8,7 +9,7 @@ const loadLogin = () => import('../views/LoginView.vue')
 const loadSetup = () => import('../views/SetupView.vue')
 
 const router = createRouter({
-  history: createWebHistory(),
+  history: createWebHistory(adminPrefix || '/'),
   routes: [
     { path: '/setup', name: 'setup', component: loadSetup, meta: { public: true } },
     { path: '/login', name: 'login', component: loadLogin, meta: { public: true } },
@@ -128,7 +129,7 @@ router.beforeEach(async (to) => {
 // Code-only prefetch while the initial auth guard is running. Never render or
 // fetch protected data before the guard confirms the session.
 export function preloadInitialRoute() {
-  const path = window.location.pathname
+  const path = window.location.pathname.slice(adminPrefix.length) || '/'
   if (path === '/' || path === '/dashboard') {
     void Promise.all([loadLayout(), loadDashboard()]).catch(() => {})
   } else if (path === '/login') {

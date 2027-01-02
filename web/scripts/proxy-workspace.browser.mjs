@@ -48,9 +48,15 @@ try{
  let releaseDisabledIcon
  const disabledIconGate=new Promise(resolve=>{releaseDisabledIcon=resolve})
  const iconPNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')
+ let mountedStatus=false
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url())
   if(url.origin!==base)return route.abort()
+  if(url.pathname.startsWith('/app/fonu/')){
+   url.pathname=url.pathname.slice('/app/fonu'.length)
+   if(url.pathname==='/api/auth/status')mountedStatus=true
+   if(!url.pathname.startsWith('/api/'))return route.continue({url:url.href})
+  }
   if(!url.pathname.startsWith('/api/'))return route.continue()
   let data=[]
   const method=route.request().method()
@@ -526,11 +532,15 @@ try{
  assert.equal(await page.locator('.workspace .n-pagination').count(),0)
  // Reproduce the fnOS iframe at normal desktop-window widths. List mode must
  // remain compact, and only the right workspace may scroll.
- await page.route(base+'/fpk-proxy-preview',route=>route.fulfill({contentType:'text/html',body:'<html><body style="margin:0"><iframe title="Fonu FPK" src="/proxies" style="display:block;width:100vw;height:100vh;border:0"></iframe></body></html>'}))
+ await page.route(base+'/fpk-proxy-preview',route=>route.fulfill({contentType:'text/html',body:'<html><body style="margin:0"><iframe title="Fonu FPK" src="/app/fonu/proxies" style="display:block;width:100vw;height:100vh;border:0"></iframe></body></html>'}))
  await page.setViewportSize({width:1100,height:760})
  await page.goto(base+'/fpk-proxy-preview')
  const fpk=page.frameLocator('iframe[title="Fonu FPK"]')
  await fpk.locator('.app-layout--fpk .workspace').waitFor()
+ assert.ok(mountedStatus,'iframe must load authentication under the desktop prefix')
+ const separate=fpk.locator('a[aria-label="独立网页打开"]')
+ assert.equal(await separate.getAttribute('target'),'_blank')
+ assert.match(await separate.getAttribute('href'),/^\/app\/fonu\/proxies(?:[?#]|$)/)
  await fpk.getByRole('button',{name:'服务视图',exact:true}).click()
  await fpk.getByRole('button',{name:'列表',exact:true}).click()
  await fpk.locator('.service-row').first().waitFor()

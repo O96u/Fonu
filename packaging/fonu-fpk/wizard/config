@@ -3,6 +3,26 @@
     "stepTitle": "管理后台",
     "items": [
       {
+        "type": "radio",
+        "field": "wizard_desktop_mode",
+        "label": "桌面打开方式",
+        "initValue": "keep",
+        "options": [
+          {
+            "label": "保持当前设置（默认内嵌）",
+            "value": "keep"
+          },
+          {
+            "label": "飞牛桌面内嵌窗口",
+            "value": "iframe"
+          },
+          {
+            "label": "独立网页（使用管理端口）",
+            "value": "url"
+          }
+        ]
+      },
+      {
         "type": "text",
         "field": "wizard_admin_port",
         "label": "管理后台端口",

@@ -1,3 +1,4 @@
+import { adminPrefix } from '../../utils/adminBase'
 import { onMounted, onUnmounted, onActivated, onDeactivated, ref } from 'vue'
 
 type StreamState = 'idle' | 'connecting' | 'open' | 'retrying' | 'paused'
@@ -24,7 +25,7 @@ export function useProxyLogStream() {
     if (ruleId === undefined) { state.value = 'idle'; return }
     if (!active || document.hidden) { state.value = 'paused'; return }
     state.value = attempts ? 'retrying' : 'connecting'
-    const current = new EventSource(`/api/proxies/${ruleId}/logs/stream?tail=100`, { withCredentials: true })
+    const current = new EventSource(adminPrefix + `/api/proxies/${ruleId}/logs/stream?tail=100`, { withCredentials: true })
     source = current
     current.onopen = () => {
       if (source !== current) return

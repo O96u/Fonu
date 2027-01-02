@@ -2,10 +2,12 @@
 const failedIcons = new Map<string, number>()
 </script>
 <script setup lang="ts">
+import { adminPrefix } from '../utils/adminBase'
+
 import { computed, ref, watch } from 'vue'
 const props = defineProps<{ ruleId?: number; revision?: string }>()
 // A new request URL avoids reuse of the former disabled-service 404.
-const src = computed(() => '/api/proxies/'+props.ruleId+'/favicon?source=auto&policy=all'+(props.revision?'&v='+encodeURIComponent(props.revision):''))
+const src = computed(() => adminPrefix + '/api/proxies/'+props.ruleId+'/favicon?source=auto&policy=all'+(props.revision?'&v='+encodeURIComponent(props.revision):''))
 const failed = ref(false)
 const loaded = ref(false)
 watch(src, value => {
@@ -30,7 +32,7 @@ function onLoad(event: Event){
 </script>
 <template>
   <span class="service-favicon" :data-icon-state="loaded?'ready':failed||!ruleId?'fallback':'loading'" aria-hidden="true">
-    <img v-if="!loaded" class="service-favicon__fallback" src="/favicon.png" alt="" decoding="async"/>
+    <img v-if="!loaded" class="service-favicon__fallback" :src="adminPrefix + '/favicon.png'" alt="" decoding="async"/>
     <img v-if="ruleId && !failed" :key="src" :src="src" class="service-favicon__image" :class="{'service-favicon__image--ready':loaded}" alt="" loading="lazy" decoding="async" @error="onError" @load="onLoad"/>
   </span>
 </template>

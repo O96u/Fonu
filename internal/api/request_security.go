@@ -53,11 +53,11 @@ func issuePageProof(w http.ResponseWriter, r *http.Request) {
 	if !pageContext(r) || r.Header.Get("X-Fonu-Bootstrap") != "1" {
 		return
 	}
-	c, err := r.Cookie(pageCookie)
+	c, err := r.Cookie(cookieName(r, pageCookie))
 	if err != nil || len(c.Value) < 26 || len(c.Value) > 64 {
-		c = &http.Cookie{Name: pageCookie, Value: rand.Text(), Path: "/api/",
+		c = &http.Cookie{Name: cookieName(r, pageCookie), Value: rand.Text(), Path: cookiePath(r, "/api/"),
 			HttpOnly: true, SameSite: http.SameSiteStrictMode,
-			Secure: r.TLS != nil || os.Getenv("FONU_SECURE_COOKIE") == "true"}
+			Secure: r.TLS != nil || desktopHTTPS(r) || os.Getenv("FONU_SECURE_COOKIE") == "true"}
 		http.SetCookie(w, c)
 	}
 	w.Header().Set(pageHeader, pageProof(c.Value))
@@ -67,7 +67,7 @@ func validPageProof(r *http.Request) bool {
 	if !pageContext(r) || len(r.Header.Values(pageHeader)) != 1 {
 		return false
 	}
-	c, err := r.Cookie(pageCookie)
+	c, err := r.Cookie(cookieName(r, pageCookie))
 	return err == nil && len(c.Value) >= 26 && len(c.Value) <= 64 &&
 		subtle.ConstantTimeCompare([]byte(pageProof(c.Value)), []byte(r.Header.Get(pageHeader))) == 1
 }
@@ -104,7 +104,10 @@ func protectRequests(next http.Handler) http.Handler {
 				issuePageProof(w, r)
 			}
 			if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
-				if !allowedWriteOrigin(r) {
+				if !allowedWriteOrigin(r) || (viaDesktop(r) && !validPageProof(r)) {
+					if pageContext(r) {
+						w.Header().Set("X-Fonu-Refresh", "1")
+					}
 					writeError(r, w, http.StatusForbidden, "不允许跨来源请求")
 					return
 				}

@@ -409,7 +409,9 @@ with tarfile.open(fpk, 'r:gz') as outer:
             assert need in names, f'{need} missing from app.tgz'
         by_name = {m.name.lstrip('./'): m for m in inner.getmembers()}
         ui = json.load(inner.extractfile(by_name['ui/config']))
-        assert fields['desktop_applaunchname'] in ui['.url'], 'desktop entry mismatch'
+        entry = ui['.url'][fields['desktop_applaunchname']]
+        assert entry['type'] == 'iframe' and entry['protocol'] == '' and 'port' not in entry
+        assert entry['gatewayPrefix'] == '/app/fonu' and entry['gatewaySocket'] == 'app.sock' and entry['url'] == '/app/fonu/'
         for name in ('fonu', 'frpc'):
             member = by_name[name]
             assert member.isfile() and member.mode & 0o111, f'{name}: expected executable file'

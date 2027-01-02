@@ -118,7 +118,7 @@ func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeError(r, w, http.StatusBadRequest, err.Error())
 		return
 	}
-	clearSessionCookie(w)
+	clearSessionCookie(w, r)
 	writeJSON(w, http.StatusOK, map[string]string{"message": "密码已更新，请重新登录"})
 }
 
@@ -165,7 +165,7 @@ func (h *AuthHandler) UpdateAccount(w http.ResponseWriter, r *http.Request) {
   writeError(r, w, http.StatusBadRequest, err.Error())
   return
  }
- if relogin { clearSessionCookie(w) }
+ if relogin { clearSessionCookie(w, r) }
  writeJSON(w, http.StatusOK, struct {
   Username string `json:"username"`
   Relogin bool `json:"relogin"`
@@ -176,18 +176,18 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	if sessionID := sessionIDFromContext(r.Context()); sessionID != "" {
 		_ = h.auth.Logout(r.Context(), sessionID)
 	}
-	clearSessionCookie(w)
+	clearSessionCookie(w, r)
 	writeJSON(w, http.StatusOK, map[string]string{"message": "已退出登录"})
 }
 
 func setSessionCookie(w http.ResponseWriter, r *http.Request, sessionID string) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     "fonu_session",
+		Name:     cookieName(r, "fonu_session"),
 		Value:    sessionID,
-		Path:     "/",
+		Path:     cookiePath(r, "/"),
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-		Secure: r.TLS != nil || os.Getenv("FONU_SECURE_COOKIE") == "true",
+		Secure: r.TLS != nil || desktopHTTPS(r) || os.Getenv("FONU_SECURE_COOKIE") == "true",
 		MaxAge:   int((7 * 24 * time.Hour).Seconds()),
 	})
 }
@@ -200,11 +200,11 @@ func clientIP(r *http.Request) string {
 	return host
 }
 
-func clearSessionCookie(w http.ResponseWriter) {
+func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     "fonu_session",
+		Name:     cookieName(r, "fonu_session"),
 		Value:    "",
-		Path:     "/",
+		Path:     cookiePath(r, "/"),
 		HttpOnly: true,
 		MaxAge:   -1,
 	})
